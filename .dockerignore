@@ -1,5 +1,5 @@
 # The build context of all four images. An ALLOWLIST: a new COPY source that is not named here fails
-# the build with "not found" on a file that is plainly present (tests/test_desktop_compose.py).
+# the build with "not found" on a file that is plainly present (tests/deploy/test_desktop_compose.py).
 *
 # The engine (Dockerfile). The Dockerfile copies itself in, so the build can digest the bytes that
 # built the image (web/system/skew.py publishes the comparison on /api/status).

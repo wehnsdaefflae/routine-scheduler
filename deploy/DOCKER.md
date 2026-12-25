@@ -74,7 +74,7 @@ deploy/bundle.sh                            # → ~/rsched-migration-<ts>.tgz  (
 `deploy/state-paths.sh` is the authority on what a migration carries, and its lists mirror the
 bind mounts in `docker-compose.yml` — a data home that is mounted but unlisted would die on the
 migration instead of on the recreate, which is the same loss one host later, so
-`tests/test_deploy_state.py` fails on a bind the lists neither carry nor declare left out. Both
+`tests/deploy/test_deploy_state.py` fails on a bind the lists neither carry nor declare left out. Both
 `bundle.sh` and `backup.sh` source that one file, so they cannot drift apart. What it takes:
 
 | Path (`${RSCHED_HOME}`-relative) | Why it must travel |
@@ -192,7 +192,7 @@ routine on a live instance — still completes the snapshot; any other failure k
 That includes a file the backup may not read: it runs as the host user, so one file a container
 wrote as root with mode 0600 fails its home and the whole night with it. Every container that
 writes a carried home therefore writes as the instance's uid (`RSCHED_UID`, 1000 by default), which
-`tests/test_deploy_state.py` holds the compose file to. A `docker compose exec -u root` that writes
+`tests/deploy/test_deploy_state.py` holds the compose file to. A `docker compose exec -u root` that writes
 into a home brings the failure back. On a `Permission denied` in the backup's journal, list the
 offenders with `find ~/<home> ! -readable`, then find out which writer made them before you chown
 them.
@@ -204,7 +204,7 @@ that routine runs.
 
 Each home is copied with `--relative`, so rsync matches the exclude list against the same
 HOME-relative names tar does: an exclude anchored to a workspace (`git-repos/LLMSecTest_agentic/apps`)
-cuts the same files from both, which `tests/test_backup_snapshots.py` checks by running the two
+cuts the same files from both, which `tests/deploy/test_backup_snapshots.py` checks by running the two
 side by side. An exclude takes effect the very next night, even for a file an older snapshot still
 holds.
 
@@ -355,7 +355,7 @@ and never reads `COMPOSE_FILE` at all.
 
 `deploy/nat64.sh status` prints the selection and, for each container, its resolvers, its memory
 ceiling and whether its config is the one the selection gives it — `config differs` means the
-next `docker compose up -d` recreates it. `tests/test_deploy_selection.py` drives nat64.sh
+next `docker compose up -d` recreates it. `tests/deploy/test_deploy_selection.py` drives nat64.sh
 through a stand-in `docker` that resolves the selection the way Compose does. It also fails on
 any tracked file that gives a compose command a selection of its own.
 
@@ -421,7 +421,7 @@ digest two builds of one commit could differ with nothing in the repository to s
 only the digest when both are given; the tag records what it was resolved from. Each
 digest is the image INDEX, which covers every platform, so the same line still builds on amd64
 and arm64. The two images the engine only copies from are build stages of their own, so they are
-pinned on FROM lines like the base, and `tests/test_deploy_image.py` holds every FROM, every
+pinned on FROM lines like the base, and `tests/deploy/test_deploy_image.py` holds every FROM, every
 `COPY --from` (a stage name, never an image) and any image compose would pull to that shape.
 
 The `claude` CLI is pinned by version (`CLAUDE_CODE_VERSION` in the `Dockerfile`), and so is the
@@ -448,7 +448,7 @@ pins those bytes. It lives at `/usr/local/bin/node`. What runs on it:
 
 Not Playwright: its Python wheel carries its own Node driver. Node 24 is maintained until April
 2028; moving to the next LTS is a decision, made in the Dockerfile's tag and `NODE_MAJOR` in
-`tests/test_deploy_image.py` together.
+`tests/deploy/test_deploy_image.py` together.
 
 ### Bumping a digest
 
@@ -468,7 +468,7 @@ done
 ```
 
 A MAJOR move changes the tag as well, and each one has a second place that moves with it: Python
-with `.python-version` (`tests/test_policy.py` holds the two together), Node with `NODE_MAJOR`,
+with `.python-version` (`tests/policy/test_policy.py` holds the two together), Node with `NODE_MAJOR`,
 Debian (`trixie` → its successor) in every Dockerfile that names it — the desktop GUEST stage
 is its own release (docs/desktop-sessions.md) and moves on its own.
 
@@ -625,11 +625,11 @@ It is the engine image (`rsched:latest`, built by the `rsched` service — so bu
 with one process, `deploy/uitest/runner.py`, which runs the jobs the gate drops into
 `<checkout>/.uitest-jobs` from inside the engine container. It mounts the checkout and a
 read-only browser cache, nothing else. Give it its own ceiling in the host's
-`docker-compose.override.yml`, sized for the suite's four browser workers (`tests/browsersource.py`
+`docker-compose.override.yml`, sized for the suite's four browser workers (`tests/support/browsersource.py`
 `BROWSER_WORKERS`). Raise the worker count only with a full-suite peak measured inside this cgroup,
 and the ceiling only on a host with the memory to spare. The container's cap does not protect the
 HOST: a gate started while the host is short can still drive a global OOM, so every test session
-waits until `MemAvailable` covers it (`tests/memgate.py`).
+waits until `MemAvailable` covers it (`tests/support/memgate.py`).
 
 ```yaml
   uitest:

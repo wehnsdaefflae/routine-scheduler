@@ -32,7 +32,7 @@ const byAttr = (attr, value) => (value ? `[${attr}=${JSON.stringify(String(value
 // kind → what to DO (`act`) and `where`. `section` is an anchor on this page and `focus` the
 // control inside its panel; `href` leaves the page; neither means the words are the whole answer.
 // `alt` is the row's second way out, in the same fields. The keys are bound to the server's kinds:
-// tests/ui/test_surface_fix.py parses this map (one key a line, indented two spaces) and drives
+// tests/ui/routine/test_surface_fix.py parses this map (one key a line, indented two spaces) and drives
 // each to its control.
 const FIX = {
   // The dial is inside the card of the doc that asked for it; flashing the whole panel would light

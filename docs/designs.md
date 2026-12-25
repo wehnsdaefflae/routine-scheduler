@@ -14,7 +14,7 @@ here is therefore an order, not a note: write one only for work that is actually
 delete one the moment it stops being wanted. An OPEN QUESTION never goes here — only the builder
 reads this file, so a "Decide: …" entry reached nobody who could answer it (five sat here from
 2026-10-01 to 2026-11-05); ask it as a self-audit `D` row, which reaches the Decisions page, and
-write the entry once it is answered (`tests/test_policy.py` refuses a question heading).
+write the entry once it is answered (`tests/policy/test_policy.py` refuses a question heading).
 From 2026-08-26 to 2026-09-22 this file had no reader at all: five entries accumulated and
 none was built, the oldest waiting thirty-three days through roughly a hundred and eighty
 releases, because the builder's queue could not see it.

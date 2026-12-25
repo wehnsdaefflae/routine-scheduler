@@ -38,7 +38,7 @@ about to touch, not all of them.
 - `docs/architecture.md` — the full subsystem reference (engine loop, endpoints, routines on disk,
   child runs, conversations, libraries & seeds, daemon ownership, OAuth, machines)
 - `docs/prompt-anatomy.md` — every string the orchestrator sees, and why. Revise it with ANY change
-  to composer / loop / actions / schema_guard wording; `tests/test_prompt_anatomy.py` fails on drift
+  to composer / loop / actions / schema_guard wording; `tests/docs/test_prompt_anatomy.py` fails on drift
 - `docs/reminders.md`, `docs/patterns.md`, `docs/run-gates.md`, `docs/rule-assists.md` — the
   consequence-reminder layer, settings patterns and the one accept, the pre-fire admission checks,
   and a rule's own `assists:` (the moments, their payloads, the add-only carry to a live library)
@@ -76,9 +76,9 @@ about to touch, not all of them.
 - `uv sync` — the venv, on Python 3.12 (`.python-version` pins the engine image's interpreter;
   the suite refuses another minor version)
 - `uv run pytest -q` — the FAST suite (parallel via xdist; `-n0` for serial/`-s`). It first waits
-  for memory headroom, sizes `-n auto` to it and ends itself over its cap (`tests/memgate.py`;
+  for memory headroom, sizes `-n auto` to it and ends itself over its cap (`tests/support/memgate.py`;
   `RSCHED_TEST_MEM_WAIT=0` skips). Single test:
-  `uv run pytest tests/test_loop.py -q` or `-k <name>`. Live endpoint tests need `RSCHED_LIVE_TESTS=1`
+  `uv run pytest tests/engine/loop/test_loop.py -q` or `-k <name>`. Live endpoint tests need `RSCHED_LIVE_TESTS=1`
 - `-m ui` is the opt-in BROWSER suite, `-m ""` is everything (**what ships a release**). Browser
   selections run in the `uitest` container, never beside the daemon:
   `docker compose exec uitest /opt/rsched-venv/bin/python -m pytest -q -m ui`. Serialize every
@@ -126,7 +126,7 @@ Long form: `docs/contracts.md` § Core contracts.
   keep a later action over an earlier one, or drop one silently. A kind that RETIRED into a util
   capability (`llm`, `decide`) is corrected by `engine/actions/retiredkinds.RETIRED`; a kind merely
   RENAMED away (`task`, `spawn`/`subtask`/`subruns`) gets no correction at all — nothing on disk
-  spells one, so the register was removed. `tests/test_retired_kinds.py` refuses every one of
+  spells one, so the register was removed. `tests/policy/test_retired_kinds.py` refuses every one of
   those words in every kind table under `src/` and `static/`
 - `finish` and `report` are ALWAYS_KINDS. **The engine never ends a run the model could have ended
   itself**: the first budget violation spends one RESERVED FINISH TURN; only a second force-finishes.
@@ -167,7 +167,7 @@ Long form: `docs/contracts.md` § Core contracts.
   line, not the run (`engine/observations/floor.py`); a `background: true` call passes its gates on the
   starting turn; truncated util output is spilled to `.util_outputs/`
 - **The prompt surface is documented** in `docs/prompt-anatomy.md`; the engine contract is held to
-  a SHRINK-ONLY budget (`tests/test_prompt_budget.py`)
+  a SHRINK-ONLY budget (`tests/engine/prompt/test_prompt_budget.py`)
 - **Transcript events** (`runs/transcript.py` `EVENT_TYPES` — append-only JSONL, the engine is
   the only writer): `header, assistant_action, observation, question, answer, user_injection,
   child_start, child_end, compaction, error, refusal, stopping_update, stages_skipped, finish,
@@ -188,8 +188,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   after. A back-compat alias table declares an expiry too
 - **Documentation is swept, not patched**: CLAUDE.md, `docs/`, `static/views/help.js`, README and
   docstrings
-- **Quality gates run on the FULL repo**: ruff, mypy, vulture (`tests/test_quality.py`) and the
-  500-line cap on `src/` and `static/` (`tests/test_file_size.py`)
+- **Quality gates run on the FULL repo**: ruff, mypy, vulture (`tests/policy/test_quality.py`) and the
+  500-line cap on `src/` and `static/` (`tests/policy/test_file_size.py`)
 - **A recipe says WHAT, never which tool**; **a contract names only the task**
   (`library/taskcontract.py`: no step, Done-when line or prose about recording the run)
 - **Fix the cause, not the symptom** — for LLM-written artefacts, fix the generation prompt
@@ -204,7 +204,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   for good). Every finish owes `accounting`; a `met` is verified once. Recipe revisions are asked
   for at every finish (D200) and land through a narrow revise leg
 - **Global chrome is positioned by `styles/base.css` ALONE** — deleting its block fails silently;
-  `tests/ui/test_global_chrome.py` pins it. The docks are one flex column
+  `tests/ui/shell/test_global_chrome.py` pins it. The docks are one flex column
 - **A run never writes its own config through an ACTION**; a jailed subprocess can, so
   `run_jailed` detects and names the change (F337)
 - **The engine subprocess INHERITS NOTHING**: `engine-run` defaults neither `--config` nor
@@ -246,12 +246,12 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   asking run is told whether its proposal landed (`rsched/messages/patchreceipt.py`); the apply control
   belongs on every surface that renders the question
 - **A route handler or dependency never closes over an app** — module-level routes read
-  `request.app.state` (`tests/test_app_release.py`)
+  `request.app.state` (`tests/web/test_app_release.py`)
 
 ## Standards
 
-- One responsibility per file, 500 lines at most in `src/` and `static/` (`tests/test_file_size.py`).
-  A package imports only from packages below it (`tests/test_layers.py` `LAYERS`; docs/architecture.md)
+- One responsibility per file, 500 lines at most in `src/` and `static/` (`tests/policy/test_file_size.py`).
+  A package imports only from packages below it (`tests/policy/test_layers.py` `LAYERS`; docs/architecture.md)
 - Prefer a fitting, maintained package over hand-rolled plumbing; `paths.atomic_write` and
   `schema_guard` stay bespoke on purpose
 - Cross-process files: `paths.atomic_write(_json|_yaml)` / `read_json` / `read_yaml` (which does NOT
@@ -260,30 +260,30 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   an object URL revokes it
 - `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `lib/util.js`'s
   `act()` (the old hand-rolled sites stay — operator ruling 2026-10-28). Colour is STATE, tokens
-  only (`styles/base.css`, both themes; `tests/test_stylesheet_tokens.py`, `tests/test_static_class_contract.py`).
+  only (`styles/base.css`, both themes; `tests/console/test_stylesheet_tokens.py`, `tests/console/test_static_class_contract.py`).
   Production pages and the Develop group stay apart. An export no other `static/` module imports
-  is held shrink-only (`tests/static_export_ratchet.json`, `tests/static_exports.py --update`):
+  is held shrink-only (`tests/console/static_export_ratchet.json`, `tests/support/static_exports.py --update`):
   the fix is dropping the `export` keyword, never deleting the symbol
-- Third-party browser code is VENDORED under `vendor/`, sha256-pinned in `vendor/SOURCES.md`, served from `/vendor` and loaded ONLY by a live artifact's sandboxed frame (`static/components/files/live-frame.js`) — never imported by `static/`, which runs in the console's origin (`tests/test_live_artifacts.py`)
+- Third-party browser code is VENDORED under `vendor/`, sha256-pinned in `vendor/SOURCES.md`, served from `/vendor` and loaded ONLY by a live artifact's sandboxed frame (`static/components/files/live-frame.js`) — never imported by `static/`, which runs in the console's origin (`tests/console/test_live_artifacts.py`)
 - **Writing standard** (long form `docs/contracts.md` § Standards): a docstring or comment says
   WHAT, the invariant, and a one-line WHY. Dates, run ids, measurements, quotes and "used to …"
-  history go in the commit message and CHANGELOG, never the source (`tests/test_prose_history.py`
+  history go in the commit message and CHANGELOG, never the source (`tests/policy/test_prose_history.py`
   ratchets `src/`); a finding/decision id only as a short pointer. A test docstring is one
   paragraph; a CHANGELOG entry is ≤ 40 lines; a new contract gets ONE line here (≤ 300 lines)
-- Tests accompany every module in the same commit; `ScriptedEndpoint` (tests/scripted_endpoint.py)
+- Tests accompany every module in the same commit; `ScriptedEndpoint` (tests/support/scripted_endpoint.py)
   is the main engine harness; network tests hide behind `RSCHED_LIVE_TESTS=1`
-- A SHARED test builder lives in a builder module under `tests/` (`helpers.py`, `servers.py`,
+- A SHARED test builder lives in a module of `tests/support/` (`helpers.py`, `servers.py`,
   `scripted_run.py` for a scripted end-to-end run, …) — never in a test module or a conftest,
-  which holds only what pytest injects (`tests/test_shared_builders.py`). One caller means it
+  which holds only what pytest injects (`tests/policy/test_shared_builders.py`). One caller means it
   stays local; a variant is a keyword argument, never a "unified" pick between two behaviours
-- The seed trees are excluded from ruff; `util-seed/gu` is gated by `tests/test_dispatcher_seed.py`
+- The seed trees are excluded from ruff; `util-seed/gu` is gated by `tests/seeds/test_dispatcher_seed.py`
 - **No engine or daemon path reaches a person by itself** — a message is an explicit util call by
   the run, behind a `messaging-*` permission (docs/notifications.md)
 
 ## Versioning
 
 `src/rsched/__init__.py` `__version__` is the single source — bump the minor on every user-facing
-revision, with a matching `## [x.y.z]` CHANGELOG.md header in the same commit (`tests/test_policy.py`).
+revision, with a matching `## [x.y.z]` CHANGELOG.md header in the same commit (`tests/policy/test_policy.py`).
 `/api/status` serves the version, the commit and `build_skew` (the console's reload banner).
 
 ## Deploy

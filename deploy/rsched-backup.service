@@ -38,7 +38,7 @@ ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BAC
 # A wedge guard, not a target: a hung network share blocks rsync forever, and every later firing
 # would then wait on the lock. A run cut short keeps no snapshot and the next one carries on in what
 # it left. readmodels/backup_state.ATTEMPT_BOUND_HOURS reads an attempt older than this as failed, so
-# the two must agree (tests/test_backup_watch.py), and both must exceed a healthy night.
+# the two must agree (tests/daemon/watches/test_backup_watch.py), and both must exceed a healthy night.
 TimeoutStartSec=6h
 
 # The daemon is doing real work on this box; a backup never deserves to compete with a run.

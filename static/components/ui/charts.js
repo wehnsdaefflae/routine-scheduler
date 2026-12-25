@@ -8,7 +8,7 @@
 import { fmtNum, fmtUsd } from "/static/lib/format.js";
 import { el, svgEl } from "/static/lib/util.js";
 
-// spelled out, so the token check (tests/test_stylesheet_tokens.py) can see every one asked for
+// spelled out, so the token check (tests/console/test_stylesheet_tokens.py) can see every one asked for
 const SERIES_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)",
                        "var(--series-4)", "var(--series-5)", "var(--series-6)"];
 const OTHER_COLOR = "var(--series-other)";

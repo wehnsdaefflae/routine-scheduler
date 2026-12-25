@@ -17,7 +17,7 @@ repos:
         files: ^(src/|pyproject\.toml)
       - id: policy
         name: policy — version bump has CHANGELOG entry, no expired migrations, host Python is the image's
-        entry: uv run pytest tests/test_policy.py -q
+        entry: uv run pytest tests/policy/test_policy.py -q
         language: system
         pass_filenames: false
         # every file test_policy reads: a commit moving only the Dockerfile's `FROM python:` or

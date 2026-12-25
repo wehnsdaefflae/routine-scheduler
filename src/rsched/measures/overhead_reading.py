@@ -28,7 +28,7 @@ TASK, PROCESS, FRICTION, BY_RULE = "task", "process", "friction", "by_rule"
 #: docs/run-analytics.md) — never move it without re-running the calibration.
 THRESHOLD = 0.27
 #: Newest measured runs read, and how many to judge at all — one long run is no habit. PINNED to
-#: the regression heuristic's window and floor (tests/test_overhead_window_pin.py).
+#: the regression heuristic's window and floor (tests/measures/test_overhead_window_pin.py).
 WINDOW = 5
 MIN_RUNS = 3
 #: How many LANDED ACTIONS a run needs before its share is evidence. A short run's unavoidable

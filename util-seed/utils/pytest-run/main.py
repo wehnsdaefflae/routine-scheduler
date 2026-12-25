@@ -372,7 +372,7 @@ def _refuse(why: str) -> int:
 
 
 def selftest() -> int:
-    """The verdict and the deadline on stand-in suites; tests/test_pytest_run_util.py in the
+    """The verdict and the deadline on stand-in suites; tests/seeds/test_pytest_run_util.py in the
     scheduler's repository holds the scenarios."""
     with tempfile.TemporaryDirectory() as tmp:
         def suite(code: str, timeout: float = 30) -> dict:

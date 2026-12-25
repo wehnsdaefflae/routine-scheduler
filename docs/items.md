@@ -298,7 +298,7 @@ recipient is triage (`threads.TRIAGE_READER`, self-audit), so triage may dispose
 directly (F840, 2026-11-05): before that an unaddressed row about triage's OWN subject had no
 disposer at all — settling was refused as unrouted, routing was refused because a routine
 cannot address itself — and R3173 sat in triage with its defect fixed.
-`tests/test_report_disposal.py::test_every_live_row_shape_has_someone_who_can_dispose_of_it`
+`tests/messages/test_report_disposal.py::test_every_live_row_shape_has_someone_who_can_dispose_of_it`
 holds the invariant that every live row shape has a disposer. A FOLDED row's owner is its carrier's target, followed to the end of the chain,
 so the ordinary route-then-reply pass is unaffected. The READ model is deliberately untouched:
 the rows already disposed of this way stay settled, because re-deriving them would hand triage

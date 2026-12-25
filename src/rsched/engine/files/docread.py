@@ -50,7 +50,7 @@ _HASH_CHUNK = 1024 * 1024
 def document_kind(path: Path, head: bytes) -> str | None:
     """`pdf` / `docx` / `pptx` / `xlsx` from the file's first bytes (`head`), never its name — or
     None. A zip is opened only to list its central directory, which decompresses nothing. The
-    util carries its own copy, held to this one by tests/test_docread.py.
+    util carries its own copy, held to this one by tests/engine/files/test_docread.py.
     """
     if head.startswith(b"%PDF-"):
         return "pdf"

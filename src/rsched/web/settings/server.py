@@ -40,7 +40,7 @@ class ServerPatch(ServerBody):
 
     This model IS the allow-list. A field outside it is a 422 naming it, never silently
     dropped: the caller would be told a change was applied that was not.
-    `tests/test_configflow.py` pins the fields to `configflow.SERVER_PATCH_FIELDS`, the
+    `tests/engine/loop/test_configflow.py` pins the fields to `configflow.SERVER_PATCH_FIELDS`, the
     vocabulary a patch is judged against when it is filed.
     """
 

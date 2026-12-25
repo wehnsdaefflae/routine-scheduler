@@ -1133,7 +1133,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def selftest() -> int:
-    """The main verbs once each against a throwaway origin; tests/test_git_util*.py in the
+    """The main verbs once each against a throwaway origin; tests/seeds/test_git_util*.py in the
     scheduler's repository holds the scenarios."""
     with tempfile.TemporaryDirectory() as tmp:
         origin, repo = Path(tmp) / "origin.git", Path(tmp) / "repo"

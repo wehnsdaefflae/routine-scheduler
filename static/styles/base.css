@@ -796,7 +796,7 @@ label.field > span, .field > .lbl {
 /* ── global chrome: mounted outside #view, positioned by this file alone ────────────────── */
 /* What is mounted outside the routed view carries no positioning of its own, neither in index.html
    nor where app.js mounts it: a block deleted from here fails silently, and the component lands in
-   the flow at the foot of every page. `tests/ui/test_global_chrome.py` pins each of them; add any
+   the flow at the foot of every page. `tests/ui/shell/test_global_chrome.py` pins each of them; add any
    new one to its list. */
 
 /* "On this page" for the long pages. It rides the navigation rail (toc.js inserts it), taking the

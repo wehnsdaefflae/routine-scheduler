@@ -272,7 +272,7 @@ so the vocabulary cannot grow at one end alone:
   (`components/abilities/panel.js`). This is the ONE registration nothing static can see: a fix whose
   target is absent from the document disables itself, while a fix that travels to a panel where
   the act cannot be performed reads as correct until somebody presses it.
-- **its journey** — a `CASES` row in `tests/ui/test_surface_fix.py` naming the ONE control that
+- **its journey** — a `CASES` row in `tests/ui/routine/test_surface_fix.py` naming the ONE control that
   performs the act. The same equality covers it — the table is asserted equal to the console map
   — so a kind cannot reach the console without one. The row then presses the offer in a browser,
   asserting the flash lands on the destination rather than somewhere unrelated and that the

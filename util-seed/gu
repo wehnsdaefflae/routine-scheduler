@@ -100,7 +100,7 @@ def read_source(home: Path, name: str) -> str:
 # is allowed, `secrets:` which credentials are injected, `fs:` which paths are mounted. A header
 # the two read differently passes here and fails there, so every rule in this section is
 # `rsched.utils.header`'s, copied because gu can import nothing. The scheduler's side is
-# authoritative; tests/test_dispatcher_header.py holds the two equal.
+# authoritative; tests/seeds/test_dispatcher_header.py holds the two equal.
 
 DOCSTRING_RE = re.compile(r'"""(.+?)"""', re.DOTALL)
 #: Where the `usage:` block ends: at the next header key (or at a blank line).

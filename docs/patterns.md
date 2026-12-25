@@ -158,9 +158,9 @@ accept's own `RunGateConfig`; "an enabled gate needs a check" is applied only wh
 names `checks`, which replaces the stored list), the friendly `schedule`, and — with a server —
 library membership for `rules` and shared `reminders`. Only four fields are offered on their
 shape alone, each named with its reason in `validate.NO_SEMANTIC_CHECK`: nothing on the accept
-route can refuse them beyond the patch model. `tests/test_recommend_coverage.py` holds that
+route can refuse them beyond the patch model. `tests/settings/test_recommend_coverage.py` holds that
 split to a ratchet: a new governable field must be checked, never excused.
-`tests/test_proposal_validation.py` pins the refusal per seam, and that every shipped pattern
+`tests/settings/test_proposal_validation.py` pins the refusal per seam, and that every shipped pattern
 is still proposable whole. A value needing instance state (a catalog model, a machine) keeps
 its semantic half for the click: a filing check stricter than the accept would refuse a
 proposal that works — the same line `settings/config_bridge.py` draws for a run's `config_patch`,

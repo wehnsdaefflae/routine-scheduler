@@ -4,7 +4,7 @@
 # writable by `mark`, then drop privileges and start the daemon.
 #
 # The list is every WRITABLE bind of docker-compose.yml's rsched service that Docker would create
-# (tests/test_deploy_state.py holds it to that file: it once stopped at the homes that existed
+# (tests/deploy/test_deploy_state.py holds it to that file: it once stopped at the homes that existed
 # when it was written, so conversations, background tasks, the messenger session stores and the
 # `claude /login` store all arrived root-owned and unusable on a fresh host), then two XDG
 # directories that are not binds at all (see below).

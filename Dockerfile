@@ -6,7 +6,7 @@
 # moves, and two builds of one commit must not differ. Each digest names the image INDEX, so a build
 # still resolves this host's own architecture. deploy/DOCKER.md, "The image", says how to bump one.
 # The images this build only copies from are stages of their own, so that no COPY names an unpinned
-# image (tests/test_deploy_image.py).
+# image (tests/deploy/test_deploy_image.py).
 #
 # Node 24 LTS, copied out below: the nodejs.org release build, whose signed checksum the official
 # image verified — no third-party apt repository and no `curl | bash` installer.
@@ -31,7 +31,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #     also the probe of the rsched service's healthcheck (docker-compose.yml)
 #   sshfs     — mount a bound remote machine's `share` into a routine (docs/remote-machines.md);
 #     needs the fuse device + CAP_SYS_ADMIN at RUN time (see docker-compose.yml)
-#   rsync     — deploy/backup.sh runs on the HOST, but its tests (tests/test_backup_snapshots.py)
+#   rsync     — deploy/backup.sh runs on the HOST, but its tests (tests/deploy/test_backup_snapshots.py)
 #     drive the real script, and the gate that ships a release runs INSIDE this container: without
 #     rsync they would all skip, and a skipped backup test reads like a passing one
 #   lib*/fonts-* — Chromium's system libraries, so the page-fetch util's Playwright browser RUNS
@@ -74,7 +74,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # cloud-hypervisor — boots the micro-VM a selected util call runs in (docs/sandboxing.md § Micro-VM
 # isolation). Static binaries from the project's own GitHub release, verified against a pinned sha256.
 # The version and checksums are the same as deploy/Dockerfile.desktop's, bumped in both files
-# together (tests/test_deploy_image.py): one hypervisor across the deployment. ch-remote asks a
+# together (tests/deploy/test_deploy_image.py): one hypervisor across the deployment. ch-remote asks a
 # running VM to shut down. /dev/kvm reaches this service through the host's
 # docker-compose.override.yml, never the tracked file: a device the host lacks stops the container
 # from starting.

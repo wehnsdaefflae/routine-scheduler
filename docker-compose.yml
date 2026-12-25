@@ -300,7 +300,7 @@ services:
       - ${RSCHED_HOME:-/home/mark}/desktop-vm:/home/mark/desktop-vm
       # THE SHAREABLE HOMES, mirrored from the engine at the SAME paths and modes: a run names a
       # folder as the engine sees it, the broker checks the run's proof against the same file,
-      # and virtiofsd serves it. Never wider than the engine's — tests/test_desktop_compose.py
+      # and virtiofsd serves it. Never wider than the engine's — tests/deploy/test_desktop_compose.py
       # holds every line here to an identical engine bind, including the read-only grant
       # folder beneath /srv, which would otherwise be writable through the /srv bind.
       - ${RSCHED_HOME:-/home/mark}/routines:/home/mark/routines

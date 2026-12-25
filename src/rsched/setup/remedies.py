@@ -55,7 +55,7 @@ REMEDIES: dict[str, str] = {
 _ANY_PARAM = {"add_root": "path", "bind_machine": "name", "bind_connection": "provider"}
 
 #: Every `fix` param a template may name — the second half of the vocabulary, and what `_remedy`
-#: fills the placeholders FROM. tests/test_surface.py holds it equal to the `{…}` of every
+#: fills the placeholders FROM. tests/setup/test_surface.py holds it equal to the `{…}` of every
 #: template, so neither half grows past the other. A list param joins with commas (`missing`);
 #: everything else is said as it stands.
 _PARAMS = ("missing", "name", "mode", "path", "provider", "expected", "doc", "share", "check")

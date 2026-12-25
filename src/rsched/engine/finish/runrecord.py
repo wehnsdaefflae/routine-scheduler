@@ -24,9 +24,10 @@ if TYPE_CHECKING:
     from rsched.config.models import ModelRef
     from rsched.engine.loop.run_context import RunContext
 
-#: Every RoutineConfig field is in exactly one of these two sets (tests/test_runrecord.py fails
-#: on a field in neither, so a new field is DECIDED, never hashed by default). BEHAVIOUR is what
-#: a run may use and how far it may go — the config hash covers these and nothing else.
+#: Every RoutineConfig field is in exactly one of these two sets
+#: (tests/engine/finish/test_runrecord.py fails on a field in neither, so a new field is DECIDED,
+#: never hashed by default). BEHAVIOUR is what a run may use and how far it may go — the config hash
+#: covers these and nothing else.
 BEHAVIOUR = frozenset({"models", "efforts", "connections", "machines", "root_check", "grants",
                        "budgets", "permissions", "shared_reminders", "capabilities",
                        "fs_read_roots", "fs_write_roots", "ladder", "chain_actions",

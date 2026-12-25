@@ -348,7 +348,7 @@ def _fixtures(d: Path) -> dict[str, Path]:
 
 def selftest() -> int:
     """One real conversion per format, which only the converters themselves can prove;
-    tests/test_doc_read_util.py in the scheduler's repository holds what needs none of them."""
+    tests/seeds/test_doc_read_util.py in the scheduler's repository holds what needs none of them."""
     global ask_vision                  # the OCR seam is swapped: a selftest is offline
     with tempfile.TemporaryDirectory() as tmp:
         f = _fixtures(Path(tmp))

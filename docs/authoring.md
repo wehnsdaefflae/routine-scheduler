@@ -78,7 +78,7 @@ saved in a SIGTERM handler.
 
 A util reaches the library through two gates. `header_problems` judges the header above; the
 `gu` dispatcher enforces the same declarations when a util runs (`gu lint <name>`), and
-`tests/test_dispatcher_header.py` holds its copy of the parser equal to the engine's. Then the
+`tests/seeds/test_dispatcher_header.py` holds its copy of the parser equal to the engine's. Then the
 util's `--selftest` must pass, fully offline. The candidate is staged inside the library under
 a throwaway `staging--` name, selftested there, and written to `utils/<name>` only if it
 passes (`execution/utils_stage.py`). No routine can reach an untested script, and a failed

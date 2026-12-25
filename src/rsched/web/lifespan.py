@@ -3,8 +3,8 @@ stops them and records the exit.
 
 Nothing here is imported late. A deploy replaces the files under the running daemon, so a module
 first imported on the way out would be the NEW one, loaded against the old packages in memory; the
-ImportError would cost the shutdown everything after it. `tests/test_shutdown_imports.py` holds
-every module the daemon loads to that.
+ImportError would cost the shutdown everything after it. `tests/daemon/test_shutdown_imports.py`
+holds every module the daemon loads to that.
 """
 
 from __future__ import annotations

@@ -162,7 +162,7 @@ with the gateway's key exported under the name the suite reads:
 ```bash
 CLIPROXY_API_KEY="$OTARI_API_KEY" RSCHED_LIVE_TESTS=1 RSCHED_PROXY_URL=http://172.17.0.1:4000/api \
   RSCHED_PROXY_MODEL=claude-sonnet-5 \
-  .venv/bin/python -m pytest -n0 -q tests/test_proxy_live.py::test_proxy_scheduler_contract
+  .venv/bin/python -m pytest -n0 -q tests/live/test_proxy_live.py::test_proxy_scheduler_contract
 ```
 
 These are real subscription calls. They check actions, prompt preservation, history, images and

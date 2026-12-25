@@ -226,7 +226,7 @@ default. Routines and the system model reference a model by its catalog **name**
   action returns it as `when_to_use` beside the name — only when set, because an empty line
   would read as "no opinion recorded" where there is simply no field, on every model of every
   catalog. It is **advice, never a routing rule**: nothing in the engine reads it to decide
-  anything (`tests/test_model_when_to_use.py` pins that the only readers are the surface that
+  anything (`tests/engine/models/test_model_when_to_use.py` pins that the only readers are the surface that
   stores it and the surface that serves it), so a sentence here can mislead a run but can never
   silently change what runs where.
 

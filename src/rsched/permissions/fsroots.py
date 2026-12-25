@@ -17,8 +17,8 @@ from rsched.core.paths import expand
 
 #: The credential entries of the instance config dir: the central secret store, the scoped
 #: per-routine ones, the OAuth tokens, the push signing key and the per-machine ssh keys. Each
-#: name belongs to the module that writes the file; `tests/test_guarded_roots.py` holds this
-#: tuple equal to theirs, so a renamed store cannot become silently grantable.
+#: name belongs to the module that writes the file; `tests/permissions/test_guarded_roots.py` holds
+#: this tuple equal to theirs, so a renamed store cannot become silently grantable.
 CONFIG_DIR_CREDENTIALS = ("secrets.env", "secrets.d", "connections.json", "vapid-private.pem",
                           ".mounts")
 #: Credential stores outside the instance config dir.

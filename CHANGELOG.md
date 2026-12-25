@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.790.0] — 2026-12-25
+
+### Changed
+
+- **The tests sit in folders named after what they test**: `tests/<package>/` for each source
+  package (`engine`, `web`, `readmodels` and `daemon` by sub-package), `tests/ui/<page>/` for the
+  browser tests, and `tests/policy`, `docs`, `deploy`, `seeds`, `console`, `harness` and `live`.
+  - Every shared builder is in `tests/support/`; `tests/` and `tests/ui/` hold only their conftest.
+  - No folder under `tests/` is a package: pytest imports by path, so two folders may hold a file
+    of the same name. Fourteen files are renamed; no test is added, removed or changed.
+  - Every test path named in `CLAUDE.md`, `docs/`, `deploy/` and the source is the new one.
+
 ## [0.789.0] — 2026-12-25
 
 ### Changed

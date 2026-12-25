@@ -1,0 +1,276 @@
+"""`deploy/backup.sh` keeps DATED SNAPSHOTS: one folder per night, unchanged files hard-linked."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from backup_builders import (
+    REAL_RSYNC,
+    _backup,
+    _days,
+    _leftovers,
+    _ok,
+    _plant,
+    _snapshots,
+    share_root,
+)
+from deploy_state_builders import DEPLOY, EXCLUDED, _bundle, _env, _home, _tar_files
+
+
+@pytest.fixture
+def home(tmp_path) -> Path:
+    return _home(tmp_path)
+
+
+@pytest.fixture
+def root(tmp_path) -> Iterator[Path]:
+    with share_root(tmp_path) as built:
+        yield built
+
+
+def _latest(root: Path) -> str:
+    return str((root / "latest").readlink())
+
+
+def test_every_night_is_a_dated_folder_and_an_unchanged_file_is_one_inode(home, root):
+    """What makes keeping a snapshot per night affordable: a file that did not change is a hard
+    link to the previous snapshot's copy rather than a second copy. And what makes keeping them
+    worth it: a file that DID change is a new file, so the earlier night still holds what it had."""
+    _ok(_backup(home, root, "2026-09-30"))
+    assert _snapshots(root) == ["2026-09-30"]
+    assert _latest(root) == "snapshots/2026-09-30"
+    (home / "routines/data.txt").write_text("rewritten after the first night", encoding="utf-8")
+
+    proc = _backup(home, root, "2026-10-01")
+    _ok(proc)
+    assert "files unchanged since 2026-09-30 are hard-linked" in proc.stdout
+    assert _snapshots(root) == ["2026-09-30", "2026-10-01"]
+    assert _latest(root) == "snapshots/2026-10-01"
+    old, new = root / "snapshots/2026-09-30", root / "snapshots/2026-10-01"
+    kept = (old / "conversations/data.txt").stat(), (new / "conversations/data.txt").stat()
+    assert kept[0].st_ino == kept[1].st_ino
+    assert kept[1].st_nlink == 2
+    assert (old / "routines/data.txt").stat().st_ino != (new / "routines/data.txt").stat().st_ino
+    assert (old / "routines/data.txt").read_text(encoding="utf-8") == "routines"
+    assert (new / "routines/data.txt").read_text(encoding="utf-8") == \
+        "rewritten after the first night"
+    assert _leftovers(root) == []
+
+
+def test_a_second_run_the_same_day_refreshes_that_days_snapshot(home, root):
+    """`docker compose stop chrome && deploy/backup.sh` — the script's own advice for a clean
+    browser copy — is a second run on the same date. It replaces that day's snapshot rather than
+    adding a second one, and the replaced copy goes without disturbing the files it shared."""
+    _ok(_backup(home, root, "2026-09-30"))
+    _ok(_backup(home, root, "2026-10-01"))
+    (home / "routines/data.txt").write_text("changed between the two runs", encoding="utf-8")
+    _ok(_backup(home, root, "2026-10-01"))
+
+    assert _snapshots(root) == ["2026-09-30", "2026-10-01"]
+    assert _leftovers(root) == []
+    assert _latest(root) == "snapshots/2026-10-01"
+    old, new = root / "snapshots/2026-09-30", root / "snapshots/2026-10-01"
+    assert (new / "routines/data.txt").read_text(encoding="utf-8") == "changed between the two runs"
+    assert (old / "conversations/data.txt").stat().st_ino == \
+        (new / "conversations/data.txt").stat().st_ino
+
+
+def test_a_failed_run_keeps_no_half_snapshot_moves_no_latest_and_prunes_nothing(home, root):
+    """The temporary name is the whole guarantee: a run that could not copy every home never
+    gives its folder a date, so no restore can pick it and no later run links against it. And
+    retention is the success path's last step — a failed night deletes nothing at all, not even
+    its own half folder, which the next run carries on in (tests/deploy/test_backup_resume.py)."""
+    _ok(_backup(home, root, "2026-09-30"))
+    older = _days(date(2026, 8, 1), date(2026, 8, 31))   # retention would prune most of these
+    _plant(root, *older)
+    fails_one_home = (f'#!/bin/sh\ncase "$*" in *"/./conversations/"*)\n'
+                      f'  echo "rsync: [sender] change_dir failed: simulated" >&2; exit 23 ;;\n'
+                      f'esac\nexec {REAL_RSYNC} "$@"\n')
+
+    proc = _backup(home, root, "2026-10-01", rsync=fails_one_home)
+    assert proc.returncode == 1
+    assert "INCOMPLETE" in proc.stderr and "conversations" in proc.stderr
+    assert "simulated" in proc.stdout                    # the reason, not the byte counts
+    assert _snapshots(root) == sorted([*older, "2026-09-30"])
+    assert _leftovers(root) == [".in-progress"]          # kept for the next run, never dated
+    assert _latest(root) == "snapshots/2026-09-30"
+
+    _ok(_backup(home, root, "2026-10-01"))               # the next good run carries on in it
+    assert _latest(root) == "snapshots/2026-10-01"
+    assert _leftovers(root) == []
+
+
+def test_a_home_holding_symlinks_is_carried_on_a_share_that_cannot_time_them(home, root):
+    """The default share is sshfs, and SFTP sets a path's times by following it on the NAS:
+    rsync's attempt to set a SYMLINK's times failed there with exit 23, so the two homes holding
+    links failed every night and took the snapshot with them. The stub refuses the way the share
+    did; the snapshot must still carry each link, as a link to what it named."""
+    (home / "conversations/c1/_bin").mkdir(parents=True)
+    (home / "conversations/c1/real-tool").write_text("", encoding="utf-8")
+    (home / "conversations/c1/_bin/tool").symlink_to("../real-tool")
+    times_symlinks_like_sshfs = (
+        '#!/bin/sh\nfor a; do src=$dst; dst=$a; done   # the last two: source, destination\n'
+        'case " $* " in *" --omit-link-times "*) ;; *)\n'
+        '  if [ -n "$(find "$src" -type l | head -1)" ]; then\n'
+        '    echo "rsync: [generator] failed to set times on \\"$dst...\\": No such file or '
+        'directory (2)" >&2; exit 23\n'
+        '  fi ;;\nesac\n'
+        f'exec {REAL_RSYNC} "$@"\n')
+
+    _ok(_backup(home, root, "2026-10-01", rsync=times_symlinks_like_sshfs))
+    link = root / "snapshots/2026-10-01/conversations/c1/_bin/tool"
+    assert link.is_symlink() and str(link.readlink()) == "../real-tool"
+
+
+def test_a_host_without_key_files_is_backed_up(home, root):
+    """`~/.credentials` is the credential ladder's optional last rung — nothing creates it — so
+    its absence is a fresh install, not a broken one: the snapshot carries what the host
+    has and says what it skipped, exactly as the tarball does."""
+    shutil.rmtree(home / ".credentials")
+    proc = _backup(home, root, "2026-10-01")
+    _ok(proc)
+    assert "skipping .credentials" in proc.stderr
+    assert _snapshots(root) == ["2026-10-01"]
+    assert not (root / "snapshots/2026-10-01/.credentials").exists()
+
+
+def test_files_that_vanish_mid_copy_still_complete_the_snapshot(home, root):
+    """rsync exit 24: a file listed, then deleted before its copy — an atomic write's tmp, a
+    LevelDB compaction in the live chrome profile. A snapshot is all-or-nothing, so failing on
+    it would lose the whole night for a file that no longer exists."""
+    vanishes = (f'#!/bin/sh\n{REAL_RSYNC} "$@" || exit $?\ncase "$*" in *"/./routines/"*)\n'
+                f'  echo \'file has vanished: "/home/routines/r1/.state.json.tmp"\' >&2\n'
+                f'  exit 24 ;;\nesac\n')
+    proc = _backup(home, root, "2026-10-01", rsync=vanishes)
+    _ok(proc)
+    assert "1 vanished mid-copy" in proc.stdout
+    assert _snapshots(root) == ["2026-10-01"]
+    assert (root / "snapshots/2026-10-01/routines/data.txt").is_file()
+
+
+def test_retention_keeps_14_daily_and_the_newest_of_8_weeks_beyond(home, root):
+    """A night per day for two weeks, then a week per snapshot for eight more. The weeks are ISO
+    weeks that HOLD a snapshot — the two weeks this host was down cost no depth — and a week's
+    keeper is its newest snapshot, whichever weekday that fell on."""
+    down = {*_days(date(2026, 8, 10), date(2026, 8, 23)), "2026-08-01", "2026-08-02"}
+    planted = [d for d in _days(date(2026, 6, 1), date(2026, 9, 30)) if d not in down]
+    _plant(root, *planted, "2026-02-30")                 # date-shaped, not a date: left alone
+
+    proc = _backup(home, root, "2026-10-01")
+    _ok(proc)
+    daily = _days(date(2026, 9, 18), date(2026, 10, 1))
+    weekly = ["2026-07-19", "2026-07-26",
+              "2026-07-31",                              # W31's newest: its weekend is missing
+              "2026-08-09",                              # W32 — W33 and W34 hold no snapshot
+              "2026-08-30", "2026-09-06", "2026-09-13",
+              "2026-09-17"]                              # W38, the week the 14 days cut into
+    assert len(daily) == 14 and len(weekly) == 8
+    assert _snapshots(root) == sorted([*daily, *weekly, "2026-02-30"])
+    assert "14 daily + 8 weekly kept" in proc.stdout
+    assert _leftovers(root) == []
+
+
+def test_a_clock_set_back_never_prunes_the_snapshot_it_just_wrote(home, root):
+    """Retention reads dates from folder names, so snapshots stamped by a clock running ahead
+    rank as the newest. However they rank, the one this run just wrote stays, and it is the one
+    `latest` names."""
+    _plant(root, *_days(date(2026, 9, 29), date(2026, 10, 13)))
+    _ok(_backup(home, root, "2026-09-28"))
+    assert "2026-09-28" in _snapshots(root)
+    assert _latest(root) == "snapshots/2026-09-28"
+
+
+def test_the_tarball_and_the_snapshot_carry_the_same_files(home, root, tmp_path):
+    """bundle.sh and backup.sh read ONE exclude list, so they must carry exactly the same
+    files. The mirror used to sync each home from inside it, where rsync never sees the
+    `git-repos/LLMSecTest_agentic/` prefix an anchored exclude names — so it copied the
+    workspace bulk the tarball leaves out. And a file an older snapshot still carries from
+    before its exclude existed must not reach tonight's: each snapshot starts empty."""
+    out = tmp_path / "bundle.tgz"
+    proc = _bundle(home, out)
+    assert proc.returncode == 0, proc.stderr
+    tarred = _tar_files(out)
+    _plant(root, "2026-09-30")
+    stale = root / "snapshots/2026-09-30/git-repos/LLMSecTest_agentic/apps/stale.txt"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("copied before the exclude existed", encoding="utf-8")
+
+    _ok(_backup(home, root, "2026-10-01"))
+    tonight = root / "snapshots/2026-10-01"
+    copied = {str(p.relative_to(tonight)) for p in tonight.rglob("*")
+              if p.is_symlink() or p.is_file()}
+    assert not EXCLUDED & tarred, f"the tarball carried excluded files: {EXCLUDED & tarred}"
+    assert not EXCLUDED & copied, f"the snapshot carried excluded files: {EXCLUDED & copied}"
+    assert "routines/r1/apps/kept.txt" in tarred   # a workspace's exclude stays in its home
+    assert copied == tarred, f"only in the snapshot: {copied - tarred}; only tarred: {tarred - copied}"
+
+
+def test_the_cost_line_reports_rsyncs_own_transfer_and_the_shares_delta(home, root):
+    """F603: what a snapshot COST used to be a `du -sh yesterday today`, which counts a
+    hard-linked file once per invocation. On the live share — `fuse.sshfs`, where every path gets
+    a synthetic inode — du cannot recognise a link and counted every linked file again: it
+    reported "14G new on the share" for a night that transferred ~1.7 GB and moved the share's
+    used space 539G → 540G, and spent ~7 minutes of network stat calls to be wrong. rsync already
+    computes the honest figure (`--stats`), and `df` before/after is the check on it that keeps the
+    alarm the du line existed for.
+    """
+    _plant(root, "2026-09-30")
+    proc = _backup(home, root, "2026-10-01")
+    _ok(proc)
+    assert "rsync transferred" in proc.stdout, proc.stdout
+    assert "its own --stats total" in proc.stdout
+    assert "the share's used space moved" in proc.stdout
+    # the misleading claim is gone, in both of its spellings
+    assert "new on the share" not in proc.stdout
+    assert "the rest shared with" not in proc.stdout
+
+
+def test_a_share_that_stopped_hard_linking_is_called_out(home, root):
+    """The alarm the du line existed for, now carried by the df delta: a share unable to
+    hard-link makes rsync COPY, so its used space grows by a full snapshot while the transfer
+    stays small.
+    """
+    _plant(root, "2026-09-30")
+    stub = ('#!/bin/sh\n'
+            'for a in "$@"; do dest="$a"; done\n'
+            'mkdir -p "${dest}"\n'
+            'head -c 262144 /dev/urandom > "${dest}/filler-$$" 2>/dev/null\n'
+            'echo "Number of regular files transferred: 1"\n'
+            'echo "Total transferred file size: 1,024 bytes"\n'
+            'exit 0\n')
+    proc = _backup(home, root, "2026-10-01", rsync=stub,
+                   overrides={"HARDLINK_ALARM_RATIO": "1", "HARDLINK_ALARM_FLOOR_KB": "1"})
+    _ok(proc)
+    assert "WARNING" in proc.stderr, proc.stdout + proc.stderr
+    assert "UNABLE TO HARD-LINK" in proc.stderr
+
+
+def test_a_normal_night_never_cries_wolf_about_hard_links(home, root):
+    """The other direction, which is the one that matters daily: the production bounds (4x the
+    transfer AND a gigabyte of room) must stay silent on an ordinary snapshot.
+    """
+    _plant(root, "2026-09-30")
+    proc = _backup(home, root, "2026-10-01")
+    _ok(proc)
+    assert "UNABLE TO HARD-LINK" not in proc.stderr, proc.stderr
+
+
+def test_the_help_says_how_to_restore_without_touching_a_share(tmp_path):
+    """`--help` is read when something is already wrong — the share may be down — so it answers
+    before the lock, the device check or any write."""
+    env = _env(tmp_path)
+    proc = subprocess.run(["bash", str(DEPLOY / "backup.sh"), "--help"], env=env,
+                          capture_output=True, text=True, timeout=30, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert "How to restore" in proc.stdout
+    assert "rsync -a --delete BACKUP_ROOT/snapshots/<YYYY-MM-DD>/<home>/ ~/<home>/" in proc.stdout
+    assert "service stopped" in proc.stdout
+    unknown = subprocess.run(["bash", str(DEPLOY / "backup.sh"), "--dry-run"], env=env,
+                             capture_output=True, text=True, timeout=30, check=False)
+    assert unknown.returncode == 2
+    assert "usage:" in unknown.stderr

@@ -13,7 +13,7 @@ import { fmtTime, fmtTokens } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
 
 // The field that identifies an action of each kind: the console's copy of core/actionkinds.py
-// BRIEF_FIELD, held to it by tests/test_brief_field_mirror.py, plus the retired kinds archived
+// BRIEF_FIELD, held to it by tests/console/test_brief_field_mirror.py, plus the retired kinds archived
 // transcripts hold. A kind missing here shows an EMPTY brief.
 const BRIEF_FIELD = { util: "name", websearch: "args", code_search: "args", write_util: "name",
   remove_util: "name", read_file: "path", view_image: "path", script: "name", shell: "command",

@@ -24,7 +24,7 @@ def overdue_detail(found: list[Declared]) -> str:
     """What expired declarations mean, naming each file to clear."""
     listed = ", ".join(f"{d.path.name} ({d.expires})" for d in found)
     return (f"{len(found)} MIGRATION marker(s) are PAST their expiry: {listed}. "
-            "tests/test_policy.py fails on an expired marker, so every release gate on this "
+            "tests/policy/test_policy.py fails on an expired marker, so every release gate on this "
             "host is red until the converged migration code is deleted — the "
             "delete-after-convergence policy's own prescription (CLAUDE.md)")
 

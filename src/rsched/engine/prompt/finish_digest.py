@@ -1,6 +1,6 @@
 """The digest's FINISH block — the run's goals, the finish line, the accounting contract, what
 the last run left unmet, and the ask for the run's own recipe revisions. Prompt text only;
-`docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
+`docs/prompt-anatomy.md` pins the wording and `tests/docs/test_prompt_anatomy.py` fails on drift.
 
 Said ONCE, in the state digest at boot: no per-turn meter, no countdown — a signal repeated
 into every turn becomes what runs optimize against.

@@ -72,6 +72,7 @@ packages = ["src/rsched"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests/support", "tests"]
 asyncio_mode = "auto"
 # pytest-asyncio warns when this is unset and `filterwarnings = error` below turns that warning
 # into an INTERNALERROR before collection — the whole suite, not one test. The suite declares no
@@ -95,7 +96,7 @@ asyncio_default_fixture_loop_scope = "function"
 #   uv run pytest -q -m ui      the browser suite (serialize it: flock /tmp/rsched-gates.lock)
 #   uv run pytest -q -m ""      everything — what ships a release
 # A CLI `-m` wins over this one, because addopts are prepended and pytest keeps the last.
-addopts = ["-n", "auto", "--dist", "worksteal", "-rR", "-m", "not ui", "--durations", "25", "--durations-min", "1.0"]  # -rR: name any flaky rerun in the summary (RERUN <nodeid>) so an intermittent UI flake is diagnosable, not just counted
+addopts = ["--import-mode=importlib", "-n", "auto", "--dist", "worksteal", "-rR", "-m", "not ui", "--durations", "25", "--durations-min", "1.0"]  # -rR: name any flaky rerun in the summary (RERUN <nodeid>) so an intermittent UI flake is diagnosable, not just counted
 # --durations: EVERY run names its slowest items, because the expectation stated at `timeout`
 # below was never checked. F739 is the whole argument: `test_remind_global_resolution.py` filed a
 # blocking approval nobody answered, `protocol.handle_ask` polled to the test routine's inherited
@@ -107,10 +108,10 @@ addopts = ["-n", "auto", "--dist", "worksteal", "-rR", "-m", "not ui", "--durati
 # 25 items covers one slow FILE's parametrized cases (F739's was two of them); the 1.0 s floor
 # replaces pytest's 0.005 s default, which would list hundreds of ordinary unit tests and bury
 # the two that matter — a measurement nobody reads is the failure mode here. Pinned by
-# tests/test_suite_durations.py, which also keeps the `timeout` prose below from drifting away
+# tests/harness/test_suite_durations.py, which also keeps the `timeout` prose below from drifting away
 # from the thing these numbers measure against.
 # THE WHOLE SUITE'S rerun shield — the operator's belt-and-braces net (2026-11-02), asked for
-# alongside the fix for the WebSocket teardown race (`tests/helpers.idle_socket`): where a
+# alongside the fix for the WebSocket teardown race (`tests/support/helpers.idle_socket`): where a
 # harness race is fixed at its cause, a bounded net still covers the NEXT one, undiagnosed.
 # A rerun happens only AFTER a failure, so a real regression still fails every attempt and is
 # still reported red; what it absorbs is the failure that does not reproduce — a worker
@@ -161,7 +162,7 @@ filterwarnings = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "tests/support"]
 # Seed trees are not package code and have their own gates, so ruff skips them entirely
 # (pre-commit passes --force-exclude, so this holds for explicitly-passed files too):
 # - library-seed/workflows: never-executed control-flow DEPICTIONS parsed with ast —
@@ -203,6 +204,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
     "S101",    # asserts are the point
+    "INP001",  # tests/ is not a package: importlib import mode, builders on pythonpath
     "S106", "S105",  # hardcoded fake tokens in fixtures
     "ARG001", "ARG002", "ARG005",  # fixture/callback signatures
     "PT011",   # pytest.raises without match: precise types suffice here
@@ -234,7 +236,7 @@ ignore = [
 # Q000/C408, there and in the gate's tests: the four files arrived from a routine's script
 # directory in its single-quote, `dict(...)`-call style. Converting ~1,500 sites is one
 # mechanical `ruff check --fix` of its own, kept out of the move so the move stays readable.
-"tests/test_candidate_gate.py" = ["Q000", "C408"]
+"tests/deploy/test_candidate_gate.py" = ["Q000", "C408"]
 "src/rsched/library/taskcontract.py" = ["S608"]  # generation-prompt text contains SQL-like words; this file builds prompts and regexes, never SQL
 
 [tool.ruff.lint.mccabe]
@@ -298,7 +300,7 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # deleting either field would make the ladder's settings controls save nothing while the page
 # reported success.
 # `do_GET`/`log_message` are `http.server.BaseHTTPRequestHandler` hooks, called by name
-# (`do_<METHOD>`) by the stdlib — tests/test_postdeploy_status.py serves real sockets with them.
+# (`do_<METHOD>`) by the stdlib — tests/daemon/test_postdeploy_status.py serves real sockets with them.
 # `frequency` is the third REQUEST-CONTRACT case, on settings/patchmodels.FriendlySpec: the model is
 # `extra="forbid"`, so declaring the field is precisely what lets a caller send the key that
 # SELECTS the cadence — deleting it would make every friendly schedule patch a 422. It is read

@@ -3,9 +3,29 @@
 How the fast suite, the browser suite and the quality gates run, and the floors they hold.
 CLAUDE.md's Commands section is the short form.
 
+## Where a test lives
+
+`tests/` holds only its conftest. A test file sits in the folder of what its assertions read:
+
+- `tests/<package>/` for one `src/rsched/<package>`; the tests of `engine`, `web`, `daemon` and
+  `readmodels` are split again by the source sub-package. A test that drives a route, a command
+  or a scripted run belongs to the area that serves it.
+- `tests/ui/<page>/` for a browser test of one console page, or `shell`, `transcript`, `files`,
+  `a2ui` or `components` under `tests/ui/` for what every page shares. `tests/ui/conftest.py`
+  marks everything below it `ui`.
+- `tests/console/` reads `static/` and `vendor/` as files; `tests/policy/` scans the tree for a
+  convention and holds the ratchet files beside the test that enforces each; `tests/docs/`,
+  `tests/deploy/`, `tests/seeds/` test those trees; `tests/harness/` tests the suite's own
+  machinery; `tests/live/` is skipped whole without `RSCHED_LIVE_TESTS=1`.
+- `tests/support/` holds every shared builder, imported by its bare name (`from helpers import …`).
+
+No folder under `tests/` is a package: pytest runs with `--import-mode=importlib`, so two folders
+may hold the same file name, and `tests/support/` may not hold one twice.
+
+## Running it
 
 - `uv sync` — install/refresh the venv, on Python 3.12: `.python-version` pins the host to the
-  interpreter the engine image runs (`FROM python:3.12-…`, kept in step by `tests/test_policy.py`);
+  interpreter the engine image runs (`FROM python:3.12-…`, kept in step by `tests/policy/test_policy.py`);
   the suite refuses to start on another minor version — a host run on 3.14 once tested an
   interpreter production does not use
 - `uv run pytest -q` — full suite (fast, no network; PARALLEL by default via pytest-xdist
@@ -16,7 +36,7 @@ CLAUDE.md's Commands section is the short form.
   so no gate pays wall clock for a coexistence nobody needs) — pass `-n0` for a serial run /
   debugging with `-s`. Every session first WAITS until
   BOTH the HOST's `MemAvailable` and THIS CONTAINER's own cgroup headroom cover its selection
-  (`tests/memgate.py`, the ONE memory-admission module: the fast charge is DERIVED from the
+  (`tests/support/memgate.py`, the ONE memory-admission module: the fast charge is DERIVED from the
   worker count — 930 MB controller + 610 MB per worker, rounded up to 256 MB, which re-derives
   the old 3,584 MB at four workers — 2,048 MB browser (read against the `uitest` cgroup alone),
   2,816 MB serial): on 2026-11-05 a gate started on a host with ~2 GB free and the global OOM
@@ -28,9 +48,9 @@ CLAUDE.md's Commands section is the short form.
   env knobs keep it honest AND fast: `RSCHED_SKIP_DOCS_BUILD` (the app lifespan's docs build
   — a to_thread task shutdown can only await) and `RSCHED_RETRY_BASE_DELAY` (endpoint retry
   LOGIC runs, the 1s/2s backoff clock doesn't); test_guides / test_with_retries_backoff
-  clear them to pin the real paths. Single test: `uv run pytest tests/test_loop.py -q`
+  clear them to pin the real paths. Single test: `uv run pytest tests/engine/loop/test_loop.py -q`
   or `-k <name>`. Live endpoint smoke tests run only with `RSCHED_LIVE_TESTS=1`, as does
-  `tests/test_live_judge.py` — every judge model in use (and `RSCHED_JUDGE_MODEL`, a candidate)
+  `tests/live/test_live_judge.py` — every judge model in use (and `RSCHED_JUDGE_MODEL`, a candidate)
   scored against the person's labels in the judge eval set (docs/architecture.md).
   **Every run NAMES ITS SLOWEST ITEMS** — addopts carry `--durations 25 --durations-min 1.0`,
   so the tail is in every gate log and the only per-test cost the project used to record was a
@@ -38,7 +58,7 @@ CLAUDE.md's Commands section is the short form.
   `timeout = 300`: the slowest legitimate test takes "well under a minute", which leaves a
   299-second blind spot the deadline cannot see. F739 lived in it — a test polling to a
   one-minute ask timeout cost ~120 s of EVERY release gate until someone noticed by hand.
-  Pinned by `tests/test_suite_durations.py`.
+  Pinned by `tests/harness/test_suite_durations.py`.
 - **The BROWSER suite is opt-in.** `tests/ui/` drives the REAL console with Playwright over a
   stub runner (no scheduler, no engine, no LLM; see `tests/ui/conftest.py`). Its conftest marks
   the whole directory `ui` AND puts it in one `xdist_group`, and addopts carry `-m "not ui"`,
@@ -48,7 +68,7 @@ CLAUDE.md's Commands section is the short form.
   `uv run pytest -q` (fast), `-m ui` (browsers), `-m ""`
   (everything — **what ships a release**).
   **The browser selections run in the `uitest` container, never beside the daemon**: the
-  suite launches a Chromium per xdist worker (`tests/browsersource.py`), and run in the engine
+  suite launches a Chromium per xdist worker (`tests/support/browsersource.py`), and run in the engine
   container it shared the daemon's 5 GiB memory cgroup — the kernel's OOM killer took the DAEMON
   eight times between 2026-10-22 and 2026-10-30, each time ending the container and orphaning
   every live run. `uitest` is the engine image in a cgroup of its own, mounting the checkout and
@@ -88,24 +108,24 @@ CLAUDE.md's Commands section is the short form.
   defect, and a label-rendering claim is made by measuring the text node's client rect
   (`Range.selectNodeContents` → `getBoundingClientRect().width`) inside the test, never by
   looking. The image half of that is an engine-image change no run can apply.
-  `tests/test_imports_alone.py` is its IMPORT FLOOR: every module under `src/rsched/` is
+  `tests/policy/test_imports_alone.py` is its IMPORT FLOOR: every module under `src/rsched/` is
   imported in a child process that has imported nothing else (batched over a few subprocess
   drivers, one fork per module), so a module that only imports after another one has been
   imported — a cycle waiting for the first process that starts differently — fails naming the
   module and its import chain. The run-gate kit is excluded with its reason in the test: it
   runs as scripts inside the jail with the kit directory on `sys.path`.
-  `tests/production_guard.py` is the suite's SANDBOX FLOOR (session-scoped autouse): no test
+  `tests/support/production_guard.py` is the suite's SANDBOX FLOOR (session-scoped autouse): no test
   may write inside the live instance's data homes, and none may spawn this package's CLI —
   that child is a fresh interpreter that would load the production config. Never weaken it to
   make a test pass; a test that needs to write there is pointed at `tmp_path` instead.
-  `tests/render_guard.py` is its RENDER FLOOR: every observation `executor.dispatch` or
+  `tests/support/render_guard.py` is its RENDER FLOOR: every observation `executor.dispatch` or
   `route.dispatch_action` returns in a test is RENDERED, and a renderer that raises FAILS
   the test — the engine's own floor, which keeps a live run going, raises in the suite. A test
   of the result DICT proves nothing about the words the run reads: 0.410.0 tested three refusals
   that way and the first live one ended a run. A handler test past both seams renders its own.
-  `tests/test_double_conformance.py` is its DOUBLE-CONFORMANCE FLOOR: every attribute a test
+  `tests/policy/test_double_conformance.py` is its DOUBLE-CONFORMANCE FLOOR: every attribute a test
   double ASSIGNS must exist on the class it impersonates (`loop` → `EngineLoop`, `ctx` →
-  `RunContext`, `budgets`, `transcript`), read statically with `ast` over `tests/**.py` — never
+  `RunContext`, `budgets`, `transcript`), read statically with `ast` over `tests/**/*.py` — never
   by importing them. F644 is why: `engine/oversight/ladder.py` dispatched through `loop.subs` where the
   real name is `loop.subruns`, and the ladder's tests passed because their fake loop defined
   `subs` to match the caller, so no rung judged anything for months. A double's attribute
@@ -117,13 +137,13 @@ CLAUDE.md's Commands section is the short form.
   `src/` — `_recipe_unlocked` exists only because `engine/loop/construct.py` assigns it), so
   `dir(cls)` is not the surface. Its `MIN_DOUBLES`/`MIN_SURFACE` floors make a detector that
   stops finding doubles red instead of passing vacuously: widen the recognised shapes, never
-  lower a floor. The extraction (the `ast` reader both rules share) is `tests/double_survey.py`;
+  lower a floor. The extraction (the `ast` reader both rules share) is `tests/support/double_survey.py`;
   that file is the reader, this one is the rules — the same split as
-  `tests/class_survey.py` / `tests/test_static_class_contract.py`.
+  `tests/support/class_survey.py` / `tests/console/test_static_class_contract.py`.
   Its SECOND rule runs the other way and F766 (0.448.0) is why: a `SimpleNamespace` the real
   dataclass would have CONSTRUCTED from the same keywords is itself the violation
   (`test_no_namespace_stands_in_for_a_real_dataclass`). The stand-in at
-  `tests/test_util_guard.py:85` assigned `parsed` and `text` — both REAL `Completion` fields, so
+  `tests/engine/actions/test_util_guard.py:85` assigned `parsed` and `text` — both REAL `Completion` fields, so
   the assigns-only rule was green — and the release broke on the field it OMITTED
   (`parsed_rest`, F754), which `engine/models/completion.py` had just started reading. No check of
   assigned names can see a field that is not there, so the rule removes the hand-built surface
@@ -145,7 +165,7 @@ CLAUDE.md's Commands section is the short form.
   passes the real ctx. A field list written by hand drifts the moment a field is added (the
   attempt that completed one still missed `decision_media_model`, which
   `endpoints/routine_env.decision_roles` reads), so **a util-call stand-in's SERVER half is a
-  real `ServerConfig`**, which carries every declared field by construction. `tests/util_call_ctx`
+  real `ServerConfig`**, which carries every declared field by construction. `tests/support/util_call_ctx`
   builds it — `_server(home, **over)` — and every such double calls that rather than listing
   fields of its own.
 - `deploy/gate/candidate_gate.py` — the RELEASE GATE, the script that decides whether a
@@ -165,7 +185,7 @@ CLAUDE.md's Commands section is the short form.
   `tests` alike, and a tree that moved meanwhile — a commit, an edit, or a git status that
   became unreadable — is `red`: no stage judged the bytes it now holds. Beside it:
   `gate_progress.py`, the pytest plugin every stage loads, and `gate_evidence_fold.py`, which
-  reads the evidence back. `tests/test_candidate_gate.py` pins the three in the fast suite,
+  reads the evidence back. `tests/deploy/test_candidate_gate.py` pins the three in the fast suite,
   the identity checks through the gate's own modes over a throwaway repository.
 - `deploy/merge-to-main.py` — the ONE merge path a green candidate takes to `main`: the gate
   lock serializes the TEST runs, and this serializes the MERGES of every writer that ships to
@@ -196,7 +216,7 @@ CLAUDE.md's Commands section is the short form.
     `CLAUDE.md`: the suite reads those two and everything under `docs/` as data. `tests` is
     leaf `test_*.py` modules, which owe `quality` plus the stage that runs them — `fast`, or
     `ui` for a module under `tests/ui/`. Everything else is `source` and owes all three: `src/`,
-    `static/`, `docs/`, a conftest, a builder module under `tests/`, the config. A rename
+    `static/`, `docs/`, a conftest, a builder module in `tests/support/`, the config. A rename
     counts as both of its names, so a source file renamed into prose is still source.
   - **What main gained under the candidate** is every file main changed since the candidate's
     base, including a file both sides changed: the stamp judged the candidate's version of it,
@@ -222,7 +242,7 @@ CLAUDE.md's Commands section is the short form.
   every item commit is made on its own branch. Only a commit made while HEAD is `main` without
   the trailer is the bypass, and the hook WARNS rather than refuses: it runs when the commit
   already exists, and a hook that failed one afterwards would teach writers to disable it
-  (`tests/test_post_commit_hook.py`).
+  (`tests/deploy/test_post_commit_hook.py`).
 - `uv run ruff check` + `uv run mypy` — the strict quality gates (ruff runs `select = ALL`;
   every ignore in pyproject.toml carries its house-style reason). Both MUST be green in every
   commit; `uv run pre-commit install` wires them into git.

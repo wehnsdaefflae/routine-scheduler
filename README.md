@@ -151,7 +151,7 @@ Each of these is off until the operator grants it on the routine's page:
 | `uv run pytest -q` | The fast suite: offline and parallel. `RSCHED_LIVE_TESTS=1` adds live endpoint tests. |
 | `uv run ruff check` | Lint with `select = ALL`; every ignore in `pyproject.toml` carries its reason. |
 | `uv run mypy` | Strict type check of `src/rsched`. |
-| `uv run pre-commit install` | Runs ruff, mypy and `tests/test_policy.py` on the commits that touch what each reads. |
+| `uv run pre-commit install` | Runs ruff, mypy and `tests/policy/test_policy.py` on the commits that touch what each reads. |
 | `docker compose exec uitest /opt/rsched-venv/bin/python -m pytest -q -m ui` | The browser suite, in the `uitest` container and never beside the daemon. |
 
 `uv run pytest -q -m ""` selects everything, which is what ships a release.
@@ -174,7 +174,7 @@ source prose.
 | `config/config.example.yaml` | The config a first boot writes, with every key and its default. |
 | `deploy/` | The compose sidecars' images, backup and migration scripts, the merge path and the gates. |
 | `vendor/` | Third-party browser code, pinned in `vendor/SOURCES.md`. |
-| `tests/` | The suites; browser tests under `tests/ui/`. |
+| `tests/` | The suites, in folders named after what they test; browser tests under `tests/ui/`, shared builders in `tests/support/`. |
 
 The library lives outside the checkout, as one git repository at
 `~/.local/share/routine-scheduler-libraries`. The daemon creates it and adds what the seed holds

@@ -2,7 +2,7 @@
 builders live in modules of their own (`scripted_endpoint`, `servers`, `run_builders`,
 `helpers`, …), so this file holds what needs pytest to inject it.
 
-`scripted` wires the ScriptedEndpoint (tests/scripted_endpoint.py) — the engine's main test
+`scripted` wires the ScriptedEndpoint (tests/support/scripted_endpoint.py) — the engine's main test
 harness — into run_routine: it replays a queue of canned replies (dict = action, str = raw
 text, Exception = raised, callable = side-effect hook returning any of those) for every
 completion call."""
@@ -33,9 +33,8 @@ import memgate
 # failing assert inside a builder still reports its operands like one written in the test.
 _HERE = Path(__file__).parent
 pytest.register_assert_rewrite(*sorted(
-    name for name in [*(p.stem for p in _HERE.glob("*.py")),
-                      *(f"ui.{p.stem}" for p in (_HERE / "ui").glob("*.py"))]
-    if not name.rpartition(".")[2].startswith(("test_", "conftest")) and name not in sys.modules))
+    name for name in (p.stem for p in (_HERE / "support").glob("*.py"))
+    if name not in sys.modules))
 
 # The suite's two floors, discovered by pytest from these imports: no write into the LIVE
 # instance or spawn of this package's CLI (F394), and no observation a test makes unrendered.
@@ -86,7 +85,7 @@ def pytest_xdist_auto_num_workers(config) -> int:
 
 
 #: The interpreter the engine image runs (`FROM python:3.12-…` in the Dockerfile), pinned for
-#: the host by `.python-version`; tests/test_policy.py keeps the two in step.
+#: the host by `.python-version`; tests/policy/test_policy.py keeps the two in step.
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_PYTHON = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
 

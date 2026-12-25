@@ -31,7 +31,7 @@ release that declared it, and one line on what would make it matter. An entry **
 
 A release declares a limit with one of: `Known limit`, `Known limits`, `Still open:`,
 `Not fixed`, `Not measured`, `is NOT built`, or a bullet under a `Known gaps in this release`
-heading. `tests/test_limits_md.py` reads the CHANGELOG for exactly those and requires a
+heading. `tests/docs/test_limits_md.py` reads the CHANGELOG for exactly those and requires a
 disposition for each — so using one of them is how you declare a limit, and a clause written in
 words the check does not know is not caught. A marker quoted as a `code token` is prose ABOUT
 this convention, not a declaration (R2596's lesson: a tombstone comment quoting its own marker
@@ -122,7 +122,7 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 - **Declared:** 0.445.0 (2026-10-23)
 - **Clause:** "the real HTTP call to `/api/status` is exercised nowhere"
 - **Would matter when:** it already does. This is the one artefact whose whole purpose is to be run against a live instance, so a command that looks tested and has never run is the worst case in this file.
-- **Disposition:** closed in two steps. The deploy-time invocation exists: `daemon/watches/boot_checklist` runs the checklist against this instance at every boot (`trigger: "daemon boot"` rows in `.control/postdeploy.jsonl`), and an operator session ran it by hand on 2026-11-20 — which is how its first live defect was found: one 10 s status read during the post-restart request burst FAILed a healthy deploy with "check you are on the right host". 0.563.0 fixed that (the read names WHY it got nothing and the command asks again for up to a minute) and exercises the real HTTP read in `tests/test_postdeploy_status.py`, against sockets the test opens on 127.0.0.1 — refused, silent, 401/403, 500, a non-status body, a payload. This entry stays only until the next release; it is then deleted.
+- **Disposition:** closed in two steps. The deploy-time invocation exists: `daemon/watches/boot_checklist` runs the checklist against this instance at every boot (`trigger: "daemon boot"` rows in `.control/postdeploy.jsonl`), and an operator session ran it by hand on 2026-11-20 — which is how its first live defect was found: one 10 s status read during the post-restart request burst FAILed a healthy deploy with "check you are on the right host". 0.563.0 fixed that (the read names WHY it got nothing and the command asks again for up to a minute) and exercises the real HTTP read in `tests/daemon/test_postdeploy_status.py`, against sockets the test opens on 127.0.0.1 — refused, silent, 401/403, 500, a non-status body, a payload. This entry stays only until the next release; it is then deleted.
 
 ## The questions client cannot see future schedules
 

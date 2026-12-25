@@ -7,7 +7,7 @@
 > (`engine/actions/validate.py` + `engine/actions/outbound.py`), the `scheduling` permission
 > (`library-seed/permissions/scheduling.md`), the API (`web/routines/schedule.py`), the routine
 > page's *Schedule once* card (`static/views/routine/settings/schedule-once.js`) and the week strip's
-> one-shot points, with `tests/test_schedule_once.py` and `tests/ui/test_schedule_once.py`.
+> one-shot points, with `tests/daemon/managers/test_schedule_once.py` and `tests/ui/routine/settings/test_schedule_once.py`.
 > Where the shipped code departs from the original spec below, the text says what shipped.
 > Cross-refs: `docs/triggers.md` (event triggers), `src/rsched/config/schedule.py` (cron),
 > `src/rsched/permissions/capabilities.py` (capabilities), `src/rsched/daemon/managers/triggers.py` (the fire manager
@@ -173,7 +173,7 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
 - **Dashboard** — armed one-shots surface as single future points in the week strip
   (`routines/schedule.schedule_week`), so the operator sees them alongside cron fires.
 
-## Testing plan (as built: `tests/test_schedule_once.py`, `tests/ui/test_schedule_once.py`)
+## Testing plan (as built: `tests/daemon/managers/test_schedule_once.py`, `tests/ui/routine/settings/test_schedule_once.py`)
 
 - **Unit:** spool read/write/consume; `OneShotManager.tick` fires when due, defers on
   active/draining, consumes on fire, drops on a routine that is missing, off or retired,

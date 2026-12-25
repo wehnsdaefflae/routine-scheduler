@@ -6,7 +6,7 @@ sandboxed live-artifact frame (`static/components/liveframe.js`): `sandbox="allo
 no `allow-same-origin`, so the code runs in an opaque origin with no access to the console, its
 bearer token or its storage. Nothing in `static/` imports any of it.
 
-Each row is pinned by sha256. `tests/test_live_artifacts.py` recomputes every hash against the
+Each row is pinned by sha256. `tests/console/test_live_artifacts.py` recomputes every hash against the
 bytes on disk and fails on a mismatch, so an unreviewed swap of a vendored file reds the gate.
 
 To re-fetch a row, use the exact URL below and verify the hash before committing the bytes:

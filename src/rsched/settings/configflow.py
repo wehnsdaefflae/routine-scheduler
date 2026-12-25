@@ -3,8 +3,8 @@ may address.
 
 `CLASSIFICATION` declares for EVERY patch field whether a live run adopts it at its next turn
 boundary (`LIVE`) or keeps what it booted with (`NEXT_RUN`), with the reason the run is shown
-(`change_note`); `tests/test_configflow.py` fails on a field of either patch model it lacks.
-The four `*_PATCH_FIELDS` sets are what a filed `config_patch` is judged against: the two
+(`change_note`); `tests/engine/loop/test_configflow.py` fails on a field of either patch model it
+lacks. The four `*_PATCH_FIELDS` sets are what a filed `config_patch` is judged against: the two
 routine-shaped ones ARE their request models' fields, the other two fail-closed allow-lists.
 """
 
@@ -107,7 +107,7 @@ SERVER_KEY = "server"
 #: The instance fields a patch may name — an ALLOW-LIST of fields that already have a validated
 #: runtime writer, and fail-closed by being one: the auth tokens, the bind address, the homes
 #: and the catalogs are sealed by absence, and so is any field `ServerConfig` gains later.
-#: `tests/test_configflow.py` pins the set to the apply route's `ServerPatch` model.
+#: `tests/engine/loop/test_configflow.py` pins the set to the apply route's `ServerPatch` model.
 SERVER_PATCH_FIELDS = frozenset({
     # the runtime knobs
     "sandbox", "max_concurrent_runs", "registry_rescan_s", "github_client_id",
@@ -130,7 +130,7 @@ MODEL_ROW_KEY = "model_row"
 #: does, and stays operator-only), so its leaves may be proposed — but not `name` or `model`,
 #: which identify the row, nor `fallbacks`, a routing chain: changing one of those replaces the
 #: model rather than adjusting it. Creation and deletion stay operator-only too.
-#: `tests/test_configflow.py` pins the set to the apply route's body model.
+#: `tests/engine/loop/test_configflow.py` pins the set to the apply route's body model.
 MODEL_ROW_PATCH_FIELDS = frozenset({
     "endpoint", "context_tokens", "temperature", "max_tokens",
     "multimodal", "audio", "video",

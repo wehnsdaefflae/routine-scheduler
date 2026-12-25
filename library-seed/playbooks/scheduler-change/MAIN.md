@@ -65,7 +65,7 @@ setup:
    refused and what it lets through.
 3. **Read `CLAUDE.md` and the one `docs/` page for the subsystem**, then only the modules it
    names. Note every ceiling the change will meet: the file-size cap and its ratchet
-   (`tests/size_ratchet.json`), the prompt budget (`tests/prompt_budget.json`), CLAUDE.md's
+   (`tests/policy/size_ratchet.json`), the prompt budget (`tests/engine/prompt/prompt_budget.json`), CLAUDE.md's
    own line cap, and the static export ratchet. A file at its ceiling needs the change paid for
    in the same file, or an extraction first.
 4. **Work in a worktree, never on main.** `git worktree add -b audit/<short-name>

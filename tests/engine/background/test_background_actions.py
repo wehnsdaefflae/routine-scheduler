@@ -1,0 +1,962 @@
+"""D118 phase 1 — a read or a fetch marked `background: true`."""
+
+import re
+import threading
+import time
+
+import pytest
+
+from ctx_builders import make_ctx
+from helpers import server_for, set_capabilities
+from rsched.core.actionkinds import BACKGROUNDABLE_KINDS, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import KIND_FIELDS, normalize_action, validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
+from scripted_endpoint import finish, util
+
+TS = "20260708-090000"
+
+
+# ---- the field ---------------------------------------------------------------------------------
+
+def test_background_is_declared_in_the_flat_action_schema():
+    """The engine validates and NORMALISES against ACTION_SCHEMA, which is
+    `additionalProperties: False` — an undeclared field is stripped with no error and no log
+    line, so the feature would silently never run."""
+    assert "background" in ACTION_SCHEMA["properties"]
+    assert ACTION_SCHEMA["properties"]["background"]["type"] == "boolean"
+
+
+@pytest.mark.parametrize("kind", BACKGROUNDABLE_KINDS)
+def test_every_backgroundable_kind_accepts_the_flag(kind):
+    assert "background" in KIND_FIELDS[kind][1], (
+        f"{kind} is in BACKGROUNDABLE_KINDS but KIND_FIELDS does not allow the field, so "
+        "validate_action would reject every use of it")
+
+
+@pytest.mark.parametrize("kind", [k for k in KINDS if k not in BACKGROUNDABLE_KINDS])
+def test_a_kind_that_may_not_defer_is_refused_with_the_reason(kind):
+    """Not merely rejected — rejected with a message that teaches the rule. And crucially NOT
+    silently stripped: the flag has to survive normalisation far enough for the validator to
+    see it, or the action runs SYNCHRONOUSLY while the model believes it was deferred."""
+    required, _ = KIND_FIELDS[kind]
+    action = {"say": "x", "kind": kind, "background": True}
+    for field in required:                      # a complete action: the strip path's own case
+        action[field] = 1 if field == "n" else "x"
+    if kind == "finish":
+        action["summary"] = "a summary long enough to pass the finish gate's length floor"
+    normalized = normalize_action(action)
+    assert normalized.get("background") is True, (
+        "the flag was dropped before validation — the silent reinterpretation this field "
+        "must never have")
+    problems = validate_action(normalized)
+    assert any("cannot run in the background" in p for p in problems), problems
+    assert any("only a read or a fetch may be deferred" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("kind", [k for k in KINDS if k not in BACKGROUNDABLE_KINDS])
+def test_the_refusal_is_said_once(kind):
+    """The generic stray-field complaint would say it a second time, in a list of thirty
+    allowed names that teaches nothing. One precise problem per problem."""
+    required, _ = KIND_FIELDS[kind]
+    action = {"say": "x", "kind": kind, "background": True}
+    for field in required:
+        action[field] = 1 if field == "n" else "x"
+    problems = validate_action(normalize_action(action))
+    assert not any("do not belong to kind=" in p for p in problems), problems
+
+
+def test_no_write_is_backgroundable():
+    """A later action must never read state a deferred write has not performed yet."""
+    assert not {"write_file", "edit_file", "memory_write", "delete", "move", "mkdir",
+                "write_util", "write_rule"} & set(BACKGROUNDABLE_KINDS)
+
+
+def test_the_control_kinds_are_not_backgroundable():
+    for kind in ("finish", "ask_user", "report", "child", "wait", "kill"):
+        assert kind not in BACKGROUNDABLE_KINDS
+
+
+def test_an_unflagged_action_is_unaffected():
+    assert validate_action(normalize_action(
+        {"say": "x", "kind": "write_file", "path": "p", "content": "c"})) == []
+    assert validate_action(normalize_action({"say": "x", "kind": "util", "name": "websearch"})) == []
+
+
+# ---- the behaviour, through a real run ---------------------------------------------------------
+
+def _server(routine_dir):
+    s = server_for(routine_dir)
+    set_capabilities(routine_dir, actions=["memory_read", "memory_write"])
+    return s
+
+
+def _slow_util(monkeypatch, seconds=0.4):
+    """Make `util` dispatch take real wall-clock, so "returned at once" is a measurable claim
+    rather than a hopeful one."""
+    import rsched.engine.actions.executor as executor_mod
+
+    def slow(action, ctx):
+        time.sleep(seconds)
+        return {"kind": "util", "name": action.get("name"), "exit": 0,
+                "stdout": f"slow result for {action.get('name')}", "stderr": ""}
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "util", slow)
+
+
+def test_a_flagged_action_returns_at_once_and_its_result_lands_later(
+        make_routine, scripted, monkeypatch):
+    """The whole feature in one run: turn 1 backgrounds a slow util and comes straight back,
+    turn 2 is taken while it runs, and the REAL observation is appended at a turn boundary
+    before the finish."""
+    _slow_util(monkeypatch, seconds=0.5)
+    d = make_routine(slug="bgr")
+    scripted([
+        {**util("websearch", args=["q"], say="Backgrounding a slow fetch."), "background": True},
+        util("list", say="Working while it runs."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    events, _ = read_events(run_dir / "transcript.jsonl")
+
+    assert status == "ok", status
+    obs = [e for e in events if e["type"] == "observation"]
+    started = [e for e in obs if e["payload"].get("started")]
+    assert len(started) == 1, obs
+    handle = started[0]["payload"]["handle"]
+    assert started[0]["payload"]["background"] is True
+    assert started[0]["turn"] == 1
+
+    landed = [e for e in obs if e["payload"].get("handle") == handle
+              and not e["payload"].get("started")]
+    assert len(landed) == 1, (
+        "the real observation never landed — a background result that vanishes is the "
+        "failure-visibility rule broken by design")
+    assert landed[0]["payload"]["started_turn"] == 1
+    assert landed[0]["turn"] > started[0]["turn"], (
+        "the real observation must be stamped with the turn that READS it, not the turn that "
+        "started the call — a boundary runs before the turn it opens is counted, so the naive "
+        "stamp records the result as arriving on the turn that started it")
+    assert "slow result for websearch" in str(landed[0]["payload"])
+
+
+def test_the_run_is_told_in_words_where_the_result_will_arrive(
+        make_routine, scripted, monkeypatch):
+    """The started observation is the only thing the model sees that turn; if it does not say
+    the result is coming and that re-running is wrong, the model re-runs the call."""
+    _slow_util(monkeypatch, seconds=0.1)
+    d = make_routine(slug="bgw")
+    scripted([
+        {**util("websearch", say="Backgrounding."), "background": True},
+        finish(summary="done" + " ." * 20),
+    ])
+    _status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    started = next(e for e in events
+                   if e["type"] == "observation" and e["payload"].get("started"))
+    assert started["payload"]["kind"] == "util"
+    assert started["payload"]["handle"].startswith("bg")
+
+
+def test_a_background_failure_is_delivered_not_swallowed(make_routine, scripted, monkeypatch):
+    """A handler that RAISES in the background becomes a readable observation, exactly as the
+    synchronous path's try/except makes one."""
+    import rsched.engine.actions.executor as executor_mod
+
+    def boom(_action, _ctx):
+        raise RuntimeError("the fetch exploded")
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "util", boom)
+    d = make_routine(slug="bgf")
+    scripted([
+        {**util("websearch", say="Backgrounding a doomed fetch."), "background": True},
+        util("list", say="Carrying on."),
+        finish(summary="done" + " ." * 20),
+    ])
+    _status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    landed = [e for e in events if e["type"] == "observation"
+              and e["payload"].get("background") and not e["payload"].get("started")]
+    assert landed, "the raising background call reported nothing at all"
+    assert "the fetch exploded" in str(landed[0]["payload"])
+    assert landed[0]["payload"].get("engine_error") is True
+
+
+def test_two_background_calls_both_land(make_routine, scripted, monkeypatch):
+    _slow_util(monkeypatch, seconds=0.2)
+    d = make_routine(slug="bg2")
+    scripted([
+        {**util("websearch", args=["a"], say="First."), "background": True},
+        {**util("websearch", args=["b"], say="Second."), "background": True},
+        util("list", say="Meanwhile."),
+        util("list", say="Still working."),
+        finish(summary="done" + " ." * 20),
+    ])
+    _status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    handles = {e["payload"]["handle"] for e in events if e["type"] == "observation"
+               and e["payload"].get("started")}
+    landed = {e["payload"]["handle"] for e in events if e["type"] == "observation"
+              and e["payload"].get("background") and not e["payload"].get("started")}
+    assert len(handles) == 2, handles
+    assert handles == landed, (handles, landed)
+
+
+def test_a_call_still_running_at_finish_is_named_in_the_summary(
+        make_routine, scripted, monkeypatch):
+    """A run that ends on a call it never read has LOST that work. The transcript records it
+    and the summary says it, because a reader of the result is the one person who can tell
+    whether it mattered."""
+    _slow_util(monkeypatch, seconds=8)
+    d = make_routine(slug="bgs")
+    scripted([
+        {**util("websearch", say="Backgrounding something slow."), "background": True},
+        finish(summary="done" + " ." * 20),
+    ])
+    _status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    result = (run_dir / "result.md").read_text(encoding="utf-8")
+    assert "still running at run end" in result, result[-600:]
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    abandoned = [e for e in events if e["type"] == "observation"
+                 and e["payload"].get("abandoned")]
+    assert abandoned, "an abandoned background call left no record"
+
+
+# ---- F633: the flag goes through the SAME per-kind routing the foreground goes through ---------
+#
+# `route.dispatch_action` took the background branch BEFORE `_route`, and `BackgroundCalls.start`
+# called `executor.dispatch` for every kind. Two of the eight backgroundable kinds are owned by
+# `_route` rather than by `executor.DISPATCH`, both because they need the D39 call-time secret
+# gate: `script` is absent from DISPATCH entirely (so a backgrounded one raised
+# `KeyError: 'script'` — reported from a live run, R2255) and `util` is present (so it RAN, with
+# the gate skipped). One is a crash and one is silent; the silent one is the serious one, because
+# an ergonomics flag relocated a security decision out of the user's reach.
+
+PROBE_SCRIPT = '''# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""probe — a trivial script for the background routing test.
+
+net: none
+fs: roots
+secrets: (none)
+"""
+print("probe ran")
+'''
+
+
+def test_the_background_runner_matches_the_foreground_routing_table():
+    """The unit statement of the defect: for every backgroundable kind, the callable the thread
+    uses must be the callable the synchronous path uses. `script` is the case that proves it —
+    `executor.DISPATCH` has no entry for it on purpose, because `_route` puts the secret gate in
+    front of it, so a runner that consults DISPATCH alone cannot run it at all."""
+    from rsched.engine.actions import executor, scriptcall
+    from rsched.engine.background import calls
+
+    assert "script" not in executor.DISPATCH, (
+        "DISPATCH gained a `script` entry — that fixes the crash and CEMENTS the gate bypass, "
+        "which is exactly why the table omits it; route through route._route instead")
+    assert calls.runner("script") is scriptcall.do_script
+    for kind in BACKGROUNDABLE_KINDS:
+        if kind == "script":
+            continue
+        assert calls.runner(kind) is executor.dispatch, kind
+        # D290: an alias RUNS AS the util call it spells, so DISPATCH must hold what it BECOMES
+        runs_as = normalize_action({"say": "x", "kind": kind, "args": ["q"]})["kind"]
+        assert runs_as in executor.DISPATCH, f"{kind} is backgroundable and runs as {runs_as!r} — not in DISPATCH and no runner of its own: it would raise KeyError the moment a run backgrounds it"
+
+
+# ---- NO concurrency cap (D118 phase 4; D166 answered (c) unbounded) ---------------------------
+
+def test_there_is_no_concurrency_cap():
+    """D166 asked how many background calls one run may hold in flight and the operator answered
+    **(c) unbounded**: "simplest, and the run's own turn budget is already the practical limit".
+    """
+    from rsched.engine.background import calls
+
+    assert not hasattr(calls, "MAX_CONCURRENT"), (
+        "MAX_CONCURRENT is back: D166 chose unbounded, and a constant here is the cap "
+        "returning as a 'tuning knob'")
+    assert not hasattr(calls, "refuse_at_capacity"), (
+        "the capacity refusal is back; D166's answer leaves nothing to refuse")
+
+
+def test_nothing_in_dispatch_refuses_a_background_call_for_capacity():
+    """The constant's absence is not enough — a cap could be reintroduced inline at the dispatch
+    seam. `dispatch_action` is where the cap was read (ahead of the secret gate), so that is
+    where this is checked: the only pre-start decisions a flagged call now meets are the vision
+    steer and the call-time secret gate, both of which are about the call itself and not about
+    how many others are running."""
+    import ast
+    import inspect
+    import textwrap
+
+    from rsched.engine.actions import route
+
+    # The CALL SITES, not the source text: a substring search over this module compares its
+    # explanatory comment blocks and passes or fails for the wrong reason.
+    tree = ast.parse(textwrap.dedent(inspect.getsource(route.dispatch_action)))
+    names = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+             for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert "refuse_at_capacity" not in names, (
+        "the concurrency cap is wired into dispatch again; D166 chose unbounded")
+    assert "_gate_for_background" in names, (
+        "the call-time secret gate must still run on the starting turn (F633) — removing the "
+        "cap may not take the gate with it")
+
+
+def test_six_concurrent_background_calls_all_start_and_all_deliver(
+        make_routine, scripted, monkeypatch):
+    """D166's answer, through a real run. Six slow calls are flagged back to back, well past the
+    cap of three that 0.392.0 shipped: every one of them STARTS with its own handle, none is
+    refused, and every one DELIVERS its observation at a later boundary.
+    """
+    _slow_util(monkeypatch, seconds=1.0)
+    d = make_routine(slug="bgnocap")
+    letters = ["a", "b", "c", "d", "e", "f"]
+    scripted([
+        *({**util("websearch", args=[x], say=f"Backgrounding {x}."), "background": True}
+          for x in letters),
+        util("list", say="Letting them land."),
+        util("list", say="Still letting them land."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    obs = [e for e in events if e["type"] == "observation"]
+
+    started = [e["payload"] for e in obs if e["payload"].get("started")]
+    assert len(started) == len(letters), (
+        f"all {len(letters)} flagged calls must start — D166 chose unbounded; got "
+        f"{len(started)}: {[p.get('handle') for p in started]}")
+    assert len({p["handle"] for p in started}) == len(letters), (
+        f"handles collided: {[p.get('handle') for p in started]}")
+    assert not [e for e in obs if e["payload"].get("at_capacity")
+                or e["payload"].get("rejected")], (
+        f"a flagged call was refused: {[e['payload'] for e in obs if e['payload'].get('rejected')]}")
+
+    delivered = {e["payload"]["handle"] for e in obs
+                 if e["payload"].get("background") and e["payload"].get("handle")
+                 and not e["payload"].get("started")}
+    assert delivered == {p["handle"] for p in started}, (
+        f"started {len(started)} calls but only {len(delivered)} delivered — an unbounded "
+        f"fan-out whose results never arrive is not what unbounded means: {delivered}")
+
+
+def test_a_backgroundable_refusal_renders_without_reading_a_result_field():
+    """The regression the capacity refusal paid for on its first run, kept as a guard after the
+    refusal itself was removed (F650 / D166 = unbounded).
+    """
+    from rsched.engine.observations.render import format_observation
+
+    refusal = {"kind": "util", "background": True, "rejected": True,
+               "reason": "REFUSED, nothing was started: a stand-in for any pre-dispatch "
+                         "refusal of a flagged call."}
+    text = format_observation(refusal)
+    assert "REFUSED" in text, text
+    assert "nothing was started" in text, text
+
+
+# ---- budget accounting (D118 phase 4, decided D167) -------------------------------------------
+
+def test_the_parking_key_and_the_thread_name_are_one_constant():
+    """The two halves of the deferral agree on a STRING, and nothing else binds them: the
+    handler that books knows nothing about being backgrounded, so the only thing that can tell
+    is the thread's name. If `BackgroundCalls.start` ever names its threads differently from what
+    `run_context.background_parking_key` reads, every background booking silently goes back to
+    racing mid-turn folds — no error, just a budget that is wrong again."""
+    from rsched.engine.background import calls
+    from rsched.engine.loop.run_context import BACKGROUND_THREAD_PREFIX, background_parking_key
+
+    assert calls.booking.parking_key("bg7") == f"{BACKGROUND_THREAD_PREFIX}bg7"
+    assert background_parking_key() is None, "the main thread must never park its spend"
+
+    seen: list[str | None] = []
+    t = threading.Thread(target=lambda: seen.append(background_parking_key()),
+                         name=calls.booking.parking_key("bg7"))
+    t.start()
+    t.join()
+    assert seen == [f"{BACKGROUND_THREAD_PREFIX}bg7"], seen
+
+
+def test_booking_parks_a_background_threads_spend_rather_than_folding_it(tmp_path):
+    """D167's parking half, over a REAL context. This test was once about `RunContext.__new__` — a context built WITHOUT the dataclass initialiser, which made `add_usage` read a lock attribute that did not exist — and the engine answered it with two accessors that defaulted `_usage_lock` and `_deferred_usage` into existence on first use. F1063 step 3 deleted both: the idiom they served was a TEST idiom (nine sites, none in src/), `tests/support/ctx_builders.make_ctx` replaces it with a real context, and the dataclass's own defaults are what booking needs. What is pinned here is the behaviour, not the workaround."""
+    ctx = make_ctx(tmp_path)
+    ctx.add_usage({"in": 7, "out": 3})
+    assert ctx.usage == {"in": 7, "out": 3}, ctx.usage
+
+    # …and the parking half: a background thread booking onto that same context must PARK
+    # under its thread name rather than fold in, so the collector books it at the boundary.
+    def park():
+        ctx.add_usage({"in": 11, "out": 0})
+
+    t = threading.Thread(target=park, name="background-bg1")
+    t.start()
+    t.join()
+    assert ctx.usage == {"in": 7, "out": 3}, "a background thread's spend folded in directly"
+    assert ctx.take_deferred_usage("background-bg1") == {"in": 11}, ctx._deferred_usage
+
+
+def test_a_background_threads_spend_is_parked_and_booked_once_on_collection(
+        make_routine, scripted, monkeypatch):
+    """D167: "book tokens on collection". A handler booking from the thread folds into a shared
+    dict mid-turn, so the number a turn's budget check reads depends on thread timing. Here a
+    backgrounded call spends tokens through the ordinary `ctx.add_usage` path; the meter must
+    not move while it runs, and must move by exactly that much once the result is collected."""
+    import rsched.engine.actions.executor as executor_mod
+
+    meter_while_running: list[int] = []
+    may_spend, spent, may_land = threading.Event(), threading.Event(), threading.Event()
+    background_threads: list[threading.Thread] = []
+
+    def spender(action, ctx):
+        # Exactly what a backgrounded model call does: it books through add_usage from
+        # inside the thread, knowing nothing about being backgrounded.
+        background_threads.append(threading.current_thread())
+        assert may_spend.wait(30), "the first look never happened"
+        ctx.add_usage({"in": 700, "out": 300})
+        spent.set()
+        assert may_land.wait(30), "the second look never happened"
+        return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "spent",
+                "stderr": ""}
+
+    def watcher(action, ctx):
+        # The looks drive the call, so each turn boundary finds it in a known state: the one
+        # after the first look finds it spent and still running, the one after the second finds
+        # its thread ended (what `Pending.done` reads) and collects it.
+        meter_while_running.append(int(ctx.meter()["tokens"]))
+        if len(meter_while_running) == 1:
+            may_spend.set()
+            assert spent.wait(30), "the background call never spent"
+        elif len(meter_while_running) == 2:
+            may_land.set()
+            background_threads[0].join(30)
+            assert not background_threads[0].is_alive(), "the background call never landed"
+        return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "watched",
+                "stderr": ""}
+
+    def dispatch(action, ctx):
+        return (spender if action.get("args") else watcher)(action, ctx)
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "util", dispatch)
+    d = make_routine(slug="bgbook")
+    scripted([
+        {**util("websearch", args=["pay"], say="Backgrounding a spending call."),
+         "background": True},
+        util("list", say="Looking at the meter while it runs."),
+        util("list", say="Looking again, while it still runs."),
+        util("list", say="Looking after it has landed."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+
+    # DELTAS, not absolute readings: the run's own turns are model calls and spend tokens too,
+    # so the meter is never at zero (measured: the harness alone moves it ~15 per turn). The
+    # claim is that the 1000 appears at ONE boundary and not before it.
+    assert len(meter_while_running) == 3, meter_while_running
+    first, second, third = meter_while_running
+    assert second - first < 1000, (
+        "the background call's tokens reached the meter MID-FLIGHT — they must be parked until "
+        f"collection, or a turn's budget check depends on thread timing: {meter_while_running}")
+    assert third - second >= 1000, (
+        "the background call's 1000 tokens never booked across the boundary that collected it "
+        f"— spend no budget ever sees is worse than spend booked late: {meter_while_running}")
+
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    booked = [e["payload"]["usage_booked"] for e in events if e["type"] == "observation"
+              and e["payload"].get("usage_booked")]
+    assert booked == [{"in": 700, "out": 300}], (
+        f"the booked spend must be recorded beside the call that caused it, once: {booked}")
+
+
+def test_an_abandoned_background_calls_spend_still_books(make_routine, scripted, monkeypatch):
+    """The tokens were spent at the provider whether or not this run ever read the answer.
+    Charging only the calls that LANDED would make "background it and finish" the cheapest way
+    to spend money the budget never sees."""
+    import rsched.engine.actions.executor as executor_mod
+
+    def spend_then_hang(action, ctx):
+        ctx.add_usage({"in": 500, "out": 100})
+        time.sleep(30)          # still running when the run finishes
+        return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "late",
+                "stderr": ""}
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "util", spend_then_hang)
+    d = make_routine(slug="bgabandon")
+    scripted([
+        {**util("websearch", args=["x"], say="Backgrounding."), "background": True},
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    abandoned = [e["payload"] for e in events if e["type"] == "observation"
+                 and e["payload"].get("abandoned")]
+    assert abandoned, "the still-running call was not recorded as abandoned at all"
+    assert abandoned[0].get("usage_booked") == {"in": 500, "out": 100}, (
+        "an abandoned background call's already-spent tokens were never booked: "
+        f"{abandoned[0]}")
+
+
+def test_a_background_calls_wall_clock_is_the_runs_own_wall_clock(make_routine, scripted,
+                                                                  monkeypatch):
+    """D167's second half: "count a background call's wall-clock against the run's wall-clock
+    budget, so twenty parallel fetches cannot outrun a 240-minute ceiling". The run's clock is
+    REAL elapsed time (`meter()["wall_clock"]` = elapsed_s/60), so a background call cannot buy
+    extra clock — it is not bookkeeping but a property, and this pins it: time passing inside a
+    background call shows up in the meter the next turn reads."""
+    import rsched.engine.actions.executor as executor_mod
+
+    clocks: list[float] = []
+
+    def dispatch(action, ctx):
+        if action.get("args"):
+            time.sleep(0.6)
+        else:
+            clocks.append(float(ctx.meter()["wall_clock"]))
+        return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "ok",
+                "stderr": ""}
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "util", dispatch)
+    d = make_routine(slug="bgclock")
+    scripted([
+        util("list", say="Clock at the start."),
+        {**util("websearch", args=["slow"], say="Backgrounding a slow call."),
+         "background": True},
+        util("list", say="Clock after it landed."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, _run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    assert len(clocks) == 2, clocks
+    assert clocks[1] > clocks[0], (
+        "wall clock did not advance across a background call — the run's clock must be real "
+        f"elapsed time, or parallel fetches outrun the ceiling: {clocks}")
+
+
+def test_every_add_usage_in_the_engine_goes_through_the_one_booking_point():
+    """The structural guard: a per-handler deferral is edits the NEXT handler to book forgets,
+    and a model call is now a UTIL call whose spend arrives via `engine/actions/utilspend.py` here."""
+    import pathlib
+
+    import rsched.engine.loop.run_context as rc_mod
+
+    # What is forbidden is folding into the RUN's usage from outside `add_usage` — not folding
+    # at all: `engine/models/completion.py` and `engine/loop/history.py` legitimately fold into their
+    # OWN local totals (a per-completion sum, a replayed-leg total), which no budget reads and
+    # no background thread touches. The claim is about the destination, so it reads that alone.
+    package = pathlib.Path(rc_mod.__file__).parents[2]
+    offenders = []
+    for path in sorted(package.rglob("*.py")):
+        if path.name == "run_context.py":
+            continue
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"fold_usage\([^,]*\.usage\b", line):   # its first argument: where to
+                offenders.append(f"{path.name}:{i}: {line.strip()}")
+    assert not offenders, (
+        "something folds into a run's usage outside RunContext.add_usage — background spend "
+        f"would bypass the parking that D167 requires: {offenders}")
+    # And the positive half: the one booking point really does consult the parking key, so a
+    # future edit cannot keep the name and drop the deferral.
+    import inspect
+
+    src = inspect.getsource(rc_mod.RunContext.add_usage)
+    assert "background_parking_key" in src, (
+        "RunContext.add_usage no longer asks whether it is on a background thread — every "
+        "backgrounded call's spend is folding mid-turn again (D167)")
+
+
+def test_every_kind_route_owns_is_gated_before_it_may_be_backgrounded():
+    """The structural guard. `_route` owns a branch for a kind only where something must happen
+    BEFORE the executor sees it; for `util` and `script` that something is the D39 call-time
+    secret gate, which a background thread cannot run (it files a BLOCKING ask and a thread has
+    no turn to block on). So every backgroundable kind that `_route` gates must also appear in
+    `_SECRET_GATES` — otherwise the flag is a way around the gate."""
+    from rsched.engine.actions import route
+
+    assert set(route._SECRET_GATES) == {"util", "script"}
+    for kind, gate in route._SECRET_GATES.items():
+        assert kind in BACKGROUNDABLE_KINDS, kind
+        assert gate is not None
+
+
+def test_a_backgrounded_script_actually_runs(make_routine, scripted, monkeypatch):
+    """The live crash, through a real run: `script` + `background: true` used to raise
+    `KeyError: 'script'` inside the thread, which the run read as an engine error instead of its
+    result. It must now land the script's real output."""
+    d = make_routine(slug="bgsc")
+    (d / "scripts").mkdir(exist_ok=True)
+    (d / "scripts" / "probe.py").write_text(PROBE_SCRIPT, encoding="utf-8")
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
+                        lambda rd, name, args, **kw: (0, "probe ran", ""))
+    scripted([
+        {"say": "Backgrounding my own helper.", "kind": "script", "name": "probe",
+         "background": True},
+        util("list", say="Working while it runs."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    obs = [e for e in events if e["type"] == "observation"]
+    started = [e for e in obs if e["payload"].get("started")]
+    assert len(started) == 1 and started[0]["payload"]["kind"] == "script", obs
+    handle = started[0]["payload"]["handle"]
+    landed = [e for e in obs if e["payload"].get("handle") == handle
+              and not e["payload"].get("started")]
+    assert len(landed) == 1, "the backgrounded script's result never landed"
+    assert landed[0]["payload"].get("engine_error") is not True, (
+        f"the backgrounded script raised instead of running: {landed[0]['payload']}")
+    assert landed[0]["payload"]["stdout"] == "probe ran"
+    assert landed[0]["payload"]["exit"] == 0
+
+
+# ---- cancellation (D118 phase 4, decided D176 option (a)) --------------------------------------
+
+def test_kill_declares_the_handle_field_in_the_flat_action_schema():
+    """D176 option (a) is "a NEW `handle` field on `kill`", and a sub-field the flat
+    ACTION_SCHEMA does not declare is stripped in SILENCE (`additionalProperties: False`) —
+    the way two earlier action fields shipped doing nothing. So the declaration is the first
+    claim, before any behaviour."""
+    assert "handle" in ACTION_SCHEMA["properties"], (
+        "`kill` cannot address a background call: the field is undeclared, so normalisation "
+        "strips it and every handle-addressed kill reaches the route as a bare kill")
+    assert ACTION_SCHEMA["properties"]["handle"]["type"] == "string"
+    assert "handle" in KIND_FIELDS["kill"][1]
+
+
+def test_the_handle_fields_own_description_states_the_delivery_not_work_ceiling():
+    """The operator's hand-off demanded this in these terms: "state the delivery-not-work
+    limitation in the field's own schema description so a caller cannot read it as a
+    cancellation". The field description IS the only documentation a run gets at the moment it
+    decides to cancel — a ceiling recorded only in docs/ is a ceiling the caller never meets.
+    """
+    text = ACTION_SCHEMA["properties"]["handle"]["description"].lower()
+    assert "not the work" in text or "never" in text, text
+    assert "spen" in text or "book" in text, (
+        f"the description does not say the spend still books, so a run could read "
+        f"cancellation as a refund: {text}")
+    assert "bg1" in text, "the description does not show the handle's shape"
+
+
+def test_a_kill_addresses_exactly_one_namespace():
+    """Two namespaces stay two namespaces (D176's whole point), so the pair is checked
+    semantically: `n` alone and `handle` alone are valid, neither and both are refused with a
+    message naming what to drop. `n` could not be REQUIRED any more, which is exactly why this
+    check has to exist — without it a handle-less, n-less kill would reach
+    `loop.subruns.kill(action["n"])` and raise KeyError."""
+    assert validate_action(normalize_action({"say": "x", "kind": "kill", "n": 1})) == []
+    assert validate_action(normalize_action(
+        {"say": "x", "kind": "kill", "handle": "bg1"})) == []
+
+    both = validate_action(normalize_action(
+        {"say": "x", "kind": "kill", "n": 1, "handle": "bg1"}))
+    assert any("never both" in p for p in both), both
+
+    neither = validate_action(normalize_action({"say": "x", "kind": "kill"}))
+    assert any("'handle'" in p and "'n'" in p for p in neither), neither
+
+
+def test_a_cancellation_renders_without_reading_the_sub_workflow_number():
+    """The `kill` renderer reads `obs['n']` on every branch below the error one, and a
+    background cancellation carries a string handle and NO `n`. Rendering it there raises
+    `KeyError: 'n'`, which kills the turn AND every later resume (a resume re-renders each
+    stored observation) — the exact failure the capacity refusal paid for on its first run."""
+    from rsched.engine.observations.render import format_observation
+
+    text = format_observation({
+        "kind": "kill", "handle": "bg2", "cancelled": True, "background_kind": "util",
+        "brief": "websearch", "had_landed": False, "in_flight": [],
+        "note": "`bg2` will NOT deliver its observation and its slot is free."})
+    assert "bg2" in text, text
+    assert "kill" in text.lower(), text
+
+
+def test_cancelling_a_handle_that_is_not_in_flight_teaches_the_valid_ones(
+        make_routine, scripted, monkeypatch):
+    """An addressing mistake is correctable, so it is an `error` observation naming what IS in
+    flight — the shape `subruns.kill` gives an unknown sub-workflow number. The common case is a
+    run holding a handle whose call already LANDED: it came from a started observation and still
+    looks live, so the message names that reading first."""
+    _slow_util(monkeypatch, seconds=2.0)
+    d = make_routine(slug="bgcancelmiss")
+    scripted([
+        {**util("websearch", args=["a"], say="Backgrounding one."), "background": True},
+        {"say": "Cancelling a handle I never started.", "kind": "kill", "handle": "bg9"},
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    err = next(e["payload"] for e in events if e["type"] == "observation"
+               and e["payload"].get("kind") == "kill" and e["payload"].get("error"))
+    assert "bg9" in err["error"], err
+    assert "bg1" in err["error"], (
+        f"the error does not name the handle that IS in flight, so the run cannot correct "
+        f"its own addressing: {err['error']}")
+
+
+def test_a_cancelled_call_leaves_the_live_list_and_delivers_no_observation(
+        make_routine, scripted, monkeypatch):
+    """The feature, through a real run, in the terms the decision allows it to claim."""
+    _slow_util(monkeypatch, seconds=3.0)
+    d = make_routine(slug="bgcancel")
+    scripted([
+        {**util("websearch", args=["a"], say="One."), "background": True},
+        {**util("websearch", args=["b"], say="Two."), "background": True},
+        {**util("websearch", args=["c"], say="Three."), "background": True},
+        {"say": "I no longer need the second result.", "kind": "kill", "handle": "bg2"},
+        {**util("websearch", args=["d"], say="And one more, after the cancel."),
+         "background": True},
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    obs = [e for e in events if e["type"] == "observation"]
+
+    cancels = [e["payload"] for e in obs
+               if e["payload"].get("kind") == "kill" and e["payload"].get("cancelled")]
+    assert len(cancels) == 1, f"the cancellation did not happen: {obs}"
+    assert cancels[0]["handle"] == "bg2"
+    assert "bg2" not in cancels[0]["in_flight"], (
+        "the cancelled handle is still on the live list, which `collect` reads at every "
+        f"boundary — it would deliver after all: {cancels[0]['in_flight']}")
+
+    assert len([e for e in obs if e["payload"].get("started")]) == 4, (
+        "all four flagged calls should have STARTED — nothing is refused for capacity")
+
+    delivered = [e["payload"] for e in obs
+                 if e["payload"].get("background") and e["payload"].get("handle") == "bg2"
+                 and not e["payload"].get("started")]
+    assert all(p.get("cancelled") for p in delivered), (
+        f"a cancelled call delivered its observation anyway: {delivered}")
+
+
+def test_a_cancelled_call_is_recorded_as_its_own_loss_not_as_an_abandonment(
+        make_routine, scripted, monkeypatch):
+    """Two losses with different causes must not fold into one key. `abandoned` means the run
+    ran out of turns; `cancelled` means the run CHOSE to drop the result. A surface that could
+    not tell them apart would read every deliberate drop as a run that overran — and the record
+    is the only place anyone can ever see which it was."""
+    _slow_util(monkeypatch, seconds=3.0)
+    d = make_routine(slug="bgcancelrec")
+    scripted([
+        {**util("websearch", args=["a"], say="One."), "background": True},
+        {"say": "Dropping it.", "kind": "kill", "handle": "bg1"},
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    # `background: true` is what separates the CALL's record from the kill ACTION's own
+    # observation: both name the handle, and only the call's record carries the background
+    # framing, its `started_turn` and its booked spend — the shape `collect` and `settle`
+    # write, so one reader folds all three fates of a handle.
+    recorded = [e["payload"] for e in events if e["type"] == "observation"
+                and e["payload"].get("handle") == "bg1"
+                and e["payload"].get("background")
+                and not e["payload"].get("started")]
+    assert len(recorded) == 1, (
+        f"the cancelled call left no record, so nobody reading the run afterwards can tell "
+        f"the work happened and the answer was dropped: {recorded}")
+    assert recorded[0].get("cancelled") is True
+    assert recorded[0].get("abandoned") is not True, (
+        "a cancellation recorded as an abandonment loses the one thing the record is for: "
+        "whether the run chose this or ran out of turns")
+    assert recorded[0].get("started_turn") == 1
+
+
+def test_cancelling_frees_the_slot_without_settle_having_to_mop_up(
+        make_routine, scripted, monkeypatch):
+    """A cancelled call must leave the live list AT ONCE, not at run end: `collect` reads that
+    list at every boundary, so a Pending still in it would deliver its result the moment the
+    thread finished — the one thing cancellation promises will not happen. The cancelled handle
+    therefore appears in NO summary line about what the run never read."""
+    _slow_util(monkeypatch, seconds=0.3)
+    d = make_routine(slug="bgcancelsettle")
+    scripted([
+        {**util("websearch", args=["a"], say="One."), "background": True},
+        {"say": "Dropping it before it lands.", "kind": "kill", "handle": "bg1"},
+        util("list", say="A turn that gives the thread time to finish."),
+        util("list", say="And another."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    landed = [e["payload"] for e in events if e["type"] == "observation"
+              and e["payload"].get("handle") == "bg1"
+              and not e["payload"].get("started")
+              and not e["payload"].get("cancelled")]
+    assert landed == [], (
+        f"the cancelled call's result was delivered or recorded as unread after all — it was "
+        f"still in the live list when its thread finished: {landed}")
+
+
+# ---- cancellation stops the WORK where it can (the operator's 0.404.0 correction) -------------
+
+def test_the_stoppable_kinds_are_exactly_the_subprocess_ones():
+    """The asymmetry has one source of truth, and it is not a guess: `util`, `script` and `shell`
+    are the kinds `process.run_jailed` runs, and it is the only place in the engine that polls a
+    cancel check inside a wait and ends a process group. Every other backgroundable kind runs
+    inside the interpreter, where Python offers no interruption point."""
+    from rsched.engine.background.calls import STOPPABLE_KINDS
+
+    assert set(STOPPABLE_KINDS) == {"util", "script", "shell"}
+    assert set(STOPPABLE_KINDS) <= set(BACKGROUNDABLE_KINDS), (
+        "a kind that cannot be backgrounded cannot be cancelled either")
+    # The reads: in-interpreter since D288 (websearch/code_search SPELL a util call, D290).
+    for kind in ("read_file", "view_image", "memory_read", "read_rule"):
+        assert kind not in STOPPABLE_KINDS, (
+            f"{kind} runs in the interpreter — claiming its work can be stopped would be the "
+            "same overclaim in the other direction")
+
+
+def test_the_handle_field_states_both_promises_not_one_ceiling():
+    """0.404.0's description said "it stops the DELIVERY, not the work" for every kind. The
+    operator read that and said: *that sounds like a detach, not like a kill* — correctly, because
+    for the three kinds worth cancelling (a ten-minute test run reaches the host through `shell` or
+    `script`, never through a read) the engine CAN stop the work. The field is the only
+    documentation a run meets at the moment it decides, so it carries both cases."""
+    text = ACTION_SCHEMA["properties"]["handle"]["description"]
+    low = text.lower()
+    assert "terminated" in low or "process group" in low, (
+        f"the field does not say the work can actually stop: {text}")
+    assert "shell" in low and "script" in low, "it must name which kinds stop"
+    assert "interpreter" in low or "interrupt" in low, (
+        "and which kinds cannot, or the claim flips from understated to overstated")
+    assert "spen" in low or "book" in low, "the spend still books, both ways"
+
+
+def test_cancelling_a_backgrounded_shell_actually_kills_the_subprocess(
+        make_routine, scripted, monkeypatch):
+    """THE claim. A backgrounded `shell` sleeping far past the run's end is cancelled, and the
+    process it started is GONE — not merely undelivered.
+    """
+    import os
+    import signal as sig
+
+    # The turns must be SLOWER than the subprocess takes to SPAWN, or the run ends before bash
+    # has written its pid and the test proves nothing about stopping (measured: a 0.46 s run).
+    _slow_util(monkeypatch, seconds=0.8)
+    d = make_routine(slug="bgkillshell")
+    pidfile = d / "state" / "bg.pid"
+    donefile = d / "state" / "bg.done"
+    cmd = (f"echo $$ > {pidfile}; sleep 120; echo finished > {donefile}")
+
+    scripted([
+        {"say": "Backgrounding a long shell command.", "kind": "shell",
+         "command": cmd, "timeout_s": 300, "background": True},
+        util("list", say="Letting it start."),
+        util("list", say="Still letting it start."),
+        {"say": "I no longer need it — stop it.", "kind": "kill", "handle": "bg1"},
+        util("list", say="Giving the group a moment to die."),
+        util("list", say="And another."),
+        finish(summary="done" + " ." * 20),
+    ])
+    server = _server(d)
+    set_capabilities(d, actions=["shell", "memory_read", "memory_write"])
+    status, run_dir = run_routine(d, server, run_ts=TS)
+    assert status == "ok", status
+
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    cancels = [e["payload"] for e in events if e["type"] == "observation"
+               and e["payload"].get("kind") == "kill" and e["payload"].get("cancelled")]
+    assert len(cancels) == 1, f"the cancellation did not happen: {cancels}"
+    assert cancels[0]["stopped_work"] is True, (
+        "a backgrounded shell is a subprocess — its cancellation must claim, and be, a real stop")
+
+    assert pidfile.exists(), "the command never started, so this test proves nothing"
+    pid = int(pidfile.read_text().strip())
+    # The group is SIGTERMed inside run_jailed's wait; give the kernel a moment either way.
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        try:
+            os.kill(pid, sig.SIGKILL)       # never leave a 120 s sleeper behind
+        except ProcessLookupError:
+            pass
+        pytest.fail(f"pid {pid} is STILL ALIVE after the cancel — the work was not stopped, "
+                    "which is exactly the detach-wearing-a-kill's-name the operator named")
+    assert not donefile.exists(), (
+        "the command ran to completion anyway — it was undelivered, not stopped")
+
+
+def test_cancelling_an_in_interpreter_call_stops_only_the_delivery_and_says_so(
+        make_routine, scripted, monkeypatch):
+    """The other half, and it must NOT overclaim: a READ runs in the interpreter, which Python
+    cannot interrupt, so the cancel drops the result and says so, claiming no stop."""
+    import rsched.engine.actions.executor as executor_mod
+    ran: list[str] = []
+    finished = threading.Event()
+
+    def slow_read(action, ctx):
+        time.sleep(0.5)
+        ran.append(str(action.get("path")))
+        finished.set()
+        return {"kind": "read_file", "path": action.get("path"), "content": "nobody reads it"}
+
+    monkeypatch.setitem(executor_mod.DISPATCH, "read_file", slow_read)
+    d = make_routine(slug="bgkillread")
+    (d / "state" / "slow.md").write_text("slow", encoding="utf-8")
+    scripted([
+        {"say": "Backgrounding a slow read.", "kind": "read_file", "path": "state/slow.md",
+         "background": True},
+        {"say": "Dropping it.", "kind": "kill", "handle": "bg1"},
+        util("list", say="A turn while it finishes unread."),
+        util("list", say="And another."),
+        finish(summary="done" + " ." * 20),
+    ])
+    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    assert status == "ok", status
+
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    cancel = next(e["payload"] for e in events if e["type"] == "observation"
+                  and e["payload"].get("kind") == "kill" and e["payload"].get("cancelled"))
+    assert cancel["stopped_work"] is False, (
+        "an in-interpreter call's work cannot be stopped — claiming it was would be the same "
+        "overclaim as 0.404.0's, pointing the other way")
+    assert finished.wait(10) and ran, "it never ran (an EVENT: the turns can finish first)"
+    # …and the result still never reached the run
+    delivered = [e for e in events if e["type"] == "observation"
+                 and e["payload"].get("handle") == "bg1"
+                 and e["payload"].get("background")
+                 and not e["payload"].get("started")
+                 and not e["payload"].get("cancelled")]
+    assert delivered == [], f"a cancelled read delivered its observation anyway: {delivered}"
+
+
+def test_the_cancel_check_is_keyed_by_handle_not_by_the_turn_that_started_it():
+    """Why this was unreachable until now, pinned so it cannot regress."""
+    import threading as th
+
+    from rsched.engine.loop.control import cancelled_for_turn
+
+    stop = th.Event()
+
+    class Ctx:
+        background_stop = staticmethod(stop.is_set)
+        turn = 7
+        root_run_dir = None
+
+    check = cancelled_for_turn(Ctx())
+    assert check() is False
+    stop.set()
+    assert check() is True, (
+        "the per-handle stop is not consulted, so a background subprocess can never be reached")
+
+    class TurnOnlyCtx:
+        turn = 7
+        root_run_dir = None
+
+    # no run dir and no handle: never cancelled, the way `_never_aborted` answers for the abort
+    assert cancelled_for_turn(TurnOnlyCtx())() is False

@@ -12,9 +12,9 @@ from . import trace_store
 router = APIRouter(tags=["traces"])
 
 #: The kinds the browser may write; any other is dropped, so the store never grows a kind nobody
-#: reads. Held equal to what `static/` emits (tests/test_trace_kinds_agree.py): a kind missing
-#: here loses its rows with a 200. `run-question` records when a blocking question reached the
-#: surface the operator reads, which the question's own record cannot tell.
+#: reads. Held equal to what `static/` emits (tests/web/diagnostics/test_trace_kinds_agree.py): a
+#: kind missing here loses its rows with a 200. `run-question` records when a blocking question
+#: reached the surface the operator reads, which the question's own record cannot tell.
 KINDS = ("nav", "click", "submit", "error", "reconnect", "freeze", "slow", "load",
          "run-question", "render")
 MAX_BATCH = 100

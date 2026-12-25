@@ -30,7 +30,7 @@ The directory holds TWO record shapes and each has exactly one writer:
 `msg-*.json` → `messages/inbox.file_message`, `answer-<qid>.json` → `messages/answerfile.write`
 (D143). They are separate writers on purpose — the message seam validates `via` against the
 closed `VIAS` set and produces freight a drain consumes, while an answer has no delivery
-policy and must never buy a run (docs/triggers.md) — and `tests/test_policy_inbox_writer.py`
+policy and must never buy a run (docs/triggers.md) — and `tests/policy/test_policy_inbox_writer.py`
 allow-lists exactly those two, with the invariants each holds as the stated reason. A third
 direct write into an `inbox/` is a test failure naming the seam to call, so a new shape in
 that directory is a design decision somebody has to write down rather than a filename
@@ -150,7 +150,7 @@ results) and delivered reports alike, because the inbox file IS the delivery veh
   `messages/inbox.rewrite_message`, which checks and writes under the drain's own lock
   (`inbox/.lock`): an `atomic_write` re-CREATES a missing path, so a drain landing between a
   separate check and the write re-queued the consumed message and the run received the edit
-  twice. `tests/test_policy_inbox_writer.py` fails on a write to a `queued_message` path.
+  twice. `tests/policy/test_policy_inbox_writer.py` fails on a write to a `queued_message` path.
 
 **Outbox — retraction, nothing else.** Outbox rows are derived from the append-only report
 ledger (`.control/reports.jsonl`, docs/items.md), and a report is the RUN's utterance: the

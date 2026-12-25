@@ -85,7 +85,7 @@ UI_SERIAL_FLOOR_S = 2100
 #: would otherwise hold the gate lock for the whole detached deadline. It clears the slowest
 #: healthy stage with room, and a stage ended by it still reports what its ledger holds.
 STAGE_CEILING_S = 1800
-#: The longest prelude a stage may be granted. `tests/memgate.py`'s memory wait is the
+#: The longest prelude a stage may be granted. `tests/support/memgate.py`'s memory wait is the
 #: prelude's largest term; a session still not testing after it is waiting on something this
 #: gate should report rather than fund.
 MEM_WAIT_CEILING_S = 1200
@@ -448,7 +448,7 @@ def _verify_tree(root, env, python):
 def _launch_preflight(root, env, evidence, stamp, python):
     """Prove the suite's own browser launches, where the browser stage will run it.
 
-    The browser is acquired THE SUITE'S OWN WAY (`tests/browsersource.acquire`), which falls
+    The browser is acquired THE SUITE'S OWN WAY (`tests/support/browsersource.acquire`), which falls
     back to the newest installed build: a preflight that cannot start a browser the stage then
     starts fine is a false red, the one thing a preflight must never produce.
     """

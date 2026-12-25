@@ -151,6 +151,6 @@ layer's call out of the playground seam, delete the flag check, and give it real
 
 `src/rsched/playground/` — `stores.py` (the four libraries as conditions), `scoring.py` (the
 lexical backend), `features.py` (the experiments and their config), `runtime.py` (the one
-function the engine calls). `tests/test_playground.py` holds the tests — whose first concern is
-that a production run is unchanged — and `tests/test_playground_subpage_removed.py` holds the
+function the engine calls). `tests/playground/test_playground.py` holds the tests — whose first concern is
+that a production run is unchanged — and `tests/playground/test_no_console_page.py` holds the
 absence of the removed subpage.

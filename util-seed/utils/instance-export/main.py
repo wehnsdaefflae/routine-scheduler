@@ -67,7 +67,7 @@ EXCLUDE = {"runs", ".git", "inbox", "questions", "status.json", ".venv", ".util_
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
 # What the scheduler's own modules define, copied because a uv script cannot import them and held
-# equal to them by tests/test_instance_export.py.
+# equal to them by tests/seeds/test_instance_export.py.
 SECRETS_FILE = "secrets.env"           # rsched.secrets.store
 SCOPED_DIR = "secrets.d"               # rsched.secrets.store: one <slug>.env per routine
 CONNECTIONS_FILE = "connections.json"  # rsched.connections.store
@@ -473,7 +473,7 @@ def summary(result: dict) -> str:
 
 
 def selftest() -> int:
-    """One export of a fake instance; tests/test_instance_export.py in the scheduler's repository
+    """One export of a fake instance; tests/seeds/test_instance_export.py in the scheduler's repository
     holds the scenarios."""
     with tempfile.TemporaryDirectory() as tmp:
         config, dest = Path(tmp) / "config.yaml", Path(tmp) / "library"

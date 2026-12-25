@@ -1337,7 +1337,7 @@ def dispatch(args: argparse.Namespace, machines: dict[str, Machine]) -> dict[str
 def selftest() -> int:
     """A smoke test of what runs without a machine: the binding, the shipped shell and the on-box
     queue script, each really executed. The behaviour is pinned by the repo's
-    tests/test_remote_util.py and tests/test_remote_jobs.py.
+    tests/seeds/test_remote_util.py and tests/seeds/test_remote_jobs.py.
     """
     assert hostkey_lines("h", 2222, "ssh-ed25519 AAAA c") == ["[h]:2222 ssh-ed25519 AAAA"]
     os.environ["RSCHED_MACHINES"] = '[{"name":"g","host":"h"},{"host":"nameless"}]'

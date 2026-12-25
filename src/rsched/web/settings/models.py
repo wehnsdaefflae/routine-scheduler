@@ -199,7 +199,7 @@ class ModelRowPatch(BaseModel):
 
     This model IS the allow-list: a field outside it is a 422 naming it. `name` and `model`
     identify the row and `fallbacks` is a routing chain — changing one replaces the model
-    rather than adjusting it. `tests/test_configflow.py` pins the fields to
+    rather than adjusting it. `tests/engine/loop/test_configflow.py` pins the fields to
     `configflow.MODEL_ROW_PATCH_FIELDS`, the vocabulary a patch is judged against when filed.
     """
 

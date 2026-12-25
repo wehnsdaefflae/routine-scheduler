@@ -14,8 +14,9 @@ from dataclasses import dataclass
 from .stores import Condition
 
 #: Tokens too common to carry signal — a deliberate COPY of `engine/memory/recall.py`'s list
-#: (the engine sits above this package, so it cannot be imported). `tests/test_playground.py`
-#: fails when the two drift: a drifted copy would no longer be the baseline it claims to be.
+#: (the engine sits above this package, so it cannot be imported).
+#: `tests/playground/test_playground.py` fails when the two drift: a drifted copy would no longer be
+#: the baseline it claims to be.
 STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "from", "at", "by",
     "is", "it", "this", "that", "what", "when", "read", "file", "files", "run", "turn", "md",

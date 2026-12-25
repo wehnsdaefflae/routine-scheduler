@@ -36,7 +36,7 @@ NEEDS_CATALOGS = frozenset({"machines", "models", "reminders", "rules"})
 
 #: Every governable field with NO check in `semantic_checks()` / `whole_field_checks()`, and
 #: why it needs none. Each `fields.GOVERNABLE` key is in exactly one of the three, so a new
-#: governable field forces a choice (tests/test_recommend_coverage.py); a field the accept
+#: governable field forces a choice (tests/settings/test_recommend_coverage.py); a field the accept
 #: judges by MEANING never belongs here. A shrink-only ratchet.
 NO_SEMANTIC_CHECK: dict[str, str] = {
     "budgets": "`BudgetsPatch`/`_check_budgets` is the whole check — a name `DEFAULT_BUDGETS` "

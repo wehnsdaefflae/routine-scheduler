@@ -38,7 +38,8 @@ LEASE_WAIT_S = 300
 GIT_TIMEOUT_S = 120
 TERM_GRACE_S = 10
 
-#: The CHANGELOG release header, with an EM DASH; `tests/test_policy.py` pins the same grammar.
+#: The CHANGELOG release header, with an EM DASH; `tests/policy/test_policy.py` pins the same
+#: grammar.
 HEADER = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\] — (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 _DECLARED = re.compile(r'^__version__ = "([^"]+)"$', re.MULTILINE)
 

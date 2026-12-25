@@ -369,7 +369,7 @@ out. It replays the engines rather than restating them — the action target is
 `canon.canon`, the observation target `observations.render.format_observation`, the pattern test
 `reminders.matching` — because a second implementation would agree with yesterday's engine and
 nothing else. Only the CLI module reads a routine's run directory, which is what lets the suite
-test the replay at all: no test may read the live homes (`tests/production_guard`), so the logic
+test the replay at all: no test may read the live homes (`tests/support/production_guard`), so the logic
 takes transcripts as INPUT and the tests construct their own.
 
 Two things the archive cannot settle, and the replay says so rather than guessing. A `state` or

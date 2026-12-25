@@ -478,7 +478,7 @@ entry for what you are about to touch.
   card; it never fails the run. Never give it a counter trigger or an "always write something"
   prompt — Hermes switched its own off for cron, and pressing a leg to write is bookkeeping.
   `ServerConfig.review_leg` (config.yaml) is the switch; the suite sets
-  `RSCHED_SKIP_REVIEW_LEG` (conftest), and `tests/test_review_leg.py` clears it. The operator's file endpoint agrees about the files the engine owns:
+  `RSCHED_SKIP_REVIEW_LEG` (conftest), and `tests/engine/finish/test_review_leg.py` clears it. The operator's file endpoint agrees about the files the engine owns:
   `PUT /api/routines/{slug}/file` refuses `routine.yaml`, `state/finish-line.json`,
   `.memory/INDEX.md`, `LEDGER.md`, `.ledger/`, `.git/`, `runs/`, `inbox/` and `questions/` BY NAME
   (`routines/files.NOT_EDITABLE_HERE`), each refusal naming the endpoint or owner that holds
@@ -561,7 +561,7 @@ entry for what you are about to touch.
   prompt), quoted VERBATIM as *"Be honest in your response."* — the paper's own alternatives
   ("Be critical", "Be thorough", "Be skeptical") measured worse, so do NOT reword it, and do not
   move it behind a capability, a kind projection or a per-run schema field: a summary is written
-  by every run. `tests/test_finish_honesty.py` pins the wording, the paragraph and the doc.
+  by every run. `tests/engine/prompt/test_finish_honesty.py` pins the wording, the paragraph and the doc.
   **Util output too large for its observation is SAVED, not lost** — `engine/observations/outputs.py` spills the
   full captured text to `.util_outputs/<run-ts>/t<turn>-<util>.out` and the observation that lost the
   middle carries the path (so the store needs no index). ONLY truncated output is kept: an
@@ -570,10 +570,10 @@ entry for what you are about to touch.
   `git add -A`, and util output can carry tokens), never search-indexed, pruned to the last
   `KEEP_RUNS` runs — retention is a backstop, never a promise.
 - **The prompt surface is documented** in `docs/prompt-anatomy.md` (rendered on the Help tab). Revise
-  it with ANY change to composer/loop/actions/schema_guard wording — `tests/test_prompt_anatomy.py`
+  it with ANY change to composer/loop/actions/schema_guard wording — `tests/docs/test_prompt_anatomy.py`
   pins the load-bearing strings and fails on drift. The ENGINE CONTRACT (harness, schema, example — the same
   for every routine, re-sent every turn, 60-85% of a run's first prompt) is held to a SHRINK-ONLY
-  budget (`tests/test_prompt_budget.py` over `tests/prompt_budget.json`; `--update` lowers it and
+  budget (`tests/engine/prompt/test_prompt_budget.py` over `tests/engine/prompt/prompt_budget.json`; `--update` lowers it and
   refuses to raise it): new always-on prose pays for itself by cutting other always-on prose, or
   the ceiling is raised by hand with the reason in the commit. Every run records its prompt's
   size per section (`quality.prompt_chars`).
@@ -600,7 +600,7 @@ by a test, by the engine, or by a past incident.
 - **Migrations are one-shot and machine-checked.** Historical data migrations are NOT kept:
   each runs once on the production instance and is deleted after convergence (a pre-0.8
   backup converts by booting the matching older tag first). Migration code MUST carry a
-  `MIGRATION(expires=YYYY-MM-DD)` marker comment — `tests/test_policy.py` fails once the
+  `MIGRATION(expires=YYYY-MM-DD)` marker comment — `tests/policy/test_policy.py` fails once the
   date passes, and on migration-shaped code without a marker. The grammar and its one reader are
   `rsched.core.migration_markers`. **A marker DECLARES only when it opens its sentence**: narration
   about one (`their MIGRATION(expires=…) came due`) is prose, because a tombstone comment that
@@ -626,12 +626,12 @@ by a test, by the engine, or by a past incident.
   (CLAUDE.md, `docs/`, `static/views/help.js`, README, docstrings) — not the one you were
   asked about. A module DOCSTRING is a doc surface: it is read beside the `docs/` page that may
   now say the opposite.
-- **The quality gates run on the FULL repo**, not the changed files. `tests/test_quality.py`
+- **The quality gates run on the FULL repo**, not the changed files. `tests/policy/test_quality.py`
   runs ruff, mypy AND vulture (dead code — what ruff cannot see is a symbol whose last caller
   went away; `src`, `tests` and `deploy/gate` are scanned together so a symbol used only by a
   test is not reported), and the engine bypasses pre-commit — so a red gate can otherwise sail through.
-  `tests/test_file_size.py` is the fourth, and the only one no tool can do: the 500-line cap in
-  Standards, with the files still over it held in `tests/size_ratchet.json`. A standard
+  `tests/policy/test_file_size.py` is the fourth, and the only one no tool can do: the 500-line cap in
+  Standards, with the files still over it held in `tests/policy/size_ratchet.json`. A standard
   nothing reads is advice — the tree had drifted to 107 files over the bar before anything
   counted a line.
 - **A recipe says WHAT, never which tool.** Workflow patterns, materialized recipes, general
@@ -822,7 +822,7 @@ by a test, by the engine, or by a past incident.
   `components/screens/dock.js`) — set no `position` of their own. Delete their stylesheet block and
   nothing throws: the component still builds, still fetches, still updates, and lands in the
   document flow at the foot of every page — a palette migration once deleted both blocks and only
-  an operator reading a screenshot caught it, releases later. `tests/ui/test_global_chrome.py`
+  an operator reading a screenshot caught it, releases later. `tests/ui/shell/test_global_chrome.py`
   pins each to the viewport (fixed itself, or through the fixed `#docks`) — put any new
   out-of-view chrome in that list the same day. The docks are ONE flex column, never separately
   positioned boxes: three independently fixed docks covered one another whenever two were open,
@@ -867,7 +867,7 @@ by a test, by the engine, or by a past incident.
   from exactly that.
 - **The fingerprint's config hash covers an ALLOWLIST** (`runrecord.BEHAVIOUR`), and every
   RoutineConfig field sits in exactly one of the two sets — a new field fails
-  `tests/test_runrecord.py` until it is decided: hashing a field by default made every cron
+  `tests/engine/finish/test_runrecord.py` until it is decided: hashing a field by default made every cron
   edit read as a behaviour change.
 - **Git is never SIGKILLed; a commit always says what happened** (docs/architecture.md,
   "Git writes"). Git deletes its `index.lock` in its SIGTERM handler only, so `libgit.git`
@@ -889,7 +889,7 @@ by a test, by the engine, or by a past incident.
   where that lands. A WRITER calls it directly — never through a per-module `git_commit`
   pass-through, which hides which primitive was reached and is where a divergent default
   (`routines_home=None`, an unscoped stage) would spread unseen. C1.10 is FINISHED: no
-  wrapper is left, and `tests/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
+  wrapper is left, and `tests/git/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
   is now a plain prohibition — its held-back set is empty and shrink-only, so a re-introduced
   forwarder reds the gate.
   A lock is removed only when `indexlock` proves it stale — never widen
@@ -917,9 +917,9 @@ by a test, by the engine, or by a past incident.
   client `FIX` map (`static/views/routine/remedies.js`, imported by the setup-check strip), the
   section anchor it lands on, and its `CASES` row — listed in `docs/rules-permissions.md`. Three
   are bound by equalities so the vocabulary cannot grow at one end alone: emitted kinds ↔
-  `REMEDIES` over the five emitter modules' ASTs (`_EMITTERS` in `tests/test_surface.py` — a
+  `REMEDIES` over the five emitter modules' ASTs (`_EMITTERS` in `tests/setup/test_surface.py` — a
   join that moves into a new file joins that tuple or its kinds stop being checked), then
-  `REMEDIES` ↔ the parsed `FIX` map ↔ the `CASES` table (`tests/ui/test_surface_fix.py`). The
+  `REMEDIES` ↔ the parsed `FIX` map ↔ the `CASES` table (`tests/ui/routine/test_surface_fix.py`). The
   ANCHOR is the one nothing static can see: a kind whose link travels somewhere the act cannot be
   performed is caught by that file's per-kind journey, in a browser, or by nobody.
   `rsched validate` adds the instance-level cases no routine's surface can see: a scheduled lane
@@ -1014,14 +1014,14 @@ by a test, by the engine, or by a past incident.
   `via`, no delivery policy, and must never buy a run — which refuses a record carrying neither
   `text` nor `defer` (no reader consumes one, so it would wait unread), and
   `answerfile.update` corrects a STILL-QUEUED answer without creating one, so a correction
-  cannot re-file a record a run already drained. `tests/test_policy_inbox_writer.py` allow-lists
+  cannot re-file a record a run already drained. `tests/policy/test_policy_inbox_writer.py` allow-lists
   exactly these two writers with the invariants each holds, so a third direct write into an
   `inbox/` fails the suite naming the seam to call (D143).
 - **A console view acts only while it is mounted, and only on its newest read.** Work a view
   schedules past an `await` or a timer (a remount, a URL rewrite, a scroll, a rail refresh, a
   transcript catch-up) checks the view is still the current one, and of overlapping reads only
   the one started LAST may paint — a late answer otherwise scrolled, re-filtered or reverted
-  whatever page had replaced it (tests/ui/test_view_teardown.py, tests/ui/test_read_order.py).
+  whatever page had replaced it (tests/ui/shell/test_view_teardown.py, tests/ui/shell/test_read_order.py).
   `static/lib/latest.js` is that guard and `static/lib/poll.js` the two polling loops, which ask
   only while their node is in the document.
 - **A live refresh on a bus event fetches only what that event can change.** The dashboard and
@@ -1033,7 +1033,7 @@ by a test, by the engine, or by a past incident.
   load depended on which tab was open; a fifth consumer SUBSCRIBES, it does not fetch. The same
   rule the other way: a component that POLLS takes a predicate for whether anybody can see it
   (`createSubRunTree`'s `isLive`, `activityFeed`'s `isOpen`) and its view's teardown stops it
-  (`tests/ui/test_view_teardown.py`, `tests/ui/test_bus_budget.py`). `EventBus.publish` may be
+  (`tests/ui/shell/test_view_teardown.py`, `tests/ui/shell/test_bus_budget.py`). `EventBus.publish` may be
   called from any thread — it hands each put to its subscriber's loop — so a sync route running
   in the threadpool publishes directly instead of hopping by hand.
   Never put a config-shaped or expensive endpoint
@@ -1186,7 +1186,7 @@ by a test, by the engine, or by a past incident.
 - **A config field must declare whether it reaches a LIVE run.** `configflow.CLASSIFICATION`
   (F337) maps every `RoutinePatch`/`ConversationPatch` field to LIVE (adopted at a turn boundary
   — budgets, deliberation, grants) or NEXT_RUN, with the reason the operator is shown;
-  `tests/test_configflow.py` fails on an undeclared field. The same file pins
+  `tests/engine/loop/test_configflow.py` fails on an undeclared field. The same file pins
   `ROUTINE_PATCH_FIELDS`/`CONVERSATION_PATCH_FIELDS` to the two models one-to-one — the
   vocabulary a filed `config_patch` is checked in, per the surface its apply will PATCH — so a
   new PATCH field is two declarations, not one. The INSTANCE is the third surface
@@ -1333,21 +1333,21 @@ by a test, by the engine, or by a past incident.
   the browser suite's workers grew to ~1.9 GB and were OOM-killed in `uitest`'s 4 GiB cgroup near
   the end of every full run (12 kills 2026-11-13..16, found by counting live apps). Every
   route is module-level, the app's own in `web/system/` included, and reads its app from
-  `request.app.state`; `tests/test_app_release.py` fails when a dropped app stays alive.
+  `request.app.state`; `tests/web/test_app_release.py` fails when a dropped app stays alive.
 
 ## Standards
 
 - One responsibility per file. A module boundary follows the responsibility, never a line count:
   a cohesive module stays whole and a module that grew a second job is split along it.
-  `tests/test_file_size.py` holds a 500-line backstop over `src/**.py`, `static/**.js` and
-  `static/**.css`; the few files still over it are listed in `tests/size_ratchet.json`, may only
+  `tests/policy/test_file_size.py` holds a 500-line backstop over `src/**.py`, `static/**.js` and
+  `static/**.css`; the few files still over it are listed in `tests/policy/size_ratchet.json`, may only
   shrink, and lose their entry for good once under the cap.
 - An EXPORT NO OTHER `static/` MODULE IMPORTS is held the same way, shrink-only:
-  `tests/test_static_imports.py` over the set `tests/static_exports.py` derives, baselined
-  per symbol in `tests/static_export_ratchet.json`. The severity is LOW and the fix is dropping
+  `tests/console/test_static_imports.py` over the set `tests/support/static_exports.py` derives, baselined
+  per symbol in `tests/console/static_export_ratchet.json`. The severity is LOW and the fix is dropping
   the `export` keyword, NEVER deleting the symbol — it is still used inside its own module — so
   the ones that accumulated are named in the baseline rather than fixed in bulk, a NEW one reds
-  the gate by name, and `python tests/static_exports.py --update` records a shrink but REFUSES to
+  the gate by name, and `python tests/support/static_exports.py --update` records a shrink but REFUSES to
   baseline a new offender. What counts as imported, each case pinned by a test: a named import
   and a re-export (`export { x } from`, how a no-build app shares a symbol) both import it; a
   namespace import, a bare `export * from`, a side-effect import and a dynamic `import()` make
@@ -1405,12 +1405,12 @@ by a test, by the engine, or by a past incident.
   (coral) is what waits on a PERSON, ERR (red) failed and WARN (amber) is the one muted caution;
   `--signal` (interactive) and `--iris` (structure) are inks. Type is one self-hosted family,
   Atkinson Hyperlegible, with its Mono for code, paths and ids, and NO serif anywhere
-  (`tests/test_stylesheet_tokens.py` pins it at both copies of the type tokens). Dark is the default
+  (`tests/console/test_stylesheet_tokens.py` pins it at both copies of the type tokens). Dark is the default
   with a real three-state theme; every token is defined for both. The other sheets build only on
   those tokens and add no colour of their own.
   Two machine checks hold the palette, on its INPUTS and on its OUTPUT:
-  `tests/test_stylesheet_tokens.py` (every colour a token, every token defined for both themes)
-  and `tests/test_static_class_contract.py` (every class a `static/**/*.js` module mounts is
+  `tests/console/test_stylesheet_tokens.py` (every colour a token, every token defined for both themes)
+  and `tests/console/test_static_class_contract.py` (every class a `static/**/*.js` module mounts is
   styled by a rule, and a STATE class — `ok`/`bad`/`warn`/`failed`/`unservable`/… — is
   REACHABLE from the module that mounts it). The second exists because being named somewhere is
   not enough: 0.399.2 shipped `ladder-strip.js` emitting a bare `bad` that only
@@ -1434,15 +1434,15 @@ by a test, by the engine, or by a past incident.
   a retelling of it. Narration left in the source is read by every later author, rots silently
   when the code moves, and invites the next author to append the next incident.
   The bounds that hold it, each a machine check because no prompt can guarantee them:
-  `tests/test_prose_history.py` ratchets the HISTORY MARKERS (ISO dates outside a `MIGRATION`
+  `tests/policy/test_prose_history.py` ratchets the HISTORY MARKERS (ISO dates outside a `MIGRATION`
   expiry, run ids, conversation ids, "since/before/after/until 0.N" version narration) in every
-  `src/` docstring and comment — a file outside `tests/prose_history.json` holds none, a file in
-  it may only go down, and a shrink is recorded with `python tests/test_prose_history.py
+  `src/` docstring and comment — a file outside `tests/policy/prose_history.json` holds none, a file in
+  it may only go down, and a shrink is recorded with `python tests/policy/test_prose_history.py
   --update`, which refuses to raise a ceiling or baseline a new file. A test docstring is ONE
   paragraph (`test_policy.test_test_docstrings_are_one_paragraph`); a CHANGELOG entry from 0.574.0
   on is at most 40 lines under its header; and CLAUDE.md, the working tier, stays at or under 300
   lines — a new contract gets ONE line there and its long form in this file.
-- Tests accompany every module in the same commit; `ScriptedEndpoint` in `tests/conftest.py` replays
+- Tests accompany every module in the same commit; `ScriptedEndpoint` in `tests/support/scripted_endpoint.py` replays
   canned actions and is the main engine harness. Endpoint adapters are mock-tested; anything touching the
   network hides behind `RSCHED_LIVE_TESTS=1`.
 - `ruff check` (select ALL — every pyproject ignore names its house-style reason) and `mypy`
@@ -1453,8 +1453,8 @@ by a test, by the engine, or by a past incident.
   gated by `headercheck.header_problems` + their `--selftest`. The one file there that is
   neither is `util-seed/gu`, the DISPATCHER every util runs through (D225): a stdlib-only
   executable, excluded for the same single-file-script reason and gated instead by
-  `tests/test_dispatcher_seed.py`, which pins what it decides about a util's `net:`/`secrets:`/`fs:`
-  declarations — the sandbox's inputs — and `tests/test_dispatcher_header.py`, which holds its
+  `tests/seeds/test_dispatcher_seed.py`, which pins what it decides about a util's `net:`/`secrets:`/`fs:`
+  declarations — the sandbox's inputs — and `tests/seeds/test_dispatcher_header.py`, which holds its
   copy of the header parser equal to `rsched/utils/header.py` over generated headers.
 - **No engine or daemon path reaches a person by itself.** A message to a person is an explicit
   util call by the RUN, gated by a `messaging-*` permission, and a new channel becomes a
@@ -1478,7 +1478,7 @@ drop of an unknown form field: every multipart intake model declares `extra="for
 field the running build does not know is a 422 naming it rather than work the operator loses
 (R2546). The mid-RUN sibling, against held Python objects, is `engine/loop/buildskew.py` (F677).
 A bump MUST land with a matching `## [x.y.z]` CHANGELOG.md header in the same commit —
-`tests/test_policy.py` (also a pre-commit hook) fails on a mismatch.
+`tests/policy/test_policy.py` (also a pre-commit hook) fails on a mismatch.
 
 **CHANGELOG conventions the merge holds a candidate to** (`deploy/merge-to-main.py`,
 docs/testing.md): a candidate is exactly ONE release — one new `## [x.y.z] — YYYY-MM-DD` header
@@ -1501,7 +1501,7 @@ the container layer on recreate. And every container that WRITES one writes as t
 (`RSCHED_UID`): both consumers below read the homes as the host user, and one root-written 0600
 file fails its home, which keeps no snapshot that night — the root-run subscription-proxy sidecar
 this compose file carried until 0.483.0 failed one every night from 2026-09-14 until 0.373.1 gave
-it compose's `user:` (`tests/test_deploy_state.py` holds the compose file to this). No model
+it compose's `user:` (`tests/deploy/test_deploy_state.py` holds the compose file to this). No model
 transport runs in this compose project any more: every model call leaves through the separate
 llm-interfaces gateway stack (Otari, with the subscription logins' CLIProxyAPI beside it), reached
 on the docker host's bridge address (`docs/model-gateway.md`). That inventory has ONE copy, `deploy/state-paths.sh`, read by both
@@ -1521,7 +1521,7 @@ moves gigabytes to capture megabytes. Keep the two lists in the one file: a seco
 data homes went unbundled for a release. `~/.credentials` in that inventory is OPTIONAL — the
 file-based `key_env_file` mechanism is used on some hosts and not others, so both consumers
 tolerate its absence and neither may treat a missing one as a failure. And the inventory is
-PINNED against compose by `tests/test_deploy_state.py`: every bind under `RSCHED_HOME` is
+PINNED against compose by `tests/deploy/test_deploy_state.py`: every bind under `RSCHED_HOME` is
 carried by it, so a new volume that nothing bundles or backs up reds the gate rather than
 shipping. **Every compose command runs bare, from the checkout's
 root**: the host's file set and profiles live in `.env` (`COMPOSE_FILE`, which `deploy/nat64.sh`
@@ -1530,7 +1530,7 @@ Compose reads on every command.
 A file flag or a profile flag REPLACES that selection for the one command — and any file list
 drops the gitignored `docker-compose.override.yml` with this host's memory ceilings, which is how
 every container ran unlimited from 2026-09-27 until the 0.372.1 deploy (deploy/DOCKER.md, "One
-compose selection per host"; `tests/test_deploy_selection.py` fails on a tracked file that hands
+compose selection per host"; `tests/deploy/test_deploy_selection.py` fails on a tracked file that hands
 compose either flag). **`docker compose up -d` NEVER reloads code**: the source is
 bind-mounted, so compose compares the CONFIG, finds no drift and no-ops while the running process
 keeps the modules it imported at boot — a green `compose config` and a `Container rsched Running`

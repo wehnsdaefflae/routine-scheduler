@@ -5,8 +5,8 @@ workflow, instruction, capabilities, digest, messages, reports); the two segment
 `history`, what the model itself said, and `observations`, what the engine handed back.
 DIAGNOSTIC ONLY: the composed prompt is a caching contract, so every function here READS the
 section tuples and the message list as sent and writes nothing but its own dict
-(`tests/test_prompt_segments.py` holds that to byte identity). The unit is the engine's own
-estimate, the currency every window gate compares in.
+(`tests/engine/prompt/test_prompt_segments.py` holds that to byte identity). The unit is the
+engine's own estimate, the currency every window gate compares in.
 """
 
 from __future__ import annotations

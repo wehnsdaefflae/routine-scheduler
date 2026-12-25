@@ -4,7 +4,8 @@ never ends the run — nor any resume, which renders the stored observation agai
 `failed` words an `error` for every kind that does not claim to word its own (`OWN_ERRORS`).
 `defect_text` is what the run reads when a renderer raised: the raw result beside one line naming
 the defect, a pure function of the observation so a replay rebuilds it byte for byte; `record`
-files the defect, on the live turn only. In the suite a defect fails (tests/render_guard.py).
+files the defect, on the live turn only. In the suite a defect fails
+(tests/support/render_guard.py).
 """
 
 from __future__ import annotations

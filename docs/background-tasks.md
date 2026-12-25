@@ -117,7 +117,7 @@ per held tick would be hours of noise for one standing fact the dashboard's `pau
 already shows. A dropped fire is different and does file one — `fire_paused` / `lane_fire_paused`
 (`daemon/missed_fires.py`), because a dropped fire leaves nothing else behind.
 
-Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delivery-vs-wake split).
+Pinned by `tests/daemon/background/test_global_pause.py` (intake, boot `reconcile`, and the delivery-vs-wake split).
 
 ## Monitor + cancel
 
@@ -179,7 +179,7 @@ cannot offer.
   foreground consults (`engine/background/calls.runner`), so a backgrounded call is the same call it would have
   been synchronously. Two kinds are NOT `executor.dispatch`: `script` is dispatched by
   `scriptcall.do_script` (it has no `DISPATCH` entry, on purpose — see the next bullet), and the
-  asymmetry is asserted by `tests/test_background_actions.py::test_the_background_runner_matches_the_foreground_routing_table`.
+  asymmetry is asserted by `tests/engine/background/test_background_actions.py::test_the_background_runner_matches_the_foreground_routing_table`.
 - **Every CALL-TIME GATE runs on the starting turn, synchronously — the flag defers the work, never
   the decision** (F633). `util` and `script` are the two backgroundable kinds `route._route`
   owns rather than `executor.DISPATCH`, because D39 decided secret exposure at call time and the
@@ -219,7 +219,7 @@ cannot offer.
   the one surface the operator and the next run read. D195 is why the fix is mechanical: an
   honesty instruction lifts flaw-flagging where the model CAN see the flaw, and the paper's single
   non-improving scenario is the hidden pending tool call — a run cannot flag what it was never
-  shown, so the engine says it. Pinned in `tests/test_background_summary.py` (both wordings, and
+  shown, so the engine says it. Pinned in `tests/engine/background/test_background_summary.py` (both wordings, and
   that neither appears when there is nothing to report).
 - **No new transcript event types**: the started record and the real observation are both
   `observation` events carrying `background` and `handle` (plus `started_turn` on the delivery).
@@ -234,9 +234,9 @@ cannot offer.
   with no state at all, while `kill handle=bg1` read **"sub-workflow #undefined terminated"** —
   the renderer took a sub-workflow NUMBER from an action carrying a HANDLE, so the one
   confirmation a cancelling run gets named nothing, in the vocabulary of the other namespace.
-  Both are pinned by `tests/ui/test_cancelled_background_row.py`, which asserts the rendered
+  Both are pinned by `tests/ui/transcript/test_cancelled_background_row.py`, which asserts the rendered
   TEXT: the class was never what was wrong. The terminal renderer had the same bug in its action
-  brief (`cli/render.py`, `tests/test_cli.py`).
+  brief (`cli/render.py`, `tests/cli/test_cli.py`).
 
 ### Phase 4 — the cap, the budget, and who may use it
 

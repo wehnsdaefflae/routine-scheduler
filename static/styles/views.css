@@ -177,7 +177,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 /* Every text surface below carries `overflow-wrap: anywhere`, and it is load-bearing: a transcript
    is full of tokens with no break opportunity (a sha, a run id, a base64 blob). One that overflowed
    would widen the DOCUMENT, and on a phone the fixed bottom bar is laid out across that width, its
-   last icons off the screen. `tests/ui/test_mobile_nav.py` holds the page to never scrolling
+   last icons off the screen. `tests/ui/shell/test_mobile_nav.py` holds the page to never scrolling
    sideways. */
 .transcript { display: flex; flex-direction: column; gap: 11px; }
 .turn { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--plate); }

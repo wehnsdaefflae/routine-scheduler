@@ -175,7 +175,7 @@ READER ONLY — it introduces no cost quantity of its own. The runs are `usage_s
 `volume` and `notional_cost` exactly as `usage_stream.spend` defines them, and the verdict under
 `trend` is `recent_trend` called and passed through VERBATIM, over the same window pair — so
 the profile and the routine page can never disagree about whether a routine is flagged
-(`tests/test_cost_profile.py::test_median_agrees_with_the_flags_median` pins the medians
+(`tests/readmodels/costs/test_cost_profile.py::test_median_agrees_with_the_flags_median` pins the medians
 together). Shape: `{slug, runs, typical, typical_window, baseline, recent, trend}`, where
 `typical` is the median over the routine's last `typical_window` runs (carrying its own `runs`)
 and `baseline`/`recent` are the compared windows with their `runs_detail`.
@@ -197,8 +197,8 @@ trend flag compares, and the flag's own `reasons` when it fired.
 
 The window is stated, not implied: the panel prints the `typical` median with the run count
 behind it, and names `typical_window` when the routine has not run often enough to fill it, so a
-reader can never take a figure for more history than it has. `tests/ui/test_cost_panel.py` loads the page and asserts each element is present before
-asserting what it says; `tests/test_api_cost_profile.py` pins the route, including that the
+reader can never take a figure for more history than it has. `tests/ui/changes/test_cost_panel.py` loads the page and asserts each element is present before
+asserting what it says; `tests/web/fleet/test_api_cost_profile.py` pins the route, including that the
 served `typical.runs` never exceeds `typical_window`.
 
 #### Whose regression is it — attribution before the finding names anyone
@@ -292,7 +292,7 @@ measured, from the runs themselves, with nothing declared:
   reminders, capabilities, read and write roots, the ladder); every other field is listed in
   `runrecord.NOT_BEHAVIOUR` — who the routine is, WHEN it runs (cron, zone, triggers, gate, off
   switch), retention, `improve`, and what is measured as its own component (deliberation, rules,
-  tuning — part of the recipe). `tests/test_runrecord.py` fails on a field in neither
+  tuning — part of the recipe). `tests/engine/finish/test_runrecord.py` fails on a field in neither
   set: 0.398.0 excluded YAML keys rather than field names, so every cron edit read as a behaviour
   change.
 - **How it went.** Beside it, `quality`: the accounting lines owed, met, unmet and not due

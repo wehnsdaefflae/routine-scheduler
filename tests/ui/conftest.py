@@ -25,7 +25,7 @@ from rsched.config import load_server_config
 from rsched.core.paths import atomic_write_json
 from rsched.web.app import create_app
 from seeded_library import seed_libraries
-from ui.helpers import ROUTINE_TOKEN, TOKEN
+from ui_helpers import ROUTINE_TOKEN, TOKEN
 
 _UI_DIR = Path(__file__).parent
 
@@ -75,7 +75,7 @@ def pytest_collection_modifyitems(items):
 
 #: Which browser this suite drives, and why — `browsersource.py` beside this file carries the
 #: reasoning and the measurement, and is imported flat (not `from .browsersource`) because
-#: `tests/test_ui_harness.py` loads THIS file directly by path, where a relative import raises.
+#: `tests/harness/test_ui_harness.py` loads THIS file directly by path, where a relative import raises.
 _cdp_endpoint = browsersource.cdp_endpoint
 
 

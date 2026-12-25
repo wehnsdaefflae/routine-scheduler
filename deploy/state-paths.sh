@@ -5,7 +5,7 @@
 #
 # THE INVARIANT: every bind mount in docker-compose.yml that holds DATA appears in one of the first
 # two lists below, or in the third, which declares it deliberately not carried. A mounted home that
-# is not listed is lost by a migration or a disk failure; tests/test_deploy_state.py holds the
+# is not listed is lost by a migration or a disk failure; tests/deploy/test_deploy_state.py holds the
 # compose file to these lists.
 #
 # Paths are HOME-relative, so `tar xzf … -C <RSCHED_HOME>` and an rsync into a snapshot folder

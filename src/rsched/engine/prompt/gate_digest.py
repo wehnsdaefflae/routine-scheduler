@@ -1,7 +1,7 @@
 """The digest's NEXT FIRE'S GATE block — the run is asked to write the checks for the fire after
 it (`scheduling/gates/next_gate.py`, docs/run-gates.md). It shows what is in force for the next
 fire, how the gate has done, the routine's own checks and the check vocabulary. Prompt text only;
-`docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
+`docs/prompt-anatomy.md` pins the wording and `tests/docs/test_prompt_anatomy.py` fails on drift.
 
 Said ONCE, at boot, after the FINISH block. Absent wherever it could not take effect: a run that
 asks no recipe revisions, a gate or `run_written` switch that is off, a gate with no `max_quiet`

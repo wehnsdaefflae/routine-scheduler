@@ -4,7 +4,7 @@ One paragraph per concern, in a fixed order: who the run is and what a reply is,
 chain and the honesty it owes, the workflow as entry point, the working directory and every
 root, how code runs, who owns which prose, the budgets, a gloss of each action kind THIS run can
 use, and what injected content is. Every sentence is load-bearing and `docs/prompt-anatomy.md`
-pins the wording — a change here without a change there fails `tests/test_prompt_anatomy.py`.
+pins the wording — a change here without a change there fails `tests/docs/test_prompt_anatomy.py`.
 """
 
 from __future__ import annotations

@@ -40,8 +40,8 @@ directory, so either can die without corrupting the other.
 ## Packages
 
 `src/rsched/` is 32 packages in one fixed order. A package imports only from the packages listed
-before it; `tests/test_layers.py` holds the order and fails on a new import that points upward
-(the ones that still do are listed in `tests/layers_known.json`, which only shrinks).
+before it; `tests/policy/test_layers.py` holds the order and fails on a new import that points upward
+(the ones that still do are listed in `tests/policy/layers_known.json`, which only shrinks).
 
 | package | holds |
 |---|---|
@@ -88,7 +88,7 @@ The three largest packages are divided again:
 
 The console under `static/` has its own folders. `index.html`, `app.js` (the shell and route table),
 `sw.js`, the manifest and the icons stay at the root; a page's entry module is `page.js`. Only
-`app.js` and the page itself import from a page's folder (`tests/test_static_folders.py`).
+`app.js` and the page itself import from a page's folder (`tests/console/test_static_folders.py`).
 
 | folder | holds |
 |---|---|

@@ -538,7 +538,7 @@ that keep it a boundary:
 This is an arbitrary-file read through the web tier bounded by a GRANT rather than by a
 directory. It is bounded by the same grant the routine itself runs under, and the primary bearer
 already authorizes everything; the routine bearer reads no wider than its own sandbox
-(`tests/test_api.py::test_the_routine_token_reads_no_wider_than_the_sandbox`).
+(`tests/web/test_api.py::test_the_routine_token_reads_no_wider_than_the_sandbox`).
 
 ## Secrets — declared-only injection (every mode)
 
