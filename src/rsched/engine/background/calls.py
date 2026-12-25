@@ -226,10 +226,10 @@ class BackgroundCalls:
 def _cancellable_ctx(ctx: RunContext, call: Pending) -> Any:
     """`ctx` with ONE thing changed: the cancel check reads this call's own stop event.
 
-    `control.cancelled_for_turn` keys cancel intent by TURN, but a background call outlives its starting turn,
-    so it prefers the `background_stop` this proxy carries. A proxy, not a mutated ctx (that
-    would cancel the foreground call too) and not a copy (the transcript, meter and usage lock
-    must be the SAME objects).
+    `control.cancelled_for_turn` keys cancel intent by TURN, but a background call outlives its
+    starting turn, so it prefers the `background_stop` this proxy carries. A proxy, not a
+    mutated ctx (that would cancel the foreground call too) and not a copy (the transcript,
+    meter and usage lock must be the SAME objects).
     """
 
     class _BackgroundCtx:

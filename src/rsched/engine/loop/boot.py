@@ -230,9 +230,9 @@ def _mark_orphans_dead(ctx, orphans: list[dict]) -> None:
     """Record every child that did not survive the interruption, with WHAT IT SPENT.
 
     The payload shape is `subruns._collect`'s, so every `child_end` consumer reads one shape.
-    Spend and turns come from the child's OWN transcript (`children/orphans.py`): an uncollected child
-    was never folded into the parent's counter. What the disk records, never an estimate —
-    `{}` means "nothing recorded there".
+    Spend and turns come from the child's OWN transcript (`children/orphans.py`): an uncollected
+    child was never folded into the parent's counter. What the disk records, never an estimate
+    — `{}` means "nothing recorded there".
     """
     for o in orphans:
         child_dir = ctx.run_dir / "sub" / str(o["n"])
