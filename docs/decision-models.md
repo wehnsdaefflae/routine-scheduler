@@ -52,7 +52,7 @@ image default that does not take images (`config/decisions.py`). Each model card
 an obvious answer, showing latency, P(yes) and usage.
 
 **An instance with no decision model tells a run nothing about typed questions** — the
-CAPABILITIES line naming them is empty when the catalog is (`engine/prompt/decisioncatalog.py`), so
+CAPABILITIES line naming them is empty when the catalog is (`engine/prompt/capabilities.py`), so
 configuring the first model is what makes the capability visible. Until D288 this was a KIND
 projected out of the schema; since the capability travels by util, what is withheld is the
 knowledge of which models answer, which is the thing a run needs to name one.

@@ -12,7 +12,8 @@ from helpers import run_context, server_config
 from rsched.core.schema_guard import retry_message
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
-from rsched.engine.prompt.composer import build_system_prompt, kickoff_message, state_digest
+from rsched.engine.prompt.composer import build_system_prompt, kickoff_message
+from rsched.engine.prompt.digest import state_digest
 from rsched.permissions.grantpolicy import GrantPolicy
 
 DOC = (Path(__file__).resolve().parents[1] / "docs" / "prompt-anatomy.md").read_text(encoding="utf-8")

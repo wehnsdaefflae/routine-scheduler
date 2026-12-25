@@ -155,11 +155,11 @@ def test_clicking_an_always_on_section_shows_the_text_captured_at_boot(ui, ui_pa
     """His option B: the always-on half of the bar is readable too, because the section texts
     are recorded once at boot. The panel says WHICH prompt it is holding.
     """
-    from rsched.engine.prompt import promptcapture
+    from rsched.engine.prompt import capture
 
     ts = "20260907-150000"
     run = _seed_with_segments(ui, ts, state="finished")
-    promptcapture.write(run, [("harness", "THE HARNESS CONTRACT, VERBATIM"),
+    capture.write(run, [("harness", "THE HARNESS CONTRACT, VERBATIM"),
                               ("capabilities", "what this run can use")])
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})

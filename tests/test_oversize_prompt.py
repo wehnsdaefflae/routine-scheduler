@@ -165,7 +165,7 @@ def test_the_shrink_allowance_is_per_turn_not_per_run(make_routine):
 
 
 def test_an_unshrinkable_prompt_leaves_no_window_override_behind(make_routine):
-    """A correction derived from a FAILURE must not outlive it: `_override_window` re-applies
+    """A correction derived from a FAILURE must not outlive it: `override_window` re-applies
     whatever is stored, so an override written on a raising path would clamp every later turn
     of the run to a window no provider ever stated."""
     head = _FakeEndpoint([EndpointError(ANTHROPIC_400)])

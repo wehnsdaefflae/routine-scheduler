@@ -24,7 +24,8 @@ def _measure(tmp_path: Path, *, conversation: bool) -> dict[str, int]:
 
     from helpers import run_context, server_config
     from rsched.engine.actions.actionschema import KINDS
-    from rsched.engine.prompt.composer import state_digest, system_sections
+    from rsched.engine.prompt.composer import system_sections
+    from rsched.engine.prompt.digest import state_digest
     from rsched.permissions.grantpolicy import GrantPolicy
 
     parent = "conversations" if conversation else "routines"

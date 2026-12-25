@@ -204,7 +204,7 @@ default. Routines and the system model reference a model by its catalog **name**
   an exact provider tokenizer count. Provider usage is authoritative — and it is USED: after
   each completion the run divides the prompt size the provider reported by its own estimate of
   the same messages and, when the estimate reads light, compacts against the window divided by
-  that ratio (`engine/window.note_prompt_size`, clamped to 2x, measured only on prompts already
+  that ratio (`engine/prompt/window.note_prompt_size`, clamped to 2x, measured only on prompts already
   past a fifth of the window). Without it the estimate was corrected only by a provider's
   oversize 400 — six of those in a fortnight, four in one run. Character counts are only used
   internally when estimating text or trimming a string.
@@ -385,7 +385,7 @@ engine instead **fails over**:
   (`compaction.maybe_compact`, then `clamp_to_cap`) and to STATE the loss: an engine note in the
   run's own prompt, rendered on the conversation and run pages, plus a `prompt_floor_over_window`
   health event carrying `floor_tokens`, `window_tokens`, `after_tokens`, `elided_messages`,
-  `clamped_messages` and `fits` (`engine/prompt/promptfloor.py`, fired from `boot` once the prompt is
+  `clamped_messages` and `fits` (`engine/prompt/floor.py`, fired from `boot` once the prompt is
   composed). The recording-only first version (D223, 2026-10-30) earned the evidence for this
   one: it fired nine times for a single conversation, `c-20261014-134208`, every attempt bigger
   than the last (1,063,175 → 1,138,237 estimated tokens against a 1,000,000-token window), after

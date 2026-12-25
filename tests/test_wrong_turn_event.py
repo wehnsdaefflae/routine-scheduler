@@ -247,7 +247,7 @@ def test_a_rejection_served_without_a_grammar_says_so(make_routine, scripted):
 FORBIDDEN_CALLS = frozenset({
     "for_model", "for_model_chain", "for_name", "for_uncensored", "for_system",
     "resolve", "resolve_chain", "pick", "complete", "note_prompt_size",
-    "apply_model_switch", "adopt", "_override_window",
+    "apply_model_switch", "adopt", "override_window",
 })
 
 #: Attributes whose ASSIGNMENT would move what a turn runs at. Reading any of them is the

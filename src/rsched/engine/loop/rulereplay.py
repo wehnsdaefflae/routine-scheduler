@@ -46,7 +46,7 @@ class DecisionPoint:
 
     `events` are the parsed rows of that run's transcript (`runs/transcript.py`) and `system`
     the always-on prompt text of the leg that produced the turn, in prompt order — what the leg
-    RECORDED at boot (`engine/prompt/promptcapture.py`), never re-composed. Both are passed IN,
+    RECORDED at boot (`engine/prompt/capture.py`), never re-composed. Both are passed IN,
     because reading them means reading the live instance's homes and this module may not.
     """
 

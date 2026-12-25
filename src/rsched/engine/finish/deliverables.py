@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rsched.core.paths import within
-from rsched.engine.prompt import promptcapture
+from rsched.engine.prompt import capture
 from rsched.runs import brief
 from rsched.runs.fileactivity import file_activity
 
@@ -38,7 +38,7 @@ RUN_DIR_RECORDS = frozenset({
     "transcript.jsonl", "transcript.jsonl.gz", "status.json", "result.md",
     "control.json", "control-applied.json", "gate.json", "gate-stderr.txt",
     "sigkill-retry.json", "notes.md",
-    promptcapture.FILE, brief.FILE,
+    capture.FILE, brief.FILE,
 })
 #: Run-dir subtrees that are the harness talking to itself (a util's spilled stdout, archived
 #: context). `sub` too: a child's deliverables reach the parent by being COPIED into its

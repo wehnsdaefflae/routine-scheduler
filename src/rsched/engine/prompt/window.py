@@ -1,17 +1,20 @@
-"""Making the turn FIT — the context window and compaction.
+"""Making the turn FIT — the model's window, the token calibration and the archive pass.
 
-This is the module allowed to rewrite the message list. The composed prompt is a CACHING
-CONTRACT — appended-to, never mutated — and compaction and the media fallback are sanctioned
-exceptions that invalidate the provider cache deliberately. Recovering from a provider's
-overflow 400 lives in `overflow.py`, which builds on this file; the MEDIA fallback (image
-`media` → vision-util text, before a request or after a provider refused it) moved to
-`mediafallback.py` when this file reached the 350-line bar (D315).
+The one prompt module allowed to rewrite the message list: the composed prompt is a CACHING
+CONTRACT — appended-to, never mutated — and compaction is a sanctioned exception that
+invalidates the provider cache deliberately. Every gate sizes in the engine's ESTIMATED tokens,
+against the window restated in that currency. A run never stalls on compaction: the middle is
+elided at once behind a deterministic digest and archived off the hot path. Recovery from a
+provider's overflow refusal builds on this (`engine/models/overflow.py`).
 """
 
 from __future__ import annotations
 
 import dataclasses
+import json
+from typing import NamedTuple
 
+from rsched.config.models import ModelRef
 from rsched.engine.context import boundary
 from rsched.engine.context.compaction import (
     KEEP_HEAD_MSGS,
@@ -25,7 +28,7 @@ from rsched.engine.context.compaction import (
 from rsched.engine.loop import archival, enginenote, hold
 from rsched.engine.loop.historyarchive import archival_fits
 
-from . import promptsegments
+from . import segments
 
 #: How close to the HARD ceiling still leaves a turn of slack. Below this the fraction is
 #: binding and a deferred turn is free; above it the ceiling is, and the warning is skipped.
@@ -42,10 +45,29 @@ _RATIO_BOUNDS = (1.0, 2.0)
 #: framing is a roughly FIXED gap, so `reported / estimate` explodes on a short prompt.
 _CALIBRATE_ABOVE = 0.2
 
+#: A prompt eating more than this share of the remaining token BUDGET per turn is archived too,
+#: floored so a small prompt near budget exhaustion does not thrash.
+_BUDGET_SHARE, _BUDGET_CAP_FLOOR = 0.10, 10_000.0
 
-def _override_window(loop, ref):
-    """This run's corrected view of a model's window, when the guard has shrunk it: every
-    turn re-picks the ref from the registry (which still carries the catalog's figure), so
+#: Anti-thrash: head and tail are incompressible, so a middle this small, or this little growth
+#: since the last pass, cannot win another one.
+_MIN_MIDDLE_MSGS, _MIN_GROWTH_TOKENS = 8, 5_000
+
+
+class _Pass(NamedTuple):
+    """One archive pass as decided: the size above which the middle goes, and the stage
+    boundary that anticipated it, if one did — kept whole when the pass is deferred a turn.
+    """
+
+    cap: float
+    anticipated: str
+    economics: dict
+
+
+def override_window(loop, ref: ModelRef) -> ModelRef:
+    """`ref` under this run's corrected view of its window, when the overflow guard shrank it.
+
+    Every turn re-picks the ref from the registry, which still carries the catalog's figure, so
     the correction is re-applied here rather than by mutating shared registry state.
     """
     overrides = getattr(loop, "_window_overrides", None)
@@ -54,25 +76,33 @@ def _override_window(loop, ref):
         return dataclasses.replace(ref, context_tokens=shrunk)
     return ref
 
-def _reserved_tokens(loop, ref) -> int:
-    """Reserve output plus the separately transmitted action schema."""
-    return ref.max_tokens + promptsegments.schema_tokens(loop)
 
-
-def note_prompt_size(loop, ref, usage: dict | None) -> None:
-    """Calibrate this run's token ESTIMATE against what the provider just counted, and record
-    the same prompt's SEGMENT breakdown (engine/prompt/promptsegments.py), before anything appends.
-
-    `estimate_input_tokens` is a packing guess; when it runs light the compaction gate never
-    fires and the turn dies at the provider instead. The ratio measured here is applied to the
-    next turn by `_calibrated_window`. The schema is subtracted (the provider counted it, the
-    message list does not carry it); `ref.max_tokens` is NOT — an output reservation is not
-    part of the prompt, and subtracting it would drive every ratio under 1.0.
-
-    Run-local, not per-model: it mostly measures how this CONTENT packs, and every completion
-    re-measures it.
+def schema_tokens(loop) -> int:
+    """The action schema's own cost. It travels BESIDE the message list — the provider counts
+    it in the prompt, an estimate of `loop.messages` never sees it; 0 once the grammar is shed.
     """
-    promptsegments.note(loop)     # the same prompt BY SEGMENT, diagnostic, read-only
+    schema = getattr(loop, "action_schema", None)
+    if not schema or getattr(loop, "_schema_off", False):
+        return 0
+    return estimate_input_tokens([{"content": json.dumps(schema, ensure_ascii=False)}])
+
+
+def reserved_tokens(loop, ref: ModelRef) -> int:
+    """What the window owes besides the messages: the model's output and the action schema."""
+    return ref.max_tokens + schema_tokens(loop)
+
+
+def note_prompt_size(loop, ref: ModelRef, usage: dict | None) -> None:
+    """Calibrate this run's token ESTIMATE against what the provider just counted, and record
+    the same prompt's segment breakdown, before anything appends.
+
+    The estimate is a packing guess; when it runs light the compaction gate never fires and the
+    turn dies at the provider instead. The schema is subtracted (the provider counted it, the
+    message list does not carry it); `ref.max_tokens` is NOT — an output reservation is not part
+    of the prompt. Run-local, not per-model: the ratio mostly measures how this CONTENT packs,
+    and every completion re-measures it.
+    """
+    segments.note(loop)
     reported = sum(int((usage or {}).get(k) or 0) for k in ("in", "cached_in", "cache_write"))
     if reported <= 0:
         return
@@ -80,11 +110,11 @@ def note_prompt_size(loop, ref, usage: dict | None) -> None:
     if estimate <= 0 or estimate < _CALIBRATE_ABOVE * ref.context_tokens:
         return
     low, high = _RATIO_BOUNDS
-    ratio = (reported - promptsegments.schema_tokens(loop)) / estimate
+    ratio = (reported - schema_tokens(loop)) / estimate
     loop._token_ratio = min(max(ratio, low), high)
 
 
-def _calibrated_window(loop, ref):
+def _calibrated_window(loop, ref: ModelRef) -> ModelRef:
     """`ref` with its window restated in ESTIMATE tokens — the currency every gate below
     compares against.
     """
@@ -94,27 +124,27 @@ def _calibrated_window(loop, ref):
     return dataclasses.replace(ref, context_tokens=int(ref.context_tokens / ratio))
 
 
-def compact_if_needed(loop, endpoint, ref) -> None:
-    """Keep the next prompt inside the model's window. First ARCHIVE the middle if it has grown
-    past the compaction gate (`_archive_if_needed`), then ENFORCE the hard window ceiling as a
-    last resort (`clamp_to_cap`) — archiving cannot shrink the incompressible head+tail floor.
-    The clamp trims oversized bodies in place with a visible marker; the full text stays in
-    the transcript. Every gate sizes in ESTIMATED tokens against `_calibrated_window`.
+def compact_if_needed(loop, endpoint, ref: ModelRef) -> None:
+    """Keep the next prompt inside the model's window.
+
+    First ARCHIVE the middle if it has grown past the gate, then ENFORCE the hard window ceiling
+    as a last resort — archiving cannot shrink the incompressible head and tail. The clamp trims
+    oversized bodies in place with a visible marker; the full text stays in the transcript.
     """
     ref = _calibrated_window(loop, ref)
     _archive_if_needed(loop, endpoint, ref)
-    ctx = loop.ctx
-    cl = clamp_to_cap(loop.messages, ref.context_tokens, _reserved_tokens(loop, ref))
-    if cl:
-        ctx.transcript.event("compaction", {"clamp": cl})
+    clamped = clamp_to_cap(loop.messages, ref.context_tokens, reserved_tokens(loop, ref))
+    if clamped:
+        loop.ctx.transcript.event("compaction", {"clamp": clamped})
         loop._last_compact_after = estimate_input_tokens(loop.messages)
 
-def _warn_before_eviction(loop, size: float, ref) -> bool:
+
+def _warn_before_eviction(loop, size: float, ref: ModelRef) -> bool:
     """Give the run ONE turn to move what matters into a durable store before the middle goes.
 
     Retention is positional, so a fact in the middle survives only in `history/`. Returns True
-    when the archive should wait a turn; the caller records the pass as OWED
-    (`loop._evict_owed`) so the next turn takes it under the cap that decided it.
+    when the archive should wait a turn; the caller keeps the pass as OWED so the next turn
+    takes it under the cap that decided it.
 
     Skipped when the hard CEILING (not the fraction) binds: then there is no turn of slack, and
     a warning that overflowed the window would cost the turns it protects. Once per guard scope,
@@ -122,7 +152,7 @@ def _warn_before_eviction(loop, size: float, ref) -> bool:
     """
     if loop._evict_warned:
         return False
-    ceiling = window_ceiling_tokens(ref.context_tokens, _reserved_tokens(loop, ref))
+    ceiling = window_ceiling_tokens(ref.context_tokens, reserved_tokens(loop, ref))
     if size > ceiling * _EVICT_WARN_HEADROOM:
         return False            # no slack: the ceiling is binding, archive now
     loop._evict_warned = True
@@ -140,15 +170,14 @@ def _warn_before_eviction(loop, size: float, ref) -> bool:
 
 
 def rebuild(loop, events: list[dict]) -> None:
-    """The guard scope's resume seed (engine/loop/guardscope.py): a warning already given in it
-    stays given.
-    """
+    """The guard scope's resume seed: an eviction warning already given in it stays given."""
     loop._evict_warned = any(ev.get("type") == "user_injection"
                              and (ev.get("payload") or {}).get("evict_warning")
                              for ev in events)
 
 
-def _pick_archival_model(loop, middle: list[dict], endpoint, ref, cinfo: dict):
+def _pick_archival_model(loop, middle: list[dict], endpoint, ref: ModelRef,
+                         cinfo: dict) -> tuple[object, ModelRef] | None:
     """The (endpoint, ref) that will archive this middle, or None when nothing can hold it.
 
     ONE fit test decides every candidate: `archival_fits`, which reserves the archival prompt,
@@ -198,73 +227,68 @@ def _pick_archival_model(loop, middle: list[dict], endpoint, ref, cinfo: dict):
     return None
 
 
-def _archive_if_needed(loop, endpoint, ref) -> None:
-    """When the prompt exceeds the compaction gate, elide the middle with the deterministic
-    one-line digest (`maybe_compact`) and hand the same middle to `archival.start`, which
-    builds the navigable on-disk history OFF the hot path and announces it when it lands. The
-    digest is what the run carries meanwhile, and what it keeps if the archival degrades — so a
-    run never stalls on compaction. Does NOT guarantee the result clears the window — that is
-    the caller's `clamp_to_cap` step (the head+tail floor is incompressible).
+def _pass_due(loop, ref: ModelRef, size: int) -> _Pass:
+    """The archive pass this turn is held to: the lowest of the context cap, the budget cap, a
+    stage boundary's verdict and a pass the eviction warning deferred.
     """
     ctx = loop.ctx
-    size = estimate_input_tokens(loop.messages)
     # Compact later once the provider demonstrably serves from cache (compacting invalidates
     # it), earlier when every turn re-reads at full price. The cap reserves the model's OUTPUT
-    # too: prompt + requested output count against ONE window.
-    context_cap = input_cap_tokens(ref.context_tokens, _reserved_tokens(loop, ref),
-                                  cached=bool(ctx.usage.get("cached_in")))
-    # A prompt eating >10% of the remaining token BUDGET per turn is archived too; floored so a
-    # small prompt near budget exhaustion doesn't thrash.
-    remaining = ctx.tokens_remaining()   # None = unlimited → only the context cap applies
-    budget_cap = (float("inf") if remaining is None
-                  else max(10_000.0, 0.10 * remaining))
-    cap = min(context_cap, budget_cap)
-    # At a STAGE BOUNDARY the pass is taken whatever the size gate says when archiving now costs
-    # less than carrying the finished stage to the end (engine/context/boundary.py's breakeven
-    # test).
+    # too: prompt and requested output count against ONE window.
+    cap = input_cap_tokens(ref.context_tokens, reserved_tokens(loop, ref),
+                           cached=bool(ctx.usage.get("cached_in")))
+    remaining = ctx.tokens_remaining()   # None = unlimited: only the context cap applies
+    if remaining is not None:
+        cap = min(cap, max(_BUDGET_CAP_FLOOR, _BUDGET_SHARE * remaining))
+    # At a STAGE BOUNDARY the pass is taken whatever the size gate says, when archiving now
+    # costs less than carrying the finished stage to the end.
     anticipated, economics = boundary.assess(loop, size)
     if economics.get("compact"):
         cap = 0.0
-    # A pass the eviction warning DEFERRED is owed now, under the cap that decided it: the run
-    # was told the archive happens next turn either way.
+    # A deferred pass is owed now, under the cap that decided it: the run was told the archive
+    # happens next turn either way. getattr: a loop that never deferred one owes none.
     if (owed := getattr(loop, "_evict_owed", None)) is not None:
         loop._evict_owed = None
         cap = min(cap, owed[0])
         anticipated, economics = anticipated or owed[1], economics or owed[2]
-    if (size <= cap or len(loop.messages) <= KEEP_HEAD_MSGS + KEEP_TAIL_MSGS):
-        return
-    # Anti-thrash: head + tail are incompressible, so a tiny middle or little growth since the
-    # last archive cannot win another pass.
+    return _Pass(cap, anticipated, economics)
+
+
+def _archive_if_needed(loop, endpoint, ref: ModelRef) -> None:
+    """When the prompt exceeds the gate, elide the middle behind the deterministic one-line
+    digest and hand the same middle to `archival.start`, which builds the navigable on-disk
+    history off the hot path and announces it when it lands.
+
+    The digest is a PLACEHOLDER until then, and what the run keeps if the archival degrades.
+    Does NOT guarantee the result clears the window — that is the caller's clamp.
+    """
+    size = estimate_input_tokens(loop.messages)
+    due = _pass_due(loop, ref, size)
     middle_n = len(loop.messages) - KEEP_HEAD_MSGS - KEEP_TAIL_MSGS
-    if middle_n < 8 or size < loop._last_compact_after + 5_000:
+    if size <= due.cap or middle_n <= 0:
+        return
+    if middle_n < _MIN_MIDDLE_MSGS or size < loop._last_compact_after + _MIN_GROWTH_TOKENS:
         return
     if _warn_before_eviction(loop, size, ref):
-        # one turn to externalize what matters; the archive happens next turn, on THIS cap
-        loop._evict_owed = (cap, anticipated, economics)
+        loop._evict_owed = due   # one turn to externalize what matters; the pass waits for it
         return
-    # The INSTANT tier takes the pass and the run carries straight on; the navigable archive is
-    # built off the hot path (engine/loop/archival.py). The digest is a PLACEHOLDER until it lands,
-    # never a summary standing in for it.
     middle = loop.messages[KEEP_HEAD_MSGS:len(loop.messages) - KEEP_TAIL_MSGS]
     turn = max((r["turn"] for r in loop.turn_records), default=0)
-    loop.messages, cinfo = maybe_compact(loop.messages, loop.turn_records, cap)
-    if cinfo is not None:
-        picked = _pick_archival_model(loop, middle, endpoint, ref, cinfo)
-        if picked is None:
-            # No candidate's window holds the archival request; posting anyway buys a 400, so
-            # the deterministic digest stands and the transcript says why.
-            cinfo["archival"] = "skipped"
-        else:
-            c_endpoint, c_ref = picked
-            archival.start(loop, middle, c_endpoint, c_ref, turn)
-            cinfo["archival"] = "background"
-    if cinfo:
-        # the archival call's spend is booked by archival.collect, on the turn the
-        # archive lands — this pass is the deterministic digest and calls no model
-        loop._last_compact_after = estimate_input_tokens(loop.messages)
-        # `anticipated`/`economics` tell a boundary pass from a forced one in the transcript.
-        ctx.transcript.event("compaction",
-                             {**cinfo, **({"anticipated": anticipated} if anticipated else {}),
-                              **({"economics": economics} if economics else {})})
-        hold.after_compaction(loop, cinfo)
-
+    loop.messages, cinfo = maybe_compact(loop.messages, loop.turn_records, due.cap)
+    if cinfo is None:
+        return
+    picked = _pick_archival_model(loop, middle, endpoint, ref, cinfo)
+    if picked is None:
+        # No candidate's window holds the archival request; posting anyway buys a refusal, so
+        # the deterministic digest stands and the transcript says why.
+        cinfo["archival"] = "skipped"
+    else:
+        archival.start(loop, middle, *picked, turn)
+        cinfo["archival"] = "background"
+    # This pass calls no model: the archival's spend is booked on the turn the archive lands.
+    loop._last_compact_after = estimate_input_tokens(loop.messages)
+    # `anticipated` and `economics` tell a boundary pass from a forced one in the transcript.
+    loop.ctx.transcript.event(
+        "compaction", {**cinfo, **({"anticipated": due.anticipated} if due.anticipated else {}),
+                       **({"economics": due.economics} if due.economics else {})})
+    hold.after_compaction(loop, cinfo)

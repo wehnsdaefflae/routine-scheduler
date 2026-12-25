@@ -1,14 +1,10 @@
-"""The state digest's HISTORY tails, bounded in characters instead of in lines.
+"""The state digest's HISTORY tails, bounded in characters as well as in lines.
 
-The four history tails (ledger, memory index, notes tail, last run result) were the bulk of the
-digest, and each was capped in LINES — but a note line is a paragraph and a ledger entry a whole
-run summary, so a line cap bounds the count, not the size.
-
-A character bound is honest here because each tail is READABLE ON DEMAND (`state/notes.md`,
-`LEDGER.md`, `.memory/INDEX.md`, `runs/<ts>/result.md`) and the marker names the file, so the
-run gets the rest back in one read. NOT clipped, deliberately: the working plan, goals and
-accounting, the finish-line block, and anything stating what the run must DO — contracts, not
-history.
+A line cap bounds the count, not the size: a note line is a paragraph and a ledger entry a whole
+run summary. A character bound is honest here because every tail is READABLE ON DEMAND
+(`state/notes.md`, `LEDGER.md`, `.memory/INDEX.md`, `runs/<ts>/result.md`) and the marker names
+the file that holds the rest. Never clipped: the working plan, the goals and accounting, the
+finish-line block — anything stating what the run must DO is a contract, not history.
 """
 
 from __future__ import annotations
@@ -17,8 +13,8 @@ from pathlib import Path
 
 from rsched.runs import ledger
 
-#: Characters of history any ONE tail may put in the digest — measured: roughly -39% of the
-#: average digest while the median notes tail and last-run result still fit whole.
+#: Characters of history any ONE tail may put in the digest: an ordinary notes tail and
+#: last-run result still fit whole under it.
 TAIL_BUDGET = 2_500
 
 #: Below this a clip would save nothing worth the marker it costs.
@@ -40,6 +36,21 @@ def clip(text: str, *, budget: int = TAIL_BUDGET, read_with: str = "") -> str:
     dropped = len(text) - len(kept)
     where = f" — {read_with} holds it whole" if read_with else ""
     return kept.rstrip() + f"\n[... {dropped:,} more characters clipped from this block{where}]"
+
+
+def newest_within(lines: list[str], budget: int) -> tuple[list[str], int]:
+    """The NEWEST of `lines` that fit `budget` characters, in their order, and their size.
+
+    At least one line is kept whatever its length: a tail that shows nothing reads as no history.
+    """
+    kept: list[str] = []
+    size = 0
+    for line in reversed(lines):
+        if kept and size + len(line) + 1 > budget:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return kept[::-1], size
 
 
 def ledger_tail(routine_dir: Path, *, skip_run: str = "", max_lines: int = 30) -> str:
@@ -66,15 +77,8 @@ def ledger_tail(routine_dir: Path, *, skip_run: str = "", max_lines: int = 30) -
             f"{ledger.ARCHIVE_DIR}/):")
     body = "\n".join(lines[-max_lines:])
     if len(body) > TAIL_BUDGET:
-        tail: list[str] = []
-        size = 0
-        for line in reversed(lines[-max_lines:]):
-            if tail and size + len(line) + 1 > TAIL_BUDGET:
-                break
-            tail.append(line)
-            size += len(line) + 1
-        dropped = len(body) - size
-        body = ("\n".join(reversed(tail))
-                + f"\n[... {dropped:,} more characters of older entries clipped — "
+        kept, size = newest_within(lines[-max_lines:], TAIL_BUDGET)
+        body = ("\n".join(kept)
+                + f"\n[... {len(body) - size:,} more characters of older entries clipped — "
                   f"read_file {ledger.FILE} for them]")
     return head + "\n" + body

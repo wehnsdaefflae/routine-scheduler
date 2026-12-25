@@ -234,7 +234,7 @@ class RunContext(RunMetering):
     escalation_requested: bool = False
     outcome_claimed_met: bool = False
     next_rung_in: int = 0
-    # The always-on prompt measured section by section (engine/prompt/promptsegments.py),
+    # The always-on prompt measured section by section (engine/prompt/segments.py),
     # carried into status.json for the console's prompt-anatomy strip.
     prompt_segments: dict = field(default_factory=dict)
     # Memory notes this run was POINTED AT (engine/memory/notereads.py) — a pointer is offered

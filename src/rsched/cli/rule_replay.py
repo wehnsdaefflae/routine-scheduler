@@ -22,7 +22,7 @@ from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.subcall import subcall
 from rsched.engine.loop import rulereplay
-from rsched.engine.prompt import promptcapture
+from rsched.engine.prompt import capture
 from rsched.library import docs
 from rsched.runs.transcript import read_events
 
@@ -60,7 +60,7 @@ def system_of(run_dir: Path) -> str:
     recorded none. Never re-composed: that would drain shared stores and write transcript events,
     and would not be the text that was sent.
     """
-    sections = promptcapture.read(run_dir)
+    sections = capture.read(run_dir)
     return "\n\n".join(row["text"] for row in sections.values() if row.get("text"))
 
 

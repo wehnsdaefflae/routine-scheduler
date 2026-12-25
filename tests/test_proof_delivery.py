@@ -80,9 +80,9 @@ def test_both_delivery_doors_render_the_same_verdict_lines(tmp_path):
     import inspect
 
     from rsched.engine.loop import feeds
-    from rsched.engine.prompt import composer
+    from rsched.engine.prompt import digest
 
-    boot = inspect.getsource(composer.state_digest)
+    boot = inspect.getsource(digest)
     live = inspect.getsource(feeds.drain_injections)
     assert "questions.verdict_lines" in boot
     assert "questions.verdict_lines" in live

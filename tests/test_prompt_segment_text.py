@@ -7,7 +7,7 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.engine.context.compaction import estimate_input_tokens
-from rsched.engine.prompt.promptsegments import GROWN_SEGMENTS
+from rsched.engine.prompt.segments import GROWN_SEGMENTS
 from rsched.readmodels.run_view import promptsegtext
 
 TRANSCRIPT = [
@@ -100,7 +100,7 @@ def test_a_body_is_a_second_call_so_the_rows_stay_small(tmp_path):
 
 def test_the_segment_names_are_the_measurements_own(tmp_path):
     """ONE mapping, not two: the segments this serves are exactly the ones
-    `engine/promptsegments` measures as grown. A second copy would let the view offer a click
+    `engine/prompt/segments.py` measures as grown. A second copy would let the view offer a click
     the server refuses, or hide one it could honour.
     """
     for name in set(GROWN_SEGMENTS.values()):

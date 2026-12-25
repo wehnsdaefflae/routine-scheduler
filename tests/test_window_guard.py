@@ -100,7 +100,7 @@ def test_stated_max_at_or_above_config_declines(make_routine):
     assert "too long" in str(exc.value).lower()
     assert ep.calls == 1                      # never re-sent, never failed over
     # and it leaves NO window correction behind: a figure derived from a failure would be
-    # re-applied to every later pick of this model by _override_window
+    # re-applied to every later pick of this model by override_window
     assert getattr(loop, "_window_overrides", {}) == {}
 
 

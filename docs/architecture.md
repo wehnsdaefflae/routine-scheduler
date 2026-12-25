@@ -148,8 +148,8 @@ the limits (single-writer status.json preserved).
   older run's absolute path is refused by the kernel and not merely by the action layer).
   A disallowed/switched-off call is corrected inside the schema-retry cycle with an error naming the
   covering permission, and never becomes a turn.
-- **The system prompt is composed once at boot** (`engine/prompt/composer.py`; the CAPABILITIES
-  section in `engine/prompt/capabilities.py`, observation rendering in `engine/observations/render.py`):
+- **The system prompt is composed once at boot** (`engine/prompt/composer.py`; the harness contract in
+  `harness.py`, the CAPABILITIES section in `capabilities.py`, the state digest in `digest.py`, observation rendering in `engine/observations/render.py`):
   harness contract → action schema
   + example → workflow body (the routine's own `main.md`, with its `## Done when` — the general rules it
   holds are named in the state digest, their prose NEVER inlined; a SUBRUN inserts its INSTRUCTION brief
@@ -158,7 +158,7 @@ the limits (single-writer status.json preserved).
   conduct notes,
   spawnable workflow patterns, the util catalog at name+summary altitude — ONE util's usage on demand via
   `util name=list args=["<name>"]`) → **state digest** (phase, `state/` and `artifacts/` — each capped at
-  `composer.DIR_LIST_MAX` entries, newest first — stage modules, held rules, last result,
+  `digest.DIR_LIST_MAX` entries, newest first — stage modules, held rules, last result,
   the LEDGER's earlier entries, open/answered questions, inbox messages). Effect actions (`util`/`read_file`/`write_file`/
   `edit_file`/`read_file`) run through `engine/actions/executor.py`; a `write_file`/`edit_file` may carry
   `then_script` — one of the routine's scripts, run the moment the change lands, both results in
@@ -302,7 +302,7 @@ the limits (single-writer status.json preserved).
   through that one line. The ratio is run-local rather than per-model: what it mostly measures is
   how this CONTENT packs. Before it the estimate was corrected only BY a provider's oversize
   400 — the overflow nets in `engine/models/overflow.py`, which remain the backstop.
-- **…and the same prompt is measured BY SEGMENT** (D270, `engine/prompt/promptsegments.py`): on the
+- **…and the same prompt is measured BY SEGMENT** (D270, `engine/prompt/segments.py`): on the
   same turn and by the same writer (`note_prompt_size`), the prompt's make-up is recorded in
   those calibrated tokens — the composer's own `(name, text)` sections (harness, schema,
   example, workflow, instruction, capabilities, digest, messages, reports) plus the two
@@ -315,7 +315,7 @@ the limits (single-writer status.json preserved).
   (R3341, `readmodels/run_view/promptsegtext.py` behind `GET /api/runs/<id>/prompt-segment`), and the
   answer says which of three things it is holding: the two GROWN segments are REPLAYED from the
   transcript through the engine's own renderers, an always-on section is the leg's COMPOSED text
-  captured once at boot (`engine/prompt/promptcapture.py`, on the operator's authorization — the prompt
+  captured once at boot (`engine/prompt/capture.py`, on the operator's authorization — the prompt
   text is persisted nowhere else, and re-composing a section at read time would drain a shared
   store and write transcript events on every tap), and a run booted before that capture existed
   says its text was never stored. **Still diagnostic only — none of it enters the
@@ -2280,7 +2280,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   page's own `unapplied` predicate — an answered patch that never landed is counted as waiting
   on him, D322), `config-optimizer` (which reads the API rather than the prompt), and the asking
   RUN, which gets it on its answer pair (`messages/questions.collect_deferred_answers`) and
-  reads it as a line of its state digest (`engine/composer`). It is true in both directions
+  reads it as a line of its state digest (`engine/prompt/digest`). It is true in both directions
   because the `approve & apply` button is what declares it — `config_patch_applied` on the answer
   POST, or `POST /api/questions/{qid}/patch-applied` (`web/questions/api_patch_applied.py`) when the patch
   is applied to a card that was already answered. A question still OPEN that carries a patch says

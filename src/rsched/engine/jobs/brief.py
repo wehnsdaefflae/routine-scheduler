@@ -9,7 +9,7 @@ from pathlib import Path
 from rsched.core.paths import read_json
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notes
-from rsched.engine.prompt.composer import _dir_listing, _plan_text
+from rsched.engine.prompt.digest import dir_listing, plan_text
 from rsched.fleet import jobs
 from rsched.library import donewhen
 
@@ -79,16 +79,16 @@ def job_digest(ws: Path) -> str:
     phase = read_json(ws / "state" / "phase.json")
     if phase:
         parts.append(f"Current phase (state/phase.json): {phase}")
-    if plan := _plan_text(ws):
+    if plan := plan_text(ws):
         parts.append("WORKING PLAN (state/plan.md):\n" + plan)
     if (ws / "state").is_dir():
-        parts.append("state/ (newest first): " + (_dir_listing(ws / "state") or "(empty)"))
+        parts.append("state/ (newest first): " + (dir_listing(ws / "state") or "(empty)"))
     if noted := notes.tail(ws):
         parts.append("Recent notes (state/notes.md tail):\n" + noted)
     stages = ws / "stages"
     if stages.is_dir() and (names := sorted(p.name for p in stages.glob("*.md"))):
         parts.append("stages/ (read the one for where you are, on demand): " + ", ".join(names))
-    if (ws / "artifacts").is_dir() and (arts := _dir_listing(ws / "artifacts")):
+    if (ws / "artifacts").is_dir() and (arts := dir_listing(ws / "artifacts")):
         parts.append("artifacts/ (newest first): " + arts)
     ledger_md = ws / "LEDGER.md"
     if ledger_md.is_file():

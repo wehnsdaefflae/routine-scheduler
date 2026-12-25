@@ -114,7 +114,7 @@ def run_detail(request: Request, run_id: str) -> dict:
     # from the run's status — what the run page's goal section shows for THIS run, never the
     # live routine files
     accounting = st.get("accounting") if isinstance(st, dict) else None
-    # what the turn's prompt is MADE OF (D270, engine/prompt/promptsegments.py), in the composer's
+    # what the turn's prompt is MADE OF (D270, engine/prompt/segments.py), in the composer's
     # own prompt order — the run rail's stacked bar (components/promptsegbar.js). Empty for a run
     # recorded before the measurement, so the bar's absence is the component's decision.
     segments = st.get("prompt_segments") if isinstance(st, dict) else None
@@ -319,7 +319,7 @@ def run_tree(request: Request, run_id: str) -> dict:
 def run_plan(request: Request, run_id: str) -> dict:
     """The run's WORKING PLAN (state/plan.md) — the living decomposition a run maintains,
     surfaced as an always-visible strip on the run view. This is the SAME store the engine
-    inlines into the prompt (engine/prompt/composer.py); the strip reuses it rather than adding a
+    inlines into the prompt (engine/prompt/digest.py); the strip reuses it rather than adding a
     contract. Read fresh each call so the strip tracks the run's edits. Empty when the run
     keeps no plan — a scheduled routine whose spine is its compiled recipe, or a plan the
     run deleted at finish. The owning routine/conversation dir is run_dir.parent.parent.

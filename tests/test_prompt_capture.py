@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.engine.prompt import promptcapture
+from rsched.engine.prompt import capture
 from rsched.readmodels.run_view import promptsegtext
 
 SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
@@ -14,12 +14,12 @@ SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
 
 
 def test_the_capture_lands_in_the_run_dir_with_every_section(tmp_path):
-    promptcapture.write(tmp_path, SECTIONS)
-    assert promptcapture.path(tmp_path).name == promptcapture.FILE
-    raw = json.loads(promptcapture.path(tmp_path).read_text(encoding="utf-8"))
+    capture.write(tmp_path, SECTIONS)
+    assert capture.path(tmp_path).name == capture.FILE
+    raw = json.loads(capture.path(tmp_path).read_text(encoding="utf-8"))
     assert [r["name"] for r in raw["sections"]] == [n for n, _ in SECTIONS], "prompt order"
     assert raw["sections"][0]["chars"] == 2000
-    back = promptcapture.read(tmp_path)
+    back = capture.read(tmp_path)
     assert back["instruction"]["text"] == "do the thing"
     assert back["harness"]["truncated"] is False
 
@@ -28,21 +28,21 @@ def test_a_second_write_replaces_rather_than_appends(tmp_path):
     """ONCE per leg: a resumed leg re-composes its sections, so the file must describe the
     CURRENT leg's prompt — not carry two copies, and not keep a stale one.
     """
-    promptcapture.write(tmp_path, SECTIONS)
-    promptcapture.write(tmp_path, [("instruction", "a different task")])
-    back = promptcapture.read(tmp_path)
+    capture.write(tmp_path, SECTIONS)
+    capture.write(tmp_path, [("instruction", "a different task")])
+    back = capture.read(tmp_path)
     assert set(back) == {"instruction"} and back["instruction"]["text"] == "a different task"
 
 
 def test_an_unwritable_run_dir_never_raises(tmp_path):
     """Best-effort by construction: a diagnostic may not be why a run fails to start."""
-    promptcapture.write(tmp_path / "does" / "not" / "exist", SECTIONS)   # must not raise
-    assert promptcapture.read(tmp_path / "does" / "not" / "exist") == {}
+    capture.write(tmp_path / "does" / "not" / "exist", SECTIONS)   # must not raise
+    assert capture.read(tmp_path / "does" / "not" / "exist") == {}
 
 
 def test_a_run_with_no_capture_reads_as_nothing_recorded(tmp_path):
     """Every run booted before this shipped, and the state the view must label honestly."""
-    assert promptcapture.read(tmp_path) == {}
+    assert capture.read(tmp_path) == {}
     page = promptsegtext.page(tmp_path, "harness")
     assert page["recorded"] is False and "never stored" in page["note"]
 
@@ -53,7 +53,7 @@ def test_a_captured_section_is_served_and_labelled_as_this_legs_composed_text(tm
     """
     run_dir = tmp_path / "runs" / "20261111-140003"
     run_dir.mkdir(parents=True)
-    promptcapture.write(run_dir, SECTIONS)
+    capture.write(run_dir, SECTIONS)
     memo.reset()
     page = promptsegtext.page(run_dir, "harness")
     assert page["recorded"] is True
@@ -67,11 +67,11 @@ def test_an_oversized_section_is_cut_and_says_so(tmp_path):
     """A bound against a pathological instruction making the capture the biggest file in the
     run. Nothing real is near it (the two largest sections are ~30 kB each).
     """
-    promptcapture.write(tmp_path, [("digest", "D" * (promptcapture.SECTION_MAX + 10))])
-    row = promptcapture.read(tmp_path)["digest"]
+    capture.write(tmp_path, [("digest", "D" * (capture.SECTION_MAX + 10))])
+    row = capture.read(tmp_path)["digest"]
     assert row["truncated"] is True
-    assert len(row["text"]) == promptcapture.SECTION_MAX
-    assert row["chars"] == promptcapture.SECTION_MAX + 10, "the TRUE size, not the kept size"
+    assert len(row["text"]) == capture.SECTION_MAX
+    assert row["chars"] == capture.SECTION_MAX + 10, "the TRUE size, not the kept size"
 
 
 def test_the_capture_is_written_from_the_same_tuples_the_measurement_reads(tmp_path):
@@ -80,13 +80,13 @@ def test_the_capture_is_written_from_the_same_tuples_the_measurement_reads(tmp_p
     """
     from types import SimpleNamespace
 
-    from rsched.engine.prompt import promptsegments
+    from rsched.engine.prompt import segments
 
     ctx = SimpleNamespace(run_dir=tmp_path)
-    chars, tokens = promptsegments.note_sections(ctx, SECTIONS)
+    chars, tokens = segments.note_sections(ctx, SECTIONS)
     assert chars == {n: len(t) for n, t in SECTIONS}
     assert set(tokens) == {n for n, _ in SECTIONS}
-    assert promptcapture.read(tmp_path)["harness"]["chars"] == chars["harness"]
+    assert capture.read(tmp_path)["harness"]["chars"] == chars["harness"]
 
 
 def test_the_captured_text_is_what_the_composer_built(tmp_path: Path):
@@ -94,5 +94,5 @@ def test_the_captured_text_is_what_the_composer_built(tmp_path: Path):
     paraphrase of the prompt rather than the prompt.
     """
     odd = [("instruction", " leading and trailing \n\n ragged\ttabs \u2028and a line sep ")]
-    promptcapture.write(tmp_path, odd)
-    assert promptcapture.read(tmp_path)["instruction"]["text"] == odd[0][1]
+    capture.write(tmp_path, odd)
+    assert capture.read(tmp_path)["instruction"]["text"] == odd[0][1]

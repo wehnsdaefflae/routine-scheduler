@@ -1,15 +1,10 @@
-"""What RIDES an observation message, in the order the model reads it (prompt-anatomy §3b).
+"""What RIDES an observation message, in the order the model reads it.
 
-Split out of `engine/loop/loop.py`, which is over the house size bar and may only shrink: composing
-the tail is a responsibility of its own — every layer that wants to reach the model without
-spending a turn appends here, and the ORDER is prompt surface. Keeping it beside the turn state
-machine meant each new layer grew the loop by a line, which is exactly how the loop got over
-the bar.
-
-Each tail is FREE: it rides a message the run was getting anyway, so it costs no turn. That is
-also the constraint on adding one — the tail is scarce attention shared with the budget
-remainder and the rule assists, and a layer that fires on every turn spends what the others
-need. A new tail belongs here only if it can say when it is NOT worth firing.
+Every layer that wants to reach the model without spending a turn appends here, and the ORDER
+is prompt surface. Each tail is free — it rides a message the run was getting anyway — which is
+also the constraint on adding one: the tail is scarce attention shared with the budget
+remainder and the rule assists, so a tail belongs here only if it can say when it is NOT worth
+firing.
 """
 
 from __future__ import annotations
@@ -40,30 +35,27 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     text = reminder_ops.apply_ops(loop, action, poll_s=poll_s)
     # Reminders on non-action triggers (`result`, `prose`, `turn:*`) cannot hold; they ride.
     text += reminders.at_observation(loop, action, obs)
-    text += assist.tail(fired)   # observation-moment assists, asked in `_observe`
-    # What this turn's `note` LOST to the cap (engine/memory/notes.py): the truncation used to be
-    # silent, so a runaway note reached the next run's digest as a fraction of itself with the
-    # author never told. Fires only when a note was clipped, so an ordinary turn pays nothing.
+    text += assist.tail(fired)   # the observation-moment assists
+    # What this turn's `note` lost to the cap, so a clipped note never reaches the next run's
+    # digest as a fraction of itself with its author untold.
     text += notes.clip_notice(action)
-    text += recall.at_observation(loop, action, obs)   # an overlapping archived topic
-    # …and an overlapping NOTE the routine already wrote (D260): the same scorer over
-    # `.memory/INDEX.md`, its own cooldown, and a pointer rather than a fetch. Fires only above
-    # the floor and at most once per note per run, so an ordinary turn pays nothing.
+    # An overlapping archived topic, then an overlapping note the routine already wrote: each a
+    # pointer rather than a fetch, above a floor and under its own cooldown.
+    text += recall.at_observation(loop, action, obs)
     text += recall.at_memory(loop, action, obs)
-    # The PLAYGROUND's experimental helper layer — and only for a conversation that carries
-    # `playground: true`. It returns "" for every production run, so this line cannot change
-    # what a routine is shown, and it never raises (its own guard).
+    # The playground's experimental helper layer, only for a conversation that carries
+    # `playground: true`: "" for every production run, and it never raises.
     text += playground_runtime.at_observation(loop, action, obs, canon)
-    # D65: an `allow once` grant is spent by USE, not attempt — a HELD action never reached
-    # the executor, and re-emitting it is the confirmation to proceed.
+    # An `allow once` grant is spent by USE, not attempt — a HELD action never reached the
+    # executor, and re-emitting it is the confirmation to proceed.
     if not held and (spent := grantoverlay.consume_once_grants(loop, action, obs)):
         text += grantoverlay.spent_notice(spent, action)
     if REPEAT_WARN <= streak < REPEAT_FAIL:
-        text += repeat_warning(loop, streak)
+        text += _repeat_warning(loop, streak)
     text += repetition.after(loop, action, obs)   # a cycle, varied failures, a same result
     if warning := loop.ctx.budget_warning():
         text += turnwindow.converge(warning)
-    # D227: what is LEFT, as a fact — here, since the contract is composed once.
+    # What is LEFT, as a fact — here, since the harness contract is composed once.
     text += turnwindow.budget_tail(loop.ctx)
     if loop._history_active:
         loop._hist_note_countdown -= 1
@@ -73,9 +65,9 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     return text
 
 
-def repeat_warning(loop: Any, streak: int) -> str:
-    """The repeat-streak tail, and its escape hatch: the next reply runs schema-free; after
-    two sheds the provider schema stays off for the rest of the run.
+def _shed_grammar(loop: Any) -> None:
+    """The repeat streak's escape hatch: the next reply runs schema-free, and after two sheds
+    the provider grammar stays off for the rest of the run — it is suppressing fields.
     """
     loop._shed_schema_turns = 1   # re-arms on every further repeat
     loop._sheds += 1
@@ -86,6 +78,11 @@ def repeat_warning(loop: Any, streak: int) -> str:
             "message": "provider response-format disabled for the rest of the "
                        "run: repeat-streak shedding rescued it twice — the "
                        "grammar is suppressing fields for this model"})
+
+
+def _repeat_warning(loop: Any, streak: int) -> str:
+    """The repeat-streak tail. It promises a schema-free reply, so it sheds the grammar too."""
+    _shed_grammar(loop)
     return (f"\n[ENGINE WARNING: this exact action has now run "
             f"{streak} times in a row — {REPEAT_FAIL} identical "
             "actions fail the run. Change course. The structured-output "

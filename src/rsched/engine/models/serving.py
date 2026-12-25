@@ -14,7 +14,7 @@ from rsched.config import ModelRef
 from rsched.endpoints import failover
 from rsched.engine.files.mediafallback import media_preflight
 from rsched.engine.prompt import schemaindex
-from rsched.engine.prompt.window import _override_window, compact_if_needed
+from rsched.engine.prompt.window import compact_if_needed, override_window
 
 from . import refusal
 
@@ -78,7 +78,7 @@ def adopt(loop, serving: Serving, member: Member) -> None:
     in status.json, and with the prompt fitted to it.
     """
     endpoint, ref = member
-    serving.endpoint, serving.ref = endpoint, _override_window(loop, ref)
+    serving.endpoint, serving.ref = endpoint, override_window(loop, ref)
     loop.ctx.main_model = f"{serving.ref.endpoint}/{serving.ref.model}"
     compact_if_needed(loop, serving.endpoint, serving.ref)
 

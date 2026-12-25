@@ -1,6 +1,6 @@
-"""The digest's FINISH block — the run's goals, the finish line, the accounting contract and what
-the last run left unmet. Prompt text only; `docs/prompt-anatomy.md` pins the wording and
-`tests/test_prompt_anatomy.py` fails on drift.
+"""The digest's FINISH block — the run's goals, the finish line, the accounting contract, what
+the last run left unmet, and the ask for the run's own recipe revisions. Prompt text only;
+`docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
 
 Said ONCE, in the state digest at boot: no per-turn meter, no countdown — a signal repeated
 into every turn becomes what runs optimize against.
@@ -14,12 +14,15 @@ from rsched.core.paths import read_json
 from rsched.engine.finish import accounting, recipeproposal
 from rsched.engine.goals import goals as goals_mod
 from rsched.library import donewhen
+from rsched.measures import overhead_reading
 from rsched.runs import finishline
 
+#: Who decides an outcome is met, as the finish line says it.
 _JUDGE = {"run": "the run proves it", "you": "the operator decides", "date": "on its date"}
 
 
 def _outcome(o: dict) -> str:
+    """One finish-line outcome: met or open, who judges it, and the last distance reported."""
     mark = "✓" if o["status"] == "met" else "○"
     when = f" {o['date']}" if o["judge"] == "date" else ""
     line = f"  {mark} [{o['id']}] {o['text']} — {_JUDGE[o['judge']]}{when}"
@@ -29,6 +32,7 @@ def _outcome(o: dict) -> str:
 
 
 def _last_unmet(routine_dir: Path) -> list[str]:
+    """What the newest run that accounted at all left unmet, in its own words."""
     runs = sorted((routine_dir / "runs").glob("*/status.json")) if (
         routine_dir / "runs").is_dir() else []
     for status in reversed(runs):
@@ -42,12 +46,14 @@ def digest_section(routine_dir: Path, *, goals: list[dict] | None = None,
                    conversation: bool = False, recipe_unlocked: bool = False,
                    recipe_ask: bool = True) -> str:
     """The block — never empty for a routine run, which is always asked for its own recipe
-    revisions (D200); "" for a conversation that owes nothing and was asked nothing.
+    revisions; "" for a conversation that owes nothing and was asked nothing.
 
-    The run's GOALS come first (engine/goals/goals.py). A routine run whose goals began with the
-    operator's brief answers for them instead of its recipe's Done when; a CONVERSATION owes
-    neither a Done when nor a finish line — only its goals, and only on a reply it declares
-    final.
+    The run's GOALS come first. A routine run whose goals began with the operator's brief
+    answers for them instead of its recipe's Done when; a CONVERSATION owes neither a Done when
+    nor a finish line — only its goals, and only on a reply it declares final.
+
+    `recipe_ask` is `recipeproposal.asks_for_revisions(ctx)`, the predicate that also governs
+    the proposal card, so the ask and the card cannot disagree.
     """
     ledger = goals or []
     out: list[str] = []
@@ -93,14 +99,11 @@ def digest_section(routine_dir: Path, *, goals: list[dict] | None = None,
     if residuals := _last_unmet(routine_dir):
         out.append("THE LAST RUN LEFT UNMET (its own words — pick these up first):\n"
                    + "\n".join(f"  - {r}" for r in residuals))
-    # D200: every finishing ROUTINE run is asked for its own recipe revisions — here, not in
-    # the shrink-only harness contract, because this block already says what a finish owes.
-    # `recipe_ask` is `recipeproposal.asks_for_revisions(ctx)` (false for a child, conversation
-    # or detached task); the same predicate governs the card, so the seams cannot disagree.
+    # Asked here, not in the shrink-only harness contract: this block already says what a
+    # finish owes. The process-overhead reading rides beside the ask, the one place a run can
+    # act on it.
     if recipe_ask:
         out.append(recipeproposal.digest_ask(unlocked=recipe_unlocked))
-        # the process-overhead invariant reaches the run beside the recipe-revision ask, the
-        # one place it can act on it (measures/overhead_reading.py)
         if line := _overhead_line(routine_dir):
             out.append(line)
     return "\n".join(out)
@@ -108,12 +111,10 @@ def digest_section(routine_dir: Path, *, goals: list[dict] | None = None,
 
 def _overhead_line(routine_dir: Path) -> str:
     """One line when this routine's runs are over the process-overhead bar, else ""."""
-    from rsched.measures import overhead_reading
-
     r = overhead_reading.reading(routine_dir.parent, routine_dir.name, routine_dir)
     if r is None or not r["over"]:
         return ""
-    # Names the measured causes: naming only bookkeeping, runs judged their recipe fine.
+    # Names the usual causes: told only "bookkeeping", a run judges its recipe fine.
     return (f"PROCESS OVERHEAD: for this routine, {overhead_reading.describe(r)} rather than its "
             "task. The usual causes: reading every rule or stage up front instead of at its "
             "moment, one file or memory note per turn where one batched read serves, re-reading "

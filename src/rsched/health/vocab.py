@@ -329,7 +329,7 @@ EVENTS: dict[str, Event] = {
         "The same condition at BOOT: the prompt's floor already exceeds the window, so the "
         "engine's first act is a hard compaction that drops the middle to whatever fits and "
         "states the loss in the run's own prompt and transcript "
-        "(`engine/prompt/promptfloor`). `elided_messages` and `after_tokens` say what it "
+        "(`engine/prompt/floor`). `elided_messages` and `after_tokens` say what it "
         "cost; `fits: false` marks a floor no compaction could rescue.",
         fields=("model", "window_tokens", "ceiling_tokens", "floor_tokens", "after_tokens",
                 "elided_messages", "clamped_messages", "fits")),

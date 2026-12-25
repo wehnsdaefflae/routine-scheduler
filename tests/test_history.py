@@ -160,12 +160,12 @@ def test_schema_tokens_are_reserved_separately():
     import json
     from types import SimpleNamespace
 
-    from rsched.engine.prompt.window import _reserved_tokens
+    from rsched.engine.prompt.window import reserved_tokens
 
     schema = {"description": "structured action " * 1000}
     loop = SimpleNamespace(action_schema=schema, _schema_off=False)
     ref = SimpleNamespace(max_tokens=16384)
-    reserve = _reserved_tokens(loop, ref)
+    reserve = reserved_tokens(loop, ref)
     assert reserve > ref.max_tokens
     messages = [{"role": "system", "content": "prompt"},
                 {"role": "user", "content": "observation " * 30000}]
@@ -173,4 +173,4 @@ def test_schema_tokens_are_reserved_separately():
     schema_estimate = estimate_input_tokens([{"content": json.dumps(schema, ensure_ascii=False)}])
     assert estimate_input_tokens(messages) + schema_estimate + ref.max_tokens <= 65536
     loop._schema_off = True
-    assert _reserved_tokens(loop, ref) == ref.max_tokens
+    assert reserved_tokens(loop, ref) == ref.max_tokens

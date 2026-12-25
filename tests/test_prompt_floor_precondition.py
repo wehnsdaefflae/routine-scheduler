@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from rsched.engine.prompt.promptfloor import check as floor_check
+from rsched.engine.prompt.floor import check as floor_check
 
 
 def _events(home) -> list[dict]:
@@ -170,7 +170,7 @@ def test_the_statement_is_budgeted_for_so_the_compaction_is_not_undone(tmp_path)
     fitted to. The target reserves room for it (`_NOTE_TOKENS`).
     """
     from rsched.engine.context.compaction import estimate_input_tokens
-    from rsched.engine.prompt.promptfloor import _NOTE_TOKENS
+    from rsched.engine.prompt.floor import _NOTE_TOKENS
 
     (tmp_path / ".control").mkdir(parents=True)
     loop = _loop(tmp_path, window=32_768, messages=_thread(60, 3_000), turns=60)

@@ -56,7 +56,7 @@ def test_a_conversation_round_trips_its_own_secret_and_never_echoes_the_value(co
 
 def test_it_is_the_same_store_the_engine_already_injects(conv):
     """The parity claim itself: what the route writes is exactly what
-    `secrets.load_routine_secrets(slug)` — the reader `engine/capabilities` and
+    `secrets.load_routine_secrets(slug)` — the reader `engine/prompt/capabilities` and
     `engine/asks/exposure._own_secrets` use — serves to that conversation's runs.
     """
     c, slug = conv

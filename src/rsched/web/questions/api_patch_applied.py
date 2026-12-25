@@ -12,7 +12,7 @@ words and resurrect a settled record. So the answer already on disk kept saying
 `config_patch_applied: false` while the patch was live.
 
 That was harmless while nothing read the field. R2778 makes the asking RUN read it
-(`messages/questions` → `engine/prompt/composer`), and a run told "NOT APPLIED" about a patch
+(`messages/questions` → `engine/prompt/digest`), and a run told "NOT APPLIED" about a patch
 that IS applied is worse off than the run that was told nothing. Hence this: the button
 reports the apply, and the record is corrected.
 

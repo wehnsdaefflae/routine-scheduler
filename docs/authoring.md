@@ -348,7 +348,7 @@ decision surface — a decision goes through `ask_user`…
 ```
 
 The body is the doc's whole contribution to a holder's prompt, cut on a line boundary past
-1,000 characters (`engine/capabilities.PERMISSION_NOTE_MAX_CHARS`), so write the conduct first
+1,000 characters (`engine/prompt/capabilities.PERMISSION_NOTE_MAX_CHARS`), so write the conduct first
 and keep it short. `effect:` is required as on a rule. `requires:` may name only `actions` and
 `utils` — never a setting (`confirm`, `runs`, `reminders`: those are the user's choice per
 routine, not a doc's demand).

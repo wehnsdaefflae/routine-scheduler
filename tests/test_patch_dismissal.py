@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from rsched.core.paths import atomic_write_json
-from rsched.engine.prompt.composer import state_digest
+from rsched.engine.prompt.digest import state_digest
 from rsched.messages import patchreceipt
 from rsched.messages.questions import collect_deferred_answers
 from servers import authed_client, make_test_server

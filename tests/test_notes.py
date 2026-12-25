@@ -9,7 +9,7 @@ from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notes
-from rsched.engine.prompt.composer import state_digest
+from rsched.engine.prompt.digest import state_digest
 
 
 def _ctx(make_routine, slug="noter", turn=3, phase="gather") -> RunContext:

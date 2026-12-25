@@ -86,3 +86,14 @@ def test_a_small_memory_index_is_shown_whole(tmp_path):
     blocks = index.digest_blocks(text)
     assert "one.md" in blocks[0] and "two.md" in blocks[0]
     assert "clipped" not in blocks[0]
+
+
+def test_the_newest_lines_are_kept_in_order_and_one_always_is():
+    """The tail a history block keeps: newest lines up to the budget, still newest last, and
+    never nothing — a single line over the budget is shown whole rather than dropped."""
+    lines = ["old " * 5, "mid " * 5, "new " * 5]
+    kept, size = digesttail.newest_within(lines, 45)
+    assert kept == lines[1:]
+    assert size == sum(len(line) + 1 for line in kept)
+    assert digesttail.newest_within(lines, 1) == ([lines[-1]], len(lines[-1]) + 1)
+    assert digesttail.newest_within([], 100) == ([], 0)

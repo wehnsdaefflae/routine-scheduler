@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from prompt_loops import REF, _loop_with_prompt
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.context.compaction import estimate_input_tokens
-from rsched.engine.prompt import promptsegments
+from rsched.engine.prompt import segments as prompt_segments
 from rsched.engine.prompt.composer import join_sections
 from rsched.engine.prompt.window import note_prompt_size
 from run_builders import mk_run
@@ -27,7 +27,7 @@ def test_every_always_on_section_is_measured_in_prompt_order() -> None:
     """One entry per composer section, in the order the prompt sends them — the breakdown is
     the composer's own segmentation, so it cannot disagree with what `join_sections` joins.
     """
-    sizes = promptsegments.of_sections(SECTIONS)
+    sizes = prompt_segments.of_sections(SECTIONS)
     assert list(sizes) == ["harness", "schema", "digest"]
     assert sizes["harness"] > sizes["schema"] > sizes["digest"] > 0
 
@@ -40,12 +40,12 @@ def test_the_growing_segments_are_split_by_who_said_it() -> None:
     loop = _loop([{"role": "system", "content": "S" * 9000},
                   {"role": "assistant", "content": "A" * 700},
                   {"role": "user", "content": "O" * 7000}],
-                 promptsegments.of_sections(SECTIONS))
-    promptsegments.note(loop)
+                 prompt_segments.of_sections(SECTIONS))
+    prompt_segments.note(loop)
     segs = loop.ctx.prompt_segments
     assert segs["history"] < segs["observations"]
     assert segs["observations"] == estimate_input_tokens([{"content": "O" * 7000}])
-    assert segs["harness"] == promptsegments.of_sections(SECTIONS)["harness"]
+    assert segs["harness"] == prompt_segments.of_sections(SECTIONS)["harness"]
 
 
 def test_a_turn_with_nothing_said_yet_measures_zero_not_the_system_prompt() -> None:
@@ -53,7 +53,7 @@ def test_a_turn_with_nothing_said_yet_measures_zero_not_the_system_prompt() -> N
     the empty measurement — never the system prompt leaking into `observations`.
     """
     loop = _loop([{"role": "system", "content": "S" * 9000}])
-    promptsegments.note(loop)
+    prompt_segments.note(loop)
     assert loop.ctx.prompt_segments["history"] == estimate_input_tokens([])
     assert loop.ctx.prompt_segments["observations"] == estimate_input_tokens([])
 
@@ -67,8 +67,8 @@ def test_the_measurement_changes_not_one_byte_of_what_is_sent() -> None:
                  "media": [{"path": "runs/20260101-000000/shot.png"}]}]
     sent_messages = json.dumps(messages, sort_keys=True)
 
-    loop = _loop(messages, promptsegments.of_sections(SECTIONS))
-    promptsegments.note(loop)
+    loop = _loop(messages, prompt_segments.of_sections(SECTIONS))
+    prompt_segments.note(loop)
 
     assert join_sections(SECTIONS) == sent_system
     assert json.dumps(loop.messages, sort_keys=True) == sent_messages

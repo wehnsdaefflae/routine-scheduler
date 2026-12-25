@@ -25,7 +25,7 @@ def test_a_switch_armed_on_a_dead_run_serves_the_resumed_legs_first_turn(make_ro
     # resolutions (CAPABILITIES, the prompt floor) that run before any turn boundary.
     #
     # One of those boot-time readers now resolves the MAIN CHAIN too (0.535.0,
-    # `engine/schemaindex.wire_enforces`: whether every chain member enforces the action schema
+    # `engine/prompt/schemaindex.wire_enforces`: whether every chain member enforces the action schema
     # on the wire decides whether the prompt carries the field index or the whole dump, and it
     # must be known before the prompt is composed — the prompt is a caching contract and cannot
     # be rewritten at the first turn). It is cached on the run context, so it is ONE extra

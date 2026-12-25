@@ -10,7 +10,8 @@ from rsched.engine.context.compaction import estimate_input_tokens, maybe_compac
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.render import format_observation
 from rsched.engine.observations.truncation import truncate
-from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.engine.prompt.composer import build_system_prompt
+from rsched.engine.prompt.digest import state_digest
 from rsched.engine.prompt.harness import harness_contract
 
 
@@ -111,7 +112,7 @@ def test_state_digest_inlines_the_working_plan(make_routine):
     to a routine's compiled stages/. It rides the digest in full so every later reply opens
     on where the job stands instead of re-deriving it from the chat scrollback.
     """
-    from rsched.engine.prompt.composer import PLAN_MAX_LINES
+    from rsched.engine.prompt.digest import PLAN_MAX_LINES
 
     d = make_routine(slug="plandig")
     assert "WORKING PLAN" not in state_digest(d, [], [])       # no file → no section
@@ -149,7 +150,7 @@ def test_state_digest_caps_directory_listings(make_routine):
     live routine reached 285 state files and spent ~2 400 tokens per turn naming them. The
     cut keeps the NEWEST, which is what a run reading its own workspace actually wants.
     """
-    from rsched.engine.prompt.composer import DIR_LIST_MAX
+    from rsched.engine.prompt.digest import DIR_LIST_MAX
 
     d = make_routine(slug="bigstate")
     state = d / "state"
@@ -375,7 +376,7 @@ def test_shared_store_notes_reach_the_prompt_and_drain_once(make_routine, tmp_pa
     it is gone.
     """
     from rsched.core.paths import atomic_write_yaml, read_yaml
-    from rsched.engine.prompt.composer import state_digest
+    from rsched.engine.prompt.digest import state_digest
     from rsched.engine.prompt.harness import harness_contract
     from rsched.fleet.sharedstores import drain, stores_home
 

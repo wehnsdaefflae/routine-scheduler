@@ -4,7 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.engine.prompt.composer import build_system_prompt
+from rsched.engine.prompt.digest import state_digest
 from rsched.engine.prompt.harness import harness_contract
 
 #: The paper's intervention, verbatim (§3, p. 5). A paraphrase is a different, untested prompt.

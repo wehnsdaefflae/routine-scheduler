@@ -17,7 +17,7 @@ from rsched.config import ModelRef
 from rsched.endpoints import errorsignal, failover
 from rsched.endpoints.base import EndpointError
 from rsched.engine.context.compaction import clamp_to_cap, estimate_input_tokens
-from rsched.engine.prompt.window import _reserved_tokens, compact_if_needed
+from rsched.engine.prompt.window import compact_if_needed, reserved_tokens
 from rsched.health.log import log_health_event
 
 from .serving import Serving, adopt
@@ -42,7 +42,7 @@ def parse_overflow_limit(error) -> int | None:
 
 
 def _overrides(loop) -> dict[tuple[str, str], int]:
-    """This run's corrected windows by `(endpoint, model)`, which `window._override_window`
+    """This run's corrected windows by `(endpoint, model)`, which `window.override_window`
     re-applies every time the model is picked.
     """
     if getattr(loop, "_window_overrides", None) is None:
@@ -74,7 +74,7 @@ def shrink_window(loop, serving: Serving, exc: EndpointError) -> bool:
         return False    # already corrected to this figure: the window was not the whole fault
     overrides[key] = stated
     corrected = dataclasses.replace(ref, context_tokens=stated)
-    clamped = clamp_to_cap(loop.messages, stated, _reserved_tokens(loop, corrected))
+    clamped = clamp_to_cap(loop.messages, stated, reserved_tokens(loop, corrected))
     ctx = loop.ctx
     ctx.transcript.event("compaction", {"window_guard": {
         "model": serving.label, "configured_tokens": ref.context_tokens,
@@ -101,7 +101,7 @@ def _retry_window(loop, ref: ModelRef, *, actual: int | None, stated: int | None
     target = stated if stated is not None else int((actual or estimate) * 0.9)
     if actual and actual > 0 and estimate:
         target = min(target, int(target * estimate / actual))
-    target = max(target, _reserved_tokens(loop, ref) + 1_000)
+    target = max(target, reserved_tokens(loop, ref) + 1_000)
     return target if stated is None else min(target, stated)
 
 

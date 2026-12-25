@@ -1,18 +1,20 @@
 """The util catalog as the prompt's INDEX of the library — names, grouped by category.
 
-NAMES ONLY (an operator trial): the per-util summaries cost every composed prompt thousands of
-chars, so they are moved one call away (`util name=search`, `util name=list`). Restoring them is
-restoring one composition here.
+NAMES ONLY: a util's summary and exact usage are one call away (`util name=search`,
+`util name=list`), so the composed prompt never pays for them and never serves stale usage.
+A reserved util keeps its annotation, since that is what a run cannot learn from the name.
 """
 
 from __future__ import annotations
 
-# The always-on util catalog is grouped by a controlled category vocabulary (D52 Phase 1):
-# a flat, alphabetical 90+-line list is scanned poorly, so each util is filed under the FIRST
-# category whose keyword set intersects the util's freeform `tags:`. Order matters — it resolves
-# collisions: Connectors and the meta/logs/audit group sit above Health so e.g. `google-api`
-# (tags include health/fitness) and `health-events`/`service-logs` (daemon "health"/logs) do NOT
-# land under "Health & fitness". A first-cut vocabulary, tunable as tags are normalized.
+from collections.abc import Collection, Iterable
+
+from rsched.permissions.grantpolicy import GrantPolicy
+
+#: The controlled category vocabulary: a util is filed under the FIRST entry whose keyword set
+#: intersects its freeform `tags:`. Order resolves collisions — Connectors and the
+#: scheduler/logs group sit above Health so a connector tagged `health` or a daemon "health"
+#: util does not land under "Health, fitness & body".
 _UTIL_CATEGORIES: tuple[tuple[str, frozenset[str]], ...] = (
     ("Jobs & freelance", frozenset({"jobs", "freelance", "procurement", "clera"})),
     ("Newsletter & digest", frozenset({"newsletter", "digest", "voting", "feedback"})),
@@ -50,10 +52,8 @@ _UTIL_CATEGORIES: tuple[tuple[str, frozenset[str]], ...] = (
 _UTIL_CATEGORY_OTHER = "Other"
 
 
-def util_category(tags) -> str:
-    """The catalog category a util belongs to — the FIRST vocabulary entry whose keyword set
-    intersects the util's tags, else "Other". Order in `_UTIL_CATEGORIES` is the tie-breaker.
-    """
+def util_category(tags: Iterable[object] | None) -> str:
+    """The category a util with these tags is filed under, "Other" when no entry claims it."""
     tagset = {str(t).strip().lower() for t in (tags or [])}
     for label, keys in _UTIL_CATEGORIES:
         if tagset & keys:
@@ -70,35 +70,29 @@ _FOR_TEXT_ONLY_RUNS: dict[str, str] = {
 }
 
 
-def util_catalog_block(utils: list[dict], kinds: list[str], g, *,
-                        multimodal: bool = False) -> str:
-    """The always-on util catalog as an INDEX, grouped by the controlled category vocabulary
-    (D52 Phase 1): a run scans ~14 labelled groups instead of a flat 90+-line alphabetical list.
-    Groups are emitted in `_UTIL_CATEGORIES` order, "Other" last. Reserved-but-ungranted utils
-    keep their annotation.
+def util_catalog_block(utils: list[dict], kinds: Collection[str], g: GrantPolicy | None, *,
+                       multimodal: bool = False) -> str:
+    """The catalog section: one labelled group per category in vocabulary order, "Other" last.
 
-    NAMES ONLY (see module docstring). The header names the route to what each util DOES, or a
-    catalog of bare names would teach a run that the library is smaller than it is.
+    The header names the route to what each util DOES, or a catalog of bare names would teach a
+    run that the library is smaller than it is.
     """
     if not utils:
         return "Global utils: (none in the library yet)."
     buckets: dict[str, list[str]] = {}
     for u in utils:
-        head = u["name"]
-        note = _FOR_TEXT_ONLY_RUNS.get(u["name"], "") if multimodal else ""
-        if g is not None and u["name"] in g.gated_verbs and u["name"] not in g.utils:
-            verbs = sorted(v for v in g.gated_verbs[u["name"]]
-                           if f"{u['name']}:{v}" not in g.utils)
+        name = u["name"]
+        note = _FOR_TEXT_ONLY_RUNS.get(name, "") if multimodal else ""
+        if g is not None and name in g.gated_verbs and name not in g.utils:
+            verbs = sorted(v for v in g.gated_verbs[name] if f"{name}:{v}" not in g.utils)
             if verbs:
                 note = f"  [{', '.join(verbs)} reserved — not granted to this routine]"
-        if g is not None and u["name"] in g.gated_utils and u["name"] not in g.utils:
-            # a deny-forever tombstone reads differently from merely-not-granted:
-            # the first is a settled decision (never re-request), the second is
-            # requestable (grants.request_route names the way).
+        if g is not None and name in g.gated_utils and name not in g.utils:
+            # A deny-forever tombstone is a settled decision; merely-not-granted is requestable.
             note = ("  [reserved — declined by the user]"
-                    if f"util:{u['name']}" in g.denied
+                    if f"util:{name}" in g.denied
                     else "  [reserved — not granted to this routine]")
-        buckets.setdefault(util_category(u.get("tags")), []).append(f"- {head}{note}")
+        buckets.setdefault(util_category(u.get("tags")), []).append(f"- {name}{note}")
     order = [label for label, _ in _UTIL_CATEGORIES] + [_UTIL_CATEGORY_OTHER]
     group_blocks = [f"### {label} ({len(buckets[label])})\n" + "\n".join(sorted(buckets[label]))
                     for label in order if buckets.get(label)]
@@ -111,4 +105,3 @@ def util_catalog_block(utils: list[dict], kinds: list[str], g, *,
               "cannot CALL utils; the list tells you what a routine can be built to do, and "
               "what each one does is in the library):")
     return header + "\n" + "\n\n".join(group_blocks)
-

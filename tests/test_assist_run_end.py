@@ -81,7 +81,7 @@ def test_run_end_carries_a_note_and_cannot_hold():
 
 def test_a_fired_assist_lands_in_the_notes_file_the_next_run_reads(tmp_path):
     """The whole point of this point: the line is in the channel the NEXT run's digest renders
-    (`engine/prompt/composer.py` reads `notes.tail`), not in a prompt nobody will compose again.
+    (`engine/prompt/digest.py` reads `notes.tail`), not in a prompt nobody will compose again.
     """
     loop = _loop(tmp_path, [_assist()])
     assist.at_run_end(loop, _ending())

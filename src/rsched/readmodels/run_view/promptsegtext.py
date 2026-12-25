@@ -5,7 +5,7 @@ actual prompt?"* When this module was first written the honest answer was "half 
 GROWN segments are the message list and are on disk, the always-on sections were recorded
 nowhere. He then authorized the other half (**"store the always-on section texts ONCE at boot in
 the run dir, so the whole bar becomes clickable and truthful"**), so a run booted since
-`engine/promptcapture` shipped answers for every segment:
+`engine/prompt/capture.py` shipped answers for every segment:
 
 - the GROWN segments (`history`, `observations`) — REPLAYED from the transcript;
 - the always-on sections — the leg's COMPOSED text, captured once at boot;
@@ -17,7 +17,7 @@ as the prompt that is not the prompt.
 **Why only half, measured rather than assumed.** `prompt_segments` carries token COUNTS; the
 prompt TEXT is persisted nowhere. `engine/loop/boot.py` holds the composer's `(name, text)` tuples
 on one line and keeps `len(t)` plus a token estimate — by design, because
-`engine/prompt/promptsegments.py` is diagnostic-only: the composed prompt is a caching contract, and
+`engine/prompt/segments.py` is diagnostic-only: the composed prompt is a caching contract, and
 a measurement that rewrote one byte of it would invalidate the provider's cache for the rest of the
 run.
 
@@ -50,8 +50,8 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.engine.context.compaction import estimate_input_tokens
-from rsched.engine.prompt import promptcapture
-from rsched.engine.prompt.promptsegments import GROWN_SEGMENTS
+from rsched.engine.prompt import capture
+from rsched.engine.prompt.segments import GROWN_SEGMENTS
 from rsched.runs.transcript import read_events
 
 #: What a row's `preview` is cut to. The rows answer "which message, how big, roughly what"; the
@@ -160,7 +160,7 @@ def page(run_dir: Path, name: str, *, offset: int = 0, limit: int = 50) -> dict:
     against the bar must not change with the page they are on.
     """
     if name not in set(GROWN_SEGMENTS.values()):
-        captured = promptcapture.read(run_dir).get(name)
+        captured = capture.read(run_dir).get(name)
         if captured is None:
             return {"segment": name, "recorded": False, "note": NOT_RECORDED,
                     "rows": [], "total": 0, "tokens": 0}
@@ -188,7 +188,7 @@ def body(run_dir: Path, name: str, index: int) -> dict:
     text it is fetching.
     """
     if name not in set(GROWN_SEGMENTS.values()):
-        captured = promptcapture.read(run_dir).get(name)
+        captured = capture.read(run_dir).get(name)
         if captured is None:
             return {"segment": name, "recorded": False, "note": NOT_RECORDED, "text": ""}
         return {"segment": name, "recorded": True, "note": COMPOSED, "i": 0, "turn": 0,

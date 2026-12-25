@@ -448,7 +448,7 @@ entry for what you are about to touch.
   to trim against (`engine/memory/notebook.py`). A note's FRESHNESS is data, not prose (D268,
   `engine/memory/index.py`): `stale_after` (a date) and `verified` (`{by: run|human:<who>, at}`)
   render as ` · `-markers on that same INDEX line — one line per note stays the invariant, so
-  there is no second store to drift — and `engine/prompt/composer.py` lists a note past its date under
+  there is no second store to drift — and `engine/prompt/digest.py` lists a note past its date under
   its OWN digest heading instead of among the notes a run is told to consult. The markers MERGE
   (`engine/memory/index.meta_of` reads them back off the line): a revision that does not restate an expiry
   keeps it, which is what stops an ordinary write silently dropping what an earlier run knew.
@@ -701,7 +701,7 @@ by a test, by the engine, or by a past incident.
   close-out; and mtime is the filesystem's clock, so a file copied in with its timestamp
   preserved reads as untouched. One trap the first version fell into, worth keeping: the set of
   engine-written run-dir records must IMPORT each name from the module that owns it
-  (`promptcapture.FILE`, `brief.FILE`) rather than spell it again — the prompt capture is written
+  (`capture.FILE`, `brief.FILE`) rather than spell it again — the prompt capture is written
   through its own module, so it does not appear in a search for `run_dir / "<name>"`, and it then
   read as a 26 KB deliverable of every run that produced nothing at all.
 - **A run's turns belong to its task, and that is MEASURED, not hoped** (P4, 2026-11-06: a hand

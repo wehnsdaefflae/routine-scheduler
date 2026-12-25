@@ -10,7 +10,7 @@ from rsched.engine.actions.executor import dispatch
 from rsched.engine.observations import outputs
 from rsched.engine.observations.render import format_observation
 from rsched.engine.observations.truncation import OBS_CAP_CHARS, truncate
-from rsched.engine.prompt.composer import state_digest
+from rsched.engine.prompt.digest import state_digest
 from rsched.permissions.grantpolicy import GrantPolicy
 from util_output_ctx import _ctx
 

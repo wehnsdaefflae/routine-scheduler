@@ -17,7 +17,7 @@ def test_a_switched_to_model_gets_the_prompt_re_fit_to_its_window(monkeypatch):
     fitted = []
     monkeypatch.setattr(serving, "compact_if_needed",
                         lambda _loop, endpoint, ref: fitted.append((endpoint, ref.model)))
-    monkeypatch.setattr(serving, "_override_window", lambda _loop, ref: ref)
+    monkeypatch.setattr(serving, "override_window", lambda _loop, ref: ref)
 
     loop = SimpleNamespace(ctx=SimpleNamespace(main_model=""))
     small = SimpleNamespace(endpoint="openrouter", model="glm-5.2-free", context_tokens=32_768)

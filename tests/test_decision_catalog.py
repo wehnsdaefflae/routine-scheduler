@@ -1,7 +1,7 @@
 """What survived the `decide` ACTION: the models a run is told it reaches, and old records. D288
 retired `llm` and `decide` as kinds — a model is reached through a util capability now — so the
 action's own contract left this repo with its handler. Two things did not: the CAPABILITIES line
-naming this run's DECISION models (`engine/prompt/decisioncatalog.py`), gated on `util` rather than on
+naming this run's DECISION models (`engine/prompt/capabilities.py`), gated on `util` rather than on
 a kind, and the rendering of a RECORDED `decide` observation (`engine/observations/retired.py`), which a
 resumed leg, past-run search and the console still need for the life of the instance."""
 

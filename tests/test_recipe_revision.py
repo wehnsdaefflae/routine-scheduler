@@ -9,7 +9,8 @@ import pytest
 
 from helpers import run_context, server_config, server_for
 from rsched.engine.finish import recipeproposal
-from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.engine.prompt.composer import build_system_prompt
+from rsched.engine.prompt.digest import state_digest
 from rsched.messages import pending
 from scripted_endpoint import finish
 from servers import make_test_server

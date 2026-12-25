@@ -16,7 +16,8 @@ from rsched.engine.actions.actions import KIND_FIELDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.actions.kindsurface import schema_for_kinds
 from rsched.engine.prompt import schemaindex
-from rsched.engine.prompt.composer import state_digest, system_sections
+from rsched.engine.prompt.composer import system_sections
+from rsched.engine.prompt.digest import state_digest
 from rsched.permissions.grantpolicy import GrantPolicy
 
 #: "this chain was never configured", distinct from a mode of `None` (the anthropic wire).

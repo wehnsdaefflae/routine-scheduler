@@ -17,13 +17,9 @@ from rsched.engine.finish import recipeproposal, reviseleg
 from rsched.engine.finish.donothing import grounding_from
 from rsched.engine.goals import goals, obligations
 from rsched.engine.jobs import ledger as job_ledger
-from rsched.engine.prompt import gate_digest, promptfloor, promptsegments
-from rsched.engine.prompt.composer import (
-    join_sections,
-    kickoff_message,
-    state_digest,
-    system_sections,
-)
+from rsched.engine.prompt import floor, gate_digest, segments
+from rsched.engine.prompt.composer import join_sections, kickoff_message, system_sections
+from rsched.engine.prompt.digest import state_digest
 from rsched.fleet import sharedstores
 from rsched.library import rules
 from rsched.messages import channels, inbox, questions
@@ -72,7 +68,7 @@ def boot(loop) -> None:
                                allowed_kinds=loop.allowed_tools,
                                report_msgs=[m["text"] for m in prose if m.get("report")])
     # what each always-on section weighs, plus its text once per leg beside the transcript
-    ctx.prompt_chars, ctx.prompt_segments = promptsegments.note_sections(ctx, sections)
+    ctx.prompt_chars, ctx.prompt_segments = segments.note_sections(ctx, sections)
     system = {"role": "system", "content": join_sections(sections)}
     if resuming:
         _resume(loop, system, events, msgs)
@@ -88,7 +84,7 @@ def boot(loop) -> None:
         _setup_gap_note(loop)     # fresh boot AND resume: the library may have moved between
         # A prompt already over the model's window gets a HARD COMPACTION that states the
         # loss — never a refusal, never raising.
-        promptfloor.check(loop)
+        floor.check(loop)
     ctx.write_status("running")
 
 

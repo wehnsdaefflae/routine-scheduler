@@ -19,7 +19,7 @@ the file the run wrote.
 
 ## What is isolated, and what deliberately is not
 
-Isolated: **production runs are untouched.** The engine's seam (`engine/tails.compose` →
+Isolated: **production runs are untouched.** The engine's seam (`engine/prompt/tails.compose` →
 `playground.runtime.at_observation`) returns `""` for any run whose own `routine.yaml` does not
 carry `playground: {on: true}`, so a routine's turns are composed exactly as before. The
 experiment reads its config from the conversation's `routine.yaml` directly and adds no field to

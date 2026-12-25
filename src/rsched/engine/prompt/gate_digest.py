@@ -1,14 +1,11 @@
 """The digest's NEXT FIRE'S GATE block — the run is asked to write the checks for the fire after
-it (`rsched/scheduling/gates/next_gate.py`, docs/run-gates.md "Run-written gates"). Prompt text
-only; `docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
+it (`scheduling/gates/next_gate.py`, docs/run-gates.md). It shows what is in force for the next
+fire, how the gate has done, the routine's own checks and the check vocabulary. Prompt text only;
+`docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
 
-Said ONCE, at boot, beside the FINISH block (never in the budget-capped harness contract).
-Absent wherever it could not take effect: a run that asks no recipe revisions
-(`recipeproposal.asks_for_revisions`), a gate or `run_written` switch that is off, or a gate
-with no `max_quiet` floor.
-
-It shows what is in force for the next fire, how the gate has done (`gate_yield.py`), the
-routine's own checks, and the check vocabulary rendered from `checks.KINDS`.
+Said ONCE, at boot, after the FINISH block. Absent wherever it could not take effect: a run that
+asks no recipe revisions, a gate or `run_written` switch that is off, a gate with no `max_quiet`
+floor.
 """
 
 from __future__ import annotations
@@ -16,6 +13,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from rsched.config.routine import RoutineConfig
+from rsched.engine.finish import recipeproposal
+from rsched.engine.loop.run_context import RunContext
 from rsched.measures import gate_yield
 from rsched.scheduling.gates import checks as gate_checks
 from rsched.scheduling.gates import next_gate
@@ -25,6 +25,7 @@ SHOWN_MAX = 1500
 
 
 def _vocabulary() -> list[str]:
+    """One line per check kind a run may write, its parameters and meaning from `checks.KINDS`."""
     out = []
     for kind, (meaning, spec) in gate_checks.KINDS.items():
         if kind == "script":
@@ -34,7 +35,8 @@ def _vocabulary() -> list[str]:
     return out
 
 
-def _standing(cfg) -> list[str]:
+def _standing(cfg: RoutineConfig) -> list[str]:
+    """Which gate decides the next fire, and how the gate has done over its judged fires."""
     checks, source = next_gate.compose(cfg)
     if source["kind"] == "run":
         lines = [(f"  In force for the next fire: the gate a run wrote ({len(checks)} checks, "
@@ -52,7 +54,7 @@ def _standing(cfg) -> list[str]:
                      f"{r['before_checks']} admitted before any check was asked")
     if r["errored"]:
         # A gate that errored asked NO check — a deadline or a cancellation — so it is neither
-        # a skip nor a finding, and reading it as an ordinary admitted fire hides it (F1074).
+        # a skip nor a finding, and reading it as an ordinary admitted fire hides it.
         lines.append(f"  And {r['errored']} fires whose gate decided nothing at all (a "
                      "deadline or a cancellation): no check was asked")
     if r["run_written"]["fires"]:
@@ -68,19 +70,17 @@ def _standing(cfg) -> list[str]:
     return lines
 
 
-def block(ctx) -> str:
+def block(ctx: RunContext) -> str:
     """The block as the digest's tail (a blank line, then `section`), or "" for a run that
-    asks no recipe revisions — the same predicate as the D200 ask.
+    asks no recipe revisions — only a routine run with a future can answer it.
     """
-    from rsched.engine.finish.recipeproposal import asks_for_revisions
-
-    if not asks_for_revisions(ctx):
+    if not recipeproposal.asks_for_revisions(ctx):
         return ""
     sec = section(ctx.routine)
     return "\n\n" + sec if sec else ""
 
 
-def section(cfg) -> str:
+def section(cfg: RoutineConfig) -> str:
     """The block, or "" where a written gate could not take effect."""
     gate = cfg.run_gate
     floor = next_gate.floor_days(list(gate.checks))
