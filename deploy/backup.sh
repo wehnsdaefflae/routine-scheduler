@@ -512,13 +512,33 @@ date -Iseconds > "${ROOT}/.rsched-backup-started"
 # own bookkeeping could not be written.
 ATTEMPTS_FILE="${BACKUP_ATTEMPTS_FILE:-${HOME}/routines/.control/backup-attempts.jsonl}"
 
+# A signal that arrives while a row is being written is HELD until the row stands and its marker is
+# closed: handled in between, it would record the same attempt a second time, as killed. The writer
+# ignores the signal for the same reason — the unit's stop reaches the whole process group. A
+# writer that died leaves the marker open, so a held signal still records the attempt.
+RECORDING=""
+HELD_SIGNAL=""
+
 record_attempt() {
   # record_attempt <tier> <outcome> <started_epoch> [transferred] [note]
-  local tier="$1" outcome="$2" started="$3" transferred="${4:-}" note="${5:-}"
-  local elapsed=$(( $(date +%s) - started ))
-  mkdir -p "$(dirname "${ATTEMPTS_FILE}")" 2>/dev/null || return 0
-  python3 - "${tier}" "${outcome}" "${elapsed}" "${transferred}" "${note}" \
-           "${ATTEMPTS_FILE}" <<'PY' 2>/dev/null || true
+  local tier="$1" outcome="$2" started="$3" transferred="${4:-}" note="${5:-}" now signal
+  RECORDING=1
+  printf -v now '%(%s)T' -1      # a builtin: a `date` process would die of the signal being held
+  write_attempt_row "${tier}" "${outcome}" "$(( now - started ))" "${transferred}" "${note}" \
+    && ATTEMPT_IN_FLIGHT_TIER="" && ATTEMPT_IN_FLIGHT_AT="" || true
+  RECORDING=""
+  if [ -n "${HELD_SIGNAL}" ]; then
+    signal="${HELD_SIGNAL}"
+    HELD_SIGNAL=""
+    on_terminated "${signal}"
+  fi
+}
+
+# A subshell, so that ignoring the signals ends with the row.
+write_attempt_row() (
+  trap '' TERM INT
+  mkdir -p "$(dirname "${ATTEMPTS_FILE}")" 2>/dev/null || return 0      # nowhere to write any row
+  python3 - "$@" "${ATTEMPTS_FILE}" <<'PY' 2>/dev/null
 import json, sys, datetime
 tier, outcome, elapsed, transferred, note, path = sys.argv[1:7]
 row = {"at": datetime.datetime.now().astimezone().isoformat(), "tier": tier,
@@ -530,7 +550,7 @@ if note:
 with open(path, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(row, sort_keys=True) + "\n")
 PY
-}
+)
 
 # THE OUTCOME THAT HAPPENS MOST OFTEN IS THE ONE WITH NO RECORD SITE, and the three above are
 # all reached by a script that runs to its own end. On this host the off-box tier's usual ending
@@ -556,6 +576,10 @@ ATTEMPT_IN_FLIGHT_AT=""
 # TERM) rather than exit 0 and report a successful night to systemd.
 on_terminated() {
   local signal="$1"
+  if [ -n "${RECORDING}" ]; then
+    HELD_SIGNAL="${signal}"
+    return 0
+  fi
   if [ -n "${ATTEMPT_IN_FLIGHT_AT}" ]; then
     record_attempt "${ATTEMPT_IN_FLIGHT_TIER}" killed "${ATTEMPT_IN_FLIGHT_AT}" "" \
                    "SIG${signal} — the attempt was cut short, not finished (the unit's own bound)"
@@ -1026,12 +1050,13 @@ mirror_offbox() {
   if [ "${base}" = "${newest}" ]; then
     echo "  off-box already holds ${newest} — refreshing it in place"
   fi
-  date -Iseconds > "${root}/.rsched-backup-started" 2>/dev/null || true
   started_at=$(date +%s)
   # From here to one of this function's two record sites, a SIGTERM belongs to THIS tier — which
   # on this host is how most nights end (the unit's TimeoutStartSec expires inside this rsync).
+  # Set BEFORE the stamp, so an attempt the stamp shows as started is never killed without a row.
   ATTEMPT_IN_FLIGHT_TIER="offbox"
   ATTEMPT_IN_FLIGHT_AT="${started_at}"
+  date -Iseconds > "${root}/.rsched-backup-started" 2>/dev/null || true
   local excludes=()
   if [ -n "${RUNS_EXCLUDE_FILE}" ]; then
     # The paths in the list are HOME-relative, which is also how they sit inside a snapshot.

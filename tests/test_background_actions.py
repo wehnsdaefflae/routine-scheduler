@@ -413,23 +413,32 @@ def test_a_background_threads_spend_is_parked_and_booked_once_on_collection(
     import rsched.engine.actions.executor as executor_mod
 
     meter_while_running: list[int] = []
+    may_spend, spent, may_land = threading.Event(), threading.Event(), threading.Event()
+    background_threads: list[threading.Thread] = []
 
     def spender(action, ctx):
         # Exactly what a backgrounded model call does: it books through add_usage from
         # inside the thread, knowing nothing about being backgrounded.
+        background_threads.append(threading.current_thread())
+        assert may_spend.wait(30), "the first look never happened"
         ctx.add_usage({"in": 700, "out": 300})
-        time.sleep(0.3)
+        spent.set()
+        assert may_land.wait(30), "the second look never happened"
         return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "spent",
                 "stderr": ""}
 
     def watcher(action, ctx):
-        # Each watcher turn takes longer than the backgrounded call, so the run cannot finish
-        # before the call lands. Without that, every scripted turn completes inside the
-        # sleep, nothing is ever collected, and the spend books in `settle` as `unread` —
-        # which is correct behaviour for a run that ends too fast, and says nothing about
-        # whether COLLECTION books. (Measured: four scripted turns in under 0.3 s.)
-        time.sleep(0.25)
+        # The looks drive the call, so each turn boundary finds it in a known state: the one
+        # after the first look finds it spent and still running, the one after the second finds
+        # its thread ended (what `Pending.done` reads) and collects it.
         meter_while_running.append(int(ctx.meter()["tokens"]))
+        if len(meter_while_running) == 1:
+            may_spend.set()
+            assert spent.wait(30), "the background call never spent"
+        elif len(meter_while_running) == 2:
+            may_land.set()
+            background_threads[0].join(30)
+            assert not background_threads[0].is_alive(), "the background call never landed"
         return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "watched",
                 "stderr": ""}
 

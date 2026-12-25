@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -71,8 +73,10 @@ def _rows(attempts: Path) -> list[dict]:
 
 
 def _start(home: Path, root: Path, attempts: Path, rsync: str | None = None,
-           overrides: dict[str, str] | None = None) -> subprocess.Popen:
-    """The real script, in a session of its OWN so the test can signal its whole group."""
+           overrides: dict[str, str] | None = None,
+           stubs: dict[str, str] | None = None) -> subprocess.Popen:
+    """The real script, in a session of its OWN so the test can signal its whole group. `stubs`
+    are commands put ahead of the real ones on its PATH, by name."""
     bin_dir = home.parent / "bin"
     write_executable(bin_dir / "date",
                      f'#!/bin/sh\n[ "$*" = "+%F" ] && {{ echo 2026-11-24; exit 0; }}\n'
@@ -81,6 +85,8 @@ def _start(home: Path, root: Path, attempts: Path, rsync: str | None = None,
         (bin_dir / "rsync").unlink(missing_ok=True)
     else:
         write_executable(bin_dir / "rsync", rsync)
+    for name, body in (stubs or {}).items():
+        write_executable(bin_dir / name, body)
     env = {**_env(home), **(overrides or {})}
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     env["BACKUP_LOCK"] = str(home.parent / "backup.lock")
@@ -165,14 +171,66 @@ def test_the_local_tier_is_not_blamed_for_a_night_killed_off_box(home, tmp_path)
     proc = _start(home, local, attempts, rsync=HANGING_OFFBOX_RSYNC,
                   overrides={"MIRROR_ROOT": str(offbox)})
     try:
-        assert _wait_for(lambda: [r for r in _rows(attempts) if r["tier"] == "local"])
+        # The off-box attempt's own stamp, not the local tier's row: that row appears while the
+        # script is still closing the local attempt, before any off-box one exists to be killed.
+        assert _wait_for((offbox / ".rsched-backup-started").is_file), \
+            "the off-box attempt never started, so the signal would land somewhere else"
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=60)
-        _wait_for(lambda: [r for r in _rows(attempts) if r["outcome"] == "killed"])
         rows = _rows(attempts)
+        assert [r["tier"] for r in rows if r["outcome"] == "killed"] == ["offbox"], rows
         local_rows = [r for r in rows if r["tier"] == "local"]
         assert len(local_rows) == 1, f"the local tier was recorded twice: {rows}"
         assert local_rows[0]["outcome"] == "complete", local_rows
+    finally:
+        _stop(proc)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_a_signal_during_the_local_tiers_own_record_does_not_add_a_killed_row(home, tmp_path):
+    """The local row is on disk but its writer has not returned when the signal reaches the whole
+    group. The attempt completed and has its row, so the handler owes it no second one — and the
+    script still dies of the signal, once the record is closed."""
+    base, local, _ = _roots(tmp_path)
+    attempts = tmp_path / "attempts.jsonl"
+    written, release = tmp_path / "row-written", tmp_path / "release"
+    holding_python = (f'#!/bin/sh\n{shlex.quote(sys.executable)} "$@"\nrc=$?\n'
+                      f': > {shlex.quote(str(written))}\n'
+                      f'while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.05; done\n'
+                      f'exit $rc\n')
+    proc = _start(home, local, attempts, stubs={"python3": holding_python})
+    try:
+        assert _wait_for(written.is_file), "the local tier never recorded its row"
+        os.killpg(proc.pid, signal.SIGTERM)
+        release.touch()
+        proc.wait(timeout=60)
+        rows = _rows(attempts)
+        assert [(r["tier"], r["outcome"]) for r in rows] == [("local", "complete")], rows
+        assert proc.returncode == -signal.SIGTERM, "the held signal was lost"
+    finally:
+        _stop(proc)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_an_offbox_attempt_killed_while_it_writes_its_stamp_is_recorded(home, tmp_path):
+    """The stamp says an off-box attempt started, so from the moment it exists a signal must leave
+    a row. The stub hangs the `date` that fills the off-box stamp, which is the first
+    `date -Iseconds` after the local tier's row."""
+    base, local, offbox = _roots(tmp_path)
+    attempts = tmp_path / "attempts.jsonl"
+    hanging_date = (f'#!/bin/sh\n[ "$*" = "+%F" ] && {{ echo 2026-11-24; exit 0; }}\n'
+                    f'[ "$*" = "-Iseconds" ] && [ -s {shlex.quote(str(attempts))} ] && sleep 300\n'
+                    f'exec {REAL_DATE} "$@"\n')
+    proc = _start(home, local, attempts, stubs={"date": hanging_date},
+                  overrides={"MIRROR_ROOT": str(offbox)})
+    try:
+        assert _wait_for((offbox / ".rsched-backup-started").is_file), \
+            "the off-box attempt never started"
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        rows = _rows(attempts)
+        assert [(r["tier"], r["outcome"]) for r in rows] == [
+            ("local", "complete"), ("offbox", "killed")], rows
     finally:
         _stop(proc)
         shutil.rmtree(base, ignore_errors=True)
