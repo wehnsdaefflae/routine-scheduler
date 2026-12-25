@@ -1,11 +1,18 @@
 """The daemon runs the post-deploy checklist itself, a short while after boot (F854)."""
 
+import asyncio
 import json
+
+import pytest
+from fastapi.testclient import TestClient
 
 from helpers import health_events, tmp_server
 from rsched.daemon import postdeploy, postdeploy_probe
 from rsched.daemon.postdeploy import FAIL, PASS, RECORD_FILE, Check
+from rsched.daemon.scheduler import Scheduler
 from rsched.daemon.watches import boot_checklist
+from rsched.web.app import create_app
+from servers import make_test_server
 
 STATUS = {"version": "9.9.9", "build": "abc1234", "server_tz": "Europe/Berlin",
           "active_runs": {}, "build_skew": False}
@@ -173,16 +180,32 @@ def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_pat
     assert boot_checklist.run_now(server) is not None
 
 
-def test_the_checklist_is_launched_from_the_lifespan_and_stopped_with_it():
+@pytest.mark.parametrize("scheduling", [True, False])
+def test_the_checklist_is_launched_from_the_lifespan_and_stopped_with_it(
+        tmp_path, monkeypatch, scheduling):
     """A watcher nothing calls is prose. It runs from the app lifespan — the moment this process
     starts serving, which is what the checklist asks about — and is cancelled on shutdown like
-    every other lifespan task, so a shutdown during its wait leaves no row.
+    every other lifespan task, so a shutdown during its wait leaves no row. An app that schedules
+    nothing asks nothing: the checks read a port only a real daemon listens on.
     """
-    from pathlib import Path
+    seen: list[str] = []
 
-    from rsched.web import appwiring
+    async def after_boot(server):
+        seen.append(f"started for {server.routines_home.name}")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            seen.append("cancelled")
+            raise
 
-    source = Path(appwiring.__file__).read_text(encoding="utf-8")
-    assert "boot_checklist.after_boot(server)" in source
-    assert "postdeploy_task," in source, "cancelled in the shutdown half"
-    assert 'if with_scheduler and not os.environ.get("RSCHED_NO_SCHEDULER")' in source
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    monkeypatch.delenv("RSCHED_NO_SCHEDULER", raising=False)
+    monkeypatch.setattr(boot_checklist, "after_boot", after_boot)
+    monkeypatch.setattr(Scheduler, "run_forever", idle)
+    app = create_app(make_test_server(tmp_path), with_scheduler=scheduling)
+    with TestClient(app) as client:
+        client.get("/")
+        assert seen == (["started for routines"] if scheduling else [])
+    assert seen == (["started for routines", "cancelled"] if scheduling else [])

@@ -227,7 +227,7 @@ def test_an_attachment_that_could_run_script_opens_sandboxed(ui, ui_page):
     """A message attachment opens full-size in a tab of its own. As a blob that tab is the
     console's own origin, and the console has no other wall: an SVG or HTML file a person
     attached — one saved from a web page, say — read the operator token out of localStorage the
-    moment it was opened. Such a file opens through components/blobtab.js, the console's one rule
+    moment it was opened. Such a file opens through components/files/blob-tab.js, the console's one rule
     for new tabs, inside a sandboxed frame whose origin is opaque; its thumbnail still SHOWS an
     SVG, since an <img> runs no script."""
     ts = "20260905-130000"

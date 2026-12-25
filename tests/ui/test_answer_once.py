@@ -1,4 +1,4 @@
-"""An answer is sent once, however it is started (components/answerform.js)."""
+"""An answer is sent once, however it is started (components/decisions/answer-form.js)."""
 
 from __future__ import annotations
 

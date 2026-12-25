@@ -14,8 +14,8 @@ from typing import Any
 
 from rsched.connections import providers
 from rsched.connections import store as oauth_store
+from rsched.core.actionkinds import KINDS
 from rsched.core.paths import within
-from rsched.engine.actions.actionschema import KINDS
 from rsched.secrets import store as secret_store
 from rsched.utils import library
 

@@ -1,7 +1,7 @@
-# routine-scheduler server config (~/.config/routine-scheduler/config.yaml). Written from
-# config/config.example.yaml by the daemon's first boot — or by deploy/install.sh, which runs the
-# same first_boot.ensure_config — with BOTH tokens replaced by random ones. Never copy the example
-# by hand: a copy keeps its placeholder tokens, which anyone can read in the repository.
+# routine-scheduler server config (~/.config/routine-scheduler/config.yaml). The daemon writes it
+# from this file on its first boot, with BOTH tokens replaced by random ones. Never copy the
+# example by hand: a copy keeps its placeholder tokens, which anyone can read in the repository.
+# A key left commented out takes the default shown beside it.
 
 bind: 127.0.0.1        # 0.0.0.0 to expose on the LAN
 port: 8321
@@ -9,16 +9,32 @@ token: "change-me"     # bearer token for the web UI / API — generated on firs
 routine_token: "change-me-too"  # second tier: injected into runs as RSCHED_API_TOKEN; refused on
                                 # config-mutating routes — generated on first boot
 
+# The homes. Routines are scheduled; conversations are interactive sessions; background holds
+# the detached tasks a conversation starts (docs/background-tasks.md).
 routines_home: ~/routines
+# conversations_home: ~/conversations
+# background_home: ~/background
 
 # The library — ONE git repo holding workflows/ (control-flow patterns), rules/, permissions/,
 # patterns/ (settings patterns), reminders/, playbooks/ and utils/ (the global utils routines run
 # code through). Set libraries_remote to clone it from — and push it to — a repo of yours.
 libraries_home: ~/.local/share/routine-scheduler-libraries
 libraries_remote: ""   # e.g. https://github.com/<you>/routine-scheduler-libraries.git
-# Whether a routine may create/revise utils — and whether that asks for approval — is NOT a
+# Whether a routine may create or revise utils, and whether that asks for approval, is NOT a
 # server switch: it is the routine's own write_util / revise_util capability and its `confirm`
 # dial (docs/rules-permissions.md).
+
+# This source checkout; source_repo defaults to the one the daemon runs from.
+# source_remote: ""      # push target for code commits a routine makes to this repo
+# github_client_id: ""   # OAuth client id for the GitHub device flow; blank = the gh CLI's
+
+# The addresses a browser reaches this deployment at. None can be derived from bind/port.
+# public_url: ""          # this console's external base URL; OAuth redirects are built from it
+#                         # (docs/oauth-connections.md)
+# browser_view_url: ""    # where a person watches the shared signed-in browser
+#                         # (docs/browser-sessions.md); blank = the console shows no screen
+# desktop_broker_url: ""  # the agent desktops' broker and their screen relay
+# desktop_view_url: ""    # (docs/desktop-sessions.md); the Desktops page needs BOTH set
 
 max_concurrent_runs: 2
 registry_rescan_s: 30
@@ -27,41 +43,66 @@ registry_rescan_s: 30
 # scoped to the run's permissions, with declared-only secrets and per-util network.
 #   permissive (default) — jail when the kernel supports Landlock; warn + run bare when not
 #   strict               — refuse to run utils unsandboxed instead of warning
-#   off                  — never wrap (secrets scoping still applies)
+#   "off"                — never wrap (secrets scoping still applies). Keep the quotes: YAML
+#                          reads a bare off as false, which the loader refuses.
 sandbox: permissive
+# The escalation above that jail: a per-call micro-VM for the calls that need one, with the
+# same three values. "off" keeps every call on the jail.
+# vm_isolation: "off"
 
 # Chat-completion endpoints — model TRANSPORTS only; this scheduler's engine is the one and only
 # harness. NONE are configured by default: add the ones you use in the web UI (Settings → LLM
 # endpoints), which explains what credential each kind needs. Full guide with provider recipes
 # (OpenRouter, Featherless, Ollama, vLLM, …): docs/endpoints.md (also in the console's Help tab).
-# kind: openai | anthropic
+# An endpoint's kind is one of:
 #   openai     — any OpenAI-compatible API (OpenRouter, Featherless, vLLM, Ollama, …).
 #                Needs an API key (Ollama: none).
 #   anthropic  — Messages API: a direct API key, or a gateway's key (an Otari gateway in front
 #                of CLIProxyAPI subscription logins — docs/model-gateway.md).
 # Models are a CATALOG over those endpoints, each entry named once and picked by that name. Each
 # ROUTINE picks its own (main / tool_call, plus an optional uncensored one) in the UI or its
-# routine.yaml. The server-level models are system_model below — the ONE fallback for machine
-# work that isn't a routine yet (the new-routine clarify flow and workflow generation) and for
-# any role a routine leaves unset — and system_tool_call_model, the fleet-wide default for the
-# tool_call role alone: the cheap half of the work (the `llm` action, a turn a run swaps down
-# with role_swap: cheap, the claim verifier's second opinion). Blank, it falls through to
-# system_model exactly as before, which is why a cheap turn used to save nothing.
+# routine.yaml. The server-level models are the fallbacks:
+#   system_model            — machine work that is not a routine yet (the new-routine clarify
+#                             flow, workflow generation) and any role a routine leaves unset.
+#   system_tool_call_model  — the fleet default for the tool_call role alone, the cheap half of
+#                             the work: a scoped model call a util makes, a turn a run swaps down
+#                             with role_swap: cheap, the claim verifier's second opinion. Blank
+#                             falls through to system_model.
+#   system_uncensored_model — where a refusal is referred for a routine naming no uncensored
+#                             model. Blank switches referral off; it never falls through.
+#   compaction_model        — background history archival only. Blank keeps the automatic
+#                             tool_call / main routing.
+# Each `*_effort` is the level its model runs at; blank = the provider's default.
 #
 # endpoints: {}          # transports — populated from the UI
+# gateways: {}           # routing gateways in front of endpoints (docs/model-gateway.md)
 # models: {}             # the catalog: name → {endpoint, model, …} — populated from the UI
 # system_model: ""       # a catalog model NAME — set from the UI once the catalog has one
-# system_tool_call_model: ""   # fleet default for tool_call; blank = system_model (unchanged)
-# system_tool_call_effort: ""  # the effort THAT model runs at; blank = the provider's default
+# system_effort: ""
+# system_tool_call_model: ""
+# system_tool_call_effort: ""
+# system_uncensored_model: ""
+# system_uncensored_effort: ""
+# compaction_model: ""
+# compaction_effort: ""
+
+# The post-run review leg, which curates a routine's memory after a finish that gave a reason.
+# One fleet switch; false = it never runs.
+# review_leg: true
+
+# Machines a run can be bound to — a GPU box, a build server — reached over ssh with a key from
+# the secrets store and a pinned host key. Settings → Machines, or docs/remote-machines.md.
+# machines: {}           # e.g. gpu: {host: gpu.example, user: runner, key_var: GPU_SSH_KEY, host_key: "ssh-ed25519 AAAA…"}
 
 # DECISION models — typed classifiers that answer with probabilities, never text (TypeSafe's
-# Jev, OpenAI's Decisions API, a self-hosted github.com/wehnsdaefflae/local-model-server). Their own catalog, behind
-# the `decide` action; with none configured no run is shown that action. Settings → Decision
-# endpoints, or docs/decision-models.md.
-# protocol: openai (POST {base}/decisions — text + images) | systemone (POST {base}/systemone — Jev;
-#           images as an `images` list where the server reads them: a gateway, local-model-server)
+# Jev, OpenAI's Decisions API, a self-hosted github.com/wehnsdaefflae/local-model-server). Their
+# own catalog, reached through a util that carries the capability; with none configured no run is
+# told of any. Settings → Decision endpoints, or docs/decision-models.md.
+# An endpoint's protocol is openai (POST {base}/decisions — text + images) or systemone (POST
+# {base}/systemone — Jev; images as an `images` list where the server reads them: a gateway,
+# local-model-server).
 #
 # decision_endpoints: {}     # e.g. openrouter-jev: {protocol: systemone, base_url: https://openrouter.ai/api/v1, key_var: OPENROUTER_API_KEY}
 # decision_models: {}        # e.g. jev: {endpoint: openrouter-jev, model: typesafe/jev-1.13}
-# decision_model: ""         # the default a decide call uses
+# decision_model: ""         # the default a decision call uses
 # decision_media_model: ""   # the default for a call that carries images

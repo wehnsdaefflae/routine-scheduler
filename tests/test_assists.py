@@ -702,7 +702,7 @@ def test_removing_a_reminder_refuses_a_bad_id_and_a_missing_one(api_client):
 def test_every_library_kind_the_api_returns_is_a_kind_the_page_shows():
     """The Library page is the whole library or it is misleading: a kind that rides the payload
     with no section of its own is a kind nobody sees."""
-    view = (Path(__file__).resolve().parents[1] / "static/views/library.js").read_text(
+    view = (Path(__file__).resolve().parents[1] / "static/views/library/page.js").read_text(
         encoding="utf-8")
     listed = {"workflows", "rules", "permissions", "playbooks", "utils", "reminders"}
     for kind in listed:

@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from rsched.core.actionkinds import KINDS
 from rsched.core.schema_guard import validate
-from rsched.engine.actions.actions import KIND_FIELDS
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.retiredkinds import RETIRED, hint
+from rsched.engine.actions.validate import KIND_FIELDS
 from rsched.engine.models.judge import diagnose
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,10 +49,10 @@ RENDERS_RECORDS: dict[str, str] = {
 
 #: The console's counterpart of RENDERS_RECORDS: JS modules that render a RECORDED transcript.
 RENDERS_RECORDS_JS: dict[str, str] = {
-    "static/components/transcript.js": "the transcript view of any past run",
-    "static/components/obs-text.js": "an observation body in a past run",
-    "static/components/command-result.js": "a slash command's recorded result",
-    "static/components/waiting-label.js": "the in-flight label a replayed turn still carries",
+    "static/components/transcript/transcript.js": "the transcript view of any past run",
+    "static/components/transcript/obs-text.js": "an observation body in a past run",
+    "static/views/conversations/command-result.js": "a slash command's recorded result",
+    "static/components/transcript/waiting-label.js": "the in-flight label a replayed turn still carries",
 }
 
 #: Floors on the scan's MACHINERY, never on its hits (zero hits is the healthy state): a

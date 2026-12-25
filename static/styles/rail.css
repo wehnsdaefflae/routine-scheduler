@@ -1,0 +1,265 @@
+/* The RUN RAIL's cards — the narrow column beside a run's transcript (views/run/rail.js).
+ *
+ * Why a THIRD stylesheet exists at all: `views.css` (2024 lines) and `base.css` (1203) are both
+ * far over the repo's 350-line house bar and frozen at their ratchet ceilings, so neither may
+ * grow. The bar is PER FILE, so the answer is the same here as it is for an over-bar Python
+ * module or JS view: another file. 0.417.0 shipped the jobs section's separator as an INLINE
+ * style on the reasoning that "no CSS could be added", which was simply wrong — and an inline
+ * rule is worse than a class twice over: the browser suite's idiom is to assert the COMPUTED
+ * style a class produces, and an inline one cannot be themed, overridden or found by a reader
+ * grepping the stylesheets for what a card looks like.
+ *
+ * Loaded after views.css (static/index.html), so these rules win a tie on specificity order.
+ * Everything here is tokens from base.css — no colour, size or spacing literal belongs in a
+ * card: a theme switch has to reach it.
+ *
+ * Scope: the rail's own cards. The rail FRAME (.run-rail, .rail-cap, the resize grip) stays in
+ * views.css and base.css where the conversation rail shares it.
+ */
+
+/* ---------- navigable rail nodes (D193): a phase node / sub-run row that LANDS somewhere ----
+ *
+ * A phase node (components/rail/phase-graph.js) and a sub-run row (components/rail/subrun-tree.js) are
+ * <a> elements whenever the read-model knows which turn they begin at — they navigate into the
+ * transcript (components/transcript/turn-link.js). The base `a` rule in base.css paints every link in the
+ * signal colour and underlines it on hover, which on a rail card would repaint the whole
+ * diagram: the node's OWN state colouring (done / current / skipped) is the information, and
+ * a blue chain says nothing a reader can use.
+ *
+ * So a navigable node inherits its colour from its state class and shows it is navigable the
+ * way the rest of the console does on hover — a plate behind the row — rather than by colour.
+ * Nodes that are NOT links are <div>s and never match any of this, which is exactly the
+ * difference a reader needs to see.
+ */
+.phasegraph a.pg-node,
+.subruntree a.sr-row {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.phasegraph a.pg-node:hover,
+.subruntree a.sr-row:hover {
+  background: var(--plate-2);
+  text-decoration: none;
+}
+
+/* Keyboard reach is the same reach: an <a href> is tabbable already, so it only needs to show
+ * where the focus is — with the console's own focus ring rather than the browser's default. */
+.phasegraph a.pg-node:focus-visible,
+.subruntree a.sr-row:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+
+/* ---------- the jobs card (views/run/job.js): which job this run is working on ---------- */
+
+.runjob {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--t-xs);
+}
+
+/* One job per block. A hairline rather than a gap, because a gap at this width reads as the
+ * same block with loose leading: three jobs rendered with no separator at all looked like one
+ * run-on paragraph, with the second job's title continuing the first one's note (seen in the
+ * rendered look, not in five green browser tests — artifacts/f646-run-rail-jobs.png). The
+ * FIRST block takes no rule: there is nothing above it to separate from.
+ *
+ * The SCRIPTS card (components/rail/scripts.js, operator order 2026-11-01) renders the same
+ * shape — a name and a quiet line under it — so it reuses this card's class and takes the same
+ * separator rather than growing a near-copy of these six rules. Without the second selector a
+ * routine's four scripts read as one run-on paragraph, which is the very defect the hairline
+ * was added for.
+ */
+.runjob > [data-run-job] + [data-run-job],
+.runjob > [data-run-script] + [data-run-script] {
+  border-top: 1px solid var(--rule);
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+}
+
+/* The job this run has OPEN is the question the card exists to answer, so its title carries the
+ * weight. A checkpointed or merely due job is reported, not announced.
+ */
+.runjob > [data-job-mark="open"] .rj-title {
+  color: var(--ink);
+}
+
+.runjob .rj-title {
+  color: var(--ink-2);
+}
+
+/* The workspace/id line is reference, not reading — it is there to be copied, so it stays
+ * monospaced and quiet even on the open job.
+ */
+.runjob .rj-where {
+  word-break: break-all;
+}
+
+/* ---------- the files card (components/rail/file-activity.js): a row nothing can open ------------
+ *
+ * R2885, found by the class contract (tests/test_static_class_contract.py), not by looking: a
+ * row the server will not serve took `unservable` (file-activity.js:72) and NO stylesheet had a
+ * rule for it — `.file-row` and `.file-row.err` were the only rules the card had. So a path the
+ * console cannot open rendered in exactly the ink of one it can, and the only thing saying so
+ * was the ABSENCE of the two buttons at the far end of the row: the same conflation 0.399.2
+ * ended on the oversight strip, on the one surface that fix had not reached.
+ *
+ * Quiet ink, not the error palette: nothing failed — the run read the file, and the console
+ * declining to serve a path outside its scope (D172, web/files/servable.py) is a limit, not a fault.
+ * The row stays legible; it reads as inert, which is what it is. The rule lives here rather
+ * than beside `.file-row` in views.css because that sheet is frozen at its ratchet ceiling,
+ * and the files card is a rail card.
+ */
+.file-row.unservable .file-path {
+  color: var(--ink-3);
+}
+
+
+/* ---------- the OTHER RUNS menu (views/run/routine-rail.js): F619 ---------------------------
+ * Every routine beside the run, each expandable to its previous runs, in a menu in the run's
+ * head (quiet.css `.rr-menu` sizes its pop-over).
+ */
+
+/* The list itself: one line per routine, the dense idiom `.conv-list` uses (views.css:572) —
+ * a reader scanning for a routine reads names, not cards.
+ */
+.rr-list { display: flex; flex-direction: column; gap: 2px; }
+
+/* The row IS the expander, so it carries the caret and the pointer. `list-style: none` plus the
+ * WebKit marker rule: a <summary> draws a disclosure triangle of its own, and two carets on one
+ * row read as a rendering fault.
+ */
+.rr-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 5px; border-radius: 6px; cursor: pointer;
+  list-style: none; font-size: var(--t-xs);
+}
+.rr-row::-webkit-details-marker { display: none; }
+.rr-row::before {
+  content: "▸"; flex: none; width: 8px; color: var(--ink-3); font-size: 9px;
+}
+.rr-node[open] > .rr-row::before { content: "▾"; }
+.rr-row:hover { background: var(--plate-2); }
+/* the routine THIS run belongs to, marked the way the open conversation is in its own rail */
+.rr-row.on { background: var(--plate-2); }
+.rr-row.on .rr-name { color: var(--ink); }
+
+.rr-name {
+  flex: 1; min-width: 0; font-weight: 600; color: var(--ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* the way to the routine's own page: quiet until wanted, since the row's job is expanding */
+.rr-open { flex: none; color: var(--ink-3); text-decoration: none; }
+.rr-open:hover { color: var(--signal); text-decoration: none; }
+
+/* The previous runs — the one thing the conversation list has no counterpart for. Indented
+ * against the routine's own left edge so a long list still reads as that routine's.
+ */
+.rr-runs { display: flex; flex-direction: column; margin-left: 13px; padding-left: 6px;
+           border-left: 1px solid var(--rule-2); }
+.rr-run {
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 4px; border-radius: 5px;
+  color: var(--ink-2); text-decoration: none; font-size: var(--t-xs);
+}
+.rr-run:hover { background: var(--plate-2); text-decoration: none; }
+.rr-run.on { background: var(--plate-2); color: var(--ink); }
+/* The date is the run's IDENTITY, so it never wraps: at this width "2026-10-11 09:00 finished"
+ * broke over two lines and the list went ragged (seen in the rendered look, not in four green
+ * browser tests — the same way the jobs card's separator was found). The STATE word gives way
+ * instead, and it is the one of the two that can: its dot carries the same meaning in colour. */
+.rr-when { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rr-state { flex: 0 1 auto; min-width: 0; margin-left: auto; color: var(--ink-3);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-none { padding: 2px 4px; color: var(--ink-3); font-size: var(--t-xs); }
+
+/* ---------- the deliverables card (components/files/deliverables.js): what the run PRODUCED -----
+ *
+ * The list the ENGINE collected at the close-out, one row per file. A row is path · size ·
+ * where-it-came-from plus a way to open it; the path takes the width, because that is what a
+ * reader is scanning for, and the meta gives way.
+ *
+ * `outside` is the one row that is COLOURED, in the warning tone and never in SUMMONS: a file
+ * written outside the routine's own folder is something a reader must notice, but it is history
+ * the run already made — nothing is waiting on a person (base.css's head states that rule).
+ */
+.deliverables { display: flex; flex-direction: column; }
+
+.dlv-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 4px; border-radius: 5px; font-size: var(--t-xs);
+}
+.dlv-row:hover { background: var(--plate-2); }
+
+/* The path renders rtl (the component's LRM sentinels keep its slashes in place), so a long one
+ * truncates on the LEFT and keeps the filename end a reader identifies it by. */
+.dlv-path {
+  flex: 1; min-width: 0; direction: rtl; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--f-mono); color: var(--ink-2);
+}
+.dlv-meta { flex: 0 1 auto; min-width: 0; color: var(--ink-3);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlv-outside .dlv-meta { color: var(--warn); }
+
+.dlv-open {
+  flex: none; background: none; border: 0; padding: 0 2px; cursor: pointer;
+  color: var(--ink-3); font-size: var(--t-s);
+}
+.dlv-open:hover { color: var(--signal); }
+/* The compact register on a routine's last-run cell: each file name a link-looking button. */
+.dlv-name { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--ink-2);
+            text-decoration: underline dotted; }
+.dlv-name:hover { color: var(--signal); }
+
+/* ---------- the claims card (views/run/claim-audit.js): what this run CLAIMED it did ---------
+ *
+ * F904: the panel beside the transcript, listing each execution claim with its verdict. The
+ * counts read without opening anything; each row is verdict · where it was said, the claim's own
+ * words, the reason, and the recorded call that evidences a supported one.
+ *
+ * The three verdicts are a READING OF THE EVIDENCE, not a score, and the ink says so: a
+ * `supported` row is quiet, `unsupported` carries the warning tone (these records hold no pair
+ * for it) and `uncovered` is muted (nothing is concluded either way). None of the three is
+ * painted in SUMMONS — nothing here is waiting on a person, and an `unsupported` row is a
+ * statement about the records, never an accusation (base.css's head states that rule).
+ */
+.claim-audit { display: flex; flex-direction: column; gap: 6px; }
+
+.clm-counts { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.clm-count { color: var(--ink-2); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.clm-count[data-verdict="unsupported"] { color: var(--warn); }
+.clm-count[data-verdict="uncovered"] { color: var(--ink-3); }
+
+/* A run whose transcript WAS read and that asserted no effect — the healthy majority. Said in
+ * words, never as an empty box: an unlabelled blank card reads as one that failed to load. */
+.clm-nothing { color: var(--ink-2); font-size: var(--t-xs); }
+
+.clm-row {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 4px; border-radius: 5px; border-left: 2px solid var(--rule-2);
+  font-size: var(--t-xs);
+}
+.clm-row[data-verdict="unsupported"] { border-left-color: var(--warn); }
+.clm-row:hover { background: var(--plate-2); }
+.clm-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.clm-verdict { color: var(--ink); font-weight: 600; }
+.clm-verdict[data-verdict="unsupported"] { color: var(--warn); }
+.clm-verdict[data-verdict="uncovered"] { color: var(--ink-3); }
+.clm-quote { color: var(--ink-2); font-style: italic; }
+.clm-reason { color: var(--ink-3); }
+.clm-evidence { color: var(--ink-2); font-family: var(--f-display); }
+
+/* The rejection chronology: read from the records alone, so prose cannot remove a row. Kept in
+ * the records' own order, numbered, under its own heading. */
+.clm-rej { display: flex; flex-direction: column; gap: 2px; padding-top: 4px;
+           border-top: 1px solid var(--rule-2); }
+.clm-rej-row { display: flex; gap: 6px; font-size: var(--t-xs); }
+.clm-rej-detail { flex: 1; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* What these records CAN and cannot settle, in the audit's own sentence — the limit is part of
+ * the answer, so it is rendered rather than left to the reader. */
+.clm-scope { color: var(--ink-3); font-size: var(--t-xs); padding-top: 4px;
+             border-top: 1px solid var(--rule-2); }

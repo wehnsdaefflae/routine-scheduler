@@ -117,7 +117,7 @@ class StubRunner:
 
     async def resume_terminal(self, cfg, ts: str | None = None, *,
                               reason: str = "resume") -> str:
-        # the run page's converse path passes the run ts positionally (api_run_control.converse)
+        # the run page's converse path passes the run ts positionally (web/runs/messages.converse)
         return f"{cfg.slug}:20260715-120001"   # the wake itself is enough - nothing asserts on it
 
     def is_active(self, home: str, slug: str) -> bool:   # D247: keyed per home, seedable

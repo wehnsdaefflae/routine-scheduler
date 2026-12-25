@@ -1,8 +1,11 @@
 """Endpoint credit/balance support: which providers, and the Nano-GPT URL shape."""
 from types import SimpleNamespace
 
-from rsched.web.settings.endpoint_probe import credits_provider, nanogpt_balance_url
-from rsched.web.settings.endpoints import CREDIT_MANAGE_URLS
+from rsched.web.settings.endpoint_credits import (
+    CREDIT_MANAGE_URLS,
+    credits_provider,
+    nanogpt_balance_url,
+)
 
 
 def ep(kind="openai", base_url=""):
@@ -31,10 +34,9 @@ def test_nanogpt_balance_url_lives_on_the_origin():
 
 
 def test_endpoint_probe_routes_are_mounted():
-    """Regression (F395): the F393 split extracted endpoint_probe.py out of endpoints.py
-    but its router must be wired into the settings package aggregate — otherwise
+    """Each module's router must be wired into the settings package aggregate — otherwise
     /settings/endpoints/{name}/credits and /test 404 while the frontend still calls them
-    (settings-endpoints.js). The handler-only tests above pass either way, so this asserts
+    (settings/endpoints.js). The handler-only tests above pass either way, so this asserts
     the wiring in settings/__init__.py directly."""
     from rsched.web.settings import router as settings_router
 

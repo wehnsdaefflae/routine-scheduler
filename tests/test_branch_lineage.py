@@ -124,7 +124,7 @@ def test_a_branch_with_no_lineage_still_reads_its_own_fork():
 
 def test_a_branch_of_a_branch_records_the_whole_lineage(server):
     """The WRITER half: both places, because different code reads each — the config (which
-    `api_branches` walks to render the lineage) and the transcript HEADER (what `rewind`
+    `web/conversations/branches.py` walks to render the lineage) and the transcript HEADER (what `rewind`
     reads).
     """
     d = _parent(server)

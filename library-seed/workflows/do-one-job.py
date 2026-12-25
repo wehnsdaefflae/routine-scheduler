@@ -18,10 +18,9 @@ records in its own memory which one worked):
 - the DELIVERY channel (a message to the principal, a file in an agreed place) and its
   confirmation.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -35,8 +34,7 @@ from routine.params import (
     HANDLED,     # str        — the state file keyed by item, holding each delivery's confirmation
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import read_file, write_file, util, view_image, ask_user, report, finish
 
 META = {
@@ -52,7 +50,7 @@ META = {
                    "of what was handled. Not for a watch that finds the items and arms the fires "
                    "(watch-and-report), nor for a queue worked through in batches "
                    "(drain-a-work-queue).",
-    "version": 2,
+    "version": 3,
     "tags": ["worker", "one-shot", "event", "delivery"],
     "includes": ["verify-independently"],
     "tools": None,          # None = every action kind the routine's capabilities allow
@@ -63,9 +61,7 @@ META = {
 #            fire is either briefed or a deliberate click.
 PHASES = ["steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · take_brief — the job's item is named from the brief, or found as the next unhandled item "
     "in the source",
@@ -151,5 +147,7 @@ def deliver(deliverable):
 
 
 def mark_handled(item):
-    """Write the item's key and its confirmation, or what blocked it, to
-    HANDLED — under a stable name overwritten in place — so no later fire takes it twice."""
+    """Write the item's key with its confirmation, or with what blocked it, to HANDLED.
+
+    HANDLED keeps a stable name and is overwritten in place, so no later fire takes the item
+    twice."""

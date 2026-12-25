@@ -8,13 +8,9 @@ import pytest
 
 from ctx_builders import make_ctx
 from helpers import server_for, set_capabilities
-from rsched.engine.actions.actions import (
-    BACKGROUNDABLE_KINDS,
-    KIND_FIELDS,
-    normalize_action,
-    validate_action,
-)
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.core.actionkinds import BACKGROUNDABLE_KINDS, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import KIND_FIELDS, normalize_action, validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
@@ -229,7 +225,7 @@ def test_a_call_still_running_at_finish_is_named_in_the_summary(
 
 # ---- F633: the flag goes through the SAME per-kind routing the foreground goes through ---------
 #
-# `actionroute.dispatch_action` took the background branch BEFORE `_route`, and `BackgroundCalls.start`
+# `route.dispatch_action` took the background branch BEFORE `_route`, and `BackgroundCalls.start`
 # called `executor.dispatch` for every kind. Two of the eight backgroundable kinds are owned by
 # `_route` rather than by `executor.DISPATCH`, both because they need the D39 call-time secret
 # gate: `script` is absent from DISPATCH entirely (so a backgrounded one raised
@@ -256,13 +252,13 @@ def test_the_background_runner_matches_the_foreground_routing_table():
     uses must be the callable the synchronous path uses. `script` is the case that proves it —
     `executor.DISPATCH` has no entry for it on purpose, because `_route` puts the secret gate in
     front of it, so a runner that consults DISPATCH alone cannot run it at all."""
-    from rsched.engine.actions import executor
+    from rsched.engine.actions import executor, scriptcall
     from rsched.engine.background import calls
 
     assert "script" not in executor.DISPATCH, (
         "DISPATCH gained a `script` entry — that fixes the crash and CEMENTS the gate bypass, "
-        "which is exactly why the table omits it; route through actionroute._route instead")
-    assert calls.runner("script") is executor.do_script
+        "which is exactly why the table omits it; route through route._route instead")
+    assert calls.runner("script") is scriptcall.do_script
     for kind in BACKGROUNDABLE_KINDS:
         if kind == "script":
             continue
@@ -297,11 +293,11 @@ def test_nothing_in_dispatch_refuses_a_background_call_for_capacity():
     import inspect
     import textwrap
 
-    from rsched.engine.actions import actionroute
+    from rsched.engine.actions import route
 
     # The CALL SITES, not the source text: a substring search over this module compares its
     # explanatory comment blocks and passes or fails for the wrong reason.
-    tree = ast.parse(textwrap.dedent(inspect.getsource(actionroute.dispatch_action)))
+    tree = ast.parse(textwrap.dedent(inspect.getsource(route.dispatch_action)))
     names = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
              for n in ast.walk(tree) if isinstance(n, ast.Call)}
     assert "refuse_at_capacity" not in names, (
@@ -580,10 +576,10 @@ def test_every_kind_route_owns_is_gated_before_it_may_be_backgrounded():
     secret gate, which a background thread cannot run (it files a BLOCKING ask and a thread has
     no turn to block on). So every backgroundable kind that `_route` gates must also appear in
     `_SECRET_GATES` — otherwise the flag is a way around the gate."""
-    from rsched.engine.actions import actionroute
+    from rsched.engine.actions import route
 
-    assert set(actionroute._SECRET_GATES) == {"util", "script"}
-    for kind, gate in actionroute._SECRET_GATES.items():
+    assert set(route._SECRET_GATES) == {"util", "script"}
+    for kind, gate in route._SECRET_GATES.items():
         assert kind in BACKGROUNDABLE_KINDS, kind
         assert gate is not None
 

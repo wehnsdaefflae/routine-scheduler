@@ -130,7 +130,7 @@ def test_the_card_asks_the_conversation_router(ui, ui_page):
     slug, _conv = start_conversation(ui, ui_page, "watch the topic")
     seen: list[str] = []
     # `**/api/**/secret-exposure**`, not `**/secret-exposure**`: the latter also matches the
-    # card's own ES module (`/static/components/secret-exposure.js`), so the assertion below
+    # card's own ES module (`/static/components/settings/secret-exposure.js`), so the assertion below
     # would fail over a page that asked the right router.
     ui_page.route("**/api/**/secret-exposure**", lambda route: (seen.append(route.request.url),
                                                                 route.continue_())[-1])

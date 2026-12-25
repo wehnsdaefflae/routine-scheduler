@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from rsched.engine.actions import eventmarks, writeform
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.loop import hold
 
 #: The operator's own shared row (rem-20261204-010313-1), verbatim.

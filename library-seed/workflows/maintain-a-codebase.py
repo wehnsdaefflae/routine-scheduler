@@ -27,10 +27,9 @@ records in its own memory which one worked):
 A routine that answers issues or speaks for the principal in public also holds the
 correspondence and write-as-the-principal rules.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -46,8 +45,7 @@ from routine.params import (
     FINDINGS,       # str        — the stable findings record: the remote snapshot the last run saw, known-and-accepted items with their reasons, open content proposals
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, child,
                              wait, view_image, memory_read, memory_write, ask_user, report,
                              finish)
@@ -69,7 +67,7 @@ META = {
                    "campaign. Not for one project with a counterparty and a finish line "
                    "(steward-a-project), nor for a shared library of rules or utils curated from "
                    "usage (curate-a-library).",
-    "version": 3,
+    "version": 4,
     "tags": ["code", "maintenance", "repository", "tests", "deploy", "campaign"],
     "includes": ["change-scope", "make-failure-visible", "work-order", "verify-independently",
                  "audit-coverage", "git-checkpoint"],
@@ -87,9 +85,7 @@ META = {
 #   stand-down — the mandate ended (the repository is retired or handed over); one closing run.
 PHASES = ["bootstrap", "steady", "campaign", "stand-down"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · take_queue — every queue item is worked this run, answered with why it waits, or carried "
     "in the campaign record with its next step",
@@ -304,8 +300,8 @@ def revert_change(item):
 def room_to_publish_cleanly():
     """True while the budget can make and prove the next change and still gate, push and record.
 
-    A boundary check, never a ration: the loop keeps taking items while items remain and stops at a
-    proven, publishable tree rather than a half-applied one."""
+    The loop keeps taking items while items remain and stops at a proven, publishable tree rather
+    than a half-applied one."""
 
 
 def propose_content(proposal):
@@ -351,15 +347,13 @@ def answer_threads(queue):
 
 
 def update_findings(start, applied, pushed):
-    """Overwrite FINDINGS with this run's snapshot, what was fixed, what was left with its reason
-    and the open content proposals.
+    """Overwrite FINDINGS with what this run saw and did.
 
-    Write these files with the file actions or the routine's own scripts — a state update the run
-    repeats the same way every time is one of those scripts; a write made through a shell command is
-    invisible to the checks that read the run's actions. A file under state/ is one a later run
-    reads, under a stable name overwritten in place; a helper written for one run is deleted before
-    finishing. Machinery that failed or misled you and that you worked around goes to its owner with
-    `report`."""
+    That is this run's snapshot, what was fixed, what was left with its reason and the open
+    content proposals. Write state files with the file actions or the routine's own scripts: a
+    write made through a shell command is invisible to the checks that read the run's actions. A
+    file under state/ is one a later run reads, under a stable name overwritten in place; a helper
+    written for one run is deleted before finishing."""
 
 
 def write_gate_state(snapshot):

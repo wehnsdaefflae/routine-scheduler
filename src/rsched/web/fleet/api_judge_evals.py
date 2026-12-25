@@ -1,6 +1,6 @@
 """The judge eval set on the console: its cases, a person's label on each, and what each judge
 model scored (`rsched/measures/judgeevals.py`). Operator-only — a case holds another run's
-transcript text, so a routine token never reads it (`app.ROUTINE_TOKEN_DENIED_READS`).
+transcript text, so a routine token never reads it (`auth.ROUTINE_TOKEN_DENIED_READS`).
 
 A case is served WITHOUT its transcript tail and action record: the person labels from the
 claim, the objection, the run's summary and what the run did next, and opens the run itself

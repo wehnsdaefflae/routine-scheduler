@@ -8,8 +8,8 @@ import pytest
 
 from rsched.config import ServerConfig, load_routine
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext

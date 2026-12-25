@@ -10,7 +10,7 @@ import json
 import yaml
 
 from rsched.config import ServerConfig
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.fleet import jobs
 from rsched.permissions.grantpolicy import GrantPolicy

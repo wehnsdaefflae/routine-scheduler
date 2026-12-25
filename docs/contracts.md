@@ -41,19 +41,19 @@ entry for what you are about to touch.
   persists (`state/phase.json`'s `phase` key, status.json, every `assistant_action` event's
   `phase` stamp), what the API serves (`/api/{routines,conversations}/{slug}/phasegraph` →
   `{phases, current}`, `/api/runs/{id}/phases`) and what the UI says — the rail's **phases**
-  card, `static/components/phasegraph.js`, `.pg-node`. A **STAGE** is only the FILE LAYOUT a
+  card, `static/components/rail/phase-graph.js`, `.pg-node`. A **STAGE** is only the FILE LAYOUT a
   phase is derived from: a recipe's `stages/<name>.md` modules, and `stage_phases` /
   `stage_coverage` / `phases_entered` which read them. `stages/` is NOT renamed — 34 live
   routines carry it on disk and the layout is a real, separate thing from the concept. **STATE**
   is reserved for its older, unrelated meanings and never means a phase: a RUN's state
-  (`queued|running|finished|failed|aborted` — `static/states.js`), the routine's `state/`
+  (`queued|running|finished|failed|aborted` — `static/lib/states.js`), the routine's `state/`
   directory, and a read-model's state. That overloading is why the concept is not called state:
   `state*` outnumbers `phase*` roughly 5:1 in `src/rsched`, so the word cannot carry one more
   meaning. Writing a new surface: ask whether you mean WHERE THE RUN IS (phase), A FILE
   (stage), or THE RUN'S LIFECYCLE / A DIRECTORY (state), and use that word in the identifier,
   the API field, the CSS class and the user-visible label alike.
-- **Actions** (`engine/actions/actions.py` — flat schema on purpose; weak models and Ollama grammars handle flat
-  far better than `oneOf`): the kinds listed in `actionschema.KINDS` (child runs are ONE kind, `child`, with
+- **Actions** (`engine/actions/validate.py` — flat schema on purpose; weak models and Ollama grammars handle flat
+  far better than `oneOf`): the kinds listed in `actionkinds.KINDS` (child runs are ONE kind, `child`, with
   `mode: parallel|sequential`, and `children` lists them — D241).
   `do_nothing` (D186) is how a scheduled run states that nothing was due and WHY — no fields,
   the reasoning is `say` (non-empty, checked for this kind alone), and it grounds no `ok`
@@ -270,7 +270,7 @@ entry for what you are about to touch.
   a run can reach, compared resolved (`permissions/reach.routine_dirs`) — anchored on `ctx.routine.dir`,
   a child could rewrite the recipe, `.memory/`, the finish line and the parent's control.json.
   Its TOOLING is the routine's too: a `script` a child calls is looked up in its own workspace,
-  then in the routine's `scripts/` (`executor._script_homes`) — a child holds no `shell`, so
+  then in the routine's `scripts/` (`scriptcall._script_homes`) — a child holds no `shell`, so
   without that it could not run the test gate of a parallel build it was briefed to test.
   Every mode obeys the same contract: isolation, a budget sliced from the parent's remainder, and
   a HAND-BACK — summary always, FILES by the child writing into its own `artifacts/`, which the
@@ -349,7 +349,7 @@ entry for what you are about to touch.
   the queue, not only
   the handlers — one shared branch checked before any kind's success wording
   (`observations.routines.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
-  payload (R1200/R1183). The two handlers live in `engine/actions/admin_handlers.py` beside that
+  payload (R1200/R1183). The two handlers live in `engine/actions/outbound.py` beside that
   renderer; `protocol.py` is the ASK protocol alone. `create_routine` carries what the
   clarification settled beside the task, each in the user's own words and never folded into the
   instruction prose (R353): `pattern` + `setup` (the settings pattern and its answers),
@@ -368,7 +368,7 @@ entry for what you are about to touch.
   existing routine's recipe (`engine/actions/create_routine/revise.py`, D198): a caller holding `write_recipe`
   proposes a revision of ANOTHER routine's recipe, `prompt` carrying it one line per change as
   prose (never a diff, `recipeproposal`'s reason). It always files ONE `revise-routine` card
-  (`api_recipe_revision.materialize_revise`); approved, the WRITE is the target's own next run under the one-leg unlock, handed the lines as its
+  (`web/pending/recipe_revision.invite_target`); approved, the WRITE is the target's own next run under the one-leg unlock, handed the lines as its
   instruction through an invitation spool (`rsched/messages/recipe_invitations.py`, consumed at that run's
   init so nothing is rewritten mid-flight) — and a routine may not revise ITSELF through this
   path, which the three own-recipe mechanisms already cover.
@@ -381,7 +381,7 @@ entry for what you are about to touch.
   per question with `blocks_work: true`. **The class has a reader**: a run's own open CLOSING asks
   ride its FINISH event (`closing_asks`, selected by `engine/asks/closing.py`) and the run page
   renders them on the finish banner with their options as buttons
-  (`static/components/closing-asks.js`), answered through the one answer route — the run finished
+  (`static/components/decisions/closing-asks.js`), answered through the one answer route — the run finished
   without them, so they reach the person reading what it DID instead of competing on the
   Decisions page with the asks that are holding work up. Three bounds: this run's own qids only
   (`q-<run-ts>-<turn>`), nothing already answered, and a record written before the class existed
@@ -420,7 +420,7 @@ entry for what you are about to touch.
   homes: a deny tombstone (F783) and an allow-forever `secret:` grant (D216 rank 1). The routine
   page's *Declined access* draft and *Secret exposure* dial replace the whole mapping; a
   conversation's capabilities panel carries a *granted forever* card and a *declined access*
-  card, each clearing ONE named row (`api_conversation_grants.py`: `GET/POST …/grants[/clear]`
+  card, each clearing ONE named row (`web/conversations/grants.py`: `GET/POST …/grants[/clear]`
   and `…/declined[/clear]`) because it has no draft to accept — rows arrive there from Decisions
   clicks while the page is open. The two presses are sign-locked, so neither can do the other's
   job; either clear lands the entity on undecided (asked on first use again). D216 part (a)
@@ -429,7 +429,7 @@ entry for what you are about to touch.
   withhold / ask on first use, the last being the absence of a row), writing ONE named row per
   change and class-locked to `secret:` because the entity id is built server-side from a store
   NAME. Operator-only like every write here; the renderer is shared by both pages
-  (`static/components/secret-exposure.js`).
+  (`static/components/settings/secret-exposure.js`).
   **The ENGINE writes the process record; no run does** (P1, `rsched/runs/ledger.py`):
   `LEDGER.md` gets ONE entry per finished depth-0 ROUTINE run leg at the close-out every ending
   shares (`engine/finish/ledgerentry.py` from `closeout.finish_run`) — `### <run_ts> · <status> · <n>
@@ -532,7 +532,7 @@ entry for what you are about to touch.
   passes that gate on its STARTING turn, before the thread exists** (F633): the gate asks the user
   and a thread has no turn to block on, so a deferral that skipped it would have moved a security
   decision out of reach — every call-time gate a kind has runs synchronously first. **Only a
-  read or a fetch defers** (`actions.BACKGROUNDABLE_KINDS`): its only effect is its observation,
+  read or a fetch defers** (`actionkinds.BACKGROUNDABLE_KINDS`): its only effect is its observation,
   so no later action can read state a deferred call has not written yet — every file, memory,
   util and rule WRITE runs synchronously. And `wait` COVERS background calls
   (`engine/children/wait.py`): with no `n` it ends on the next child exit OR background landing, `all`
@@ -687,7 +687,7 @@ by a test, by the engine, or by a past incident.
   in status.json — absent entirely when nothing was produced, so the key's presence always means
   something was — and a `## Deliverables` footer appended BELOW the model's own summary in
   result.md, with the run page's rail rendering the rows as links
-  (`static/components/rundeliverables.js`, mounted lazily so a run that produced nothing grows no
+  (`static/components/files/deliverables.js`, mounted lazily so a run that produced nothing grows no
   card). The split is the indexed archive's: the engine decides the list, so a run can neither
   over-claim it nor forget it. THREE passes, in rank order — the run's own deliverable dirs
   (`artifacts/`, `reports/`, `output/`) by MTIME, so a file a UTIL or a SCRIPT wrote there counts
@@ -742,7 +742,7 @@ by a test, by the engine, or by a past incident.
   as `unmet`): one waiting on the OPERATOR is written `do: <his act>; why: <context>` — the
   accounting refuses any other opening, because it is read as an instruction on his card, not
   as the run's evidence — and becomes his `owed-obligation` Decisions card (done /
-  drop / still wanted, `web/pending/api_owed_obligation.py`, settled rows kept so an in-flight run cannot
+  drop / still wanted, `web/pending/owed.py`, settled rows kept so an in-flight run cannot
   resurrect them), one waiting on a routine that runs or on the world (30 days) is not this
   routine's overdue work. One of the routine's OWN open over
   a week is `obligation_overdue` on the blocked-work surface, and a report nobody owns for a
@@ -789,7 +789,7 @@ by a test, by the engine, or by a past incident.
   known-flaw prompt, never in the budget-capped harness contract; the answer one
   `RECIPE REVISION: <file> — <change>` line per revision in the summary, with no new action
   field. A scheduled run holds no `write_recipe`, so the lines become ONE `recipe-revision`
-  Decisions card (deduped on the lines), and approving it (`web/pending/api_recipe_revision.py`) ARMS
+  Decisions card (deduped on the lines), and approving it (`web/pending/recipe_revision.py`) ARMS
   the existing revise unlock (`runs/revise.py`) and resumes the proposing run with its recipe
   writable rather than writing the recipe from the web — as a NARROW leg (`engine/finish/reviseleg.py`,
   the marker's `leg: "edit"`): the recipe edit kinds + `finish`/`report` only, a 12-turn backstop,
@@ -806,7 +806,7 @@ by a test, by the engine, or by a past incident.
   ask with no revision, and no event at all — the ask exists to distinguish "I looked and
   nothing was contradicted" from not having looked, and without the event those two are
   byte-identical in the record. Both readers of the event word it as an answer rather than as
-  an accounting (`cli/render.accounting_line`, `static/components/obs-accounting.js`). THE OPERATOR MAY REWORD THE LINES BEFORE
+  an accounting (`cli/render.accounting_line`, `static/components/transcript/obs-accounting.js`). THE OPERATOR MAY REWORD THE LINES BEFORE
   APPROVING (F790): prose has no patch to adjust, so his wording rides the approval as an
   optional body, capped server-side at `MAX_LINES`, and `_instruction()` has a second framing
   saying THE LINES ARE HIS — never tell a leg that an edited sentence is its own, because it
@@ -817,9 +817,9 @@ by a test, by the engine, or by a past incident.
   of every run.
 - **Global chrome is positioned by `base.css` ALONE, and losing that fails silently.** The
   components mounted outside `#view` so they survive navigation — the navigation rail (which now
-  carries the side table-of-contents, `components/toc.js`) and the `#docks` column holding the
-  LLM activity dock (`components/taskmanager.js`), the browser dock and the desktop dock (both
-  `components/screendock.js`) — set no `position` of their own. Delete their stylesheet block and
+  carries the side table-of-contents, `components/chrome/toc.js`) and the `#docks` column holding the
+  LLM activity dock (`components/chrome/task-manager.js`), the browser dock and the desktop dock (both
+  `components/screens/dock.js`) — set no `position` of their own. Delete their stylesheet block and
   nothing throws: the component still builds, still fetches, still updates, and lands in the
   document flow at the foot of every page — a palette migration once deleted both blocks and only
   an operator reading a screenshot caught it, releases later. `tests/ui/test_global_chrome.py`
@@ -833,7 +833,7 @@ by a test, by the engine, or by a past incident.
   width between 861 and 1900px, so an open dock lies on the Routines page's run-now column and on
   an endpoint card's save-key row. It therefore rests open only at ≥1900px, where the side TOC
   also lives and now ends above it; below that it starts collapsed and a click-open folds again
-  on the next route change (`components/screendock.js`). A dock CONNECTS the first time it is
+  on the next route change (`components/screens/dock.js`). A dock CONNECTS the first time it is
   both open and on screen and keeps that connection through a fold — but the BROWSER dock hangs
   up on `#/browser` and dials again on leaving (`releaseOnPage`, the operator's call 2026-11-05):
   its own page is a full-size interactive copy of the same screen, so a connection held there is
@@ -914,7 +914,7 @@ by a test, by the engine, or by a past incident.
   of those (`action:write_recipe` "on", `schedule:goal` "retired"), because the only undo for a
   deliberate act reads as a defect report on a routine that is fine.
   **A NEW kind is FOUR registrations** — its words (`REMEDIES` in `setup/remedies.py`), the
-  client `FIX` map (`static/components/surface-view.js`, imported by the setup-check strip), the
+  client `FIX` map (`static/views/routine/surface-view.js`, imported by the setup-check strip), the
   section anchor it lands on, and its `CASES` row — listed in `docs/rules-permissions.md`. Three
   are bound by equalities so the vocabulary cannot grow at one end alone: emitted kinds ↔
   `REMEDIES` over the five emitter modules' ASTs (`_EMITTERS` in `tests/test_surface.py` — a
@@ -1022,10 +1022,12 @@ by a test, by the engine, or by a past incident.
   transcript catch-up) checks the view is still the current one, and of overlapping reads only
   the one started LAST may paint — a late answer otherwise scrolled, re-filtered or reverted
   whatever page had replaced it (tests/ui/test_view_teardown.py, tests/ui/test_read_order.py).
+  `static/lib/latest.js` is that guard and `static/lib/poll.js` the two polling loops, which ask
+  only while their node is in the document.
 - **A live refresh on a bus event fetches only what that event can change.** The dashboard and
   the activity feed reload on `run_*` events, debounced; `llm_task`/`llm_process` fire several
   times a second during a run and are ignored. ONE reader per endpoint, not one per view:
-  `static/questions-store.js` owns the single bus listener, the single 3 s cadence and the single
+  `static/data/questions-store.js` owns the single bus listener, the single 3 s cadence and the single
   in-flight fetch for every surface showing open decisions (the header badge, the notifier, the
   Decisions page, the run view's inline forms) — four of them had four throttles and the daemon's
   load depended on which tab was open; a fifth consumer SUBSCRIBES, it does not fetch. The same
@@ -1042,7 +1044,7 @@ by a test, by the engine, or by a past incident.
   timer and is repainted from cache in between. When the console is slow, `/api/debug/slow` and
   `docker logs rsched | grep "slow request"` say which path, before anyone guesses — and each of
   those rows names the self-sample taken WHILE it was still waiting
-  (`.control/slow-samples/`, `web/diagnostics/slowsample.py`), which says who held the pool. The
+  (`.control/slow-samples/`, `web/diagnostics/stall_watch.py`), which says who held the pool. The
   server-side half of the rule: a read model on a bus-event path is MEMOIZED on a stat
   fingerprint of its sources with SINGLE-FLIGHT misses (`core/memo`) — `/api/items`
   (0.312.1) and `/api/questions` (0.340.0, three catalog walks per call at 10-20 in flight)
@@ -1073,7 +1075,7 @@ by a test, by the engine, or by a past incident.
 - **A run holding a root login has its calls risk-rated.** While a run holds a machine whose
   login has root rights, its routine's `root_check` (`rsched/permissions/rootmodes.py`: `remote` by default,
   `any`, `off`) picks the calls `engine/asks/rootcheck.py` puts to the decision model with the five
-  before it, from `actionroute.dispatch_checked`; P(risky) ≥ 0.5 or NO verdict holds the call for
+  before it, from `route.dispatch_checked`; P(risky) ≥ 0.5 or NO verdict holds the call for
   a blocking `command-approval` whose options also switch the mode for the run or from now on
   (the web writes the latter, `web/questions/config_writes.py`), and a child or detached run is
   refused. Invariants: who is root is PROBED on the box (`rsched/machines/privilege.py`, keyed to
@@ -1120,7 +1122,7 @@ by a test, by the engine, or by a past incident.
   runs with child rows are understated). A bounded window leaves them behind as the routine runs,
   needs no vocabulary of its own, and cannot go stale. It is served by `GET /changes/{slug}/cost`
   and read by the **Per-run cost** panel of a routine's development view (#/changes/<slug>,
-  `static/components/cost-panel.js`), which states the window beside the median.
+  `static/views/changes/cost-panel.js`), which states the window beside the median.
 - **What a run COSTS is its VOLUME, never `tokens`.** `tokens` (fresh input + output) is what a
   token BUDGET meters — adapters keep cache traffic out of it — and a subscription's `cost` is
   0.0 on every call, so ranking by either put freelance-radar (33M cached tokens a run) among the
@@ -1199,7 +1201,7 @@ by a test, by the engine, or by a past incident.
   row's identifying `name`/`model`/`fallbacks` stay operator-only. A patch a routine's own `config_confirm` dial permits for ITSELF applies
   with no click (D191): the engine queues the request (`rsched/settings/autoapply.py` — it still writes
   no config) and the web layer's drain applies it through the same validated writer
-  (`web/autoapply_drain.py`), re-judging the dial at that boundary. The sealed set, another
+  (`web/routines/drains.py`), re-judging the dial at that boundary. The sealed set, another
   routine's config, the `server` surface and any ask that also needs an ANSWER are never
   autonomous.
   **A patch may be offered beside at most ONE option, refused at ask time**
@@ -1228,7 +1230,7 @@ by a test, by the engine, or by a past incident.
   was invisible: answered-and-unapplied and never-looked-at read identically, so four answered
   config decisions of his sat unapplied for one to ten days with nothing saying a second click
   was owed, and he ruled (R3862) that it be a STATE rather than silence — the Decisions page's
-  **Unapplied** band (`static/views/questions-taxonomy.js` `unapplied`; its server copy
+  **Unapplied** band (`static/components/decisions/taxonomy.js` `unapplied`; its server copy
   `patchreceipt.unruled` keeps such a row in every read, at any age), beside Undelivered,
   waiting on him because nobody else can dispose of it. **The rail's decisions badge counts it**
   (D322), importing that same predicate rather than spelling it a second time — a badge and a
@@ -1243,7 +1245,7 @@ by a test, by the engine, or by a past incident.
   the field), exactly as the unproven band refuses to re-open the pre-proof history. A band
   needs an exit or it is noise, and several qualifying rows are deliberate refusals he wrote in
   prose — so the dismissal is a RECORDED ACT with its own control
-  (`static/components/decision-lifecycle.js`), never an inference from the answer text, for the
+  (`static/views/decisions/lifecycle.js`), never an inference from the answer text, for the
   same reason the applied signal is the control's to declare. It writes no config, touches no
   answer text, re-opens nothing, corrects both copies as the apply route does, and is projected
   with the settled receipt (`decisions/window.SETTLED_FIELDS`) — cut there, a cleared band
@@ -1251,8 +1253,8 @@ by a test, by the engine, or by a past incident.
   than riding beside it: that line ends by naming the apply button as still available, which is
   the one promise a refused patch may not make to a run.
   **The apply control belongs on EVERY surface that renders the question** — one factory
-  (`static/components/configproposal.js`), mounted by the Decisions page's two card shapes AND
-  by the pinned blocking-question panel (`components/answerform.js` `questionPanel`: the
+  (`static/components/decisions/config-proposal.js`), mounted by the Decisions page's two card shapes AND
+  by the pinned blocking-question panel (`components/decisions/answer-form.js` `questionPanel`: the
   conversation above the composer, the run page). A blocking question is answered where the run
   is waiting, so a proposal the operator can read there and not take is the one state a decision
   surface must never be in (F807/R3060: he could only apply on the Decisions page and asked
@@ -1303,7 +1305,7 @@ by a test, by the engine, or by a past incident.
   re-queue a withdrawn record, which would otherwise put the card back on the page as open and
   overwrite the withdrawal row with `answered: true`.
   **The routes are not a run's way in**: a run's bearer is the routine token, which reaches no
-  mutating route (`web/app.ROUTINE_TOKEN_MUTATIONS` is empty), so no run ever called either one.
+  mutating route (`web/auth.ROUTINE_TOKEN_MUTATIONS` is empty), so no run ever called either one.
   A run replaces cards through `ask_user`'s `supersedes` (`engine/asks/supersede.py`), which
   writes the same `superseded_by` move from the engine. It is asymmetric by design: the asking
   routine's OWN named cards are withdrawn at filing, but ANOTHER routine's are only named, and
@@ -1312,16 +1314,16 @@ by a test, by the engine, or by a past incident.
   takes another's question off the page on its own judgment, and the operator never declines a
   card by hand because a correction asked them to: before this, config-optimizer filed four
   "please DECLINE q-…" cards, three of them correcting routine-improver's. Both cards show the
-  link (`static/components/decision-refs.js` `supersedeNotes`). A named qid that is not an
+  link (`static/views/decisions/refs.js` `supersedeNotes`). A named qid that is not an
   open record, parks a live run, or already has an answer queued refuses the whole ask.
 - **An OPEN decision card renders its whole question; a SETTLED one folds to its first line**
-  (`static/components/question-body.js`, `static/decisions.css`). The open card once carried a
+  (`static/views/decisions/question-body.js`, `static/styles/decisions.css`). The open card once carried a
   twelve-line clamp with a `read all` toggle (R3811), on the premise that a title and a first
   claim are enough to decide whether to read on. The operator's own traces refuted it: `read
   all` was the page's most-clicked control and half of its clicks came straight after another,
   i.e. he opens every card before answering it. So the height is saved where nobody reads by
   default — the settled receipts, drawn as rows of one ledger rather than raised cards — and
-  never on a card that waits on him. The body stays BLOCK-rendered (`md.js clampedBody` renders
+  never on a card that waits on him. The body stays BLOCK-rendered (`components/ui/clamped-body.js` renders
   inline, which turns a run's table into literal pipes in the one place he must read carefully).
 - **A route handler or dependency never closes over an app.** FastAPI classifies every
   endpoint and dependency callable through process-lifetime `lru_cache`s keyed on the callable
@@ -1329,8 +1331,8 @@ by a test, by the engine, or by a past incident.
   new key per app and pins that whole app (~5 MB, every route's pydantic models) for the life of
   the process. The daemon builds one app and never shows it; the suites build one per test, and
   the browser suite's workers grew to ~1.9 GB and were OOM-killed in `uitest`'s 4 GiB cgroup near
-  the end of every full run (12 kills 2026-11-13..16, found by counting live apps). The
-  app's own routes are module-level in `web/system/api_core.py` and read their app from
+  the end of every full run (12 kills 2026-11-13..16, found by counting live apps). Every
+  route is module-level, the app's own in `web/system/` included, and reads its app from
   `request.app.state`; `tests/test_app_release.py` fails when a dropped app stays alive.
 
 ## Standards
@@ -1376,7 +1378,7 @@ by a test, by the engine, or by a past incident.
   and skip a torn or non-object row without hiding the rest. The engine's own transcript writer
   and the gate kit (a standalone script that cannot import the package) keep their own.
 - **A BLOB URL carries the console's ORIGIN, so a new tab opens only through
-  `components/blobtab.js`** (`newTabHref`). This is the rule behind 0.371.0's token-theft fix: a
+  `components/files/blob-tab.js`** (`newTabHref`). This is the rule behind 0.371.0's token-theft fix: a
   `blob:` document inherits the page's origin, so an attachment opened as a page of its own runs
   AS the console — an SVG's script read the operator token out of local storage. `newTabHref` is
   the one decision point: a passive type opens as itself, anything that can carry script opens
@@ -1392,12 +1394,12 @@ by a test, by the engine, or by a past incident.
   that opens those files"*. The measurement behind it, so nobody re-proposes the sweep: of the 36,
   only **4** could be converted mechanically (the criterion is "ignores `act()`'s return value AND
   has no post-success remount") — 10 both read the response and remount, 8 read it, 14 remount.
-  The rest are judgements with reasons in their own code, e.g. `configproposal.js` throws after
+  The rest are judgements with reasons in their own code, e.g. `config-proposal.js` throws after
   comparing `res.updated` against every patch key (the R102 honesty gate, which an
-  undefined-on-failure return would erase) and `skewbanner.js` deliberately leaves its button dead
+  undefined-on-failure return would erase) and `skew-banner.js` deliberately leaves its button dead
   on success. Convert an old site only while you are in that file for another reason; the four
-  that qualified were `decision-lifecycle.js`, `swap-card.js` (since deleted with the replacement
-  candidate), `unowned-card.js` and `conversations.js` — and that last one is shrink-only, so a conversion there must tighten its
+  that qualified were `decisions/lifecycle.js`, `swap-card.js` (since deleted with the replacement
+  candidate), `unowned-card.js` and `conversations/page.js` — and that last one is shrink-only, so a conversion there must tighten its
   ratchet ceiling in the same change. The design system is `base.css` ("watchfloor"): colour is STATE, and the palette turns
   on one distinction — SIGNAL (cyan) is the machine working and is the interactive colour, SUMMONS
   (coral) is what waits on a PERSON, IRIS (violet) is structure. Type says who wrote the words:
@@ -1410,7 +1412,7 @@ by a test, by the engine, or by a past incident.
   and `tests/test_static_class_contract.py` (every class a `static/**/*.js` module mounts is
   styled by a rule, and a STATE class — `ok`/`bad`/`warn`/`failed`/`unservable`/… — is
   REACHABLE from the module that mounts it). The second exists because being named somewhere is
-  not enough: 0.399.2 shipped `ladderstrip.js` emitting a bare `bad` that only
+  not enough: 0.399.2 shipped `ladder-strip.js` emitting a bare `bad` that only
   `.test-result.bad` named, so a rung that BROKE rendered in the ink of a rung that declined to
   run. A severity class is COMPOUND (`chip ok`, `test-result bad`, `panel warn`) or scoped by an
   ancestor the module mounts (`.ladderstrip .bad`) — never a bare token, and never waived in
@@ -1420,7 +1422,7 @@ by a test, by the engine, or by a past incident.
   one iris band, `.nav-zone.dev` in base.css) is how the system is changing and whether that
   helped. Development information about one routine (its measured changes, model fit, Recipe
   health) lives at `#/changes/<slug>`; the production routine page carries ONE line pointing
-  there (`components/dev-line.js`) and nothing else of it — a new development reading joins the
+  there (`views/routine/dev-line.js`) and nothing else of it — a new development reading joins the
   development view, not the production page (docs/run-analytics.md).
 - **Writing standard.** The source says what the code is, never how it came to be. A docstring or
   comment states WHAT the thing does, the INVARIANT a change must keep, and a one-line WHY. The
@@ -1450,8 +1452,9 @@ by a test, by the engine, or by a past incident.
   gated by `headercheck.header_problems` + their `--selftest`. The one file there that is
   neither is `util-seed/gu`, the DISPATCHER every util runs through (D225): a stdlib-only
   executable, excluded for the same single-file-script reason and gated instead by
-  `tests/test_dispatcher_seed.py`, which pins what it decides about a util's `net:`/`secrets:`
-  declarations — the sandbox's network and credential inputs.
+  `tests/test_dispatcher_seed.py`, which pins what it decides about a util's `net:`/`secrets:`/`fs:`
+  declarations — the sandbox's inputs — and `tests/test_dispatcher_header.py`, which holds its
+  copy of the header parser equal to `rsched/utils/header.py` over generated headers.
 - **No engine or daemon path reaches a person by itself.** A message to a person is an explicit
   util call by the RUN, gated by a `messaging-*` permission, and a new channel becomes a
   permission plus a util — never an implicit send. Browser push (`daemon/push.py`) is the WEB
@@ -1465,11 +1468,11 @@ by a test, by the engine, or by a past incident.
 `src/rsched/__init__.py` `__version__` is the single source (pyproject reads it via hatch's
 version hook) — bump the minor on every user-facing revision. `/api/status` pairs it with the
 running checkout's git commit stamp; the header's brand shows `v<version>` (tooltip = commit).
-It also carries `disk_build` + `build_skew` (`web/assetskew.py`, F696): `/static` is served LIVE
+It also carries `disk_build` + `build_skew` (`web/system/skew.py`, F696): `/static` is served LIVE
 from the checkout while every Python object stays at the build the process booted with, so a
 release landing mid-day puts NEW javascript in front of an OLD server. The server is the only
 party holding both stamps, so it compares them and the console raises a non-dismissible reload
-banner (`static/components/skewbanner.js`). The other half of that defect is pydantic's SILENT
+banner (`static/components/chrome/skew-banner.js`). The other half of that defect is pydantic's SILENT
 drop of an unknown form field: every multipart intake model declares `extra="forbid"`, so a
 field the running build does not know is a 422 naming it rather than work the operator loses
 (R2546). The mid-RUN sibling, against held Python objects, is `engine/loop/buildskew.py` (F677).
@@ -1587,7 +1590,7 @@ two-tier bearer auth (the operator token, plus a generated `routine_token` — w
 as `RSCHED_API_TOKEN` — which is refused on config-mutating routes AND on three read subtrees
 the sandbox forbids, `/api/fs`, `/api/settings`, `/api/debug`, `/api/search`,
 `/api/routines/*/secrets`, `/api/desktops` and the two screen relays `/browser-view` and
-`/desktop-view` (`web/app.ROUTINE_TOKEN_DENIED_READS`, matched on the path the ROUTER
+`/desktop-view` (`web/auth.ROUTINE_TOKEN_DENIED_READS`, matched on the path the ROUTER
 dispatches, not the re-parsed URL): "read-only" is not "may read anything", since a util
 subprocess is handed that token inside a Landlock jail and those GETs list any directory on the
 host, name every secret with its declaring utils, dump the daemon's stacks, search every

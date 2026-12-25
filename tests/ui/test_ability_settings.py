@@ -1,5 +1,5 @@
 """The capability SETTINGS no conduct doc switches on get dials of their own
-(components/abilities.js): how far back a run reads earlier runs (`runs`), the
+(components/abilities/panel.js): how far back a run reads earlier runs (`runs`), the
 consequence-reminder layer (`reminders`), who approves a reminder written to the library
 (`remind_confirm`, which only matters at `reminders: global` and is revealed there), who
 approves a config change the routine proposes for ITSELF (`config_confirm`, D191 — every
@@ -31,7 +31,7 @@ def _stored(path) -> dict:
 
 
 def _open_abilities(page) -> None:
-    """The Abilities group starts folded (views/routine-config.js); open it."""
+    """The Abilities group starts folded (views/routine/settings/tab.js); open it."""
     page.wait_for_selector(".rgroup-head")
     page.evaluate("() => { for (const d of document.querySelectorAll('details.rgroup')) "
                   "if (d.dataset.group === 'Abilities') d.open = true; }")
@@ -158,7 +158,7 @@ def test_the_config_approval_dial_shows_and_saves_what_it_governs(ui, ui_page):
     expect(_routine_dial(ui_page, "config_confirm")).to_have_value("own_fields")
     # and the digest names it only once it departs from `always`
     lines = ui_page.evaluate("""async () => {
-      const { describe } = await import('/static/components/settings-digest.js');
+      const { describe } = await import('/static/components/settings/digest.js');
       const caps = (v) => ({ actions: [], utils: [], config_confirm: v });
       return [describe('capabilities', caps('own_fields')), describe('capabilities', caps('always'))];
     }""")
@@ -261,7 +261,7 @@ def test_the_dials_offer_exactly_the_values_the_server_accepts(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     data = ui_page.evaluate("""async () => {
-      const m = await import('/static/components/abilities-data.js');
+      const m = await import('/static/components/abilities/data.js');
       const values = (opts) => opts.map(([v]) => v);
       return { confirm: values(m.CONFIRM_OPTIONS), rule_confirm: values(m.RULE_CONFIRM_OPTIONS),
                remind_confirm: values(m.REMIND_CONFIRM_OPTIONS), runs: values(m.RUNS_OPTIONS),
@@ -279,13 +279,13 @@ def test_the_dials_offer_exactly_the_values_the_server_accepts(ui, ui_page):
 
 
 def test_the_digest_names_the_reminder_approval_where_its_dial_is(ui, ui_page):
-    """A changed or overridden value is summarised in words (components/settings-digest.js) —
+    """A changed or overridden value is summarised in words (components/settings/digest.js) —
     a pattern's override note reads the pattern's capabilities through it. The reminder approval
     is named where its dial is shown, at `global`, and nowhere it governs nothing."""
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     lines = ui_page.evaluate("""async () => {
-      const { describe } = await import('/static/components/settings-digest.js');
+      const { describe } = await import('/static/components/settings/digest.js');
       const caps = (reminders) => ({ actions: [], utils: [], confirm: 'creations', runs: 'all',
                                      reminders, remind_confirm: 'never' });
       return [describe('capabilities', caps('global')), describe('capabilities', caps('local'))];

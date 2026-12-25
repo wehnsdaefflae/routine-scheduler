@@ -8,7 +8,7 @@ tags:
 - diagnostics
 - files
 axis: the MACHINE and the job vary; what stays fixed is proving where you are before you act, reading before writing, never a destructive command without a dry run, and reporting what the machine says rather than what the command returned
-updated: '2026-11-25'
+updated: '2026-12-25'
 setup:
   permissions:
   - shell
@@ -23,12 +23,13 @@ setup:
   fs_read_roots: []
   connections: {}
   note: >-
-    `shell` is the permission this playbook is about, and it is the one to grant deliberately: a
-    shell write passes none of the gates the file actions apply, so a path the principal sealed
-    is reachable from it. Grant `{{workdir}}` as a write root so the file actions can work there
-    too, and keep every other path READ-only unless the job needs otherwise. A job on another
-    box needs that machine BOUND to the conversation — a remote-execution capability reaches only
-    machines the principal configured, and an unbound host is simply unreachable.
+    `shell` is the permission this playbook is about, and it is the one to grant deliberately:
+    outside the conversation's own directory a shell write passes none of the gates the file
+    actions apply, so every write root granted here is writable whole. Grant `{{workdir}}` as a
+    write root so the file actions can work there too, and keep every other path READ-only
+    unless the job needs otherwise. A job on another box needs that machine BOUND to the
+    conversation — a remote-execution capability reaches only machines the principal configured,
+    and an unbound host is simply unreachable.
 ---
 
 ## Parameters

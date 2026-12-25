@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from rsched.web.app import create_app
-from rsched.web.screens import api_screen_view, screen_proxy
-from rsched.web.screens.screen_proxy import BROWSER, DESKTOP
+from rsched.web.screens import relay
+from rsched.web.screens.screen import BROWSER, DESKTOP, Screen, screen_for_path
 from servers import TEST_TOKEN, make_test_server
 
 AUTH = {"Authorization": f"Bearer {TEST_TOKEN}"}
@@ -69,10 +69,27 @@ def test_assets_resolve_against_the_configured_page_and_refuse_traversal():
 
 
 def test_a_path_belongs_to_the_screen_whose_prefix_it_is_under():
-    assert screen_proxy.screen_for_path("/desktop-view/app/ui.js") is DESKTOP
-    assert screen_proxy.screen_for_path("/browser-view") is BROWSER
-    assert screen_proxy.screen_for_path("/desktop-viewer/x") is None
-    assert screen_proxy.screen_for_path("/api/desktops") is None
+    assert screen_for_path("/desktop-view/app/ui.js") is DESKTOP
+    assert screen_for_path("/browser-view") is BROWSER
+    assert screen_for_path("/desktop-viewer/x") is None
+    assert screen_for_path("/api/desktops") is None
+
+
+def test_each_screen_sends_its_own_stored_bearer_and_none_when_there_is_none(monkeypatch):
+    """A missing key or an unreadable store sends no header, so the door's own 401 says why."""
+    store = "rsched.secrets.store.load_secrets"
+    monkeypatch.setattr(store, lambda: {"BROWSER_CDP_TOKEN": " cdp\n",
+                                        "DESKTOP_OPERATOR_TOKEN": "operator"})
+    assert BROWSER.auth_headers() == {"Authorization": "Bearer cdp"}
+    assert DESKTOP.auth_headers() == {"Authorization": "Bearer operator"}
+    monkeypatch.setattr(store, dict)
+    assert BROWSER.auth_headers() == {}
+
+    def unreadable() -> dict:
+        raise PermissionError("secrets.env")
+
+    monkeypatch.setattr(store, unreadable)
+    assert DESKTOP.auth_headers() == {}
 
 
 # ---- the routes ----------------------------------------------------------------------------
@@ -96,13 +113,13 @@ def _stub_upstream(monkeypatch, response: httpx.Response) -> dict:
             response.request = httpx.Request("GET", url)
             return response
 
-    monkeypatch.setattr(api_screen_view.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(relay.httpx, "AsyncClient", _Client)
     return seen
 
 
 def _secrets(monkeypatch):
-    monkeypatch.setattr(screen_proxy, "auth_headers",
-                        lambda key: {"Authorization": f"Bearer <{key}>"})
+    monkeypatch.setattr(Screen, "auth_headers",
+                        lambda screen: {"Authorization": f"Bearer <{screen.secret_key}>"})
 
 
 def test_an_asset_is_relayed_with_the_operator_bearer_and_the_page_query(client, monkeypatch):

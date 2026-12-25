@@ -83,7 +83,7 @@ POINTS: dict[str, Point] = {
     "restart": Point(
         "the daemon is restarting under a live run", ("note", "action"), "prompt_section",
         ("rule",),
-        "engine/assists/restart_hook.py::at_daemon_exit (web/appwiring lifespan) "
+        "engine/assists/restart_hook.py::at_daemon_exit (web/lifespan) "
         "→ state/notes.md"),
 }
 

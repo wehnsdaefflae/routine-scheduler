@@ -12,7 +12,7 @@ def _withdraw(ui, ui_page, qid: str, verb: str, body: dict, slug: str = "uir"):
     """Post the withdrawal the way the asking routine's run does — through the API."""
     return ui_page.evaluate(
         "async ([qid, verb, body]) => {"
-        " const m = await import('/static/api.js');"
+        " const m = await import('/static/data/api.js');"
         " return m.api(`/api/questions/${qid}/${verb}`, { method: 'POST', body });"
         " }", [qid, verb, body])
 

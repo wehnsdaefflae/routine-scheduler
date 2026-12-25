@@ -13,8 +13,8 @@ from helpers import tmp_server
 from once_builders import _routine
 from rsched.core.paths import read_json
 from rsched.daemon.managers.schedule_once import OneShotManager
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.admin_handlers import handle_schedule_run
+from rsched.engine.actions.outbound import handle_schedule_run
+from rsched.engine.actions.validate import validate_action
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs import registry
 from rsched.scheduling import schedule_once

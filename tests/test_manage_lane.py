@@ -8,9 +8,9 @@ surface), and the members a `list` names in fire order (F424).
 from types import SimpleNamespace
 
 from rsched.config import ServerConfig
+from rsched.core.actionkinds import KINDS
 from rsched.engine.actions import manage_lane
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.actions.validate import validate_action
 from rsched.fleet import lanes
 
 

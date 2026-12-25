@@ -1,4 +1,4 @@
-"""The run rail's JOBS section (components/runjob.js, docs/jobs.md)."""
+"""The run rail's JOBS section (views/run/job.js, docs/jobs.md)."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def test_each_job_is_its_own_block_from_the_stylesheet(ui, ui_page):
     between them read as ONE run-on paragraph, the second job's title continuing the first's
     note. 0.417.0 fixed it with an INLINE style on the reasoning that both stylesheets were at
     their size ceilings — wrong, since the house bar is per FILE: the rules now live in
-    `static/rail.css` and this asserts the COMPUTED border, so a stylesheet that loses the rule
+    `static/styles/rail.css` and this asserts the COMPUTED border, so a stylesheet that loses the rule
     fails here instead of passing on a class that does nothing."""
     ledger = {"run_id": f"uir:{TS}", "open": "ards",
               "due": [{"id": "ards", "why": ["up"]}, {"id": "doc", "why": ["up"]}], "done": {}}

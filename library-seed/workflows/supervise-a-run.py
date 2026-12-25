@@ -3,25 +3,23 @@
 A rung of the escalation ladder. Every other pattern in this library describes a run that DOES
 something; this one describes a run whose entire output is a judgement about another run, and
 whose authority is inverted: it is started by the engine on the worker's behalf and what it says
-BINDS the run below it. That inversion is the reason it needs a recipe of its own — a generic
-child, instructed to "orient, do the work, record", holding authority over a live run is worse
-than no supervision at all.
+BINDS the run below it.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it *acts it out*,
-one engine action per turn. For a rung that is a short act: read the dispatch, judge it, finish.
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling). For a
+rung that is a short act: read the dispatch, judge it, finish.
 
 WHAT A RUNG IS NOT. It does not do the worker's work, continue it, fix it, or go and look at the
 worker's files, repository or outputs. It cannot see the run it judges and the run cannot see it;
 the dispatch is the whole of its evidence, deliberately, because a supervisor that goes
 exploring becomes a second worker with an opinion rather than an outside reading.
 
-WHAT A RUNG MAY NOT DO, and why it is in the pattern rather than only in the prompt. It may not
-revise the worker's recipe or rewrite its instruction — a directive is an APPEND to the worker's
-conversation, spoken the way the user speaks into it. The USER outranks every rung. And the
-worker may CONTEST a directive once, in its next dispatch, when the directive contradicts
-something the supervisor could not see; a rung that meets a contest reads it as evidence, not as
-insubordination, because otherwise its advantage in perspective becomes a disadvantage in
-information.
+WHAT A RUNG MAY NOT DO. It may not revise the worker's recipe or rewrite its instruction — a
+directive is an APPEND to the worker's conversation, spoken the way the user speaks into it. The
+USER outranks every rung. And the worker may CONTEST a directive once, in its next dispatch, when
+the directive contradicts something the supervisor could not see; a rung that meets a contest
+reads it as evidence, not as insubordination, because otherwise its advantage in perspective
+becomes a disadvantage in information.
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -48,10 +46,10 @@ META = {
     "description": "One rung of the escalation ladder: read the dispatch from the run below, "
                    "judge it against the engine's own counts, answer with ONE directive.",
     "when_to_use": "Never chosen by a person or by a run — the engine starts a rung on this "
-                   "pattern when a routine's ladder is enabled and an escalation is due "
-                   "(docs/designs.md § The escalation ladder). Named here so the recipe a rung "
-                   "runs on says what a rung is.",
-    "version": 1,
+                   "pattern when a routine's ladder is enabled and an escalation is due (the "
+                   "routine's `ladder:` setting, docs/architecture.md). Named here so the recipe "
+                   "a rung runs on says what a rung is.",
+    "version": 2,
     "tags": ["oversight", "ladder", "judgement", "meta"],
     "includes": ["evidence-discipline", "verify-independently"],
     "tools": ["read_file", "finish"],
@@ -148,8 +146,9 @@ def instruction(verdict, disposition):
 
 
 def what_to_watch_next(dispatch):
-    """One line naming what this rung will look at next time — the commitment that makes the
-    next judgement comparable to this one instead of a fresh impression.
+    """Name, in one line, what this rung will look at next time.
+
+    That commitment makes the next judgement comparable to this one instead of a fresh impression.
     """
 
 

@@ -18,9 +18,8 @@ from rsched.runs import registry
 from rsched.settings import drafts, fields, patterns, recommend
 from rsched.settings.patch_merge import reconciled_triggers
 from rsched.settings.patchmodels import RoutinePatch
-from rsched.web import held_accepts
 
-from . import finishline
+from . import finishline, held_accepts
 from .cards import lane_ref
 from .config_write import write_routine_config
 from .lookup import find_routine, routine_info, server_of
@@ -126,7 +125,7 @@ def accept(app: FastAPI, slug: str, body: ApplyBody) -> dict:
     and the finish line are each checked before the first is written.
 
     A value the routine already holds is dropped, so an accept never commits noise. While a run is
-    active the accept is refused and HELD; the drain replays it through this function when the run
+    active the accept is refused and HELD; `drains` replays it through this function when the run
     ends, so held and immediate accepts land identically.
     """
     server: ServerConfig = app.state.server

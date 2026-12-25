@@ -1,8 +1,7 @@
-"""Which server, and which routine, a request is about.
+"""Which server, and which routine or conversation, a request is about.
 
-Handlers under `/routines/{slug}` start from `routine_info`, so an unknown slug is the same 404
-everywhere. It answers for the routines home alone: a conversation is found by
-`conversations_common.conversation_info`, never through here.
+A handler starts from `routine_info` or `conversation_info`, so an unknown slug is the same 404
+everywhere. Each answers for its own home alone: the two may share a slug.
 """
 
 from __future__ import annotations
@@ -32,3 +31,12 @@ def find_routine(server: ServerConfig, slug: str) -> registry.RoutineInfo:
 
 def routine_info(request: Request, slug: str) -> registry.RoutineInfo:
     return find_routine(server_of(request), slug)
+
+
+def conversation_info(request: Request, slug: str) -> registry.RoutineInfo:
+    """One conversation's catalog entry, or the 404."""
+    server = server_of(request)
+    info = registry.info(server, server.conversations_home, slug)
+    if info is None:
+        raise HTTPException(404, f"no conversation {slug!r}")
+    return info

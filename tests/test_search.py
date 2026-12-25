@@ -244,7 +244,7 @@ def test_the_search_box_splits_snippets_on_the_servers_own_sentinels():
     """The two characters are spelled once per language; a drift would show them raw."""
     from pathlib import Path
 
-    js = (Path(__file__).parents[1] / "static/components/searchbox.js").read_text("utf-8")
+    js = (Path(__file__).parents[1] / "static/components/chrome/search-box.js").read_text("utf-8")
     for name, mark in (("MARK_START", MARK_START), ("MARK_END", MARK_END)):
         assert f'const {name} = "\\u{ord(mark):04x}";' in js
 

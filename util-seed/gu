@@ -38,279 +38,417 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import NamedTuple, NoReturn
 
 RESERVED = {"list", "help", "lint", "deps", "remove", "index"}
 
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+#: A util candidate the scheduler is selftesting sits in the library under this prefix until it
+#: passes: callable by its full name, never listed.
+STAGING_PREFIX = "staging--"
+
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PEP723_RE = re.compile(r"(?ms)^# /// script\s*$(?P<body>.*?)^# ///\s*$")
 SUMMARY_RE = re.compile(r"^(?P<name>\S+) — (?P<summary>.+)$")
 # Call-site forms; group 1 is the callee in both.
 LIST_FORM_RE = re.compile(r"""["']gu["']\s*,\s*["']([a-z0-9][a-z0-9-]*)["']""")
 SHELL_FORM_RE = re.compile(r"""["'][^"'\n]*\bgu\s+([a-z0-9][a-z0-9-]*)""")
 
-# The routine-scheduler engine reads the SAME docstring header to sandbox each util
-# subprocess: `net:` decides whether TCP is allowed at all (undeclared = denied, fail closed)
-# and `secrets:` decides which credentials are injected (undeclared = scrubbed, even when the
-# daemon's own environment carries them). A util that omits them lints clean here and then
-# fails mysteriously *there* — no network, no credentials — so lint enforces them too.
-# `rsched.utils.headercheck.header_problems` is the authoritative spec; keep this in step with it.
-NET_VALUES = {"outbound", "none"}
-# Credential-shaped env var names read by the code, in the two shapes worth catching:
-#   direct    os.environ["X_TOKEN"] / os.getenv("X_TOKEN")
-#   indirect  VAR = "X_TOKEN"  then  os.environ[VAR]   (the `gu claude` pattern)
-# The engine also handles a grouped tuple-of-names shape; that one stays server-side.
-ENV_READ = r"""os\.(?:environ(?:\.get\(|\[)|getenv\()\s*"""
-ENV_LITERAL_RE = re.compile(ENV_READ + r"""["']([A-Z][A-Z0-9_]*)["']""")
-ENV_VARKEY_RE = re.compile(ENV_READ + r"""([A-Za-z_][A-Za-z0-9_]*)\b""")
-CONST_ASSIGN_RE = re.compile(
-    r"""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*["']([A-Z][A-Z0-9_]*)["']""", re.MULTILINE)
-SECRET_HINT_RE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL)S?$")
+
+# ── the library on disk ─────────────────────────────────────────────────────
+
+def fail(message: str) -> NoReturn:
+    """End the call with exit 2: gu could not act on what it was asked."""
+    print(message, file=sys.stderr)
+    sys.exit(2)
 
 
-def secrets_read(src: str) -> set[str]:
-    """Credential-shaped env var names the source reads — directly, or through a module-level
-    string constant. Pure text scan, like every other derivation in gu.
-    """
-    found = {v for v in ENV_LITERAL_RE.findall(src) if SECRET_HINT_RE.search(v)}
-    consts = dict(CONST_ASSIGN_RE.findall(src))
-    for var in ENV_VARKEY_RE.findall(src):
-        literal = consts.get(var)
-        if literal and SECRET_HINT_RE.search(literal):
-            found.add(literal)
-    return found
-
-
-def lib_home() -> Path:
+def library_home() -> Path:
+    """The library's root; a missing one ends the call."""
     env = os.environ.get("GLOBAL_UTILS_HOME")
-    if env:
-        return Path(env).expanduser()
-    return Path.home() / ".local" / "share" / "global-utils"
+    home = Path(env).expanduser() if env else Path.home() / ".local" / "share" / "global-utils"
+    if not home.is_dir():
+        fail(f"gu: library home {home} does not exist — run deploy.sh from the "
+             f"claude-utils-library repo (or set $GLOBAL_UTILS_HOME)")
+    return home
 
 
 def all_utils(home: Path) -> list[str]:
+    """Every util on disk, staged candidates included — what a NAMED util is looked up in."""
     utils = home / "utils"
     if not utils.is_dir():
         return []
     return sorted(d.name for d in utils.iterdir() if (d / "main.py").is_file())
 
 
+def listed_utils(home: Path) -> list[str]:
+    """The utils a whole-library command shows: all but the staged candidates."""
+    return [n for n in all_utils(home) if not n.startswith(STAGING_PREFIX)]
+
+
+def require_util(home: Path, name: str) -> None:
+    if name not in all_utils(home):
+        fail(f"gu: no util named '{name}' (see 'gu list')")
+
+
 def read_source(home: Path, name: str) -> str:
     return (home / "utils" / name / "main.py").read_text(encoding="utf-8", errors="replace")
 
 
-def parse_util(home: Path, name: str) -> dict:
-    """Read one util's header (PEP 723 block + docstring). Pure read — never executes."""
-    info: dict = {"name": name, "deps": [], "summary": None, "usage": None,
-                  "calls_doc": None, "tags": [], "net": None, "secrets": None,
-                  "problems": []}
-    problems = info["problems"]
+# ── the docstring header ────────────────────────────────────────────────────
+#
+# The scheduler reads the SAME header to build each util's sandbox — `net:` decides whether TCP
+# is allowed, `secrets:` which credentials are injected, `fs:` which paths are mounted. A header
+# the two read differently passes here and fails there, so every rule in this section is
+# `rsched.utils.header`'s, copied because gu can import nothing. The scheduler's side is
+# authoritative; tests/test_dispatcher_header.py holds the two equal.
 
-    if not NAME_RE.match(name):
-        problems.append("slug is not kebab-case ([a-z0-9-])")
-    if name in RESERVED:
-        problems.append(f"slug shadows the reserved gu command '{name}'")
+DOCSTRING_RE = re.compile(r'"""(.+?)"""', re.DOTALL)
+#: Where the `usage:` block ends: at the next header key (or at a blank line).
+HEADER_KEY_RE = re.compile(r"^(tags|calls|secrets|net|fs|ingests|informational-exits)\s*:",
+                           re.IGNORECASE)
+FS_ENTRY_RE = re.compile(r"^(ro|rw)\s+(\S.*)$")
+INGESTS_RE = re.compile(r"^ingests\s*:(.*)$", re.IGNORECASE)
+NONE_WORDS = ("none", "(none)")
 
-    src = read_source(home, name)
 
+class Header(NamedTuple):
+    """One util's header as the scheduler reads it."""
+
+    doc: str                           # the docstring, "" when there is none
+    summary: str                       # its first line, whole
+    usage: str                         # the whole `usage:` block, newline-joined
+    tags: list[str]
+    secrets: list[str]                 # bare names: `?` and `@verb` belong to the declaration
+    verb_secrets: dict[str, set[str]]  # the names bound with `@`, and to which verbs
+    calls: list[str]                   # sibling slugs; anything else on the line is dropped
+    net: str                           # lower-cased, "" when undeclared
+    fs: str                            # the line's value, "" when undeclared
+
+
+def line_value(doc: str, key: str) -> str | None:
+    """What follows `key:` on the first line starting with it; None when no line does."""
+    prefix = f"{key}:"
+    for line in doc.splitlines():
+        if line.strip().lower().startswith(prefix):
+            return line.strip()[len(prefix):]
+    return None
+
+
+def listed(value: str | None) -> list[str]:
+    """A comma-separated value's entries, with `none` and `(none)` dropped."""
+    return [e.strip() for e in (value or "").split(",")
+            if e.strip() and e.strip().lower() not in NONE_WORDS]
+
+
+def usage_block(doc: str) -> str:
+    """The `usage:` line and the lines directly under it, up to a blank line or a header key."""
+    lines = doc.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.strip().lower().startswith("usage:")),
+                 None)
+    if start is None:
+        return ""
+    block = [lines[start].strip()]
+    for line in lines[start + 1:]:
+        if not line.strip() or HEADER_KEY_RE.match(line.strip()):
+            break
+        block.append(line.rstrip())
+    return "\n".join(block)
+
+
+def secret_entries(entries: list[str]) -> tuple[list[str], dict[str, set[str]]]:
+    """`(bare names, {name: verbs})` for `NAME`, `NAME?`, `NAME@verb`, `NAME@verb?` and
+    `NAME?@verb` entries."""
+    names: list[str] = []
+    verbs: dict[str, set[str]] = {}
+    for entry in entries:
+        name, _, verb = entry.strip().removesuffix("?").strip().partition("@")
+        name, verb = name.strip().removesuffix("?").strip(), verb.strip()
+        if not name:
+            continue
+        if name not in names:
+            names.append(name)
+        if verb:
+            verbs.setdefault(name, set()).add(verb)
+    return names, verbs
+
+
+def parse_header(src: str) -> Header:
+    """The header of a util's source, read off its first triple-double-quoted string."""
+    m = DOCSTRING_RE.search(src)
+    doc = m.group(1).strip() if m else ""
+    secrets, verb_secrets = secret_entries(listed(line_value(doc, "secrets")))
+    return Header(
+        doc=doc,
+        summary=next((ln.strip() for ln in doc.splitlines() if ln.strip()), ""),
+        usage=usage_block(doc),
+        tags=[t.strip() for t in (line_value(doc, "tags") or "").split(",") if t.strip()],
+        secrets=secrets,
+        verb_secrets=verb_secrets,
+        calls=[c for c in listed(line_value(doc, "calls")) if SLUG_RE.match(c)],
+        net=(line_value(doc, "net") or "").strip().lower(),
+        fs=(line_value(doc, "fs") or "").strip())
+
+
+def usage_forms(header: Header) -> str:
+    """The usage on one line: the form beside `usage:`, or every line under a bare label."""
+    first, *rest = header.usage.splitlines() or [""]
+    return first[len("usage:"):].strip() or " | ".join(line.strip() for line in rest)
+
+
+# ── what a header owes ──────────────────────────────────────────────────────
+#
+# Whatever `rsched.utils.headercheck.header_problems` refuses in a header is refused here too,
+# or a util lints clean and then arrives in the sandbox without its network, credentials or
+# files. gu asks for more: a PEP 723 block, a `calls:` line, --json and --selftest.
+
+NET_VALUES = {"outbound", "none"}
+#: The kinds of outside content an `ingests:` line may name.
+INGEST_SOURCES = ("web", "mail", "chat", "news", "docs")
+USAGE_VERB_RE = re.compile(r"\bgu\s+[a-z0-9][a-z0-9-]*\s+([a-z][a-z0-9-]*)")
+
+# A credential read from the environment, in three shapes:
+#   direct    os.environ["X_TOKEN"] / os.getenv("X_TOKEN")
+#   indirect  VAR = "X_TOKEN"  then  os.environ[VAR]
+#   grouped   KEYS = ("X_TOKEN", "Y_PASS")  then  os.environ.get(k) for k in KEYS
+ENV_READ = r"""os\.(?:environ(?:\.get\(|\[)|getenv\()\s*"""
+ENV_LITERAL_RE = re.compile(ENV_READ + r"""["']([A-Z][A-Z0-9_]*)["']""")
+ENV_VARKEY_RE = re.compile(ENV_READ + r"""([A-Za-z_][A-Za-z0-9_]*)\b""")
+CONST_ASSIGN_RE = re.compile(
+    r"""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*["']([A-Z][A-Z0-9_]*)["']""", re.MULTILINE)
+GROUP_ASSIGN_RE = re.compile(
+    r"""^\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*[(\[]([^)\]]*)[)\]]""", re.MULTILINE)
+ENV_NAME_RE = re.compile(r"""["']([A-Z][A-Z0-9_]*)["']""")
+SECRET_HINT_RE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL)S?$")
+
+
+def secrets_read(src: str) -> set[str]:
+    """The credential-shaped env var names the source reads, in any of the three shapes."""
+    names = set(ENV_LITERAL_RE.findall(src))
+    consts = dict(CONST_ASSIGN_RE.findall(src))
+    keys = ENV_VARKEY_RE.findall(src)
+    names.update(consts[key] for key in keys if key in consts)
+    if any(key not in consts for key in keys):  # a loop variable: any grouped name may be it
+        for group in GROUP_ASSIGN_RE.findall(src):
+            names.update(ENV_NAME_RE.findall(group))
+    return {name for name in names if SECRET_HINT_RE.search(name)}
+
+
+def declared_verbs(usage: str) -> set[str]:
+    """The verbs a `usage:` block shows — the vocabulary a `NAME@verb` secret can bind to."""
+    return {m.group(1) for line in usage.splitlines() if (m := USAGE_VERB_RE.search(line))}
+
+
+def fs_problems(value: str) -> list[str]:
+    """What is wrong with a non-empty `fs:` value."""
+    problems: list[str] = []
+    entries = [e.strip() for e in value.split(",") if e.strip()]
+    if not entries:
+        return ["fs: needs at least one entry (none | roots | rw <path> | ro <path>)"]
+    for entry in entries:
+        if entry.lower() in (*NONE_WORDS, "roots"):
+            continue
+        m = FS_ENTRY_RE.match(entry)
+        if not m:
+            problems.append(f"fs: {entry!r} is not a valid entry — use none, roots, "
+                            f"'rw <path>' or 'ro <path>'")
+        elif not m.group(2).startswith(("/", "~", "$")):
+            problems.append(f"fs: {m.group(2)!r} must be an absolute path, a ~ path, or a $VAR")
+    if len(entries) > 1 and any(e.lower() in NONE_WORDS for e in entries):
+        problems.append("fs: 'none' cannot be combined with other entries")
+    return problems
+
+
+def ingests_problems(doc: str) -> list[str]:
+    """What is wrong with the optional `ingests:` line."""
+    line = next((m for ln in doc.splitlines() if (m := INGESTS_RE.match(ln.strip()))), None)
+    if line is None:
+        return []
+    values = [v.strip().lower() for v in line.group(1).split(",") if v.strip()]
+    if values and all(v in (*INGEST_SOURCES, *NONE_WORDS) for v in values):
+        return []
+    return [f"'ingests:' line must name one or more of {', '.join(INGEST_SOURCES)}, or 'none'"]
+
+
+def script_block_problems(src: str) -> list[str]:
+    """What is wrong with the PEP 723 block `uv run --script` reads."""
     m = PEP723_RE.search(src)
     if not m:
-        problems.append("missing PEP 723 '# /// script' block")
-    else:
-        toml_text = "\n".join(
-            line[2:] if line.startswith("# ") else line[1:]
-            for line in m.group("body").splitlines()
-            if line.startswith("#")
-        )
-        try:
-            meta = tomllib.loads(toml_text)
-            deps = meta.get("dependencies")
-            if isinstance(deps, list):
-                info["deps"] = deps
-            else:
-                problems.append("PEP 723 block has no 'dependencies' list")
-        except tomllib.TOMLDecodeError as exc:
-            problems.append(f"PEP 723 block is not valid TOML ({exc})")
-
+        return ["missing PEP 723 '# /// script' block"]
+    toml_text = "\n".join(line.removeprefix("#").removeprefix(" ")
+                          for line in m.group("body").splitlines() if line.startswith("#"))
     try:
-        tree = ast.parse(src)
+        meta = tomllib.loads(toml_text)
+    except tomllib.TOMLDecodeError as exc:
+        return [f"PEP 723 block is not valid TOML ({exc})"]
+    if not isinstance(meta.get("dependencies"), list):
+        return ["PEP 723 block has no 'dependencies' list"]
+    return []
+
+
+def docstring_problems(src: str) -> list[str]:
+    """Why the source has no header to judge; [] when it has one."""
+    try:
+        docstring = ast.get_docstring(ast.parse(src))
     except SyntaxError as exc:
-        problems.append(f"main.py does not parse (line {exc.lineno}: {exc.msg})")
-        return info
+        return [f"main.py does not parse (line {exc.lineno}: {exc.msg})"]
+    if not docstring:
+        return ["missing module docstring"]
+    if not parse_header(src).doc:
+        return ['the module docstring is not in """ quotes — the scheduler reads no other, so '
+                "every declaration in it is lost"]
+    return []
 
-    doc = ast.get_docstring(tree)
-    if not doc:
-        problems.append("missing module docstring")
-        return info
 
-    lines = doc.splitlines()
-    m = SUMMARY_RE.match(lines[0].strip())
+def declaration_problems(name: str, src: str, header: Header) -> list[str]:
+    """What the docstring's own lines are missing or get wrong."""
+    problems: list[str] = []
+    m = SUMMARY_RE.match(header.summary)
     if not m:
         problems.append("docstring first line is not '<name> — <one-line summary>' (em dash)")
-    else:
-        if m.group("name") != name:
-            problems.append(f"docstring names '{m.group('name')}' but the directory is '{name}'")
-        info["summary"] = m.group("summary")
-
-    for idx, line in enumerate(lines[1:], start=1):
-        stripped = line.strip()
-        if stripped.startswith("usage:") and info["usage"] is None:
-            value = stripped[len("usage:"):].strip()
-            if not value:
-                # A multi-verb util writes a bare "usage:" and INDENTS one invocation per
-                # following line — the natural shape for a verb-dispatched tool. Reading
-                # only the "usage:" line itself stored "" for 15 utils, which then rendered
-                # blank in the catalog AND slipped past the validator below (an empty string
-                # is not None). Gather the indented continuation block and join it onto one
-                # line, the way `git <clone|log|restore|sync> …` already reads. (R1444)
-                cont = []
-                for follow in lines[idx + 1:]:
-                    if not follow.strip():
-                        break
-                    if not follow.startswith((" ", "\t")):
-                        break
-                    cont.append(follow.strip())
-                value = " | ".join(cont)
-            info["usage"] = value
-        elif stripped.startswith("calls:") and info["calls_doc"] is None:
-            value = stripped[len("calls:"):].strip()
-            info["calls_doc"] = [] if value == "(none)" else [
-                c.strip() for c in value.split(",") if c.strip()
-            ]
-        elif stripped.startswith("tags:") and not info["tags"]:
-            info["tags"] = [t.strip() for t in stripped[len("tags:"):].split(",") if t.strip()]
-        elif stripped.startswith("net:") and info["net"] is None:
-            info["net"] = stripped[len("net:"):].strip().lower()
-        elif stripped.startswith("secrets:") and info["secrets"] is None:
-            value = stripped[len("secrets:"):].strip()
-            # A trailing "?" marks an OPTIONAL secret (D51/F290 — the scheduler withholds
-            # it instead of asking when the routine may not see it). It is part of the
-            # DECLARATION, not of the variable name, so strip it before any name compare —
-            # rsched.utils.header does exactly this, and not matching it here made every
-            # correctly-declared optional secret read as undeclared.
-            info["secrets"] = [] if value.lower() == "(none)" else [
-                s.strip().rstrip("?").strip() for s in value.split(",") if s.strip()
-            ]
-
-    if not info["usage"]:
-        # NOT `is None`: a bare "usage:" with nothing under it parses to "", and an empty
-        # string silently passed this check — so the utils that render blank in the catalog
-        # were exactly the ones the validator never flagged, and the invocation check below
-        # was skipped for them too. (R1444)
+    elif m.group("name") != name:
+        problems.append(f"docstring names '{m.group('name')}' but the directory is '{name}'")
+    usage = usage_forms(header)
+    if not usage:
         problems.append("missing 'usage:' line in docstring")
-    elif f"gu {name}" not in info["usage"]:
+    elif f"gu {name}" not in usage:
         problems.append(f"'usage:' line does not show the invocation 'gu {name}'")
-    if info["calls_doc"] is None:
+    calls = line_value(header.doc, "calls")
+    if calls is None:
         problems.append("missing 'calls:' line in docstring (use 'calls: (none)')")
-    if not info["tags"]:
+    junk = [c for c in listed(calls) if not SLUG_RE.match(c)]
+    if junk:
+        problems.append(f"'calls:' line must name util slugs, comma-separated: "
+                        f"{', '.join(map(repr, junk))} is not a slug, so the scheduler ignores it")
+    if not header.tags:
         problems.append("missing 'tags:' line in docstring (at least one tag)")
-    if info["net"] not in NET_VALUES:
+    if header.net not in NET_VALUES:
         problems.append(
             "missing 'net: outbound' or 'net: none' line in docstring — declare whether this "
             "util opens network connections; the scheduler's sandbox denies ALL TCP to a util "
             "that declares none, or declares nothing")
-    undeclared = sorted(secrets_read(src) - {s.upper() for s in (info["secrets"] or [])})
+    if header.fs:
+        problems += fs_problems(header.fs)
+    else:
+        problems.append(
+            "missing 'fs:' line in docstring — declare the files this util needs: 'none', "
+            "'roots' (the run's granted roots), or 'rw <path>' / 'ro <path>'; the scheduler's "
+            "sandbox mounts nothing for a util that declares nothing")
+    return problems + secret_problems(src, header) + ingests_problems(header.doc)
+
+
+def secret_problems(src: str, header: Header) -> list[str]:
+    """Where the `secrets:` line and the code disagree about what the util is given."""
+    problems: list[str] = []
+    vocabulary = declared_verbs(header.usage)
+    unlisted = sorted(f"{secret}@{verb}" for secret, verbs in header.verb_secrets.items()
+                      for verb in verbs - vocabulary)
+    if unlisted:
+        problems.append(
+            f"'secrets:' line binds a secret to a verb the 'usage:' block does not list: "
+            f"{', '.join(unlisted)} — the scheduler would withhold it on every call")
+    undeclared = sorted(secrets_read(src) - {s.upper() for s in header.secrets})
     if undeclared:
         problems.append(
             f"reads credential env var(s) not declared on the 'secrets:' line: "
             f"{', '.join(undeclared)} — the scheduler's sandbox injects only DECLARED secrets, "
             "so an undeclared one arrives empty")
-    if "--json" not in src:
-        problems.append("no --json mode in source")
-    if "--selftest" not in src:
-        problems.append("no --selftest mode in source")
-    return info
+    return problems
+
+
+def util_problems(name: str, src: str) -> list[str]:
+    """Why a util does not conform, most basic first; [] when it does. Never executes it."""
+    problems: list[str] = []
+    if not SLUG_RE.match(name):
+        problems.append("slug is not kebab-case ([a-z0-9-])")
+    if name in RESERVED:
+        problems.append(f"slug shadows the reserved gu command '{name}'")
+    problems += script_block_problems(src)
+    unreadable = docstring_problems(src)
+    if unreadable:
+        return problems + unreadable
+    problems += declaration_problems(name, src, parse_header(src))
+    problems += [f"no {flag} mode in source" for flag in ("--json", "--selftest")
+                 if flag not in src]
+    return problems
+
+
+# ── the call graph ──────────────────────────────────────────────────────────
+
+def without_docstring(src: str) -> str:
+    """The source with its module docstring blanked; as given when it does not parse."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return src
+    if ast.get_docstring(tree, clean=False) is None:
+        return src
+    first = tree.body[0]
+    lines = src.splitlines(keepends=True)
+    for i in range(first.lineno - 1, first.end_lineno or first.lineno):
+        lines[i] = "\n"
+    return "".join(lines)
 
 
 def derived_calls(name: str, src: str) -> set[str]:
     """Scan one util's source for `gu <name>` call sites — the authoritative graph."""
-    code = src
-    try:
-        tree = ast.parse(src)
-        first = tree.body[0] if tree.body else None
-        if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
-                and isinstance(first.value.value, str)):
-            lines = src.splitlines(keepends=True)
-            for i in range(first.lineno - 1, first.end_lineno):
-                lines[i] = "\n"
-            code = "".join(lines)
-    except SyntaxError:
-        pass
-    code = re.sub(r"(?m)^\s*#.*$", "", code)  # full-line comments, incl. the PEP 723 block
-    found: set[str] = set()
-    for pattern in (LIST_FORM_RE, SHELL_FORM_RE):
-        for m in pattern.finditer(code):
-            callee = m.group(1)
-            if callee != name and callee not in RESERVED:
-                found.add(callee)
-    return found
-
-
-def call_graph(home: Path) -> dict[str, set[str]]:
-    return {n: derived_calls(n, read_source(home, n)) for n in all_utils(home)}
+    # full-line comments go too, the PEP 723 block among them
+    code = re.sub(r"(?m)^\s*#.*$", "", without_docstring(src))
+    found = {callee for pattern in (LIST_FORM_RE, SHELL_FORM_RE)
+             for callee in pattern.findall(code)}
+    return found - RESERVED - {name}
 
 
 def reverse_dependents(home: Path, name: str) -> list[str]:
-    return sorted(caller for caller, callees in call_graph(home).items() if name in callees)
+    return [caller for caller in listed_utils(home)
+            if name in derived_calls(caller, read_source(home, caller))]
 
 
-def require_home(home: Path) -> bool:
-    if home.is_dir():
-        return True
-    print(f"gu: library home {home} does not exist — run deploy.sh from the "
-          f"claude-utils-library repo (or set $GLOBAL_UTILS_HOME)", file=sys.stderr)
-    return False
-
-
-def git(home: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(home), *args], capture_output=True, text=True)
+def calls_line_problems(name: str, src: str) -> list[str]:
+    """Where the `calls:` line and the derived graph disagree."""
+    header = parse_header(src)
+    if line_value(header.doc, "calls") is None:
+        return []  # a missing line is already a problem of its own
+    documented, derived = set(header.calls), derived_calls(name, src)
+    if documented == derived:
+        return []
+    return [f"'calls:' line says {sorted(documented) or '(none)'} but the source "
+            f"calls {sorted(derived) or '(none)'} — the derived graph is authoritative"]
 
 
 # ── commands ────────────────────────────────────────────────────────────────
 
 def catalog_lines(home: Path) -> list[str]:
     out = [f"# global utils @ {home} — catalog derived live; run a util: gu <name> [args]"]
-    names = all_utils(home)
+    names = listed_utils(home)
     if not names:
         out.append("(no utils yet — /create-util builds the first one)")
-        return out
     for name in names:
-        info = parse_util(home, name)
-        if info["problems"]:
-            out.append(f"!! {name} — NONCONFORMING ({info['problems'][0]}) — see 'gu lint {name}'")
+        src = read_source(home, name)
+        problems = util_problems(name, src)
+        if problems:
+            out.append(f"!! {name} — NONCONFORMING ({problems[0]}) — see 'gu lint {name}'")
         else:
-            out.append(f"{name} — {info['summary']}  ·  usage: {info['usage']}")
+            header = parse_header(src)
+            out.append(f"{header.summary}  ·  usage: {usage_forms(header)}")
     return out
 
 
 def cmd_list(home: Path) -> int:
-    if not require_home(home):
-        return 2
     print("\n".join(catalog_lines(home)))
     return 0
 
 
 def cmd_lint(home: Path, name: str | None) -> int:
-    if not require_home(home):
-        return 2
-    names = [name] if name else all_utils(home)
-    if name and name not in all_utils(home):
-        print(f"gu: no util named '{name}' (see 'gu list')", file=sys.stderr)
-        return 2
+    if name:
+        require_util(home, name)
+    names = [name] if name else listed_utils(home)
     if not names:
         print("nothing to lint — the library has no utils yet")
         return 0
     failures = 0
     for n in names:
-        info = parse_util(home, n)
-        problems = list(info["problems"])
-        if info["calls_doc"] is not None:
-            documented = set(info["calls_doc"])
-            derived = derived_calls(n, read_source(home, n))
-            if documented != derived:
-                problems.append(
-                    f"'calls:' line says {sorted(documented) or '(none)'} but the source "
-                    f"calls {sorted(derived) or '(none)'} — the derived graph is authoritative"
-                )
+        src = read_source(home, n)
+        problems = util_problems(n, src) + calls_line_problems(n, src)
         if problems:
             failures += 1
             print(f"{n}: FAIL")
@@ -322,11 +460,7 @@ def cmd_lint(home: Path, name: str | None) -> int:
 
 
 def cmd_deps(home: Path, name: str) -> int:
-    if not require_home(home):
-        return 2
-    if name not in all_utils(home):
-        print(f"gu: no util named '{name}' (see 'gu list')", file=sys.stderr)
-        return 2
+    require_util(home, name)
     callees = sorted(derived_calls(name, read_source(home, name)))
     callers = reverse_dependents(home, name)
     print(f"{name} calls: {', '.join(callees) if callees else '(none)'}")
@@ -334,24 +468,28 @@ def cmd_deps(home: Path, name: str) -> int:
     return 0
 
 
+def git(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(home), *args], capture_output=True, text=True,
+                          check=False)
+
+
 def cmd_remove(home: Path, name: str, force: bool) -> int:
-    if not require_home(home):
-        return 2
-    if name not in all_utils(home):
-        print(f"gu: no util named '{name}' (see 'gu list')", file=sys.stderr)
-        return 2
+    require_util(home, name)
     callers = reverse_dependents(home, name)
     if callers and not force:
         print(f"gu: refusing to remove '{name}' — still called by: {', '.join(callers)}\n"
               f"    (revise those first, or pass --force)", file=sys.stderr)
         return 1
-    git(home, "rm", "-r", "-q", "--ignore-unmatch", f"utils/{name}")
-    leftover = home / "utils" / name
+    path = f"utils/{name}"
+    # forced, because git keeps the index entry of a file with staged or loose edits otherwise,
+    # and the next commit in the library would bring the util back
+    git(home, "rm", "-r", "-f", "-q", "--ignore-unmatch", "--", path)
+    leftover = home / path
     if leftover.exists():
         shutil.rmtree(leftover)
-    git(home, "add", "-A")
     message = f"remove {name}" + (" (forced past reverse-dependents)" if callers else "")
-    result = git(home, "commit", "-q", "-m", message)
+    # only this path: whatever else is loose in the library is somebody's unfinished edit
+    result = git(home, "commit", "-q", "-m", message, "--", path)
     if result.returncode != 0:
         print(f"gu: removal done but commit failed:\n{result.stderr.strip()}", file=sys.stderr)
         return 1
@@ -360,60 +498,48 @@ def cmd_remove(home: Path, name: str, force: bool) -> int:
 
 
 def cmd_index(home: Path) -> int:
-    if not require_home(home):
-        return 2
     index = home / "INDEX.md"
-    lines = catalog_lines(home)
-    index.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    index.write_text("\n".join(catalog_lines(home)) + "\n", encoding="utf-8")
     print(f"wrote {index} (gitignored cache — `gu list` remains the source of truth)")
     return 0
 
 
-def cmd_run(home: Path, name: str, args: list[str]) -> int:
-    if not require_home(home):
-        return 2
+def cmd_run(home: Path, name: str, args: list[str]) -> NoReturn:
     main_py = home / "utils" / name / "main.py"
     if not main_py.is_file():
-        print(f"gu: no util named '{name}' (see 'gu list')", file=sys.stderr)
-        return 2
+        fail(f"gu: no util named '{name}' (see 'gu list')")
     if not shutil.which("uv"):
-        print("gu: 'uv' is required to run utils but is not on PATH — "
-              "install it first (https://docs.astral.sh/uv/)", file=sys.stderr)
-        return 2
+        fail("gu: 'uv' is required to run utils but is not on PATH — "
+             "install it first (https://docs.astral.sh/uv/)")
     # exec replaces this process: stdout/stderr/exit code pass through untouched.
     os.execvp("uv", ["uv", "run", "--script", str(main_py), *args])
-    return 2  # unreachable
 
 
 def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__.strip())
+        print((__doc__ or "").strip())
         return 0
-    home = lib_home()
     cmd, rest = argv[0], argv[1:]
     if cmd == "list":
-        return cmd_list(home)
+        return cmd_list(library_home())
     if cmd == "help":
         if not rest:
-            print("usage: gu help <util>", file=sys.stderr)
-            return 2
-        return cmd_run(home, rest[0], ["--help"])
+            fail("usage: gu help <util>")
+        cmd_run(library_home(), rest[0], ["--help"])
     if cmd == "lint":
-        return cmd_lint(home, rest[0] if rest else None)
+        return cmd_lint(library_home(), rest[0] if rest else None)
     if cmd == "deps":
         if not rest:
-            print("usage: gu deps <util>", file=sys.stderr)
-            return 2
-        return cmd_deps(home, rest[0])
+            fail("usage: gu deps <util>")
+        return cmd_deps(library_home(), rest[0])
     if cmd == "remove":
         names = [a for a in rest if not a.startswith("-")]
         if len(names) != 1:
-            print("usage: gu remove <util> [--force]", file=sys.stderr)
-            return 2
-        return cmd_remove(home, names[0], "--force" in rest)
+            fail("usage: gu remove <util> [--force]")
+        return cmd_remove(library_home(), names[0], "--force" in rest)
     if cmd == "index":
-        return cmd_index(home)
-    return cmd_run(home, cmd, rest)
+        return cmd_index(library_home())
+    cmd_run(library_home(), cmd, rest)
 
 
 if __name__ == "__main__":

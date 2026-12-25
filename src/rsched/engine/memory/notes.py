@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from rsched.engine.actions.actionbrief import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.engine.prompt import digesttail
 

@@ -14,7 +14,7 @@ import yaml
 from rsched.core.paths import atomic_write_json
 from rsched.messages import inbox
 from rsched.runs import branches, registry
-from rsched.web.conversations.conversations_common import _item
+from rsched.web.conversations.common import list_row
 from servers import seeded_server
 
 PARENT_EVENTS = [
@@ -92,7 +92,7 @@ def test_a_conversation_row_names_its_own_parent(server):
     made = branches.fork_conversation(server, parent_dir=parent, parent_slug="c-p", at_turn=1)
 
     catalog = registry.scan(server, server.conversations_home)
-    rows = {slug: _item(info) for slug, info in catalog.items()}
+    rows = {slug: list_row(info) for slug, info in catalog.items()}
 
     assert rows["c-p"]["parent"] == ""
     assert rows[made["slug"]]["parent"] == "c-p"

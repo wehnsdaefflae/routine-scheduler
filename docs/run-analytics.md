@@ -200,7 +200,7 @@ outside a 10-run window.
 behind the same `_routine_home` guard as that view's other per-routine read models — a 404 for
 an unknown slug), and the **Per-run cost** panel of a routine's DEVELOPMENT view renders it at
 `#/changes/<slug>`, directly under Outcome: what the routine produces, then what a run of it
-costs to produce (`static/components/cost-panel.js`, styled in `static/dev.css`). It shows the
+costs to produce (`static/views/changes/cost-panel.js`, styled in `static/styles/dev.css`). It shows the
 `typical` figure with the run count behind it, the `baseline`/`recent` pair as the two rows the
 trend flag compares, and the flag's own `reasons` when it fired.
 
@@ -528,8 +528,8 @@ structure colour): a tinted block of the wide rail, a tinted run of icons on the
 tinted segment of the phone's bottom bar — never a row of its own. The development pages carry
 an iris `development` kicker over their title and iris section ticks.
 
-- **Changes** (`#/changes`, `views/changes.js`, `GET /api/changes`) — a **Weeks** strip of small
-  multiples (`components/sparkline.js`: runs, failed, lines met, tokens× against each routine's
+- **Changes** (`#/changes`, `views/changes/page.js`, `GET /api/changes`) — a **Weeks** strip of small
+  multiples (`views/changes/sparkline.js`: runs, failed, lines met, tokens× against each routine's
   own median on a log scale clamped ×0.25–×4 with a dashed ×1.00, interventions and challenges per
   run, recipes judged — the share of the week's settled recipe changes whose both sides reached
   `MIN_RUNS`, `measures/changes/timeline.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
@@ -541,15 +541,15 @@ an iris `development` kicker over their title and iris section ticks.
   came in a batch; each routine's own chip, more than three `too few runs` folded into one count,
   archived routines named "(archived)" and unlinked); and **Routines** (each routine with a
   measured change · how many · the newest verdict · when). `≈` beside a verdict means it rests on
-  rebuilt runs (`components/change-folds.js`, which also keeps a list's folds open across a live
+  rebuilt runs (`views/changes/folds.js`, which also keeps a list's folds open across a live
   re-read).
-- **One routine** (`#/changes/<slug>`, `views/changes-routine.js`, `GET /api/changes/{slug}`) — its
+- **One routine** (`#/changes/<slug>`, `views/changes/routine.js`, `GET /api/changes/{slug}`) — its
   own Weeks strip (tokens×, turns×, lines met, interventions); its changes newest first (when ·
   what changed, e.g. `recipe 1a2b3c4→3c4d5e6`, `model Opus high→Sonnet high` · runs before →
   after · the verdict chip · three tiny marks for correctness, completeness and effectiveness · the
   engine releases inside its windows, as a range "0.379–0.391 (4 releases)" past two), each row
   opening onto its signal table and its moment table; a last **failures** column carries the
-  moment test (`components/change-moment.js`: `✓N gone` in the ok tone, `+N new` in the failure
+  moment test (`views/changes/moment.js`: `✓N gone` in the ok tone, `+N new` in the failure
   tone, an aim's verdict, ⚠ when the window was confounded); consecutive `too few runs` changes
   the moment test could not judge either fold into one line "N changes came faster than it ran ·
   dates" (one it judged keeps its own row), more than three rule entries read "N rules revised", and the
@@ -557,16 +557,16 @@ an iris `development` kicker over their title and iris section ticks.
   provider id and "≈ N"; and **Recipe health** (the version table, the regression banner with its
   roll-back, the cautions' tallies).
 - **The production routine page** (`#/routine/<slug>`) carries exactly one line about any of it,
-  under the routine's name (`components/dev-line.js`, `GET /api/changes/{slug}/summary`):
+  under the routine's name (`views/routine/dev-line.js`, `GET /api/changes/{slug}/summary`):
   `DEVELOPMENT · 3 measured changes · latest ▲ IMPROVED`, a quiet link into the routine's view.
   It wears SUMMONS when the newest change regressed or recipe health flags the newest recipe
   change — there a person should look.
 
-The verdict chips speak the chip state vocabulary (`components/change-marks.js`): improved is ok,
+The verdict chips speak the chip state vocabulary (`components/ui/change-marks.js`): improved is ok,
 regressed the failure tone, mixed the warning one, `no effect` and `too few runs` quiet, and
 `measuring` signal without a pulse. Every mark carries a glyph and its word in a tooltip, so no
 state is told by colour alone. The pages re-read on a finished run only (and on a reconnect),
-debounced (`components/run-finished.js`) — never on `llm_task`/`llm_process`.
+debounced (`views/changes/run-finished.js`) — never on `llm_task`/`llm_process`.
 
 ## Per-util execution stats (Stats tab → Global utils)
 
@@ -585,7 +585,7 @@ into the run's usage record:
 - **denied** — a permission refusal (reserved util switched off, or the util kind
   excluded by the workflow's `tools:`). Denials are rejected inside the schema-retry
   cycle and never reach the executor, so they are counted at the validation seam
-  (`engine/actions.util_rejection_outcome`) — the only place they exist.
+  (`engine/actions/diagnosis.util_rejection_outcome`) — the only place they exist.
 - **rejected** — a malformed call (schema/field problems).
 
 User slash commands run the same gates and count the same way. The catalog pseudo-utils
@@ -656,7 +656,7 @@ failed or malformed reading is an error, never a zero.
 measure the readings, a count's change or a level's first → last, and `per_unit`, the window's
 volume per unit of progress (null when it made none); beside it the window's runs, volume and
 notional dollars. `GET /api/changes/{slug}/outcome?weeks=N` serves it and the Outcome panel
-LEADS the routine's development view (`components/outcome-panel.js`). It reads nothing the
+LEADS the routine's development view (`views/changes/outcome-panel.js`). It reads nothing the
 routine says about itself. routine-improver's outcome review reads the same series first, for
 every target, before any health claim (its recipe), and the setup surface's outcome row makes
 the contract mandatory (docs/rules-permissions.md, "The outcome row").
@@ -804,7 +804,7 @@ median turns and volume, with the bar as the reference and a version at or over 
 of the readers above are read by a model, and the fourth is a verdict row — none of them answers
 "is this routine drifting toward the bar?" or "did my recipe revision buy its improvement?",
 which is a column's job (R4095; the rule that development information belongs on the routine's
-development view, operator, quoted at `static/views/routine-health.js`).
+development view, operator, quoted at `static/views/changes/routine-health.js`).
 
 ## What a run costs (`volume` and `notional_cost`)
 
@@ -1105,7 +1105,7 @@ fold below: an `attempts_exhausted` turn of a run later corrected stops counting
 prompt price and a later resume does not give the spend back.)
 
 **And the console reads it** (R2653, 0.433.0): the Stats page's **Blocked work** section
-(`static/views/stats-blocked.js`) fetches that endpoint on its own window and renders one row per
+(`static/views/stats/blocked.js`) fetches that endpoint on its own window and renders one row per
 folded event — the server's `means` as each row's label, so the panel carries no vocabulary of
 its own. For three years the endpoint had no console consumer at all, while its handler docstring
 explained that it ships `vocabulary` "so the console renders a label it was not compiled with".
@@ -1122,7 +1122,7 @@ ROUTINE'S OWN counts: a run that leaves a goal unmet may say who it waits on
 (`b<n> waits on operator|external|<routine>: <the act>`, engine/finish/accounting.py; one waiting on
 the operator is written `do: <his act>; why: <context>`). One waiting on
 the OPERATOR becomes his `owed-obligation` card on the Decisions page the next morning — it is
-done, drop it, or still wanted (`web/pending/api_owed_obligation.py`; the first two settle it on his
+done, drop it, or still wanted (`web/pending/owed.py`; the first two settle it on his
 word, recorded under `settled` in the file so a run already carrying it cannot write it back,
 and the routine is told in its inbox) — one waiting on another routine that RUNS is that
 routine's move, and one waiting on the world is parked for `EXTERNAL_DAYS` (30). Before this,
@@ -1138,7 +1138,7 @@ surface, ~230 incidents a week against a handful of real blocks — a stale back
 the operator could clear, sat under them. A rejected turn is re-driven and its run goes on, so
 nothing DUE failed to happen, which is the one thing this fold says. Its reader is
 `readmodels/health/wrong_turns.py` behind `GET /api/health/wrong-turns?days=<n>` and the **Wrong turns**
-panel on Stats (`static/views/stats-wrongturns.js`): the same events folded by CAUSE — the detail
+panel on Stats (`static/views/stats/wrong-turns.js`): the same events folded by CAUSE — the detail
 with its turn number, numbers and quoted values masked — so `start_line: -40 is less than the
 minimum of 1` from one routine and `start_line: -5 …` from another are one row, one fix, with the
 routines and models beside it.
@@ -1146,7 +1146,7 @@ routines and models beside it.
 The event itself (`engine/loop/wrongturn.py`, R2652): `wrong_turn_detected` is a turn that
 came back WELL-FORMED AND WRONG, filed with `reason`, `turn`, `model` and `effort` as structured
 fields, plus `action_line` — the rejected action's own canonical one-line rendering
-(`engine/actionschema.canon`, screened for stored credentials and capped at 200 characters by
+(`engine/actions/canon.canon`, screened for stored credentials and capped at 200 characters by
 `commandscreen.screened_capped`; absent, never null, when the reply parsed to no action
 object at all). The ROW is durable and the specimen it describes is not: the rejected action
 itself lives only on the run's transcript, which retention removes with the run directory past
@@ -1249,10 +1249,10 @@ in turn is checked here. `GET /api/judge-evals` serves every objection the judge
 (`rsched judge-evals collect` gathers them into `.control/judge-evals/`) with the claim, the
 objection, the finish summary and what the run did next — conceded the line, or re-asserted it
 over the objection. A person labels each case on the **Judge evals** panel
-(`static/views/stats-judgeevals.js`, `POST /api/judge-evals/label`): `judge was right`, `run was
+(`static/views/stats/judge-evals.js`, `POST /api/judge-evals/label`): `judge was right`, `run was
 right` or `unclear`. The panel heads with the tally and each judge model's newest score from
 `rsched judge-evals score`. Operator-only, like the other fleet reads: a case quotes another
-run's record, so the routine token is refused (`web/app.ROUTINE_TOKEN_DENIED_READS`), and the
+run's record, so the routine token is refused (`web/auth.ROUTINE_TOKEN_DENIED_READS`), and the
 served case leaves out the tail and action record the scorer re-asks with.
 
 ## Disuse: `rsched census`
@@ -1263,8 +1263,8 @@ transcripts of every routine and conversation, the health stream, and every `rou
 routines', conversations' and detached background tasks', since `kind` and `playbook` live only in
 a conversation's and `owner` only in a task's — and reports per name a count and the number of
 distinct subjects: action kinds landed, side fields used, top-level config keys, `capabilities`
-values, health events written. Each known vocabulary — `actionschema.KINDS`,
-`actions.SIDE_FIELDS`, `config.routine.TOP_KEYS`, `health.vocab.EVENTS` — also gets its explicit
+values, health events written. Each known vocabulary — `actionkinds.KINDS`,
+`sidefields.SIDE_FIELDS`, `config.routine.TOP_KEYS`, `health.vocab.EVENTS` — also gets its explicit
 **never used** list for the window.
 
 Two vocabularies need care to be measurable at all. An ALIAS kind (`websearch`, `code_search`,

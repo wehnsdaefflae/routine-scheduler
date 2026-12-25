@@ -233,6 +233,17 @@ def test_the_library_save_refuses_a_breaking_change_without_the_token(client_lib
     assert stale.status_code == 409
 
 
+def test_the_token_the_preview_returned_confirms_the_save(client_lib):
+    """The digest is a confirmation, not a veto: the impact as it now stands always passes."""
+    client, src = client_lib
+    breaking = src("sig", secrets="NEW_PIN")
+    preview = client.post("/api/library/utils/sig/impact", json={"content": breaking}).json()
+    saved = client.put("/api/library/utils/sig",
+                       json={"content": breaking, "impact_digest": preview["digest"]})
+    assert saved.status_code == 200, saved.text
+    assert "NEW_PIN" in client.get("/api/library/utils/sig").json()["content"]
+
+
 def test_a_harmless_save_needs_no_token(client_lib):
     """Only a BREAKING change is gated. Requiring a round-trip for every edit would train the
     operator to paste the token without reading it, which is worse than no gate."""

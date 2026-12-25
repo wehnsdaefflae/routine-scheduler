@@ -60,3 +60,13 @@ def test_a_row_reports_what_the_box_said_about_its_login(api_client):
                      privileged=True, why="member of sudo")
     (row,) = c.get("/api/settings/machines").json()["machines"]
     assert row["privileged"] is True and row["privilege_why"] == "member of sudo"
+
+
+def test_the_key_mark_is_read_through_the_store_module(api_client, monkeypatch):
+    """A name bound at import would escape a test's patch of the store and read the real one."""
+    c, _ = api_client
+    c.put("/api/settings/machines/gpu", json=GPU)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"GPU_KEY": "PEM"})
+    assert c.get("/api/settings/machines").json()["machines"][0]["has_key"] is True
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
+    assert c.get("/api/settings/machines").json()["machines"][0]["has_key"] is False

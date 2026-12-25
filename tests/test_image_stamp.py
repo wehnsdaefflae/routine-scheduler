@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web.system import imagestamp
+from rsched.web.system import skew
 from servers import authed_client, make_test_server
 
 REPO = Path(__file__).resolve().parents[1]
@@ -23,7 +23,7 @@ def status_of(tmp_path, monkeypatch):
         stamp = tmp_path / "dockerfile.sha256"
         if baked is not None:
             stamp.write_text(baked + "\n", encoding="utf-8")
-        monkeypatch.setenv(imagestamp.STAMP_PATH_ENV, str(stamp))
+        monkeypatch.setenv(skew.IMAGE_STAMP_PATH_ENV, str(stamp))
         with authed_client(make_test_server(tmp_path)) as c:
             return c.get("/api/status").json()
 
@@ -32,7 +32,7 @@ def status_of(tmp_path, monkeypatch):
 
 def test_status_names_the_image_the_container_runs_beside_the_checkouts_own(status_of):
     """The operator's instruction was a status line, so the served payload is the guard."""
-    disk = imagestamp.digest_text((REPO / "Dockerfile").read_text(encoding="utf-8"))
+    disk = skew.digest_text((REPO / "Dockerfile").read_text(encoding="utf-8"))
     s = status_of(disk)
     assert s["image_stamp"] == disk
     assert s["image_dockerfile_digest"] == disk
@@ -56,21 +56,21 @@ def test_a_deployment_with_no_baked_stamp_never_accuses_itself_of_skew(status_of
 
 
 def test_an_unreadable_checkout_is_unknown_rather_than_a_skew():
-    """Mirrors assetskew's rule: a verdict needs BOTH facts, so one missing is never evidence."""
-    assert imagestamp.disk_digest(None) == ""
-    assert imagestamp.stamps_skewed(OTHER, "") is False
-    assert imagestamp.stamps_skewed("", OTHER) is False
-    assert imagestamp.stamps_skewed(OTHER, OTHER) is False
+    """Mirrors the build's rule: a verdict needs BOTH facts, so one missing is never evidence."""
+    assert skew.dockerfile_digest(None) == ""
+    assert skew.stamps_skewed(OTHER, "") is False
+    assert skew.stamps_skewed("", OTHER) is False
+    assert skew.stamps_skewed(OTHER, OTHER) is False
 
 
 def test_the_stamp_path_is_fixed_and_only_a_test_may_move_it(tmp_path, monkeypatch):
     """A stale container could claim to be a fresh one if the path were settable where it runs."""
-    monkeypatch.delenv(imagestamp.STAMP_PATH_ENV, raising=False)
-    assert imagestamp.stamp_path() == imagestamp.STAMP_PATH
-    assert imagestamp.STAMP_PATH.is_absolute()
+    monkeypatch.delenv(skew.IMAGE_STAMP_PATH_ENV, raising=False)
+    assert skew.image_stamp_path() == skew.IMAGE_STAMP_PATH
+    assert skew.IMAGE_STAMP_PATH.is_absolute()
     elsewhere = tmp_path / "elsewhere"
-    monkeypatch.setenv(imagestamp.STAMP_PATH_ENV, str(elsewhere))
-    assert imagestamp.stamp_path() == elsewhere
+    monkeypatch.setenv(skew.IMAGE_STAMP_PATH_ENV, str(elsewhere))
+    assert skew.image_stamp_path() == elsewhere
 
 
 def test_the_image_stamps_a_digest_of_the_dockerfile_that_built_it():
@@ -79,8 +79,8 @@ def test_the_image_stamps_a_digest_of_the_dockerfile_that_built_it():
     assert "COPY Dockerfile /opt/rsched-image/Dockerfile" in text, (
         "the Dockerfile must be copied into the image for its digest to be over the bytes "
         "that actually built it")
-    assert str(imagestamp.STAMP_PATH) in text, (
-        f"the build must write {imagestamp.STAMP_PATH}, which web/system/imagestamp.py reads")
+    assert str(skew.IMAGE_STAMP_PATH) in text, (
+        f"the build must write {skew.IMAGE_STAMP_PATH}, which web/system/skew.py reads")
     stamping = [ln for ln in text.splitlines() if "sha256sum" in ln]
     assert stamping, "nothing in the build digests the Dockerfile"
     assert any("/opt/rsched-image/Dockerfile" in ln for ln in stamping), (
@@ -89,7 +89,7 @@ def test_the_image_stamps_a_digest_of_the_dockerfile_that_built_it():
 
 def test_the_published_digest_is_the_short_prefixed_form_a_reader_can_compare():
     """It is read by eye in a status payload and compared for equality, never as a commitment."""
-    one = imagestamp.digest_text("FROM scratch\n")
+    one = skew.digest_text("FROM scratch\n")
     assert re.fullmatch(r"sha256:[0-9a-f]{12}", one)
-    assert one == imagestamp.digest_text("FROM scratch\n")
-    assert one != imagestamp.digest_text("FROM scratch\nRUN true\n")
+    assert one == skew.digest_text("FROM scratch\n")
+    assert one != skew.digest_text("FROM scratch\nRUN true\n")

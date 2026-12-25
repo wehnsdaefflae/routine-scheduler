@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import bare_routine
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.actions.outbound import handle_report
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.observations.render import format_observation
 from rsched.messages.inbox import drain_messages
 from rsched.messages.reports.ledger import (

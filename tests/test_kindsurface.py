@@ -7,10 +7,11 @@ import json
 import jsonschema
 import pytest
 
-from rsched.engine.actions.actions import ALWAYS_KINDS, KIND_FIELDS, KINDS
+from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
+from rsched.engine.actions.validate import KIND_FIELDS
 
 
 @pytest.mark.parametrize("kind", KINDS)

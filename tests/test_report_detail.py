@@ -6,7 +6,7 @@ import json
 
 from helpers import bare_routine
 from report_loops import _loop, _rows
-from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.actions.outbound import handle_report
 from rsched.engine.observations.render import format_observation
 from rsched.messages.reports.delivery import DETAIL_MAX, clip_detail
 

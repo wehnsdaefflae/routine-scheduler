@@ -1,6 +1,5 @@
 """Every bundled seed artifact validated against the LIVE contracts it must satisfy."""
 
-import os
 import re
 import subprocess
 import sys
@@ -10,7 +9,7 @@ import pytest
 import yaml
 
 from helpers import tool
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
 from rsched.library import docs
 from rsched.library.pyworkflow import parse_py
@@ -189,8 +188,6 @@ def _selftest_cmd(util: Path) -> list[str]:
 
 @pytest.mark.parametrize("util", UTIL_SEEDS, ids=_ids(UTIL_SEEDS))
 def test_util_seed_selftest_passes(util, tmp_path):
-    if util.parent.name == "instance-export" and os.geteuid() == 0:
-        pytest.skip("its selftest proves a chmod-000 directory is reported; root reads it anyway")
     done = subprocess.run(_selftest_cmd(util), cwd=tmp_path,
                           capture_output=True, text=True, timeout=300, check=False)
     assert done.returncode == 0, f"{util.parent.name}:\n{done.stdout}\n{done.stderr}"

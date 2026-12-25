@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-_EL_PROBE = """() => import('/static/util.js').then((m) => {
+_EL_PROBE = """() => import('/static/lib/util.js').then((m) => {
     const refused = (attrs) => {
         try { m.el('button', attrs); return null; } catch (e) { return e.name; }
     };
@@ -37,8 +37,8 @@ def test_el_refuses_an_inline_handler_string(ui, ui_page):
 def test_a_landing_opens_every_fold_above_and_flashes_once(ui, ui_page):
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    out = ui_page.evaluate("""() => Promise.all([import('/static/util.js'),
-                                                  import('/static/landing.js')])
+    out = ui_page.evaluate("""() => Promise.all([import('/static/lib/util.js'),
+                                                  import('/static/lib/landing.js')])
       .then(async ([m, landing]) => {
         const inner = m.el('details', {}, m.el('summary', {}, 'in'), m.el('p', {}, 'target'));
         const outer = m.el('details', {}, m.el('summary', {}, 'out'), inner);

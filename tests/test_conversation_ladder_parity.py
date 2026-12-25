@@ -13,7 +13,7 @@ from rsched.settings import configflow
 from rsched.settings.patchmodels import ConversationPatch
 from servers import authed_client, make_test_server
 
-_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-head.js"
+_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "head.js"
 
 
 def _conversation(tmp_path, slug: str = "c-20261106-120000"):
@@ -121,12 +121,12 @@ def test_the_header_mounts_the_ladder_controls_the_routine_page_uses():
     """One component, two homes: `ladderSwitch` + `ladderIntervals` already exist and already
     speak the server's vocabulary (its `MIN_TURNS` mirrors `config/base.MIN_OVERSIGHT_TURNS`,
     its derived-turns hint mirrors `oversight_turns_for`). A second copy of those controls would
-    drift from those floors, which is exactly what `ladder-settings.js` was extracted to stop.
+    drift from those floors, which is exactly what `settings/ladder.js` was extracted to stop.
     """
     source = _HEAD.read_text(encoding="utf-8")
-    assert "ladder-settings.js" in source, "the header does not import the ladder component"
+    assert "settings/ladder.js" in source, "the header does not import the ladder component"
     assert "ladderPanel" in source, "the header does not mount the ladder panel"
-    panel = (_HEAD.parent.parent / "components" / "ladder-settings.js").read_text(
+    panel = (_HEAD.parents[2] / "components" / "settings" / "ladder.js").read_text(
         encoding="utf-8")
     body = panel[panel.index("export function ladderPanel"):]
     assert "ladderSwitch(" in body and "ladderIntervals(" in body, \

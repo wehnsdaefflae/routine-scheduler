@@ -144,7 +144,7 @@ def test_the_generated_docs_tree_is_hermetic_too(tmp_path):
     neither the config file nor the patched `expand`: without its own variable a /docs read
     served the host's ~/.cache build, so a Help assertion depended on the machine.
     """
-    from rsched.web.docs_build import docs_out_dir
+    from rsched.web.system.guides import docs_out_dir
 
     assert tmp_path in docs_out_dir().parents, docs_out_dir()
 

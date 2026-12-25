@@ -14,8 +14,8 @@ import pytest
 from fastapi import FastAPI
 
 from helpers import tmp_server
-from rsched.web.diagnostics import slowsample, slowsnapshot
-from rsched.web.diagnostics.slowsample import SlowWatch
+from rsched.web.diagnostics import stall_snapshot, stall_watch
+from rsched.web.diagnostics.stall_watch import SlowWatch
 
 
 def _watch(tmp_path, **kw):
@@ -34,7 +34,7 @@ def _watch(tmp_path, **kw):
 
 def _samples(app) -> list[Path]:
     return sorted((Path(app.state.server.routines_home) / ".control"
-                   / slowsnapshot.SAMPLES_DIR).glob("*.json"))
+                   / stall_snapshot.SAMPLES_DIR).glob("*.json"))
 
 
 def _body(p: Path) -> dict:
@@ -43,7 +43,7 @@ def _body(p: Path) -> dict:
 
 def _age(watch, token: int, seconds: float) -> None:
     """Make one in-flight request look `seconds` old, without sleeping for it."""
-    watch._live[token]["started"] = time.monotonic() - seconds
+    watch._live[token].started = time.monotonic() - seconds
 
 
 def test_a_long_wait_is_read_at_every_threshold_not_only_at_the_floor(tmp_path):
@@ -67,11 +67,11 @@ def test_a_long_wait_is_read_at_every_threshold_not_only_at_the_floor(tmp_path):
 def test_the_first_reading_does_not_wait_for_the_host_to_be_up_an_hour(tmp_path, monkeypatch):
     """A watch that has taken no reading is not inside a cooldown, however young the monotonic
     clock is: on a freshly booted host the first stall is read like any other."""
-    monkeypatch.setattr(slowsample.time, "monotonic", lambda: 120.0)
+    monkeypatch.setattr(stall_watch.time, "monotonic", lambda: 120.0)
     app, watch = _watch(tmp_path, cooldown_s=3600.0)
     token = watch.arm("GET", "/api/questions")
     try:
-        watch._live[token]["started"] = 120.0 - 2.1
+        watch._live[token].started = 120.0 - 2.1
         assert watch._tick() is True
         assert len(_samples(app)) == 1
     finally:
@@ -112,9 +112,9 @@ def test_a_follow_up_names_the_reading_it_follows(tmp_path):
         assert len(files) == 2
         later = _body(files[1])
         assert later["follows"] == first.name, later
-        assert later["why"] == slowsnapshot.WHY_FOLLOW_UP
+        assert later["why"] == stall_snapshot.WHY_FOLLOW_UP
         assert "follows" not in _body(first)
-        assert _body(first)["why"] == slowsnapshot.WHY_FIRST
+        assert _body(first)["why"] == stall_snapshot.WHY_FIRST
     finally:
         watch.disarm(token)
 
@@ -140,7 +140,7 @@ def test_an_escalation_is_not_gated_by_the_cooldown(tmp_path):
     the cooldown clock, and 8 s arrives 6 s into a 30 s cooldown. Measured on the real default,
     not a test value — this is the whole feature, and a wrong clock makes it inert.
     """
-    app, watch = _watch(tmp_path, cooldown_s=slowsample.SAMPLE_COOLDOWN_S)
+    app, watch = _watch(tmp_path, cooldown_s=stall_watch.SAMPLE_COOLDOWN_S)
     token = watch.arm("GET", "/api/questions")
     try:
         _age(watch, token, 2.1)
@@ -160,12 +160,13 @@ def test_a_finished_request_leaves_no_per_request_record_behind(tmp_path):
     token = watch.arm("GET", "/api/questions")
     _age(watch, token, 8.1)
     watch._tick()
-    assert watch._escalated and watch._named
+    read = watch._live[token]
+    assert read.sample and read.read_at == 8.0
     watch.disarm(token)
-    assert watch._escalated == {} and watch._named == {} and watch._live == {}
+    assert watch._live == {}
 
 
-NEVER = slowsnapshot.NEVER_READ
+NEVER = stall_snapshot.NEVER_READ
 
 
 @pytest.mark.parametrize(("waited", "taken", "expected"), [
@@ -184,4 +185,4 @@ def test_the_ladder_answers_which_threshold_is_owed(waited, taken, expected):
     """The cadence is one pure function of three numbers, so it can be read without a clock:
     given how long a request has waited and the last threshold it was read at, which reading
     does it owe?"""
-    assert slowsnapshot.owed(waited, taken, (0.0 if waited == 0.0 else 2.0, 8.0, 32.0)) == expected
+    assert stall_snapshot.owed(waited, taken, (0.0 if waited == 0.0 else 2.0, 8.0, 32.0)) == expected

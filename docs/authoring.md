@@ -89,7 +89,9 @@ Two gates run before a util reaches the library:
 1. `header_problems` — the docstring standard above (missing `tags:`/`net:`, undeclared
    secrets). The `gu` dispatcher enforces the same declarations from the library side
    (`gu lint <util>`), because it is what reads them when a util actually runs; it is tracked
-   as `util-seed/gu` with `tests/test_dispatcher_seed.py` pinning those verdicts (D225).
+   as `util-seed/gu` with `tests/test_dispatcher_seed.py` pinning those verdicts (D225). It can
+   import nothing, so it carries its own copy of the header parser, and
+   `tests/test_dispatcher_header.py` holds that copy equal to the engine's over generated headers.
 2. `--selftest` — every util must implement a **fully offline** selftest; the engine runs
    it before saving. A util that can't prove itself in a sandbox doesn't land.
 

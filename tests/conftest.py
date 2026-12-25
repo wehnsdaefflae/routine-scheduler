@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 # Three knobs, each cleared by the test that pins the real path: the lifespan's docs build
-# (teardown per app test, test_docs_build), the endpoint retry backoff clock (the 3-try
+# (teardown per app test, test_guides), the endpoint retry backoff clock (the 3-try
 # LOGIC stays, test_with_retries_backoff), and the post-run review leg — one more model call a
 # scripted run's reply list never wrote (engine/finish/reviewleg.py, test_review_leg).
 os.environ.setdefault("RSCHED_SKIP_DOCS_BUILD", "1")
@@ -199,18 +199,18 @@ def make_routine(tmp_path):
 def scripted(monkeypatch):
     """Returns a factory: scripted([replies]) → ScriptedEndpoint wired into run_routine
     (runtime.EndpointRegistry is monkeypatched) with fast polling."""
-    import rsched.engine.actions.actionroute as actionroute_mod
+    import rsched.engine.actions.route as route_mod
     import rsched.engine.loop.control as control_mod
     import rsched.engine.loop.loop as loop_mod
     import rsched.engine.loop.runtime as runtime_mod
 
     # BOTH readers of the constant. loop imports POLL_S for the pause gate and the reminder
-    # ops; actionroute imports its own bound name and passes it to every blocking wait there
+    # ops; route imports its own bound name and passes it to every blocking wait there
     # is — ask, the three authoring approvals, the two call-time secret gates and the child
     # `wait`. Patching only the loop left all of those ticking at the production 2 s: 13
     # ask/approval-shaped tests spent 33 s per gate asleep.
     monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
-    monkeypatch.setattr(actionroute_mod, "POLL_S", 0.02)
+    monkeypatch.setattr(route_mod, "POLL_S", 0.02)
     control_mod._ABORT["flag"] = False
 
     def _factory(replies: list) -> ScriptedEndpoint:

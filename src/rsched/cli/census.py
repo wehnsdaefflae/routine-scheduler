@@ -24,9 +24,9 @@ import yaml
 
 from rsched.config import ServerConfig
 from rsched.config.routine import TOP_KEYS
+from rsched.core.actionkinds import KINDS
 from rsched.core.paths import read_jsonl, read_yaml
-from rsched.engine.actions.actions import SIDE_FIELDS
-from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.actions.sidefields import SIDE_FIELDS
 from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.health.vocab import EVENTS
 

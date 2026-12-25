@@ -4,7 +4,7 @@ every row it contained: `syncToolbar` counted `!disposed(q)` alone, and every ro
 and Unapplied is `answered` by construction, so the taxonomy said the operator was waited on
 while the toolbar said there was nothing there — the band rendered in the priority sort and could
 not be filtered to. The count now reads `GROUPS`' own `waits` flag
-(`questions-taxonomy.counted`), the one place that already decides whether a band waits on a
+(`taxonomy.counted`), the one place that already decides whether a band waits on a
 person; Unproven and Settled carry `waits: false`, so an answered row that merely lacks a proof
 stays OUT of the counts, which is the boundary the operator chose for the header badge too when
 he declined Unproven there.
@@ -16,7 +16,7 @@ import yaml
 from playwright.sync_api import expect
 
 PATCH = {"budgets": {"max_turns": 600}}
-FILTER = "Filter and sort decisions"   # the toolbar's menu (components/moremenu.js)
+FILTER = "Filter and sort decisions"   # the toolbar's menu (components/ui/more-menu.js)
 _SPEC = {"a: ship it": {"predicate": "release_names_item", "reads": "state/shipped.jsonl",
                         "category": "routine_act", "state": "in_progress"}}
 

@@ -26,7 +26,7 @@ from rsched.scheduling import schedule_once, scheduleproj
 
 log = logging.getLogger("rsched.daemon.managers.schedule_once")
 
-#: How a conversation's self-armed one-shot is spooled (`engine/actions/admin_handlers` writes
+#: How a conversation's self-armed one-shot is spooled (`engine/actions/outbound` writes
 #: it), so a routine of the same name is never fired for it.
 _CONVERSATION_PREFIX = "conv--"
 

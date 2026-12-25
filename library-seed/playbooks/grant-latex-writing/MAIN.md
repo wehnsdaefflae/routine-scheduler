@@ -61,9 +61,10 @@ setup:
    your catalog that builds LaTeX returns warnings that matter: overfull boxes past the margin,
    undefined references, a missing bibliography pass. Quote the ones that change the page.
    A document that "compiled" with an unresolved reference ships `??` to the reviewer.
-5. **Keep the content the principal's.** Claims about his record — what he has published, funded,
-   supervised or achieved — are his to confirm. Draft them with the exact wording you propose and
-   put them to him; never invent a number, an affiliation, a prior grant or a collaborator.
+5. **Keep the content the principal's.** Claims about their record — what they have published,
+   funded, supervised or achieved — are theirs to confirm. Draft each with the exact wording you
+   propose and put it to them; never invent a number, an affiliation, a prior grant or a
+   collaborator.
 6. **Answer the call's questions in the call's own words.** Reviewers score against the criteria
    as written, so mirror their vocabulary (impact, feasibility, novelty, work packages) and make
    the mapping visible — one subsection per criterion where the form allows it.

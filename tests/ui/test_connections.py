@@ -82,7 +82,7 @@ def test_conversation_connection_binding(ui, ui_page, monkeypatch):
 
     # the panel's OWN disclosure: `> summary`, because each abilities card inside it now
     # folds its met requirements behind a "N requirements · all met" summary of its own
-    # (components/abilities.js), so a descendant match is no longer unique.
+    # (components/abilities/panel.js), so a descendant match is no longer unique.
     ui_page.locator(".conv-caps > summary").click()   # ⚙ capabilities & budgets
     row = ui_page.locator('[data-conn-row="notion"]')
     row.wait_for()

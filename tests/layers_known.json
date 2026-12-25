@@ -4,13 +4,8 @@
  "rsched.config.routine -> rsched.permissions.fsroots",
  "rsched.config.routine -> rsched.scheduling.triggers",
  "rsched.config.rungate -> rsched.scheduling.gates.checks",
- "rsched.lint.workflows -> rsched.engine.actions.actions",
  "rsched.messages.pendingvocab -> rsched.runs.registry",
- "rsched.permissions.availability -> rsched.engine.actions.actionschema",
- "rsched.permissions.capabilities -> rsched.engine.actions.actionschema",
  "rsched.permissions.configdial -> rsched.settings.configflow",
  "rsched.permissions.grantpolicy -> rsched.sandbox.sealtable",
- "rsched.redaction.needles -> rsched.scheduling.triggers",
- "rsched.reminders.checks -> rsched.engine.actions.actionbrief",
- "rsched.reminders.checks -> rsched.engine.actions.actionschema"
+ "rsched.redaction.needles -> rsched.scheduling.triggers"
 ]

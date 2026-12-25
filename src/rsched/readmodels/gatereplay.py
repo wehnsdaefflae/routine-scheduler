@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from rsched.engine.actions import writeform
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.finish import exitchecks
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation

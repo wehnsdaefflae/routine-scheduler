@@ -11,11 +11,11 @@ import yaml
 
 from create_routine_builders import ACTION, SEED, _approve, _ctx, _server
 from helpers import PRODUCES
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 from rsched.engine.actions.create_routine import confirm as confirm_gate
 from rsched.engine.actions.create_routine import handler, preview
 from rsched.engine.actions.create_routine.draft import DRAFT_RELPATH
+from rsched.engine.actions.validate import validate_action
 
 
 def _age_draft(ctx, action=None):

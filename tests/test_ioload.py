@@ -18,7 +18,7 @@ def test_the_ceiling_reserves_threads_no_stream_poll_can_ever_hold():
     """MAX_LIVE_STREAMS is DERIVED, so the invariant cannot be broken by editing one number."""
     assert ioload.MAX_LIVE_STREAMS == ioload.POOL_WORKERS - ioload.SLOW_IO_RESERVE
     assert ioload.MAX_LIVE_STREAMS + ioload.SLOW_IO_RESERVE <= ioload.POOL_WORKERS
-    assert ioload.SLOW_IO_RESERVE >= 6     # the six slow call sites named in the module docstring
+    assert ioload.SLOW_IO_RESERVE >= 6     # the six slow call sites named beside the constant
     assert ioload.MAX_LIVE_STREAMS > 0     # a ceiling that admits nothing is not a bound
 
 

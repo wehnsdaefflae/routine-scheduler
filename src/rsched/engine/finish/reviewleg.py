@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from rsched.endpoints.base import EndpointError
-from rsched.engine.actions import actionroute, sidefields
+from rsched.engine.actions import route, sidefields
 from rsched.engine.actions.replyactions import unexecuted_row
 from rsched.engine.files import mediaops
 from rsched.engine.loop import enginenote
@@ -164,7 +164,7 @@ def _drive(loop: Any, status: str, rec: dict) -> None:
         if action["kind"] == "finish":
             rec["summary"] = str(action.get("summary") or "").strip()
             return
-        obs = _gate(action, mem_dir, read, rec) or actionroute.dispatch_action(loop, action, ctx)
+        obs = _gate(action, mem_dir, read, rec) or route.dispatch_action(loop, action, ctx)
         if queued:
             obs = {**obs, "not_executed": [unexecuted_row(a) for a in queued],
                    "chain_stopped": CHAIN_REASON}

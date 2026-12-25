@@ -8,7 +8,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from rsched.web.app import create_app
-from rsched.web.system import api_desktops
+from rsched.web.system import desktops
 from servers import TEST_TOKEN, make_test_server
 
 ROUTINE_TOKEN = "routine-tok"
@@ -63,7 +63,7 @@ def _broker(monkeypatch, *, status: int = 200, body: object = None,
             return httpx.Response(status, json=FLEET if body is None else body,
                                   request=httpx.Request("POST", url))
 
-    monkeypatch.setattr(api_desktops.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(desktops.httpx, "AsyncClient", _Client)
     return calls
 
 

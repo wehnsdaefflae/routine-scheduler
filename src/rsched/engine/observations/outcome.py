@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from rsched.engine.actions import thenscript
-from rsched.engine.actions.actionschema import brief_value
+from rsched.engine.actions.canon import brief_value
 from rsched.execution import scripts
 from rsched.utils import library
 from rsched.utils.header import USAGE_ERROR_EXIT, parse_header
@@ -119,7 +119,7 @@ def _callee_source(ctx, action: dict) -> str:
     (a dispatcher verb like `list` included), which declares nothing, so the exit counts.
     """
     # deferred: the executor reaches this module through the loop it dispatches for
-    from rsched.engine.actions.executor import script_home
+    from rsched.engine.actions.scriptcall import script_home
 
     kind, name = str(action.get("kind") or ""), str(action.get("name") or "")
     if kind not in ("util", "script") or not name:

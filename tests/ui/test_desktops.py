@@ -126,7 +126,7 @@ def test_the_dock_previews_the_busiest_desktop_read_only(ui, ui_page, monkeypatc
                    document.getElementById('desktop-dock').append(f);
                    const pe = getComputedStyle(f).pointerEvents; f.remove(); return pe; }""")
     assert inert == "none", f"a dock frame is steerable: pointer-events is {inert}"
-    src = ui_page.evaluate("async () => (await import('/static/components/screen.js'))"
+    src = ui_page.evaluate("async () => (await import('/static/components/screens/relay.js'))"
                            f".screenSrc('desktop-view', {{ viewOnly: true, token: '{ALPHA}' }})")
     assert "view_only=1" in src, src
 

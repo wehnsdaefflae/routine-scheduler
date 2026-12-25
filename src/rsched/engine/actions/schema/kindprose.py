@@ -9,7 +9,7 @@ byte for byte by `docs/prompt-anatomy.md`.
 
 from __future__ import annotations
 
-from rsched.engine.actions.actions import ASK_OPTIONS_MAX
+from rsched.engine.asks.grammar import ASK_OPTIONS_MAX
 
 #: The per-kind bullets, keyed by the kinds each covers (a family may share one). Same filter as
 #: the schema: a run is told only about the channels it HAS. Every kind has a bullet but

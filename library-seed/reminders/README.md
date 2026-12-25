@@ -4,11 +4,11 @@ One JSON file per reminder, `rem-<run-ts>-<n>.json`:
 
 ```json
 {
-  "id": "rem-20260905-090000-1",
+  "id": "rem-<run-ts>-<n>",
   "regex": "^util:fs-ops mv ",
   "description": "mv over an existing destination overwrites it silently — check the target first",
   "reach": "universal",
-  "created_run": "rules-review:20260905-090000"
+  "created_run": "<routine>:<run-ts>"
 }
 ```
 
@@ -22,10 +22,10 @@ decide again with the caution in front of it. Its `reach` says whom it holds:
   a published repository, a job on a shared GPU.
 
 Every routine with the reminder layer on reads the ones that reach it. Writing here is the
-curator's setting (`reminders: global`, held by rules-review) and every write needs the
-operator's approval (`remind_confirm`), because a reminder here taxes every routine it reaches.
-The routing rule is *born local, shared once earned*: rules-review's reminder pass takes a
-census of every routine's own reminders, promotes a caution whose evidence holds across
+curator's setting (`reminders: global`, held by the routine that curates the shared conduct)
+and every write needs the operator's approval (`remind_confirm`), because a reminder here taxes
+every routine it reaches. The routing rule is *born local, shared once earned*: the curator
+takes a census of every routine's own reminders, promotes a caution whose evidence holds across
 routines, and routes the rest to the owner of the util or code it describes.
 
 The records carry no statistics. A reminder's DEFINITION is shared; the evidence about it — how

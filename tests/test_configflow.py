@@ -57,7 +57,7 @@ def test_each_surface_vocabulary_is_exactly_its_patch_model():
     not know about. Each route's own body annotation is therefore what the set is held to."""
     from typing import get_type_hints
 
-    from rsched.web.conversations.api_conversation_config import patch_conversation
+    from rsched.web.conversations.config import patch_conversation
     from rsched.web.routines.patch import patch_routine
 
     routine_body = get_type_hints(patch_routine)["patch"]
@@ -72,7 +72,7 @@ def test_the_server_vocabulary_is_exactly_its_patch_model():
     `configflow.SERVER_PATCH_FIELDS`, and `PATCH /api/settings/server` accepts
     `ServerPatch` — a drift between them is either a refusal of a field that works or a
     decision card wearing a button that 422s."""
-    from rsched.web.settings.serverpatch import ServerPatch
+    from rsched.web.settings.server import ServerPatch
 
     assert set(ServerPatch.model_fields) == configflow.SERVER_PATCH_FIELDS
 
@@ -102,7 +102,7 @@ def test_the_model_row_vocabulary_is_exactly_its_patch_model():
     filing check refuses a stray key against `configflow.MODEL_ROW_PATCH_FIELDS` and
     `PATCH /api/settings/models/{name}/row` accepts `ModelRowPatch`, so a drift between them
     is either a refusal of a field that works or a card wearing a button that 422s."""
-    from rsched.web.settings.modelrow import ModelRowPatch
+    from rsched.web.settings.models import ModelRowPatch
 
     assert set(ModelRowPatch.model_fields) == configflow.MODEL_ROW_PATCH_FIELDS
 

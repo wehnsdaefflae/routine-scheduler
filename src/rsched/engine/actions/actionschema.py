@@ -1,14 +1,15 @@
 """The action CONTRACT as data — the one flat JSON schema the orchestrator emits against.
 
-The checker that enforces it is `actions.py`.
-
-The schema is FLAT on purpose and must stay so: weak models and Ollama grammars handle a flat
-object far better than `oneOf`, so every kind shares one property bag and the checker sorts out
-which fields each kind needs.
+FLAT on purpose and must stay so: weak models and grammar-constrained decoders handle one object
+with a `kind` enum and optional fields far better than `oneOf`, so every kind shares one
+property bag and `validate.py` sorts out which fields each kind needs. `say` comes first: a
+narration outlet inside the JSON reduces prose written outside it. A description several kinds
+share is clause-led (`kind: …`), because `kindsurface` ships a run only its own kinds' clauses.
 """
 
 from __future__ import annotations
 
+from rsched.core.actionkinds import KINDS
 from rsched.engine.memory import memfields
 from rsched.engine.models import roleswap
 
@@ -16,30 +17,16 @@ from .childfields import MODE_FIELD_SHARED
 from .finishfields import ATTENTION_FIELD
 from .schema import properties
 
+#: How many files one `read_file` / `view_image` may name in `paths`.
 READ_PATHS_MAX = 8
 
 #: How many report ids one report may take over at once — generous: folding a whole queue into
 #: one hand-off is the intended use.
 SUPERSEDES_MAX = 20
 
-#: How many rows one reply may terminally SETTLE (D134), generous for the same reason. Folding
+#: How many rows one reply may terminally SETTLE, generous for the same reason. Folding
 #: (`supersedes`) moves rows into this thread; settling declares them finished.
 SETTLES_MAX = 20
-
-
-#: The catalog's own verbs, answered by the `util` action itself (executor.do_util) before the
-#: library is consulted: discovery, never an execution to count or gate. No library util may take
-#: one of these names.
-PSEUDO_UTILS = ("list", "show", "search")
-
-KINDS = ("util", "websearch", "code_search", "write_util", "remove_util",
-         "read_file", "view_image", "write_file", "delete", "move", "mkdir", "edit_file",
-         "memory_read", "memory_write", "read_rule", "write_rule",
-         "script", "shell",
-         "child", "detach",
-         "schedule_run", "create_routine", "manage_lane",
-         "job", "goal",
-         "list_models", "children", "kill", "wait", "ask_user", "report", "do_nothing", "finish")
 
 ACTION_SCHEMA: dict = {
     "type": "object",
@@ -66,7 +53,7 @@ ACTION_SCHEMA: dict = {
         # projected out when the reminders capability is off (kindsurface).
         "remind": properties.REMIND_FIELD,
         "remind_feedback": properties.REMIND_FEEDBACK_FIELD,
-        "role_swap": roleswap.ROLE_SWAP_FIELD,   # D185: the run swaps its own model (roleswap)
+        "role_swap": roleswap.ROLE_SWAP_FIELD,   # the run swaps its own model
         "kind": {"type": "string", "enum": list(KINDS)},
         # util / write_util (how a run executes code)
         "name": {
@@ -240,14 +227,14 @@ ACTION_SCHEMA: dict = {
                               "job's kebab-case id (create: the new one's; open without it "
                               "opens the next due job) · goal change/check/drop: the goal's "
                               "id (b1, b2, …)"},
-        # manage_lane — CRUD/fire routine LANES (D61); a root conversation applies a verb, any
-        # other depth-0 run queues a proposal
+        # manage_lane — CRUD/fire routine LANES; a root conversation applies a verb, any other
+        # depth-0 run queues a proposal
         "verb": {"type": "string",
                  "enum": ["list", "create", "update", "delete", "set-default", "run", "open",
                           "checkpoint", "set", "add", "change", "check", "drop"],
                  # EVERY clause carries its kind's lead: `kindsurface._project_description`
                  # keeps a clause that names no kind, so an un-led one would read as another
-                 # kind's verb. The shared `enum` is deliberate (actions.py validates per kind).
+                 # kind's verb. The shared `enum` is deliberate (validate.py judges per kind).
                  "description": "manage_lane: the operation — list (the whole store) · "
                                 "manage_lane: create (needs name) · manage_lane: update (needs "
                                 "target) · manage_lane: delete (needs target) · manage_lane: "
@@ -318,7 +305,7 @@ ACTION_SCHEMA: dict = {
                                   "falls back to the vision util) · create_routine: the "
                                   "clarified task instruction, decomposed into the new routine's "
                                   "stages (say WHAT it should do, not when it runs)"},
-        "questions": properties.QUESTIONS_FIELD,   # D212: ask_user's batch
+        "questions": properties.QUESTIONS_FIELD,   # ask_user's batch
         "evidence": {"type": ["string", "object", "array"],
                      "description": "goal check: what "
                                     "shows the goal is met — the observation or artefact, as "
@@ -333,7 +320,7 @@ ACTION_SCHEMA: dict = {
                                     "(default general-task) — pick the pattern matching its "
                                     "purpose · create_routine: the library workflow pattern the "
                                     "new routine is materialized from (default general-task)"},
-        # create_routine's own fields (D198)
+        # create_routine's own fields
         **properties.ROUTINE_FIELDS,
         "label": {"type": "string",
                   "description": "child/detach: short name shown in the run tree"},
@@ -391,8 +378,8 @@ ACTION_SCHEMA: dict = {
                            'refused this turn. For the INSTANCE: {"server": {"decision_model": '
                            '"jev"}} — its own field list; the catalogs and auth fields are not.',
         },
-        "blocks_work": properties.BLOCKS_WORK_FIELD,   # D212: the record's CLASS claim
-        "proof": properties.PROOF_FIELD,               # D220: what shows it landed
+        "blocks_work": properties.BLOCKS_WORK_FIELD,   # the record's CLASS claim
+        "proof": properties.PROOF_FIELD,               # what shows it landed
         "request": {
             "type": "string",
             "description": "ask_user: OPTIONAL — a typed ACCESS REQUEST, one grant-entity id "
@@ -482,20 +469,9 @@ ACTION_SCHEMA: dict = {
                            "— and the goals stay open for the next reply. Declare it on every "
                            "reply; it is required while a goal is open.",
         },
-        "attention": ATTENTION_FIELD,   # D289: the run's marked classes
+        "attention": ATTENTION_FIELD,   # the run's marked classes
     },
 }
-
-# HOW AN ACTION RENDERS lives in `actionbrief` — this file is the contract as DATA, and the
-# canonical line is a MATCH TARGET read by reminders, rules and the wrong-turn specimen.
-# Re-exported here because every importer already reads these names from this module.
-from .actionbrief import (  # noqa: E402, F401 — re-exported: importers read them here
-    BRIEF_FIELD,
-    LIST_KINDS,
-    SEARCH_FIELD,
-    brief_value,
-    canon,
-)
 
 
 def example_action() -> dict:

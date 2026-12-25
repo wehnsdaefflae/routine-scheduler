@@ -1,4 +1,4 @@
-"""The console's modals are keyboard dialogs (components/dialog.js and its users)."""
+"""The console's modals are keyboard dialogs (components/ui/dialog.js and its users)."""
 
 from __future__ import annotations
 

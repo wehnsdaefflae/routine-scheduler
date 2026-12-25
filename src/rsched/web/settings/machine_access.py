@@ -1,4 +1,4 @@
-"""Settings → Machines setup wizard: give a catalog machine a login key and put it on the box.
+"""The machine setup wizard's routes: give a catalog machine a login key, put it on the box.
 
 Three steps after the machine is saved (host, user, pinned host key), each its own route:
 - `key` — the daemon generates the login key and stores the private half in the Secrets store
@@ -9,6 +9,7 @@ Three steps after the machine is saved (host, user, pinned host key), each its o
   (`machines.access.run_with_password`); the password is used for that one login and kept nowhere.
 The wizard's last step is the ordinary `test` route, the exact path a run connects by.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -21,14 +22,13 @@ from rsched.config.store import rewrite_block
 from rsched.machines import access
 from rsched.secrets import store as secret_store
 
+from .checks import found
+
 router = APIRouter()
 
 
 def _machine(request: Request, name: str) -> MachineConfig:
-    mac = request.app.state.server.machines.get(name)
-    if mac is None:
-        raise HTTPException(404, f"no machine {name!r}")
-    return mac
+    return found(request.app.state.server.machines, name, "machine")
 
 
 def _public(mac: MachineConfig, name: str) -> str:

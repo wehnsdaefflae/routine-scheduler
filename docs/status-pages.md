@@ -10,7 +10,7 @@ page used to carry now has two homes inside the scheduler:
   and consequences, what is still open. A long artefact (a draft, a digest, a packet) stays a
   FILE in the routine's directory and the summary names its path. The schema and the finish
   gloss ask for exactly this (docs/prompt-anatomy.md §5), and the dashboard's one-line slot shows
-  the Work part (`static/md.js` `outcomeLine`).
+  the Work part (`static/lib/md.js` `outcomeLine`).
 - **What waits on the operator** is an `ask_user` decision, in the class the engine already
   defines (`messages/askclass.py`): a BLOCKING one (`blocks_work`) the moment a run cannot do the
   work it was fired to do without the answer, every other one CLOSING — batched into one ask just

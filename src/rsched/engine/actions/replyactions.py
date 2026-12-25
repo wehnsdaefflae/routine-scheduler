@@ -1,29 +1,10 @@
 """Every action ONE model reply carried, in the order it wrote them — the list the engine runs.
 
-The actions of one reply run IN ORDER, inside one turn, and all their results reach the model
-together at its next turn (`engine/actions/chain.py`, the operator's terminal). This module is where
-the ORDER comes from; which of them actually run — and where a chain stops — is chain.py's.
-
-**Why the order is what the model meant.** A thinking model chains: it writes an action, thinks
-on as though it had run, and writes the next — whose `say` reports the first one's effect. The
-first often arrives as JSON text and the second as the tool call; running only the call
-(R2443-R2445) made its narration claim changes nobody made. A later action presupposes the
-earlier one, so they run in the order written, and a chain stops at the first FAILURE: past it,
-the narration describes a world that does not exist.
-
-**Order.** A reply's text precedes its tool call — the Messages API ends a turn at the call, and
-an OpenAI-compatible reply's content precedes its tool calls — so the actions written as text come
-first, in text order, then the call (`Completion.parsed`).
-
-**What the run is told.** Each unexecuted action is stored on the observation of the one that ran
-(`not_executed`: its canonical line and its `say`, `unexecuted_row`), and `format_observation`
-appends `unexecuted_note` to that observation — so a resumed leg replays the same words, and the
-transcript is the audit of how often a reply carried more than one.
-
-**What counts.** A JSON object in the text whose `kind` is an action kind. An object differing
-from another only in its narration (`say`, `note`, the reminder fields) is the SAME action
-written twice and runs once with no note — telling the model a duplicate "did not run" would
-invite it to repeat an edit.
+A later action presupposes the earlier one, so order is what the model meant: the actions
+written as TEXT come first, in text order, then the tool call — a reply's text precedes its call
+on every wire. Which of them run, and where a chain stops, is `chain.py`'s; what did not run is
+kept on the observation of the one that did (`unexecuted_row`) and worded by `unexecuted_note`,
+so a resumed leg replays the same words.
 """
 
 from __future__ import annotations
@@ -32,13 +13,16 @@ import json
 import re
 from typing import TypeGuard
 
+from rsched.core.actionkinds import KINDS
 from rsched.core.schema_guard import SchemaViolation, extract_json
+from rsched.endpoints.base import Completion
 
-from .actionschema import KINDS, canon
+from .canon import canon
 from .sidefields import FILED_FIELDS
 
 #: Fields that narrate an action rather than define it: two objects equal but for these are one
-#: action written twice.
+#: action written twice, which runs once with no note — telling the model a duplicate "did not
+#: run" would invite it to repeat an edit.
 NARRATION_FIELDS = frozenset({"say", *FILED_FIELDS})
 
 #: A text that names an action kind but yields no readable action — the one shape in which the
@@ -60,9 +44,10 @@ def _is_action(obj: object) -> TypeGuard[dict]:
 
 
 def written_actions(text: str) -> list[dict]:
-    """The action objects a reply's TEXT carries, in order. Scans every top-level `{` with the
-    JSON decoder and skips past each object it reads, so an action quoted inside another
-    action's string (a `content` holding JSON) is never counted as a second one.
+    """The action objects a reply's TEXT carries, in order: every JSON object whose `kind` is
+    an action kind. Scans every top-level `{` with the JSON decoder and skips past each object
+    it reads, so an action quoted inside another action's string (a `content` holding JSON) is
+    never counted as a second one.
     """
     found: list[dict] = []
     pos = 0
@@ -91,7 +76,7 @@ def _distinct(actions: list[dict]) -> list[dict]:
     return kept
 
 
-def reply_actions(completion) -> list[dict]:
+def reply_actions(completion: Completion) -> list[dict]:
     """Every distinct action `completion` carried, in reply order — never empty. The engine
     runs element 0; the rest are reported back unexecuted.
 
@@ -111,7 +96,7 @@ def reply_actions(completion) -> list[dict]:
         if not _is_action(obj):
             raise SchemaViolation([UNREADABLE_BESIDE_CALL])
         written = [obj]
-    # `parsed_rest` is the calls a reply carried after its first (F754) — a reply that chains as
+    # `parsed_rest` is the calls a reply carried after its first — a reply that chains as
     # CALLS rather than as text. Empty for every reply with one call or none.
     rest = [c for c in completion.parsed_rest if _is_action(c)]
     return _distinct([*written, completion.parsed, *rest])

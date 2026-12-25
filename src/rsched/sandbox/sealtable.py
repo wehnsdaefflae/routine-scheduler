@@ -2,7 +2,7 @@
 tries. Every layer that enforces a seal reads its names, flags and wording here: the RESOLVED
 file gate (`engine/files/seals.py`); the Landlock jail (`ownseal`), which withholds every
 TOP-LEVEL row from a subprocess; and the LEXICAL action gates (`GrantPolicy.deny`,
-`engine/actions/actions.py`) — an early correction on the path as written, never the seal itself.
+`engine/actions/validate.py`) — an early correction on the path as written, never the seal itself.
 
 ORDER IS PRECEDENCE: the resolved gate refuses with the first row that matches.
 """

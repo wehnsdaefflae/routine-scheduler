@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Sequence
 
+from rsched.core.actionkinds import KINDS
 from rsched.endpoints.decisions import decision_catalog
-from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.actions.kindsurface import effective_kinds
 from rsched.engine.loop.run_context import RunContext
 from rsched.execution import scripts

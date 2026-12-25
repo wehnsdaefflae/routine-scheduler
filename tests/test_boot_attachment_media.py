@@ -108,7 +108,7 @@ def test_run_now_imports_the_uploader_it_calls():
     and a missing import throws before any request is made — which the browser test that owns
     this claim (tests/ui/test_attachment_picker.py, where the ORDER of the two POSTs is read off
     the wire) would then report as a silent absence rather than a broken page."""
-    src = (STATIC / "views" / "routine.js").read_text(encoding="utf-8")
+    src = (STATIC / "views" / "routine" / "page.js").read_text(encoding="utf-8")
     imports = src[:src.index("export async function render")]
-    assert re.search(r"^import \{[^}]*\bapiUpload\b[^}]*\} from \"/static/api\.js\";", imports,
+    assert re.search(r"^import \{[^}]*\bapiUpload\b[^}]*\} from \"/static/data/api\.js\";", imports,
                      re.MULTILINE)

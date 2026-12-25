@@ -37,7 +37,7 @@ def _unrelated(lib, name: str = "note.md") -> None:
 
 def _answer(routines, rec) -> None:
     """What the operator's only answer to a drift card does: settle the gap, drop the record —
-    exactly the pair `web/api_pending.discard` performs on a dismissal (pinned below).
+    exactly the pair `web/pending/proposals.discard` performs on a dismissal (pinned below).
     """
     drift.settle(routines, rec, "drift acknowledged")
     pending.drop(routines, str(rec["id"]))

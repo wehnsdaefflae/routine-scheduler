@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from rsched.secrets.store import load_secrets
+from rsched.secrets import store as secret_store
 
 
 @dataclass(frozen=True)
@@ -128,7 +128,7 @@ def client_creds(provider_id: str) -> ClientCreds | None:
     """The provider's OAuth app credentials from the Secrets store, or None if the client_id is
     unset. Keys: `<PROVIDER>_OAUTH_CLIENT_ID` / `<PROVIDER>_OAUTH_CLIENT_SECRET`.
     """
-    store = load_secrets()
+    store = secret_store.load_secrets()
     prefix = _creds_owner(provider_id).upper()
     client_id = store.get(f"{prefix}_OAUTH_CLIENT_ID", "").strip()
     if not client_id:
@@ -160,7 +160,7 @@ def authorize_scopes(provider_id: str) -> str:
     "" when the secret is unset, which a scoped provider treats as an error: scopes are the
     user's config and have no code default.
     """
-    raw = load_secrets().get(scopes_secret_key(provider_id), "")
+    raw = secret_store.load_secrets().get(scopes_secret_key(provider_id), "")
     return " ".join(raw.replace(",", " ").split())
 
 

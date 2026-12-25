@@ -185,6 +185,10 @@ def test_the_url_fields_must_be_absolute_addresses(api_client):
     assert c.patch("/api/settings/server",
                    json={"browser_view_url": "http://box:6080/vnc.html/"}).json()["ok"]
     assert _cfg(tmp_path)["browser_view_url"] == "http://box:6080/vnc.html"
+    # whitespace is no address and no way of clearing one: refused by both saves, never stored
+    for save in (c.patch, c.put):
+        assert save("/api/settings/server", json={"browser_view_url": "  "}).status_code == 400
+    assert _cfg(tmp_path)["browser_view_url"] == "http://box:6080/vnc.html"
 
 
 def test_max_concurrent_runs_says_it_needs_a_restart(api_client):

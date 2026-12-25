@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from helpers import server_for
 from rsched.config import load_routine
-from rsched.engine.actions.actions import ALWAYS_KINDS, KINDS
+from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
 from rsched.engine.actions.kindsurface import effective_kinds
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.loop import EngineLoop

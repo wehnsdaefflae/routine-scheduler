@@ -194,7 +194,7 @@ async def test_pump_sends_each_item_as_one_frame_and_closes_when_the_stream_ends
 
 async def test_pump_pings_an_idle_socket(monkeypatch):
     """A run parked on a question can stay silent for hours; the ping is what lets the
-    console tell a quiet stream from a dead one (static/api.js STALE_MS)."""
+    console tell a quiet stream from a dead one (static/data/live-stream.js STALE_MS)."""
     monkeypatch.setattr(streams, "KEEPALIVE_S", 0.05)
     bus = EventBus()
     ws = _Socket()

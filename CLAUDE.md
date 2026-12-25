@@ -120,7 +120,7 @@ Long form: `docs/contracts.md` § Core contracts.
   shown as "phases"); STAGE is only the `stages/<name>.md` file layout; STATE is a run's lifecycle,
   the `state/` dir or a read-model's state — never a phase. Use the one word in identifiers, API
   fields, CSS classes and labels alike
-- **Actions** (`engine/actions/actions.py`, `actionschema.KINDS`; flat schema on purpose). A reply's
+- **Actions** (`engine/actions/validate.py`, `actionkinds.KINDS`; flat schema on purpose). A reply's
   actions run IN ORDER in one turn and stop at the first failure; what did not run is named NOT
   EXECUTED with the reason (`engine/actions/replyactions.py`, `engine/actions/chain.py`, D203). Never let a parser
   keep a later action over an earlier one, or drop one silently. A kind that RETIRED into a util
@@ -203,7 +203,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   OBLIGATIONS (what a person asked), the operator's FINISH LINE (`state/finish-line.json`, done
   for good). Every finish owes `accounting`; a `met` is verified once. Recipe revisions are asked
   for at every finish (D200) and land through a narrow revise leg
-- **Global chrome is positioned by `base.css` ALONE** — deleting its block fails silently;
+- **Global chrome is positioned by `styles/base.css` ALONE** — deleting its block fails silently;
   `tests/ui/test_global_chrome.py` pins it. The docks are one flex column
 - **A run never writes its own config through an ACTION**; a jailed subprocess can, so
   `run_jailed` detects and names the change (F337)
@@ -231,7 +231,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   write, not an open thread
 - **A console view acts only while mounted, and only on its newest read**
 - **A live refresh on a bus event fetches only what that event can change**; one reader per
-  endpoint (`static/questions-store.js`); read models on event paths are memoized single-flight
+  endpoint (`static/data/questions-store.js`); read models on event paths are memoized single-flight
 - **An exclusive machine's compute is QUEUED, not locked**; the truth is on the box, and an
   unreadable machine is UNKNOWN, never FREE
 - **A run holding a root login has its calls risk-rated** (`engine/asks/rootcheck.py`, the routine's
@@ -256,15 +256,15 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   `schema_guard` stay bespoke on purpose
 - Cross-process files: `paths.atomic_write(_json|_yaml)` / `read_json` / `read_yaml` (which does NOT
   swallow errors); append-only streams: `paths.append_jsonl` / `read_jsonl`
-- A new tab from a blob URL opens only through `components/blobtab.js` (`newTabHref`); whoever mints
+- A new tab from a blob URL opens only through `components/files/blob-tab.js` (`newTabHref`); whoever mints
   an object URL revokes it
-- `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `util.js`'s
+- `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `lib/util.js`'s
   `act()` (the old hand-rolled sites stay — operator ruling 2026-10-28). Colour is STATE, tokens
-  only (`base.css`, both themes; `tests/test_stylesheet_tokens.py`, `tests/test_static_class_contract.py`).
+  only (`styles/base.css`, both themes; `tests/test_stylesheet_tokens.py`, `tests/test_static_class_contract.py`).
   Production pages and the Develop group stay apart. An export no other `static/` module imports
   is held shrink-only (`tests/static_export_ratchet.json`, `tests/static_exports.py --update`):
   the fix is dropping the `export` keyword, never deleting the symbol
-- Third-party browser code is VENDORED under `vendor/`, sha256-pinned in `vendor/SOURCES.md`, served from `/vendor` and loaded ONLY by a live artifact's sandboxed frame (`static/components/liveframe.js`) — never imported by `static/`, which runs in the console's origin (`tests/test_live_artifacts.py`)
+- Third-party browser code is VENDORED under `vendor/`, sha256-pinned in `vendor/SOURCES.md`, served from `/vendor` and loaded ONLY by a live artifact's sandboxed frame (`static/components/files/live-frame.js`) — never imported by `static/`, which runs in the console's origin (`tests/test_live_artifacts.py`)
 - **Writing standard** (long form `docs/contracts.md` § Standards): a docstring or comment says
   WHAT, the invariant, and a one-line WHY. Dates, run ids, measurements, quotes and "used to …"
   history go in the commit message and CHANGELOG, never the source (`tests/test_prose_history.py`
@@ -296,5 +296,5 @@ file set and profiles). Every data home is a bind mount, written as
 run), or bracket an external restart with `rsched drain` … `rsched postdeploy`. Verify every bind
 source exists first — Docker gives up after one failed start. Config:
 `~/.config/routine-scheduler/config.yaml`; web UI on `:8321` with operator + `routine_token`
-bearer auth (`web/app.ROUTINE_TOKEN_DENIED_READS`). Long form: `docs/contracts.md` § Deploy and
+bearer auth (`web/auth.ROUTINE_TOKEN_DENIED_READS`). Long form: `docs/contracts.md` § Deploy and
 `deploy/DOCKER.md`.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 _LINES = """async () => {
-  const { describe } = await import('/static/components/settings-digest.js');
+  const { describe } = await import('/static/components/settings/digest.js');
   const caps = (v) => ({ actions: [], utils: [], rule_confirm: v });
   return [describe('capabilities', caps('creations')), describe('capabilities', caps('never')),
           describe('capabilities', caps('always')), describe('capabilities', {})];
@@ -44,6 +44,6 @@ def test_every_approval_dial_the_payload_carries_is_named_by_the_digest(ui, ui_p
         if dial == "remind_confirm":
             caps["reminders"] = "global"
         line = ui_page.evaluate(
-            "async (caps) => (await import('/static/components/settings-digest.js'))"
+            "async (caps) => (await import('/static/components/settings/digest.js'))"
             ".describe('capabilities', caps)", caps)
         assert other in line, f"{dial}={other} is not named by the digest: {line!r}"

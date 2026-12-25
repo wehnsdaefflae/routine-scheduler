@@ -12,9 +12,10 @@ import pytest
 import yaml
 
 from helpers import run_context, server_config
-from rsched.engine.actions.actions import KIND_FIELDS
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.core.actionkinds import KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import schema_for_kinds
+from rsched.engine.actions.validate import KIND_FIELDS
 from rsched.engine.prompt import schemaindex
 from rsched.engine.prompt.composer import system_sections
 from rsched.engine.prompt.digest import state_digest

@@ -32,7 +32,7 @@ UNOWNED_KIND = "unowned-report"
 OWED_KIND = "owed-obligation"
 
 #: `{card key: date}` — when the operator last said "still wanted", under the routines home
-#: (written by web/pending/api_owed_obligation.py).
+#: (written by web/pending/owed.py).
 KEPT_FILE = Path(".control") / "obligations-kept.json"
 
 #: The routines a homeless report is usually someone's — offered after the routine that filed it.

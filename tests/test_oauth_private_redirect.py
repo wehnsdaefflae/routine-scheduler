@@ -7,6 +7,7 @@ import pytest
 from rsched.connections import redirecturi, store
 from rsched.secrets import store as secrets
 from rsched.web.connections import oauth as oauth_mod
+from rsched.web.connections.flows import PendingFlows
 
 
 @pytest.fixture
@@ -16,8 +17,7 @@ def conn_client(api_client, monkeypatch):
     secrets.set_secret("GOOGLE_OAUTH_CLIENT_ID", "gcid")
     secrets.set_secret("GOOGLE_OAUTH_CLIENT_SECRET", "gsek")
     secrets.set_secret("GOOGLE_OAUTH_SCOPES", "openid")
-    oauth_mod._flows.clear()
-    oauth_mod._state_index.clear()
+    monkeypatch.setattr(oauth_mod, "pending_flows", PendingFlows())
     return client
 
 
@@ -43,7 +43,7 @@ def test_a_warned_flow_is_still_startable(conn_client):
     so an operator who knows better can proceed. A hard refusal would leave no way through."""
     body = _start(conn_client, "http://192.168.0.128:8820")
     assert body["authorize_url"].startswith("https://accounts.google.com/")
-    assert body["flow_id"] in oauth_mod._flows
+    assert oauth_mod.pending_flows.get(body["flow_id"]) is not None
 
 
 def test_loopback_redirect_is_warned_too(conn_client):

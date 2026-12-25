@@ -289,7 +289,7 @@ async def test_the_web_door_marks_the_run_before_signalling(tmp_path):
     """`abort_with_fallback` is the ONE sequence the run page, a conversation's stop and a
     background task's cancel share, so the breadcrumb is written there — before either kill
     path, with the reason naming the door."""
-    from rsched.web.runs import api_run_control
+    from rsched.web.runs.abort import abort_with_fallback
 
     run_dir = tmp_path / "runs" / TS
     run_dir.mkdir(parents=True)
@@ -305,7 +305,7 @@ async def test_the_web_door_marks_the_run_before_signalling(tmp_path):
             order.append("marked" if (run_dir / abortmark.MARK_FILE).exists() else "unmarked")
             return True
 
-    assert await api_run_control.abort_with_fallback(
+    assert await abort_with_fallback(
         _Runner(), f"webbed:{TS}", run_dir, "aborted from the run page") is True
     assert order == [f"abort:webbed:{TS}@routines", "marked"]
     mark = read_json(run_dir / abortmark.MARK_FILE)
@@ -318,7 +318,7 @@ async def test_a_terminal_run_is_neither_marked_nor_signalled(tmp_path):
     """A finished run's status.json keeps its last pid, which the kernel may have handed on.
     The existing guard refuses the abort; the mark must not be written either.
     """
-    from rsched.web.runs import api_run_control
+    from rsched.web.runs.abort import abort_with_fallback
 
     run_dir = tmp_path / "runs" / TS
     run_dir.mkdir(parents=True)
@@ -329,5 +329,5 @@ async def test_a_terminal_run_is_neither_marked_nor_signalled(tmp_path):
         async def abort(self, run_id: str, home: str) -> bool:
             raise AssertionError("a terminal run must never be signalled")
 
-    assert await api_run_control.abort_with_fallback(_Runner(), f"donezo:{TS}", run_dir) is False
+    assert await abort_with_fallback(_Runner(), f"donezo:{TS}", run_dir) is False
     assert not (run_dir / abortmark.MARK_FILE).exists()

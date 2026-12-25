@@ -98,7 +98,7 @@ def test_the_predicate_is_derived_from_the_payload_the_api_already_sends(ui, ui_
     ui_page.goto(f"{ui.url}/#/questions")
     verdicts = ui_page.evaluate(
         "async () => {"
-        " const m = await import('/static/views/questions-taxonomy.js');"
+        " const m = await import('/static/components/decisions/taxonomy.js');"
         " const w = m.waitsOnYou;"
         " return {"
         "  blocking: w({ mode: 'blocking' }),"

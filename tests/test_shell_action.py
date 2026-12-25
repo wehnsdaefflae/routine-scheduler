@@ -8,10 +8,10 @@ import jsonschema
 import pytest
 
 from helpers import health_events, run_context, server_config
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.observations.render import format_observation
 from rsched.execution import process
 from rsched.permissions.capabilities import GATED_KINDS
@@ -279,7 +279,7 @@ def test_the_deadline_is_not_a_signal_and_raises_no_kernel_kill_event(shell_ctx,
 
 def test_the_runs_abort_is_not_a_signal_either(shell_ctx, tmp_path):
     """The abort ends the group on SIGTERM, so the command's own status is -15 — which
-    `_note_if_killed` would file as a kernel kill. It exits `ABORT_EXIT` instead and says why.
+    `note_if_killed` would file as a kernel kill. It exits `ABORT_EXIT` instead and says why.
     """
     shell_ctx.server.routines_home = tmp_path / "rhome"
     shell_ctx.aborted = (shell_ctx.routine.dir / "started").exists

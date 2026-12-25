@@ -22,10 +22,9 @@ records in its own memory which one worked):
 - deferred questions and addressed reports. It needs no authoring capability: the owner applies
   the change.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -40,8 +39,7 @@ from routine.params import (
     BASELINE,    # str   — the fingerprints of the subject as this run read it, written for the run gate
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, child, wait,
                              memory_read, memory_write, ask_user, report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -59,7 +57,7 @@ META = {
                    "experiments and report confirmed wins to the routine that owns the surface. "
                    "The routine never changes the subject itself. Not for a routine that also "
                    "applies the change (maintain-a-codebase, curate-a-library).",
-    "version": 2,
+    "version": 3,
     "tags": ["audit", "proposals", "research", "decisions", "review"],
     "includes": ["audit-coverage", "verify-independently"],
     "tools": None,          # None = every action kind the routine's capabilities allow
@@ -73,9 +71,7 @@ META = {
 #               follow-up date.
 PHASES = ["bootstrap", "steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · hand_off_accepted — every proposal accepted since the last run is handed to its OWNER as "
     "decided work, with the report id recorded against it in PROPOSALS",
@@ -208,9 +204,7 @@ def update_proposals(reading):
     """Bring PROPOSALS and BASELINE up to date.
 
     BASELINE gets the fingerprint of every part as this run read it, for the run gate; the gate only
-    reads it. Write these files with the file actions or the routine's own scripts — a state update
-    the run repeats the same way every time is one of those scripts; a write made through a shell
-    command is invisible to the checks that read the run's actions. A file under state/ is one a
-    later run reads, under a stable name overwritten in place; anything only this run needed are
-    deleted before finishing. Machinery that failed or misled you and that you worked around goes to
-    its owner with `report`."""
+    reads it. Write state files with the file actions or the routine's own scripts: a write made
+    through a shell command is invisible to the checks that read the run's actions. A file under
+    state/ is one a later run reads, under a stable name overwritten in place; anything only this
+    run needed is deleted before finishing."""

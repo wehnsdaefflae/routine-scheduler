@@ -9,6 +9,7 @@ kinds it may emit; a cap a field enforces is interpolated from the constant that
 
 from __future__ import annotations
 
+from rsched.core.actionkinds import BACKGROUNDABLE_KINDS
 from rsched.reminders.checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
 
 #: The `remind` object — leave yourself (or another routine) a consequence reminder.
@@ -122,8 +123,8 @@ REMIND_FEEDBACK_FIELD = {
 }
 
 #: The `background` flag — defer ONE call and get the turn back at once. Its description is the
-#: only place a run learns what may be deferred, so the led clause names exactly
-#: `actions.BACKGROUNDABLE_KINDS`. The universal (unled) clause comes FIRST: it is kept for
+#: only place a run learns what may be deferred, so the led clause is built from
+#: `BACKGROUNDABLE_KINDS`. The universal (unled) clause comes FIRST: it is kept for
 #: every kind, so a run holding only read kinds still learns there is no cap on calls in
 #: flight, and an unled clause after a led one would read as that kind's own prose.
 BACKGROUND_FIELD = {
@@ -140,8 +141,7 @@ BACKGROUND_FIELD = {
                    "every result still has to be read. A kind that STEERS the run (finish, "
                    "ask_user, report, child, wait, kill) may not defer, nor may any "
                    "write — each refusal says why · "
-                   "util/websearch/code_search/script/shell/read_file/view_image/"
-                   "memory_read/read_rule:"
+                   + "/".join(BACKGROUNDABLE_KINDS) + ":"
                    " a READ or a FETCH, whose only effect is the observation it brings back. A "
                    "backgrounded `shell` or `util` CAN write, and declares no target, so "
                    "ordering what it writes stays yours",
@@ -242,11 +242,3 @@ ROUTINE_FIELDS: dict[str, dict] = {
                                "operator; once approved ITS next run makes the edit, never "
                                "you"},
 }
-
-
-def batch_brief(batch: list) -> str:
-    """A `questions` batch's one-line brief: the first question plus the count, standing in
-    for the top-level `question` a batch does not have.
-    """
-    first = batch[0] if batch and isinstance(batch[0], dict) else {}
-    return f"{first.get('question') or ''} (+{len(batch) - 1} more)"

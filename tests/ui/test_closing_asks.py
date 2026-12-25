@@ -74,7 +74,7 @@ def test_a_finish_with_no_closing_asks_shows_no_block_at_all(ui, ui_page):
 
 def test_answering_on_the_banner_posts_to_the_one_answer_route(ui, ui_page):
     """No second poster: this surface uses the same `POST /api/questions/<qid>/answer` every
-    other one does, which is what keeps the answer shape from forking (`answerform.js`'s own
+    other one does, which is what keeps the answer shape from forking (`answer-form.js`'s own
     header says so).
     """
     _finished_run_with(ui, "uicd", "20261101-153000", {"closing_asks": [

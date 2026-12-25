@@ -174,7 +174,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
 
     from rsched.engine.observations import holds
 
-    static = (Path(__file__).resolve().parents[1] / "static" / "components"
+    static = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
               / "obs-text.js").read_text(encoding="utf-8")
     # the RENDERED prose, not the source's line breaks: `"a" + "b"` is one sentence to a
     # reader, and a pin keyed on where the author happened to wrap would fail on a reflow
@@ -187,7 +187,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
 
     engine = [holds._PROCEED, holds._PROCEED_REMINDER]
     for text, where in ([(t, "engine/observations/holds") for t in engine]
-                        + [(t, "static/obs-text.js") for t in console]):
+                        + [(t, "static/components/transcript/obs-text.js") for t in console]):
         low = text.lower()
         assert "runs it" not in low, where
         assert "runs this time" not in low, where

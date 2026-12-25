@@ -28,7 +28,7 @@ SEVERITY = frozenset({
 #: `unservable` this check was written to find.
 ALLOWLIST: dict[str, frozenset[str]] = {
     # A class that exists to be LOCATED, not painted: the browser suite selects on it.
-    # components/held-accept.js:12 says so in its own words — "the `.held-accept` hook exists
+    # views/routine/settings/held-accept.js:12 says so in its own words — "the `.held-accept` hook exists
     # for the tests, not as the place the meaning lives".
     "a DOM hook the browser suite selects on": frozenset({
         "activity-panel",    # tests/ui/test_activity_feed.py:26, test_activity_panel_moved.py:14
@@ -39,7 +39,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
         "fit-table",         # tests/ui/test_changes.py:193
         "gate-cell",         # tests/ui/test_gate_history.py:61
         "handback-card",     # tests/ui/test_handback_card.py — the card wears `ev subrun`
-        "held-accept",       # components/held-accept.js:12
+        "held-accept",       # views/routine/settings/held-accept.js:12
         "hist",              # tests/ui/test_flows.py:259 (`.file-row.hist`)
         "inbox",             # tests/ui/test_routine_page.py:30 (`.msg-item.inbox`)
         "ladder-set",        # tests/ui/test_ladder_settings.py:51
@@ -48,7 +48,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
         "oneshot-row",       # tests/ui/test_schedule_once.py:29
         "operator-flag",     # tests/ui/test_refusal_flag.py:163
         "runs-box",          # tests/ui/test_routine_page.py:270
-        "tab-pane",          # components/pagetabs.js — `[data-tab-pane]` shows or hides it
+        "tab-pane",          # components/ui/page-tabs.js — `[data-tab-pane]` shows or hides it
         "triggers-body",     # tests/ui/test_triggers.py:55
     }),
     # A bare flex/grid/table wrapper: its children are styled, it holds them in a row or a
@@ -104,7 +104,7 @@ def test_every_mounted_class_is_styled():
 
 def test_a_state_class_is_reachable_where_it_is_mounted():
     """Rule B: for a STATE word a rule somewhere is not enough. 0.399.2's bare `bad` was named
-    by `.test-result.bad`, which `ladderstrip.js` could never match — so a rung that broke and
+    by `.test-result.bad`, which `ladder-strip.js` could never match — so a rung that broke and
     a rung that declined to run rendered in the same ink."""
     s = survey()
     unreachable = {}

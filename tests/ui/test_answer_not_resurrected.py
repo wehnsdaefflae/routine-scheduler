@@ -52,7 +52,7 @@ def test_a_fresh_list_read_still_speaks_for_the_server(ui, ui_page):
     expect(card).to_contain_text("answered")
 
     marked = ui_page.evaluate("""async () => {
-      const m = await import('/static/questions-store.js');
+      const m = await import('/static/data/questions-store.js');
       m.markAnswered('q-gone', 'x');
       const snap = await m.loadQuestions();          // a read that begins AFTER the mark
       return snap.items.some((q) => q.qid === 'q-gone');
@@ -69,7 +69,7 @@ def test_an_intermediate_reply_is_not_marked_answered(ui, ui_page):
     expect(ui_page.locator(".question-item")).to_be_visible()
 
     mounted = ui_page.evaluate("""async () => {
-      const af = await import('/static/components/answerform.js');
+      const af = await import('/static/components/decisions/answer-form.js');
       const form = af.answerForm({ qid: 'q-color', question: 'x', options: [], mode: 'blocking' },
         { askBack: true, submitText: async () => ({ ok: true }) });
       document.body.appendChild(form.node);

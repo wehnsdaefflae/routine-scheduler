@@ -40,7 +40,7 @@ PANEL = "[data-surface-view]"
 
 # Where an in-page fix aims. Every config section is built through settingsSection's
 # { title, id } form, so `sec-permissions` is an address that outlives a retitled heading; an
-# ability card is addressed by the doc slug abilities.js stamps on it.
+# ability card is addressed by the doc slug abilities/panel.js stamps on it.
 SECRET_EXPOSURE = "#sec-secret-exposure"
 SCHEDULE = "#sec-schedule"
 MACHINES = "#sec-machines"
@@ -53,7 +53,7 @@ ABILITY = '.ability[data-ability="needs-shell"]'
 # than as "a control in the right region": a card holds several — `.ability select` counted
 # every one of them — so the day a second dial lands in that card, the assertion reds with a
 # message about the wrong control.
-SWITCH = f"{ABILITY} [data-switch-on]"      # abilities.js: the card's own switch
+SWITCH = f"{ABILITY} [data-switch-on]"      # abilities/panel.js: the card's own switch
 SCHED_FREQ = f"{SCHEDULE} + .panel div.row > select"          # the cadence select
 SCHED_CLEAR = f"{SCHEDULE} + .panel [data-clear-cron]"
 ACCEPT = ".accept-bar [data-accept]"           # the settings page's ONE save
@@ -219,7 +219,7 @@ def _orphan_row(entity: str) -> str:
 
 
 def _drop_control(page, entity: str):
-    """The button that switches that capability off. abilities.js stamps it ONLY where pressing
+    """The button that switches that capability off. abilities/panel.js stamps it ONLY where pressing
     it does something real, which is what makes its absence an assertable claim rather than a
     guess about markup.
     """
@@ -360,7 +360,7 @@ CASES = (
 
 def _console_fix_kinds() -> set[str]:
     """The kind vocabulary the console can render, read off the map that owns it."""
-    src = (_STATIC / "components" / "surface-view.js").read_text(encoding="utf-8")
+    src = (_STATIC / "views" / "routine" / "surface-view.js").read_text(encoding="utf-8")
     block = re.search(r"^const FIX = \{$(.+?)^\};$", src, re.DOTALL | re.MULTILINE)
     assert block, "surface-view.js no longer declares the FIX map as `const FIX = {` … `};`"
     kinds = set(re.findall(r"^  (\w+): \(", block.group(1), re.MULTILINE))

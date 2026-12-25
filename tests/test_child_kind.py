@@ -10,10 +10,11 @@ import json
 import pytest
 
 from action_parse import _parse_both_layers
+from rsched.core.actionkinds import KINDS
 from rsched.engine.actions import childfields
-from rsched.engine.actions.actions import KIND_FIELDS, validate_action
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.schema import kindprose
+from rsched.engine.actions.validate import KIND_FIELDS, validate_action
 
 RETIRED = ("spawn", "subtask", "subruns")
 

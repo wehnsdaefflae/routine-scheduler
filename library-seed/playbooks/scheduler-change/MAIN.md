@@ -8,7 +8,7 @@ tags:
 - release
 - deploy
 axis: the PROBLEM you bring varies; what stays fixed is this repo's loop — evidence from the live instance first, one worktree per change, red-first tests, the release gate, the one merge path, and a restart you approve
-updated: '2026-12-18'
+updated: '2026-12-25'
 setup:
   permissions:
   - shell
@@ -20,9 +20,9 @@ setup:
   - evidence-discipline
   - make-failure-visible
   - ask-policy
-  workdir: ~/git-repos/routine-scheduler
+  workdir: '{{checkout}}'
   fs_write_roots:
-  - ~/git-repos/routine-scheduler
+  - '{{checkout}}'
   - ~/routines/.control
   fs_read_roots:
   - ~/routines
@@ -31,12 +31,13 @@ setup:
   connections: {}
   note: >-
     This is the scheduler's own source, and the conversation can change it, gate it, merge it to
-    main, push it and restart the daemon that runs it. Shell is what makes that possible. The
-    checkout is the workdir and a write root. ~/routines/.control is writable because it holds
-    the restart sentinel. It is the daemon's control folder, so untick it if you will restart by
-    hand. Every routine's files are READ-only, for diagnosing from real records. Nothing here
-    can write a routine's config. The conversation asks you before it merges and again before
-    it restarts.
+    main, push it and restart the daemon that runs it. Shell is what makes that possible.
+    `{{checkout}}` is the workdir and a write root. ~/routines/.control is writable because it
+    holds the restart sentinel. It is the daemon's control folder, so untick it if you will
+    restart by hand. Every routine's files are READ-only, for diagnosing from real records. The
+    roots named here are the default homes; change them where this instance keeps its homes
+    elsewhere. Nothing here can write a routine's config. The conversation asks you before it
+    merges and again before it restarts.
 ---
 
 ## Parameters
@@ -46,6 +47,8 @@ setup:
 - `{{evidence}}` — where you saw it, if you know: a qid, a run id, a routine's slug or a page
   of the console. Default: the conversation finds it from `{{problem}}`.
 - `{{scope}}` — optional: what NOT to touch, or "only the UI" / "only the engine".
+- `{{checkout}}` — absolute path of the scheduler's source checkout, the one the daemon runs
+  from.
 
 ## Instructions
 
@@ -61,13 +64,14 @@ setup:
    over a guess: run the new check over the live records and report what it would have
    refused and what it lets through.
 3. **Read `CLAUDE.md` and the one `docs/` page for the subsystem**, then only the modules it
-   names. Note every ceiling the change will meet: the 350-line ratchet
+   names. Note every ceiling the change will meet: the file-size cap and its ratchet
    (`tests/size_ratchet.json`), the prompt budget (`tests/prompt_budget.json`), CLAUDE.md's
-   300-line cap, and the static export ratchet. A file at its ceiling needs the change paid for
+   own line cap, and the static export ratchet. A file at its ceiling needs the change paid for
    in the same file, or an extraction first.
 4. **Work in a worktree, never on main.** `git worktree add -b audit/<short-name>
-   .audit-wt/<short-name> main` from the checkout, and make every edit there. The main checkout
-   is shared with self-audit and scheduler-builder; leaving it dirty blocks their merges.
+   .audit-wt/<short-name> main` from `{{checkout}}`, and make every edit there. The main
+   checkout is shared with every other writer of this repo, the routines that maintain it
+   included; leaving it dirty blocks their merges.
 5. **Make the smallest change that fixes the cause**, within `{{scope}}` and in the conventions
    of the file you edit.
    Sweep the prose with it: docstrings, `docs/`, `docs/prompt-anatomy.md` for any string the
@@ -76,9 +80,9 @@ setup:
 6. **Pin it with a test that fails first.** Engine and web behaviour get a fast test, and
    anything a person sees on a page gets a browser test under `tests/ui/`. Run a selection
    through the release gate, which takes the shared gate lock for you (two concurrent gates
-   run this box out of memory), from the main checkout: `python3
-   deploy/gate/candidate_gate.py <worktree> tests --lock-wait 1500 -m "" <test files>`. Neuter the fix once and watch the
-   new test go red before you trust its green.
+   run the box out of memory), from the main checkout: `python3
+   deploy/gate/candidate_gate.py <worktree> tests --lock-wait 1500 -m "" <test files>`. Neuter
+   the fix once and watch the new test go red before you trust its green.
 7. **Run the strict gates on the whole tree:** `candidate_gate.py <worktree> quality` (ruff,
    mypy, the dead-code and size ratchets). Fix what they find; never add an ignore without its
    reason, and never raise a ratchet to make room.
@@ -105,6 +109,6 @@ setup:
   an `ask_user` with a `config_patch`.
 - When an earlier card you filed turns out wrong, file the corrected one with `supersedes`
   naming it. Never ask the operator to decline a card.
-- `main` moves under you: self-audit and scheduler-builder merge too. The merge script rebases
-  and says what the rebase owes; when it refuses, re-gate on the rebased bytes rather than
-  merging on an old verdict.
+- `main` moves under you: other writers merge too. The merge script rebases and says what the
+  rebase owes; when it refuses, re-gate on the rebased bytes rather than merging on an old
+  verdict.

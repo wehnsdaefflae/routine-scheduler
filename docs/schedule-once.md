@@ -4,9 +4,9 @@
 > `scheduling`-holder may target any routine, itself included). This document is
 > both the design rationale and the shipped design. Code: `src/rsched/scheduling/schedule_once.py`
 > (spool), `src/rsched/daemon/managers/schedule_once.py` (`OneShotManager`), the `schedule_run` action
-> (`engine/actions/actions.py` + `engine/actions/admin_handlers.py`), the `scheduling` permission
+> (`engine/actions/validate.py` + `engine/actions/outbound.py`), the `scheduling` permission
 > (`library-seed/permissions/scheduling.md`), the API (`web/routines/schedule.py`), the routine
-> page's *Schedule once* card (`static/components/schedule-once.js`) and the week strip's
+> page's *Schedule once* card (`static/views/routine/settings/schedule-once.js`) and the week strip's
 > one-shot points, with `tests/test_schedule_once.py` and `tests/ui/test_schedule_once.py`.
 > Where the shipped code departs from the original spec below, the text says what shipped.
 > Cross-refs: `docs/triggers.md` (event triggers), `src/rsched/config/schedule.py` (cron),
@@ -136,13 +136,13 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
 
 - **New gated action kind `schedule_run`.** Fields: `{target: <slug>, fire_at: <iso or
   relative like "+3d">, reason: <text>}`; a `cancel` variant by `{target, cancel: true, id?}`.
-  Wire in `actions.py` (KINDS, REQUIRED_FIELDS, KIND_EXAMPLES, validate: `is_slug(target)`,
+  Wire in `validate.py` (KINDS, REQUIRED_FIELDS, KIND_EXAMPLES, validate: `is_slug(target)`,
   `fire_at` parseable and in the future, non-empty `reason`).
 - **Gating.** Add `schedule_run` to `capabilities.GATED_KINDS`, sourced from a new conduct
   permission doc `library-seed/permissions/scheduling.md` whose
   `requires.actions: [schedule_run]` drives the activation cascade; add to
   `capabilities.DEFAULT_KIND_SOURCE`.
-- **Dispatch.** `engine/actions/actionroute.py` routes to `admin_handlers.handle_schedule_run`, which
+- **Dispatch.** `engine/actions/route.py` routes to `outbound.handle_schedule_run`, which
   resolves the target routine dir, writes the spool req atomically engine-side, and returns
   the created `id`; an unknown target gets the valid slugs and close matches back instead of a
   bare refusal. `cancel` removes the file. A CONVERSATION may target itself — the "remind me in
@@ -159,7 +159,7 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
 
 ## API + UI
 
-- **API** (web layer, sibling of `routines/schedule.py` / `api_hooks.py` — the web layer already
+- **API** (web layer, sibling of `routines/schedule.py` / `routines/webhooks.py` — the web layer already
   writes `.control/`):
   - `POST /api/routines/<slug>/schedule-once` `{fire_at, reason}` → writes a req (user/UI path).
   - `GET /api/routines/<slug>/schedule-once` → armed one-shots + fire ledger (a

@@ -80,11 +80,11 @@ def test_the_default_is_validated_like_the_other_pointers(tmp_path):
 def test_the_patch_surface_and_the_settings_route_carry_the_pointer():
     from rsched.settings import configflow
     from rsched.web.settings import router as settings_router
-    from rsched.web.settings.serverpatch import ServerPatch, _catalog_problem
+    from rsched.web.settings.server import ServerPatch, _pointer_problem
 
     assert {"system_uncensored_model", "system_uncensored_effort"} <= configflow.SERVER_PATCH_FIELDS
     assert set(ServerPatch.model_fields) == configflow.SERVER_PATCH_FIELDS
-    assert "not a catalog model" in _catalog_problem(_server(), {"system_uncensored_model": "X"})
+    assert "not a catalog model" in _pointer_problem(_server(), {"system_uncensored_model": "X"})
     mounted: set[str] = set()
     for inc in settings_router.routes:
         sub = getattr(inc, "original_router", None)

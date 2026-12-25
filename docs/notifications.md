@@ -27,7 +27,7 @@ Two of those fields are easy to confuse, and the page is organized by the second
 The Decisions page groups by **`class`**, so the top band is what is holding work up and the
 one below it is what merely shapes the next run — not by whose process happens to be parked.
 A `closing` ask of a run that has already **finished** rides that run's finish banner too, so it
-is answerable where the result is read (`static/components/closing-asks.js`).
+is answerable where the result is read (`static/components/decisions/closing-asks.js`).
 
 ## The channel: the web console, and only the web console
 
@@ -128,7 +128,7 @@ Two further consequences worth knowing:
 A browser holding the **routine** token renders most of the console — nearly every tab is a
 read — and fails on the first mutation, or on the first read the tier refuses (the settings
 surface, a routine's secret names, search). That 403 carries `WWW-Authenticate: Bearer
-error="insufficient_scope"`, on which `static/api.js` drops the token and re-opens the
+error="insufficient_scope"`, on which `static/data/api.js` drops the token and re-opens the
 gate; ordinary 403s (a protected template, the credentials dir, a denied path) omit the
 marker and are left alone.
 

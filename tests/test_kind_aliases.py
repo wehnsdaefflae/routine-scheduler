@@ -5,16 +5,12 @@ from __future__ import annotations
 import jsonschema
 import pytest
 
-from rsched.engine.actions.actions import (
-    BACKGROUNDABLE_KINDS,
-    KIND_FIELDS,
-    normalize_action,
-    validate_action,
-)
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.core.actionkinds import BACKGROUNDABLE_KINDS, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
+from rsched.engine.actions.validate import KIND_FIELDS, normalize_action, validate_action
 
 # ---- the contract the operator's answer names ---------------------------------------------
 

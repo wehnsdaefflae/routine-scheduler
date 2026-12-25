@@ -12,11 +12,13 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING
 
+from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
+
 from . import thenscript
-from .actions import ALWAYS_KINDS, KIND_FIELDS
-from .actionschema import ACTION_SCHEMA, KINDS
+from .actionschema import ACTION_SCHEMA
 from .kindaliases import ALIAS_KINDS
 from .sidefields import REMINDER_FIELDS, SIDE_FIELDS
+from .validate import KIND_FIELDS
 
 if TYPE_CHECKING:
     from rsched.permissions.grantpolicy import GrantPolicy

@@ -47,7 +47,7 @@ def _target(record: dict) -> str:
 
 def unruled(row: dict) -> bool:
     """Whether `row` is an answered patch nobody has ruled on — the Decisions page's UNAPPLIED
-    band, the same test as `unapplied` in `static/views/questions-taxonomy.js`.
+    band, the same test as `unapplied` in `static/components/decisions/taxonomy.js`.
 
     `APPLIED` is compared STRICTLY to False: an absent field means no verdict was recorded,
     which is not one that says "not applied".

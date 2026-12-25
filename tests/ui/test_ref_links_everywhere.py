@@ -13,7 +13,7 @@ from __future__ import annotations
 
 #: Two ids the index knows and two it does not, seeded through `ref-titles.__seed` — the browser
 #: suite's own seam for a renderer whose input is a fetch.
-SEED = """() => import('/static/ref-titles.js').then((m) => {
+SEED = """() => import('/static/data/ref-titles.js').then((m) => {
     m.__seed({
         'D306': 'conversation branches: a UI people can find and use',
         'D307b': 'playbooks reachable where a conversation ends',
@@ -24,12 +24,12 @@ SEED = """() => import('/static/ref-titles.js').then((m) => {
 
 
 def _render(page, fn: str, text: str):
-    """Render `text` as console PROSE — `components/prose.js`, the module that composes the
+    """Render `text` as console PROSE — `components/ui/prose.js`, the module that composes the
     markdown renderer with the item linker — and report what became a link.
     """
     return page.evaluate(
         """async ([fn, text]) => {
-            const prose = await import('/static/components/prose.js');
+            const prose = await import('/static/components/ui/prose.js');
             const node = prose[fn](text);
             document.body.append(node);
             return {
@@ -86,8 +86,8 @@ def test_prose_with_no_known_id_keeps_its_own_text_nodes(ui, ui_page):
     ui_page.evaluate(SEED)
     same = ui_page.evaluate(
         """async () => {
-            const md = await import('/static/md.js');
-            const refs = await import('/static/components/reflinks.js');
+            const md = await import('/static/lib/md.js');
+            const refs = await import('/static/components/ui/ref-links.js');
             // The SAME node before and after, which is the only way to see identity: an
             // equal-looking replacement passes every content assertion.
             const node = md.mdInline('The D1 grade and the F5 key are not items.');

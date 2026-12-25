@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.web import assetskew
+from rsched.web.system import skew
 from servers import authed_client, make_test_server
 
 BOOTED = "fab9f46 2026-10-19"      # what the process started with
@@ -19,14 +19,14 @@ def status_of(tmp_path, monkeypatch):
     """`/api/status` from an app that booted at the first stamp and now reads the second."""
     def _status(*stamps: str) -> dict:
         reads = list(stamps)
-        monkeypatch.setattr(assetskew, "read_stamp",
+        monkeypatch.setattr(skew, "read_stamp",
                             lambda _repo: reads.pop(0) if len(reads) > 1 else reads[0])
-        assetskew.forget_disk_stamp()
+        skew.forget_disk_stamp()
         with authed_client(make_test_server(tmp_path)) as c:
             return c.get("/api/status").json()
 
     yield _status
-    assetskew.forget_disk_stamp()
+    skew.forget_disk_stamp()
 
 
 def test_status_reports_the_live_checkout_stamp_beside_the_booted_one(status_of):
@@ -53,10 +53,10 @@ def test_an_unknown_stamp_is_never_reported_as_skew(status_of):
 
 
 def test_the_verdict_is_a_pure_comparison_of_the_two_stamps():
-    assert assetskew.stamps_skewed(BOOTED, MOVED) is True
-    assert assetskew.stamps_skewed(BOOTED, BOOTED) is False
-    assert assetskew.stamps_skewed("", MOVED) is False
-    assert assetskew.stamps_skewed(BOOTED, "") is False
+    assert skew.stamps_skewed(BOOTED, MOVED) is True
+    assert skew.stamps_skewed(BOOTED, BOOTED) is False
+    assert skew.stamps_skewed("", MOVED) is False
+    assert skew.stamps_skewed(BOOTED, "") is False
 
 
 def test_the_live_stamp_is_read_once_per_ttl_not_once_per_request(tmp_path, monkeypatch):
@@ -68,23 +68,23 @@ def test_the_live_stamp_is_read_once_per_ttl_not_once_per_request(tmp_path, monk
         reads.append(repo)
         return MOVED
 
-    monkeypatch.setattr(assetskew, "read_stamp", counted)
-    assetskew.forget_disk_stamp()
+    monkeypatch.setattr(skew, "read_stamp", counted)
+    skew.forget_disk_stamp()
     with authed_client(make_test_server(tmp_path)) as c:
         boot_reads = len(reads)                      # the boot stamp is one read, at boot
         for _ in range(5):
             assert c.get("/api/status").json()["disk_build"] == MOVED
         assert len(reads) == boot_reads + 1, f"5 polls cost {len(reads) - boot_reads} git reads"
 
-        assetskew.forget_disk_stamp()                # the TTL elapsing, deterministically
+        skew.forget_disk_stamp()                # the TTL elapsing, deterministically
         assert c.get("/api/status").json()["disk_build"] == MOVED
         assert len(reads) == boot_reads + 2
-    assetskew.forget_disk_stamp()
+    skew.forget_disk_stamp()
 
 
 def test_read_stamp_answers_empty_without_a_repo():
     """The one shape every caller must survive: no source repo configured at all."""
-    assert assetskew.read_stamp(None) == ""
+    assert skew.read_stamp(None) == ""
 
 
 # --- half B: the field the running process does not know ------------------------------------
@@ -106,10 +106,10 @@ def test_a_field_this_build_does_not_know_is_a_422_not_a_silent_discard(tmp_path
 
 def test_every_field_the_composer_sends_is_still_accepted(tmp_path):
     """The guard must refuse only what this build does not know. Every field
-    `static/views/conversations-new.js` appends is named here, so forbidding extras can never
+    `static/views/conversations/new.js` appends is named here, so forbidding extras can never
     start rejecting the console's own form — which would be a worse failure than the one fixed.
     """
-    from rsched.web.conversations.api_conversation_create import ComposerForm
+    from rsched.web.conversations.create import ComposerForm
 
     sent = {"text", "playbook", "model", "models", "efforts", "workdir", "fs_read_roots",
             "fs_write_roots", "max_turns", "max_total_turns", "max_wall_clock_min",

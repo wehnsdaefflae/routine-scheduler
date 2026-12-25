@@ -14,7 +14,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from helpers import tmp_server
-from rsched.web.diagnostics import api_traces, reqphases, slowsample
+from rsched.web.diagnostics import phases as spans
+from rsched.web.diagnostics import slow_requests
 
 
 def _scope(kind: str = "http") -> dict:
@@ -55,9 +56,9 @@ def test_the_three_spans_are_measured_and_add_up_to_the_total():
     async def app(s, r, snd):
         await _respond(s, r, snd, hold=0.02)
 
-    outer = reqphases.PhaseOuter(reqphases.PhaseInner(app))
+    outer = spans.PhaseOuter(spans.PhaseInner(app))
     asyncio.run(outer(scope, _noop_receive, sent))
-    phases = reqphases.phases_of(scope)
+    phases = spans.phases_of(scope)
     assert set(phases) >= {"pre_ms", "app_ms", "send_ms", "total_ms", "first_byte_ms"}
     assert phases["app_ms"] >= 15, phases
     assert phases["pre_ms"] + phases["app_ms"] + phases["send_ms"] == pytest.approx(
@@ -70,9 +71,9 @@ def test_a_slow_app_is_attributed_to_the_app_and_not_to_the_send():
     async def app(s, r, snd):
         await _respond(s, r, snd, hold=0.05)
 
-    asyncio.run(reqphases.PhaseOuter(reqphases.PhaseInner(app))(scope, _noop_receive, sent))
-    phases = reqphases.phases_of(scope)
-    assert reqphases.dominant(phases) == "app", phases
+    asyncio.run(spans.PhaseOuter(spans.PhaseInner(app))(scope, _noop_receive, sent))
+    phases = spans.phases_of(scope)
+    assert spans.dominant(phases) == "app", phases
     assert phases["send_ms"] < phases["app_ms"]
 
 
@@ -92,11 +93,11 @@ def test_a_slow_middleware_above_the_app_is_attributed_to_pre():
             await asyncio.sleep(0.05)
             await self.inner(s, r, snd)
 
-    stack = reqphases.PhaseOuter(SlowLayer(reqphases.PhaseInner(app)))
+    stack = spans.PhaseOuter(SlowLayer(spans.PhaseInner(app)))
     asyncio.run(stack(scope, _noop_receive, sent))
-    phases = reqphases.phases_of(scope)
+    phases = spans.phases_of(scope)
     assert phases["pre_ms"] >= 40, phases
-    assert reqphases.dominant(phases) == "pre", phases
+    assert spans.dominant(phases) == "pre", phases
 
 
 def test_a_slow_write_after_the_handler_is_attributed_to_send():
@@ -119,10 +120,10 @@ def test_a_slow_write_after_the_handler_is_attributed_to_send():
         async def __call__(self, s, r, snd):
             await self.inner(s, r, snd)
 
-    asyncio.run(reqphases.PhaseOuter(SendOnly(app))(scope, _noop_receive, sent))
-    stamps = scope[reqphases.KEY]
+    asyncio.run(spans.PhaseOuter(SendOnly(app))(scope, _noop_receive, sent))
+    stamps = scope[spans.KEY]
     assert stamps["last_byte"] - stamps["first_byte"] >= 0.04
-    assert reqphases.phases_of(scope)["first_byte_ms"] < reqphases.phases_of(scope)["total_ms"]
+    assert spans.phases_of(scope)["first_byte_ms"] < spans.phases_of(scope)["total_ms"]
 
 
 # ---- what it must never do --------------------------------------------------------------
@@ -138,36 +139,36 @@ def test_a_non_http_scope_is_passed_through_untimed(kind):
         seen["scope"] = s
         await snd({"type": "noop"})
 
-    asyncio.run(reqphases.PhaseOuter(reqphases.PhaseInner(app))(scope, _noop_receive, sent))
-    assert reqphases.KEY not in scope
+    asyncio.run(spans.PhaseOuter(spans.PhaseInner(app))(scope, _noop_receive, sent))
+    assert spans.KEY not in scope
     assert seen["scope"] is scope
     assert sent.messages == [{"type": "noop"}]
 
 
 def test_an_untimed_scope_reads_as_no_phases_rather_than_raising():
-    assert reqphases.phases_of({}) is None
-    assert reqphases.phases_of({reqphases.KEY: "not a dict"}) is None
-    assert reqphases.phases_of({reqphases.KEY: {}}) is None
-    assert reqphases.dominant(None) == ""
-    assert reqphases.dominant({}) == ""
+    assert spans.phases_of({}) is None
+    assert spans.phases_of({spans.KEY: "not a dict"}) is None
+    assert spans.phases_of({spans.KEY: {}}) is None
+    assert spans.dominant(None) == ""
+    assert spans.dominant({}) == ""
 
 
 def test_the_application_still_runs_when_a_stamp_cannot_be_written():
     """A timing instrument that can fail a request is worse than none: the stamp is best-effort
     and the response must be identical without it."""
     scope, sent = _scope(), Sent()
-    scope[reqphases.KEY] = {"entry": 0.0}
+    scope[spans.KEY] = {"entry": 0.0}
 
     class Unwritable(dict):
         def __setitem__(self, key, value):
             raise RuntimeError("no")
 
-    scope[reqphases.KEY] = Unwritable(entry=0.0)
+    scope[spans.KEY] = Unwritable(entry=0.0)
 
     async def app(s, r, snd):
         await _respond(s, r, snd)
 
-    asyncio.run(reqphases.PhaseInner(app)(scope, _noop_receive, sent))
+    asyncio.run(spans.PhaseInner(app)(scope, _noop_receive, sent))
     assert [m["type"] for m in sent.messages] == ["http.response.start", "http.response.body"]
 
 
@@ -180,8 +181,8 @@ def test_the_app_span_is_stamped_even_when_the_handler_raises():
         raise ValueError("boom")
 
     with pytest.raises(ValueError, match="boom"):
-        asyncio.run(reqphases.PhaseOuter(reqphases.PhaseInner(app))(scope, _noop_receive, sent))
-    assert "app_out" in scope[reqphases.KEY]
+        asyncio.run(spans.PhaseOuter(spans.PhaseInner(app))(scope, _noop_receive, sent))
+    assert "app_out" in scope[spans.KEY]
 
 
 def test_the_durable_row_names_the_dominant_span_and_the_three_numbers():
@@ -192,9 +193,9 @@ def test_the_durable_row_names_the_dominant_span_and_the_three_numbers():
     entry = {"path": "/api/health/blocked", "method": "GET", "seconds": 2.78, "in_flight": 0,
              "sample": "", "pre_ms": 2600.0, "app_ms": 30.0, "send_ms": 150.0,
              "dominant": "pre"}
-    with mock.patch.object(api_traces, "record_server_trace",
+    with mock.patch.object(slow_requests, "record_server_trace",
                            lambda server, **kw: recorded.append(kw)):
-        api_traces.record_slow_request(state, entry)
+        slow_requests.record_slow_request(state, entry)
     detail = recorded[0]["detail"]
     assert "mostly pre" in detail, detail
     for span in ("pre 2600.0ms", "app 30.0ms", "send 150.0ms"):
@@ -206,9 +207,9 @@ def test_the_added_clause_leaves_both_downstream_readers_matching():
     `in_flight (\\d+)`), and a row whose shape moved is a fold that silently drops rows."""
     recorded = []
     state = SimpleNamespace(slow_requests=collections.deque(), server=object())
-    with mock.patch.object(api_traces, "record_server_trace",
+    with mock.patch.object(slow_requests, "record_server_trace",
                            lambda server, **kw: recorded.append(kw)):
-        api_traces.record_slow_request(state, {
+        slow_requests.record_slow_request(state, {
             "path": "/api/items", "method": "GET", "seconds": 7.61, "in_flight": 3,
             "sample": "20261122-170000-001.json", "pre_ms": 10.0, "app_ms": 7500.0,
             "send_ms": 100.0, "dominant": "app"})
@@ -223,9 +224,9 @@ def test_a_row_with_no_phases_is_written_exactly_as_before():
     never stamped, must keep the old shape — the clause is additive or it is a migration."""
     recorded = []
     state = SimpleNamespace(slow_requests=collections.deque(), server=object())
-    with mock.patch.object(api_traces, "record_server_trace",
+    with mock.patch.object(slow_requests, "record_server_trace",
                            lambda server, **kw: recorded.append(kw)):
-        api_traces.record_slow_request(state, {
+        slow_requests.record_slow_request(state, {
             "path": "/api/status", "method": "GET", "seconds": 2.1, "in_flight": 0,
             "sample": "", "dominant": ""})
     assert recorded[0]["detail"] == "2100ms, GET, in_flight 0"
@@ -239,11 +240,11 @@ def test_the_span_a_basehttp_composer_can_see_is_the_app_span_not_the_pre_span(t
     (pre 0.1ms)`. The span to the first byte is what the composer can actually see."""
     app = FastAPI()
     app.state.server = tmp_server(tmp_path)
-    # `add_middleware` puts each new layer OUTSIDE the previous, so this is `web/app.py`'s
+    # `add_middleware` puts each new layer OUTSIDE the previous, so this is `web/middleware.py`'s
     # order: the phase layers bracket the stack and the row's composer sits outside them both.
-    app.add_middleware(reqphases.PhaseInner)
-    app.add_middleware(reqphases.PhaseOuter)
-    slowsample.install(app)
+    app.add_middleware(spans.PhaseInner)
+    app.add_middleware(spans.PhaseOuter)
+    slow_requests.install(app)
     app.state.slow_request_s = 0.05
 
     @app.get("/slow-handler")
@@ -252,7 +253,7 @@ def test_the_span_a_basehttp_composer_can_see_is_the_app_span_not_the_pre_span(t
         return {"ok": True}
 
     rows: list[dict] = []
-    with mock.patch.object(api_traces, "record_server_trace",
+    with mock.patch.object(slow_requests, "record_server_trace",
                            lambda server, **kw: rows.append(kw)), TestClient(app) as client:
         assert client.get("/slow-handler").status_code == 200
 
@@ -270,9 +271,9 @@ def test_a_span_too_small_to_explain_the_wait_names_nothing(tmp_path):
     caller measured. Three spans summing to a fraction of a millisecond cannot explain an
     11-second request, and the largest of them is still the largest."""
     phases = {"pre_ms": 0.2, "app_ms": 0.1, "send_ms": 0.0}
-    assert reqphases.dominant(phases) == "pre"             # no elapsed given: unchanged
-    assert reqphases.dominant(phases, 11_630.0) == ""      # cannot explain it: say nothing
-    assert reqphases.dominant({"pre_ms": 9_000.0}, 11_630.0) == "pre"
+    assert spans.dominant(phases) == "pre"             # no elapsed given: unchanged
+    assert spans.dominant(phases, 11_630.0) == ""      # cannot explain it: say nothing
+    assert spans.dominant({"pre_ms": 9_000.0}, 11_630.0) == "pre"
 
 
 def test_an_unattributed_row_still_carries_its_numbers(tmp_path):
@@ -280,9 +281,9 @@ def test_an_unattributed_row_still_carries_its_numbers(tmp_path):
     spans with the word is what made the false rows unfalsifiable."""
     recorded = []
     state = SimpleNamespace(slow_requests=collections.deque(), server=object())
-    with mock.patch.object(api_traces, "record_server_trace",
+    with mock.patch.object(slow_requests, "record_server_trace",
                            lambda server, **kw: recorded.append(kw)):
-        api_traces.record_slow_request(state, {
+        slow_requests.record_slow_request(state, {
             "path": "/api/questions", "method": "GET", "seconds": 11.63, "in_flight": 0,
             "sample": "", "pre_ms": 0.2, "app_ms": 0.1, "first_byte_ms": 11_629.0,
             "dominant": ""})
@@ -295,6 +296,6 @@ def test_an_unattributed_row_still_carries_its_numbers(tmp_path):
 def test_the_row_carries_no_query_string_or_header(tmp_path):
     """F906's own constraint is credential-free telemetry: the phases are numbers, and nothing
     here reads a header, a cookie or a query string."""
-    source = Path(reqphases.__file__).read_text(encoding="utf-8")
+    source = Path(spans.__file__).read_text(encoding="utf-8")
     for forbidden in ("query_string", "cookie", "authorization", 'scope["headers"]'):
-        assert forbidden not in source, f"reqphases reads {forbidden}"
+        assert forbidden not in source, f"phases reads {forbidden}"

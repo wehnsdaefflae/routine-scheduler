@@ -22,10 +22,9 @@ records in its own memory which one worked):
 - the server-side filter: read the live script, validate a new one, activate it;
 - a writing check for drafts that go out under the principal's name.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -42,8 +41,7 @@ from routine.params import (
     OUTBOX,      # dict       — where drafts wait for the principal and his approval rule (e.g. a draft left in place past one run is approved, a deleted draft is a veto)
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, ask_user,
                              report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -60,7 +58,7 @@ META = {
                    "reply service for a recurring kind of request), with drafts the principal "
                    "can veto before they go. Quiet days are the norm and a run gate can skip "
                    "them. Not for watching a mailbox only to report on it (watch-and-report).",
-    "version": 2,
+    "version": 3,
     "tags": ["mail", "correspondence", "filtering", "triage", "outbox"],
     "includes": ["write-as-the-principal", "correspondence", "audit-coverage", "change-scope"],
     "tools": None,          # None = every action kind the routine's capabilities allow
@@ -74,9 +72,7 @@ META = {
 #               arrived and state/gate.json carries nothing over.
 PHASES = ["bootstrap", "steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · send_approved — every draft this routine wrote that OUTBOX's rule counts as approved is "
     "sent and removed from the outbox by its recorded id, with the sent copy recorded in its "
@@ -206,15 +202,13 @@ def advance_thread(thread):
 
 
 def update_threads():
-    """Bring THREADS up to date: each thread's stage and message ids, and the one previous version
-    of the filter script that is kept (never one per run).
+    """Bring THREADS up to date: each thread's stage and its message ids.
 
-    Write these files with the file actions or the routine's own scripts — a state update the run
-    repeats the same way every time is one of those scripts; a write made through a shell command is
+    Keep the one previous version of the filter script, never one per run. Write state files with
+    the file actions or the routine's own scripts: a write made through a shell command is
     invisible to the checks that read the run's actions. A file under state/ is one a later run
     reads, under a stable name overwritten in place; anything only this run needed is deleted
-    before finishing. Machinery that failed or misled you and that you worked around goes to its
-    owner with `report`."""
+    before finishing."""
 
 
 def write_gate_state():

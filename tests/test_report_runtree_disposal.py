@@ -6,7 +6,7 @@ import pytest
 
 from helpers import run_context
 from rsched.config import ServerConfig
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.children import runtree
 from rsched.engine.observations.reports import report
 from runtree_builders import TS, _child_ctx, _loop

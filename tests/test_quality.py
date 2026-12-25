@@ -53,7 +53,7 @@ def test_vulture_clean():
 def test_uv_lock_matches_pyproject():
     """A dependency added to `pyproject.toml` and never re-locked installs NOTHING on the next
     container rebuild, because the rebuild syncs from `uv.lock`. 0.531.4 shipped
-    `websockets>=13` as a real dependency — `src/rsched/web/screens/api_screen_view.py` imports it at
+    `websockets>=13` as a real dependency — `src/rsched/web/screens/relay.py` imports it at
     module level — with the lock left at its previous resolution, so the committed tree declared
     a package no rebuilt environment would install; the live venv had it only from a hand
     install. Nothing in the suite compared the two, and neither gate stage reads the lock.

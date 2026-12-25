@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from rsched.engine.actions import actionroute, executor
+from rsched.engine.actions import executor, route
 from rsched.engine.observations import floor
 from rsched.engine.observations.render import format_observation
 
@@ -38,6 +38,6 @@ def _every_observation_renders() -> Iterator[None]:
     patch = pytest.MonkeyPatch()
     patch.setattr(floor, "defect_text", _raise_defect)
     patch.setattr(executor, "dispatch", _rendering(executor.dispatch))
-    patch.setattr(actionroute, "dispatch_action", _rendering(actionroute.dispatch_action))
+    patch.setattr(route, "dispatch_action", _rendering(route.dispatch_action))
     yield
     patch.undo()

@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from helpers import reminder
-from rsched.engine.actions.actionbrief import canon
+from rsched.engine.actions.canon import canon
 
 
 @pytest.mark.parametrize(("action", "line"), [

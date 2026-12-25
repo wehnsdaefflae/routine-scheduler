@@ -621,7 +621,7 @@ def test_artifact_row_shows_time_and_deletes(ui, ui_page):
     expect(row.locator(".art-time")).not_to_be_empty()
     row.hover()
     row.locator(".art-del").click()
-    # components/dialog.js, not window.confirm: no native dialog handler is installed here, so
+    # components/ui/dialog.js, not window.confirm: no native dialog handler is installed here, so
     # a call site falling back to confirm() would block the page and fail this test.
     confirm_modal(ui_page, "delete")
     expect(ui_page.locator(".art-item")).to_have_count(0)
@@ -722,7 +722,7 @@ def test_run_transcript_story_and_refer(ui, ui_page):
     expect(dividers.nth(1)).to_have_text("report")
     # a captured note renders as its own 📌 line inside the turn box
     expect(ui_page.locator(".turn .note")).to_contain_text("portal 1 needs the site: filter")
-    # a truncated util observation says where the full output was saved (util.fullOutput),
+    # a truncated util observation says where the full output was saved (lib/output-notes.js),
     # so a reader of the run knows the elided middle still exists on disk
     obs = ui_page.locator(".obs-collapse").first
     obs.locator("summary").click()
@@ -836,11 +836,11 @@ def test_typed_body_matches_attachment_dressed_injection(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/conversations")
     dressed = "what's KEY_VAR? do we need a share?\n\n[attached files]\n- attachments/x.png\n"
     got = ui_page.evaluate(
-        "d => import('/static/components/chat.js').then(m => m.typedBody(d))", dressed)
+        "d => import('/static/views/conversations/chat.js').then(m => m.typedBody(d))", dressed)
     assert got == "what's KEY_VAR? do we need a share?"
     # a plain message passes through unchanged (the pre-R473 equality case still holds)
     plain = ui_page.evaluate(
-        "d => import('/static/components/chat.js').then(m => m.typedBody(d))", "hi there ")
+        "d => import('/static/views/conversations/chat.js').then(m => m.typedBody(d))", "hi there ")
     assert plain == "hi there"
 
 
@@ -1309,9 +1309,9 @@ def test_settings_grouped_layout(ui, ui_page):
 
 
 def test_a_failed_endpoints_read_leaves_the_rest_of_settings_standing(ui, ui_page):
-    """Settings loads its sections in parallel, and settings-common.panelSection paints a failed
+    """Settings loads its sections in parallel, and common.panelSection paints a failed
     read INTO its own panel so one broken section cannot take the page down with it. The
-    endpoints section was the one fill not built that way: its rejection reached settings.js's
+    endpoints section was the one fill not built that way: its rejection reached settings/page.js's
     `await Promise.all(fills)`, and the router replaced the whole page — Secrets included, the
     section an operator repairing a broken endpoint needs — with "view failed to load"."""
     ui_page.route("**/api/settings/endpoints", lambda route: route.fulfill(
@@ -1599,7 +1599,7 @@ def test_global_stream_remints_ticket_on_reconnect(ui, ui_page, monkeypatch):
     routine states, decision badges, run toasts). A stream ticket opens ONE socket and every
     ticket is purged when the daemon restarts, so a reconnect that reused the old URL would be
     refused forever — the bus silent, the console frozen on stale routine states, the daemon
-    lamp stuck off (as it was when EventSource reconnected by itself). globalStream must own
+    lamp stuck off (as it was when EventSource reconnected by itself). data/bus.js must own
     the reconnect: mint a FRESH ticket and reopen under backoff. Here the server ends every bus
     stream the moment it opens, as a restart does, so only re-minting yields a second distinct
     ticket. Observed with a passive listener: a routed socket closed from its handler blocks

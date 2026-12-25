@@ -5,23 +5,23 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.config import DEFAULT_BUDGETS
-from rsched.web.conversations.api_conversation_create import _BUDGET_FIELDS, ComposerForm
+from rsched.web.conversations.create import BUDGET_FIELDS, ComposerForm
 from servers import authed_client, seeded_server
 
-_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-head.js"
-_NEW = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-new.js"
+_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "head.js"
+_NEW = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "new.js"
 
 
 def test_the_composer_carries_every_budget_the_loader_keeps():
-    """`_BUDGET_FIELDS` is what the composer may set, and the gap was that it listed four of the
+    """`BUDGET_FIELDS` is what the composer may set, and the gap was that it listed four of the
     six names `DEFAULT_BUDGETS` carries for a run's ceilings. The two per-RUN structural ones
     (`max_child_runs`, `max_child_depth`) are deliberately not composer fields — they bound a run
     tree, not a reply — so this asserts the two that were MISSING are present rather than
     asserting equality with a dict that holds more.
     """
-    assert "max_cost" in _BUDGET_FIELDS
-    assert "ask_timeout_min" in _BUDGET_FIELDS
-    for name in _BUDGET_FIELDS:
+    assert "max_cost" in BUDGET_FIELDS
+    assert "ask_timeout_min" in BUDGET_FIELDS
+    for name in BUDGET_FIELDS:
         assert name in DEFAULT_BUDGETS, f"{name} is not a budget the loader keeps"
 
 

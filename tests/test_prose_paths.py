@@ -9,7 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 #: The rootings this tree's prose uses for a relative path — repo root, the package, the
-#: package's own namespace (`engine/actions/actions.py`), `static` (`views/run.js`) and `tests`.
+#: package's own namespace (`engine/actions/validate.py`), `static` (`views/run/page.js`) and `tests`.
 ROOTS = ("", "src/rsched/", "src/", "static/", "tests/")
 
 #: A backticked path carrying a directory, in one of the namespaces this repo owns. Anchoring on
@@ -56,7 +56,8 @@ def test_every_path_a_source_docstring_names_exists() -> None:
     assert not missing, (
         f"{len(missing)} of {seen} path(s) cited in a source docstring do not exist:\n  "
         + "\n  ".join(missing))
-    assert seen > 100, (
+    # a floor, not a count: docstrings may get shorter; only a dead pattern finds next to none
+    assert seen > 40, (
         f"only {seen} citations found — the pattern has stopped matching this tree's prose, "
         "which would make this test pass by seeing nothing")
 
@@ -85,7 +86,7 @@ def test_the_checker_catches_a_path_that_does_not_exist() -> None:
     broken = "the console renders it (`static/components/notices.js`)."
     assert _citations(broken) == ["static/components/notices.js"]
     assert not _resolves("static/components/notices.js")
-    assert _resolves("static/components/skewbanner.js")      # what it should have said
-    assert _resolves("components/skewbanner.js")             # and via the `static/` rooting
-    assert _citations("see assetskew for the comparison") == []   # a bare module name is fine
+    assert _resolves("static/components/chrome/skew-banner.js")      # what it should have said
+    assert _resolves("components/chrome/skew-banner.js")             # and via the `static/` rooting
+    assert _citations("see skew for the comparison") == []   # a bare module name is fine
     assert _citations("`foo.py`") == []                           # no directory: ignored

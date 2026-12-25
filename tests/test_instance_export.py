@@ -4,9 +4,10 @@ credential the instance holds into the mirror library-sync pushes, wherever a ro
 
 from __future__ import annotations
 
-import importlib.util
+import json
 import os
-from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -15,8 +16,8 @@ from rsched.connections import store as oauth_store
 from rsched.redaction import marker
 from rsched.scheduling import triggers
 from rsched.secrets import store as secrets
+from seed_utils import load_seed_util
 
-SOURCE = Path(__file__).resolve().parents[1] / "util-seed/utils/instance-export/main.py"
 CONFIG = ('token: "console-token-abcdef"\nroutine_token: "routine-token-abcdef"\n'
           "endpoints:\n  nano:\n    kind: openai\n    api_key: nano-key-abcdef\n"
           "    key_var: NANO_GPT_API_KEY\n")
@@ -27,12 +28,7 @@ PEM = ("-----BEGIN OPENSSH PRIVATE KEY-----\n"
 
 @pytest.fixture(scope="module")
 def export():
-    spec = importlib.util.spec_from_file_location("instance_export", SOURCE)
-    assert spec is not None
-    assert spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_seed_util("instance-export")
 
 
 @pytest.fixture
@@ -83,7 +79,7 @@ def test_a_webhook_trigger_the_scheduler_made_never_reaches_the_mirror(export, i
 
 
 def test_a_copy_of_the_config_in_a_routines_state_is_withheld_and_pruned(export, instance):
-    """The incident: the copy an earlier export pushed is pruned from the tree, named with what
+    """The copy an earlier export pushed is pruned from the tree, named with what
     it carries and flagged as already mirrored — and no credential byte is left anywhere."""
     conf, home, dest = instance
     secrets.set_secret("NANO_GPT_API_KEY", "nano-key-abcdef")
@@ -135,16 +131,190 @@ def test_a_key_files_path_is_not_the_key(export, instance):
     assert (dest / "routines" / "demo" / "notes.md").is_file()
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file anyway")
-def test_a_store_it_cannot_read_refuses_the_whole_export(export, instance):
+@pytest.fixture
+def call(export, instance, monkeypatch, capsys):
+    """`gu instance-export` over `instance`, in-process: (exit code, stdout, stderr)."""
+    conf, home, dest = instance
+
+    def _call(*flags: str):
+        monkeypatch.setattr(sys, "argv", ["main.py", str(dest), "--routines-home", str(home),
+                                          "--config", str(conf / "config.yaml"), *flags])
+        return export.main(), *capsys.readouterr()
+    return _call
+
+
+def _tree(home, slug, files):
+    for rel, content in files.items():
+        path = home / slug / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+
+def _files(root):
+    return {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+
+
+# ---- what is mirrored -----------------------------------------------------------------------------
+
+
+def test_a_routine_is_mirrored_without_its_run_state_and_pruned_with_its_source(call, instance):
+    _, home, dest = instance
+    keep = ["routine.yaml", "main.md", "LEDGER.md", "stages/one.md", "state/phase.json"]
+    _tree(home, "demo", dict.fromkeys([*keep, "status.json", "runs/r1/transcript.jsonl",
+                                       "inbox/m.json", "questions/pending/q.json", "mnt/x"],
+                                      "content\n"))
+    _tree(home, ".control", {"restart.request": "{}"})
+    (home / "demo" / "link.md").symlink_to(home / "demo" / "main.md")
+    code, out, _ = call("--json")
+    first = json.loads(out)["routines"]
+    assert code == 0
+    assert _files(dest / "routines") == {f"demo/{rel}" for rel in keep}
+    assert first["exported"] == [{"slug": "demo", "copied": 5, "unchanged": 0}]
+    assert (first["slugs"], first["skipped"], first["errors"]) == (["demo"], [".control"], [])
+    (home / "demo" / "stages" / "one.md").unlink()
+    assert call()[1] == "exported 1 routines (1 stale files pruned); config sanitized\n"
+    assert not (dest / "routines" / "demo" / "stages").exists()
+    assert json.loads(call("--json")[1])["routines"]["exported"] == [
+        {"slug": "demo", "copied": 0, "unchanged": 4}]
+
+
+def test_a_routine_that_is_a_repo_is_seen_through_its_own_gitignore(call, instance):
+    _, home, dest = instance
+    _tree(home, "gitty", {"routine.yaml": "slug: gitty\n", ".gitignore": ".secrets/\n",
+                          ".secrets/key.pem": "PRIVATE\n", "runs/r1/x": "x"})
+    subprocess.run(["git", "init", "-q", str(home / "gitty")], check=True)
+    subprocess.run(["git", "-C", str(home / "gitty"), "add", "routine.yaml"], check=True)
+    assert call()[0] == 0
+    assert _files(dest / "routines") == {"gitty/routine.yaml", "gitty/.gitignore"}
+
+
+def test_an_oversize_file_is_named_and_an_earlier_copy_pruned(call, export, instance,
+                                                             monkeypatch):
+    _, home, dest = instance
+    monkeypatch.setattr(export, "MAX_FILE_BYTES", 10)
+    _tree(home, "demo", {"state/big.jsonl": "x" * 10, "state/ok.json": "x" * 9})
+    _tree(dest / "routines", "demo", {"state/big.jsonl": "old"})
+    assert json.loads(call("--json")[1])["routines"]["oversize"] == [
+        {"path": "demo/state/big.jsonl", "bytes": 10}]
+    assert _files(dest / "routines") == {"demo/state/ok.json"}
+    assert "; 1 oversize file(s) NOT mirrored: demo/state/big.jsonl" in call()[1]
+
+
+def test_the_config_is_mirrored_with_only_its_credentials_blanked(call, instance):
+    conf, _, dest = instance
+    (conf / "config.yaml").write_text(
+        CONFIG + '  local:\n    api_key: ""\nmodels:\n  big:\n    context_tokens: 200000\n'
+        "library:\n  remote: https://bot:url-pass-123@example.org/r.git\n", encoding="utf-8")
+    assert json.loads(call("--json")[1])["config"] == {"exported": True, "redacted_values": 4}
+    assert yaml.safe_load((dest / "config" / "config.yaml").read_text()) == {
+        "token": "REDACTED", "routine_token": "REDACTED",
+        "endpoints": {"nano": {"kind": "openai", "api_key": "REDACTED",
+                               "key_var": "NANO_GPT_API_KEY"}, "local": {"api_key": ""}},
+        "models": {"big": {"context_tokens": 200000}},
+        "library": {"remote": "https://bot:REDACTED@example.org/r.git"}}
+
+
+# ---- what is withheld -----------------------------------------------------------------------------
+
+
+def test_every_store_is_matched_and_only_the_names_are_told(call, instance):
+    conf, home, dest = instance
+    secrets.set_secret("AGENT_KEY", PEM)
+    secrets.set_secret("FTP_SOURCES", '{"box": {"host": "ftp.example.org", "pass": "ftp-pass-1"}}')
+    secrets.set_secret("SHORT_PASS", "hunter2")
+    secrets.set_routine_secret("demo", "OWN_TOKEN", "scoped-tok-1")
+    (conf / oauth_store.CONNECTIONS_FILE).write_text(
+        json.dumps({"google:me": {"refresh_token": "refresh-xyz", "label": "personal"}}))
+    _tree(home, "demo", {
+        "keys.jsonl": json.dumps({"key": PEM}), "ftp.json": '{"pass": "ftp-pass-1"}',
+        "scoped.txt": "scoped-tok-1", "LEDGER.md": "with refresh-xyz",
+        "routine.yaml": "name: [unclosed",
+        "plain.md": "hunter2 at ftp.example.org, personal, named AGENT_KEY"})
+    out = call("--json")[1]
+    assert {w["path"]: w["carries"] for w in json.loads(out)["routines"]["withheld"]} == {
+        "demo/keys.jsonl": ["secret AGENT_KEY"], "demo/ftp.json": ["secret FTP_SOURCES.box.pass"],
+        "demo/scoped.txt": ["routine demo's secret OWN_TOKEN"],
+        "demo/LEDGER.md": ["connection google:me.refresh_token"],
+        "demo/routine.yaml": ["an unparseable routine.yaml, whose credentials cannot be redacted"]}
+    assert _files(dest / "routines") == {"demo/plain.md"}
+    for value in ("ftp-pass-1", "scoped-tok-1", "refresh-xyz", PEM.splitlines()[1]):
+        assert value not in out + call()[1]
+
+
+def test_a_credential_that_already_left_is_told_to_be_rotated(call, instance):
+    _, home, dest = instance
+    _tree(home, "demo", {"notes.md": "console-token-abcdef"})
+    _tree(dest / "routines", "demo", {"notes.md": "console-token-abcdef"})
+    assert call()[1] == (
+        "exported 1 routines (1 stale files pruned); config sanitized; 1 file(s) WITHHELD, each "
+        "carrying a live credential: demo/notes.md (config token — ALREADY IN THE REPO: "
+        "rotate it)\n")
+
+
+def test_a_config_whose_key_hides_a_credential_is_not_mirrored(call, instance):
+    conf, _, dest = instance
+    assert call()[0] == 0
+    secrets.set_secret("STORE_KEY", "sk-store-abcdef")
+    (conf / "config.yaml").write_text(CONFIG + "notify:\n  channel: sk-store-abcdef\n")
+    assert call()[1].endswith("config NOT exported (it still carries a credential after "
+                              "redaction: secret STORE_KEY)\n")
+    assert not (dest / "config" / "config.yaml").exists()
+
+
+# ---- what it cannot read --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("text", "why"), [
+    (None, "refuses to mirror anything it cannot check"), ("- a list\n", "not a YAML mapping"),
+    ('token: "console-token-abcdef\n', "is not valid YAML")])
+def test_a_config_it_cannot_use_refuses_the_export_and_quotes_none_of_it(call, instance, text,
+                                                                        why):
+    conf, home, dest = instance
+    _tree(home, "demo", {"main.md": "recipe\n"})
+    (conf / "config.yaml").unlink()
+    if text is not None:
+        (conf / "config.yaml").write_text(text)
+    code, out, err = call()
+    assert (code, out) == (1, "") and err.startswith("error: ") and why in err
+    assert "console-token" not in err
+    assert not any(dest.iterdir())
+
+
+needs_modes = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 path anyway")
+
+
+@needs_modes
+def test_an_unreadable_part_of_a_routine_is_skipped_and_named(call, instance):
+    """A read fault never prunes the copy the mirror has, unless that copy carries a credential."""
+    _, home, dest = instance
+    _tree(home, "demo", {"main.md": "recipe\n", "a.md": "new", "b.md": "new", "shut/x": "x"})
+    _tree(dest / "routines", "demo", {"a.md": "old", "b.md": "console-token-abcdef"})
+    shut = [home / "demo" / name for name in ("a.md", "b.md", "shut")]
+    for path in shut:
+        path.chmod(0)
+    try:
+        code, out, _ = call("--json")
+    finally:
+        for path in shut:
+            path.chmod(0o700)
+    routines = json.loads(out)["routines"]
+    assert (code, len(routines["errors"])) == (0, 3)
+    assert _files(dest / "routines") == {"demo/main.md", "demo/a.md"}
+    assert routines["withheld"] == [
+        {"path": "demo/b.md", "carries": ["config token"], "was_mirrored": True}]
+
+
+@needs_modes
+@pytest.mark.parametrize("denied", [secrets.SECRETS_FILE, secrets.SCOPED_DIR])
+def test_a_store_it_cannot_read_refuses_the_whole_export(call, instance, denied):
     conf, home, dest = instance
     secrets.set_secret("ANY_TOKEN", "any-token-123")
-    (home / "demo").mkdir()
-    (home / "demo" / "main.md").write_text("recipe\n")
-    secrets.secrets_path().chmod(0o000)
+    secrets.set_routine_secret("demo", "OWN_TOKEN", "scoped-tok-1")
+    _tree(home, "demo", {"main.md": "recipe\n"})
+    (conf / denied).chmod(0)
     try:
-        with pytest.raises(PermissionError):
-            export.run(str(dest), str(home), str(conf / "config.yaml"))
+        code, out, err = call()
     finally:
-        secrets.secrets_path().chmod(0o600)
+        (conf / denied).chmod(0o700)
+    assert (code, out) == (1, "") and "Permission denied" in err
     assert not any(dest.iterdir()), "nothing may be written when a store cannot be read"

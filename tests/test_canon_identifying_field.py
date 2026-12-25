@@ -1,11 +1,11 @@
-"""`canon` must IDENTIFY the action, not just name its kind. `actionschema.canon` is the
+"""`canon` must IDENTIFY the action, not just name its kind. `canon.canon` is the
 documented MATCH TARGET: a consequence reminder's regex, a rule's relevance trigger and the
 `wrong_turn_detected` row's `action_line` specimen are all matched against — and shown as — this
 one string, so a kind whose identifying field is empty renders as the bare kind and every pattern
 tuned to see what the turn ADDRESSED matches nothing. Two kinds hit it in the live fleet, both
 because their identity lives in a field `BRIEF_FIELD` does not name: a BATCHED `ask_user` carries
 `questions`, not `question` (`brief_value` already stands a batch in through
-`properties.batch_brief`, and `canon` did not), and a `memory_read` SEARCH carries `args`,
+`canon._batch_brief`, and `canon` did not), and a `memory_read` SEARCH carries `args`,
 not `name`. Measured against the live reminder stores, four action-kind patterns could never fire
 on those turns: `^ask_user .*domain`, `^ask_user .*config_patch`, the global
 `^(ask_user|read_file path=stages/|finish)` and the global `^ask_user (?!.*options=)…`; a turn
@@ -19,7 +19,7 @@ and never a list repr — nobody should "fix" that twice.
 from __future__ import annotations
 
 from rsched.engine.actions import kindaliases
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 
 
 def test_a_batched_ask_user_is_identified_by_its_first_question() -> None:

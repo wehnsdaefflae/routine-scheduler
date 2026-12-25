@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.paths import atomic_write
-from rsched.engine.actions.authoring import anchor_edit
+from rsched.engine.actions.anchoredit import anchor_edit
 from rsched.engine.files import readwindow
 from rsched.engine.loop.run_context import RunContext, work_dir
 

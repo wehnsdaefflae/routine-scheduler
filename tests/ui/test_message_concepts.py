@@ -4,7 +4,7 @@ import json
 from playwright.sync_api import expect
 
 _FIXTURE = """async (actions) => {
-  const {createTranscript} = await import('/static/components/transcript.js');
+  const {createTranscript} = await import('/static/components/transcript/transcript.js');
   const box = document.createElement('div'); box.id = 'concepts'; document.body.append(box);
   const t = createTranscript(box, {isLive: () => true});
   let turn = 0;

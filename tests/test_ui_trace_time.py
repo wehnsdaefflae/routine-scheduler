@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from rsched.web.diagnostics.api_traces import MAX_TS_LAG_S, MAX_TS_LEAD_S, record_server_trace
+from rsched.web.diagnostics.trace_store import MAX_TS_LAG_S, MAX_TS_LEAD_S, record_server_trace
 from servers import authed_client, make_test_server
 
 

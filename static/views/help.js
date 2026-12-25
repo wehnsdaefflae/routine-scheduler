@@ -1,17 +1,17 @@
 // Help: the repository's hand-written guides (docs/*.md), rebuilt at daemon boot whenever they
-// changed (docs_build.py) and served as static, self-contained pages under /docs. A page is embedded in
+// changed (web/system/guides.py) and served as static, self-contained pages under /docs. A page is embedded in
 // an iframe: each is a complete HTML document, so the SPA's no-HTML-injection invariant holds.
 //
 // The list is an INDEX COLUMN, not a chip row. There are three dozen guides; as chips they
 // wrapped into a five-line wall above the reading frame, with no order a reader could see and
 // the frame pushed off the first screen. The column keeps the server's reading order
-// (docs_build.GUIDE_ORDER — orientation, then worked examples, then the contract docs, then
+// (guides.GUIDE_ORDER — orientation, then worked examples, then the contract docs, then
 // everything else alphabetically), so the order is defined in ONE place and this view does not
 // carry a second copy of it.
 
-import { api } from "/static/api.js";
-import { navigate } from "/static/router.js";
-import { el } from "/static/util.js";
+import { api } from "/static/data/api.js";
+import { navigate } from "/static/lib/router.js";
+import { el } from "/static/lib/util.js";
 
 export async function render(view, sub, query = {}) {
   // The running release lives here (and on the daemon lamp's tooltip), not on every page's rail.
@@ -73,7 +73,7 @@ export async function render(view, sub, query = {}) {
     el("div", { class: "help-main" },
       // The generated page is read INSIDE the console's frame, so it takes the CONSOLE's theme
       // and not the machine's: `?theme=` stamps `data-theme` in the guide shell exactly as
-      // index.html's pre-paint script does out here (docs_build.THEME_SCRIPT). Without it a
+      // index.html's pre-paint script does out here (guides.THEME_SCRIPT). Without it a
       // reader who chose light by hand got a dark rectangle inside a light shell, on the one
       // page whose job is explaining the console.
       el("iframe", { class: "help-frame", title: "documentation",

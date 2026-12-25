@@ -139,7 +139,7 @@ def test_a_routine_slug_is_not_reachable_through_the_conversation_route(conv, ma
 
 def test_the_clear_is_refused_to_the_routine_token(tmp_path):
     """A run must not be able to clear the denial the operator set ON it — that would make
-    every tombstone advisory. `app.ROUTINE_TOKEN_MUTATIONS` is empty, so no write is reachable
+    every tombstone advisory. `auth.ROUTINE_TOKEN_MUTATIONS` is empty, so no write is reachable
     with a run's token; pinned here because this route is the one a denied run would reach for.
     """
     server = _server(tmp_path, routine_token="routine-tok")
@@ -161,7 +161,7 @@ def test_the_clear_is_refused_to_the_routine_token(tmp_path):
 #
 # F783 (above) gave the operator the DENIALS. A `grants:` TRUE row — what a Decisions
 # `allow_forever` writes for the one class with no native switch, `secret:`
-# (entities.TRUE_ROW_CLASSES, web/grants_apply.apply_forever) — had no surface at all: the
+# (entities.TRUE_ROW_CLASSES, permissions/grants_apply.apply_forever) — had no surface at all: the
 # engine honours it for a conversation exactly as for a routine (engine/asks/exposure.secret_state
 # reads the row and the util call receives the value), while the console could neither show what
 # a thread had been granted nor take it back short of a hand edit of routine.yaml. The routine
@@ -258,7 +258,7 @@ def test_the_grants_half_is_unreachable_for_an_unknown_slug_or_a_routine(conv, m
 
 def test_the_withdrawal_is_refused_to_the_routine_token(tmp_path):
     """A run must not be able to withdraw its own grant either — every write on this router is
-    operator-only (`app.ROUTINE_TOKEN_MUTATIONS` is empty)."""
+    operator-only (`auth.ROUTINE_TOKEN_MUTATIONS` is empty)."""
     server = _server(tmp_path, routine_token="routine-tok")
     c_dir = _conversation(server, grants={"secret:NTFY_URL": True})
     with TestClient(create_app(server)) as c:

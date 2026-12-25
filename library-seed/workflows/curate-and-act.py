@@ -24,10 +24,9 @@ records in its own memory which one worked):
   principal), held only for the verbs the act needs;
 - a writing check for drafts that go out under the principal's name.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -43,8 +42,7 @@ from routine.params import (
     CHECKS,         # str        — the routine's own deterministic check script (interface checks over the tools it calls and the store's shape), at a path of its own — scripts/admit.py belongs to the run gate
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, child, wait,
                              view_image, ask_user, report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -63,9 +61,7 @@ META = {
                    "submits. Every fire is due, so no run gate. Not for a watch that only "
                    "reports (watch-and-report), nor for one project with a counterparty "
                    "(steward-a-project).",
-    # v3 (2026-10-28): the Steward hub is retired — no published board. The ranked corpus is in
-    # each run's two-part finish summary and the principal's picks and sign-offs are asked.
-    "version": 4,
+    "version": 5,
     "tags": ["radar", "corpus", "decisions", "verification", "applications", "sign-off"],
     "includes": ["audit-coverage", "feedback-loop", "interface-craft", "write-as-the-principal",
                  "correspondence", "verify-independently"],
@@ -79,9 +75,7 @@ META = {
 #               verification queue is standing, so every fire has work.
 PHASES = ["bootstrap", "steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · drain_decisions — every answer to an earlier ask since the last drain is applied to "
     "its record",
@@ -163,9 +157,9 @@ def main():
 def orient():
     """Read the state digest and memory's tool notes before any channel is read.
 
-    The digest carries the phase, the last result and any messages or answers;
-    a residual the last run handed over (a log to drain before any send, a channel to re-check)
-    is this run's first work. Memory holds which tool serves each channel, the store and the act."""
+    The digest carries the phase, the last result and any messages or answers; a residual the
+    last run handed over (a log to drain before any send, a channel to re-check) is this run's
+    first work. Memory holds which tool serves each channel, the store and the act."""
 
 
 def bootstrap():
@@ -201,8 +195,8 @@ def read_channels():
 
     Each listing splits into new, re-seen and expired. A channel behind a login checks its login
     first; a failed login is named in the summary, and asked as a decision when only the principal
-can restore it. A
-    channel that could not be read is a gap, never an empty result. Return the new candidates."""
+    can restore it. A channel that could not be read is a gap, never an empty result. Return the
+    new candidates."""
 
 
 def nothing_due(decisions, candidates):
@@ -302,10 +296,7 @@ def summarize():
 def tidy_state():
     """Leave state/ and scripts/ lean.
 
-    Write every state file with the file actions or the routine's own scripts — a state update
-    the run repeats the same way every time is one of those scripts; a write made through a
-    shell command is invisible to the checks that read the run's actions. A file under state/
-    is one a later run reads, under a stable name overwritten in place; a script is named for the
-    step it performs and reused; anything only this run needed is deleted
-    before finishing. Machinery that failed or misled you and that you worked around goes to
-    its owner with `report`."""
+    Write state files with the file actions or the routine's own scripts: a write made through a
+    shell command is invisible to the checks that read the run's actions. A file under state/ is
+    one a later run reads, under a stable name overwritten in place; a script is named for the
+    step it performs and reused; anything only this run needed is deleted before finishing."""

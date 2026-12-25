@@ -62,7 +62,7 @@ def test_the_link_a_transcript_prints_reaches_the_row(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     href = ui_page.evaluate("""async () => {
-      const {reminderLink} = await import('/static/components/conceptlinks.js');
+      const {reminderLink} = await import('/static/components/transcript/concept-links.js');
       const a = reminderLink('rem-29', 'uir');
       a.id = 'probe';
       document.getElementById('view').append(a);

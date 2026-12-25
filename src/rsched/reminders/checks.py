@@ -11,6 +11,9 @@ import re
 
 import regex
 
+from rsched.core.actionkinds import BRIEF_FIELD, LIST_KINDS, MODAL_KINDS
+from rsched.core.actionkinds import KINDS as ACTION_KINDS
+
 from .store import DEFAULT_KIND, KINDS, REACHES
 
 MAX_REGEX_CHARS = 200
@@ -63,9 +66,6 @@ def canon_problem(pattern: str) -> str | None:
     Only the LITERAL lead is judged: the text after `^` up to where the pattern turns to regex
     syntax. A pattern that opens with a group, a class or a wildcard is the author's to aim.
     """
-    # deferred: the action schema imports this module for its field caps
-    from rsched.engine.actions.actionschema import KINDS as ACTION_KINDS
-
     if not pattern.startswith("^"):
         return None
     lead = _literal(pattern[1:])
@@ -107,9 +107,6 @@ def _field_form(kind: str, rest: str) -> str | None:
     """After `<kind>`, the literal text must be on its way to ` <field>=`; a kind with no
     identifying field renders as its bare name, so nothing may follow it.
     """
-    # deferred: the action schema imports this module for its field caps
-    from rsched.engine.actions.actionschema import BRIEF_FIELD, LIST_KINDS
-
     fields = ("path", "paths") if kind in LIST_KINDS else (BRIEF_FIELD.get(kind, ""),)
     if not fields[0]:
         return (None if not rest else
@@ -122,9 +119,6 @@ def _field_form(kind: str, rest: str) -> str | None:
 
 def _mode_tail(kind: str) -> str:
     """` mode=<form>` for a kind whose canonical line names its write form, else ""."""
-    # deferred: the action schema imports this module for its field caps
-    from rsched.engine.actions.actionbrief import MODAL_KINDS
-
     if kind not in MODAL_KINDS:
         return ""
     return " mode=replace|edit|delete" + ("|install" if kind == "write_util" else "")

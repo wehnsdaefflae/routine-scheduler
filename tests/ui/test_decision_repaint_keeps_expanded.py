@@ -20,7 +20,7 @@ BUS_TICK = """
 #: than inferred from what survived a repaint.
 WATCH = """
   async (which) => {
-    const store = await import("/static/questions-store.js");
+    const store = await import("/static/data/questions-store.js");
     window.__painted = 0;
     window.__un = store.subscribeQuestions(() => { window.__painted += 1; });
     if (which === "explicit") await store.loadQuestions().catch(() => {});

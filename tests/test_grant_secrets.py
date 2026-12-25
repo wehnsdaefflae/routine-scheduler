@@ -55,7 +55,7 @@ def test_a_util_grant_carries_the_secrets_that_util_declares(tmp_path):
     assert exposure.carried(ctx, "probe") == ["PROBE_TOKEN"]
     ids, question = exposure.widen(ctx, ["util:probe"], "May I call probe?")
     assert ids == ["util:probe", "secret:PROBE_TOKEN"]
-    # the Decisions card renders the question's PROSE, not the entity ids (answerform.js reads
+    # the Decisions card renders the question's PROSE, not the entity ids (answer-form.js reads
     # `q.request` only to pick the buttons) — so a click that exposes a credential says so
     assert "PROBE_TOKEN" in question and "May I call probe?" in question
 
@@ -162,7 +162,7 @@ def _ask_loop(tmp_path: Path, home: Path, *, slug: str = "granted") -> SimpleNam
 
 def test_the_filed_record_carries_both_ids_so_one_decision_covers_the_capability(tmp_path):
     """THE DEFECT, at the seam the operator answers: the durable record's `request` ids are
-    what `web/grants_apply.apply_forever` writes and what `engine/asks/grantoverlay._seed` seeds, so a
+    what `permissions/grants_apply.apply_forever` writes and what `engine/asks/grantoverlay._seed` seeds, so a
     record naming only `util:probe` is a grant that leaves the util half-usable."""
     secrets.set_secret("PROBE_TOKEN", "t")
     home = _lib(tmp_path, probe=_util(declares="PROBE_TOKEN"))

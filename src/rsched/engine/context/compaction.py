@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 
 from rsched.endpoints.window import window_ceiling_tokens
-from rsched.engine.actions.actionschema import brief_value
+from rsched.engine.actions.canon import brief_value
 
 #: The share of the window a prompt may fill before it is compacted.
 COMPACT_AT_FRACTION = 0.6

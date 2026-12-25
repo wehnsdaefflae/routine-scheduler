@@ -2,10 +2,10 @@
 
 The turn that starts a call returns at once with a handle; the real observation is appended at a
 later turn boundary, tagged with it. Only a read or a fetch may be backgrounded
-(`actions.BACKGROUNDABLE_KINDS`): its only effect is its observation, so no later action can
-read state it has not written yet. Every call-time gate has run on the STARTING turn — a thread
-cannot ask anyone anything, so the flag defers the work, never the decision. Every record is an
-`observation` event carrying `background` and `handle`.
+(`core.actionkinds.BACKGROUNDABLE_KINDS`): its only effect is its observation, so no later action
+can read state it has not written yet. Every call-time gate has run on the STARTING turn — a
+thread cannot ask anyone anything, so the flag defers the work, never the decision. Every record
+is an `observation` event carrying `background` and `handle`.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from rsched.endpoints import instrument
-from rsched.engine.actions import executor
-from rsched.engine.actions.actionschema import brief_value
+from rsched.engine.actions import executor, scriptcall
+from rsched.engine.actions.canon import brief_value
 from rsched.engine.files import mediaops
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.render import live_observation
@@ -70,12 +70,12 @@ class Pending:
 
 def runner(kind: str) -> Callable[[dict, Any], dict]:
     """The callable that executes `kind`: the thread's here, and the foreground's behind its
-    secret gate (`actionroute._route`), so the two paths cannot pick different ones.
+    secret gate (`route._route`), so the two paths cannot pick different ones.
 
     `script` is absent from `executor.DISPATCH` on purpose, because its secret gate must run
     first, so its handler is named here.
     """
-    return executor.do_script if kind == "script" else executor.dispatch
+    return scriptcall.do_script if kind == "script" else executor.dispatch
 
 
 def configure(loop: EngineLoop) -> None:
@@ -110,7 +110,7 @@ class BackgroundCalls:
             try:
                 call.result = dispatch(flagless, thread_ctx) or {}
             except Exception as exc:
-                # worded as `actionroute.dispatch_action` words a synchronous one
+                # worded as `route.dispatch_action` words a synchronous one
                 call.result = {
                     "kind": kind, "engine_error": True,
                     "error": f"{type(exc).__name__}: {exc} — raised by the handler while running "

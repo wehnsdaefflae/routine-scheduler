@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rsched.endpoints.base import EndpointError
-from rsched.engine.actions import actionroute, chain, eventmarks, sidefields
-from rsched.engine.actions.actionschema import brief_value
+from rsched.engine.actions import chain, eventmarks, route, sidefields
+from rsched.engine.actions.canon import brief_value
 from rsched.engine.actions.replyactions import unexecuted_note, unexecuted_row
 from rsched.engine.assists import assist
 from rsched.engine.assists.state import AssistState
@@ -292,7 +292,7 @@ class EngineLoop:
         rebuilds its once-only guards from it (guardscope.py).
         """
         ctx = self.ctx
-        obs = hold.before_dispatch(self, action) or actionroute.dispatch_checked(self, action, ctx)
+        obs = hold.before_dispatch(self, action) or route.dispatch_checked(self, action, ctx)
         # Whether the rest of this reply still runs, and the actions that did NOT — stored on
         # this observation so a resumed leg replays the same words.
         obs = {**obs, **chain.stop_fields(self, obs)}

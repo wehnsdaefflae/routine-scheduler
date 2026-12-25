@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.web.diagnostics.api_traces import KINDS, record_server_trace
+from rsched.web.diagnostics.trace_store import record_server_trace
+from rsched.web.diagnostics.traces import KINDS
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 
@@ -37,7 +38,7 @@ def test_every_emitted_kind_is_accepted_by_the_store():
     """The defect itself: an emitter the allowlist never gained drops its rows in silence."""
     orphans = sorted(_emitted_kinds() - set(KINDS))
     assert not orphans, (
-        "static/ emits trace kinds that api_traces.KINDS rejects, so every one of those rows is "
+        "static/ emits trace kinds that traces.KINDS rejects, so every one of those rows is "
         f"discarded at ingestion with a 200: {orphans}. Add them to KINDS, or delete the dead "
         "emitter — an emitter whose rows are dropped is worse than no emitter, because the "
         "store looks like evidence that the thing never happened.")

@@ -294,7 +294,7 @@ user-facing here.
   `library/` (the documents routines are built from), `lint/` (their checks), `authoring/`
   (scaffolding a routine, drafting a pattern)
 - `static/` — no-build vanilla-JS frontend; `docs/` — hand-written guides, rendered into
-  the Help tab (`docs_build.py`, at boot, from the checkout named by Settings → Source)
+  the Help tab (`web/system/guides.py`, at boot, from the checkout named by Settings → Source)
 - `library-seed/` + `util-seed/` — seeded to `~/.local/share/routine-scheduler-libraries`,
   ONE git repo holding `workflows/`, `rules/`, `permissions/`, `playbooks/`, `patterns/`,
   `reminders/` and `utils/` (with the `gu` dispatcher at the root — tracked as `util-seed/gu`, since it is what every `util` call

@@ -1,4 +1,4 @@
-"""The run rail's SCRIPTS section (components/runscripts.js)."""
+"""The run rail's SCRIPTS section (components/rail/scripts.js)."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def test_the_run_page_names_the_routines_scripts(ui, ui_page):
 
 def test_each_script_is_its_own_block_from_the_stylesheet(ui, ui_page):
     """The rendered-look claim, pinned where a class can be checked. The jobs card's hairline
-    (static/rail.css, F646) keyed only on `[data-run-job]`, so scripts reusing `.runjob` would
+    (static/styles/rail.css, F646) keyed only on `[data-run-job]`, so scripts reusing `.runjob` would
     read as one run-on paragraph — the exact defect that rule was added for."""
     (ui.routine_dir("uir") / "scripts" / "tidy_up.py").write_text(SECOND, encoding="utf-8")
     ui.seed_run("uir", TS, "finished", summary="done")

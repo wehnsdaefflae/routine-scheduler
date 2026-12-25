@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 def field_problems(action: dict, grants: GrantPolicy | None) -> list[str]:
-    """Semantic checks for the two side fields (`actions.validate_action`).
+    """Semantic checks for the two side fields (`validate.validate_action`).
 
     The capability check lives here, not in `GrantPolicy.deny`'s kind gate, because these
     fields ride EVERY kind, including the always-available ones that gate skips.

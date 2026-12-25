@@ -1,28 +1,10 @@
 """A util's MODEL SPEND, booked against the run that called it.
 
-D288 step 1. The operator's resolution was *"Convert fully"*: `llm` and `decide` stop being
-action kinds and one util carries both capabilities. Removing them is cheap; removing them
-WITHOUT this is a regression dressed as a cleanup, because the retired handlers each called
-`ctx.add_usage(...)` and a util call books NOTHING. Convert
-the actions away as things stand and every token a run spends on inference disappears from its
-own meter, from the usage stream, and from the per-routine cost the operator reads.
-
-HOW IT TRAVELS: the engine hands the util a SINK PATH in the environment — through the same
-`extra_secrets` channel `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` already ride
-(`exec_env._extra_secrets`), so the util RUNNER needs no parameter of its own. A util that made
-model calls appends one JSON object per call to that file. The engine reads it after the call and
-folds what it finds through `ctx.add_usage`, which is the single writer of a run's usage and
-already handles the background-thread parking D167 requires. A util that makes no model call
-writes nothing and the file never exists, which is the overwhelming majority of calls.
-
-WHY A FILE AND NOT STDOUT: stdout is the util's ANSWER, and only some invocations are `--json`.
-Parsing spend out of prose would make a util's output format part of the accounting contract —
-so a `--json`-less call would silently book nothing, which is exactly today's bug with extra
-steps. The sink is out of band, so every call form reports the same way.
-
-IT NEVER FAILS A CALL. A missing, empty, unparseable or hostile sink books nothing and raises
-nothing: a util's accounting must not be able to take down the util's work. The cost of a
-dropped reading is one unbooked call; the cost of a raise here is the run.
+A util call books nothing by itself, so the engine hands the util a SINK PATH in its
+environment; a util that made model calls appends one JSON object per call there, and the
+engine folds what it finds through `ctx.add_usage`, the single writer of a run's usage. A file
+and not stdout: stdout is the util's ANSWER, and the sink is out of band so every call form
+reports the same way. It NEVER fails a call — a missing or hostile sink books nothing.
 """
 
 from __future__ import annotations
@@ -37,7 +19,7 @@ from pathlib import Path
 SINK_VAR = "RSCHED_USAGE_SINK"
 
 #: the keys a reading may carry, mapped to the usage shape the run's meter folds (`fold_usage`).
-#: Both spellings are accepted because both are already in the house: the engine's own
+#: Both spellings are accepted because both are in the house: the engine's own
 #: `Completion.usage` uses `in`/`out`, and an OpenAI-compatible provider answers
 #: `prompt_tokens`/`completion_tokens`, which is what a util has in hand.
 _FIELDS: dict[str, str] = {
@@ -72,15 +54,14 @@ def run_and_book(ctx: object, run: Callable[..., tuple[int, str, str]], /,
                  **kwargs: object) -> tuple[int, str, str]:
     """Run one util through `run` with a spend sink, and BOOK what it bought against `ctx`.
 
-    One responsibility — the call and its accounting are inseparable: a sink nobody collects is
-    worse than none, because it reads like the spend is handled. `do_util` holds it rather than
-    inlining it because that function is already at its branch ceiling, and a caller cannot
-    forget the booking half if the two cannot be called apart.
+    The call and its accounting are inseparable: a sink nobody collects is worse than none,
+    because it reads like the spend is handled, so a caller cannot run one half without the
+    other.
 
-    THE SINK TRAVELS AS AN ENGINE-INJECTED ENV VALUE, through `extra_secrets` — the same channel
-    `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` already ride (`exec_env._extra_secrets`), which
-    reaches every util unconditionally and under the declared-only gate's own merge. So the util
-    RUNNER needs no parameter of its own.
+    THE SINK TRAVELS AS AN ENGINE-INJECTED ENV VALUE, through `extra_secrets` — the channel
+    `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` ride (`exec_env.extra_secrets`), which reaches every
+    util unconditionally and under the declared-only gate's own merge. So the util RUNNER needs
+    no parameter of its own.
 
     `ctx.add_usage` is read with `getattr` and FAILS OPEN: this path runs for every util call and
     some callers hand in a CONTEXT STAND-IN carrying only what their own subject needs. An

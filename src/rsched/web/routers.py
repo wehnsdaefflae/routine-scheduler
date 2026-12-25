@@ -1,141 +1,91 @@
-"""Which API routers the app mounts, and in what ORDER.
+"""Which API routers the app mounts, and in what ORDER: a path with a `{param}` segment matches a
+literal sibling registered after it, so a router carrying literal sub-paths goes first.
 
-Router order is load-bearing and is why this is worth reading rather than skimming: a path with
-a `{param}` segment will match a sibling literal route registered after it, so the modules
-carrying literal sub-paths go first. The deliberately unauthenticated routers (webhook ingest,
-the OAuth callback, the screen relays' websocket half) are mounted apart from the bearer-guarded
-set so each exemption is visible rather than a missing argument.
-
-Its own module since 2026-11-09: it had grown `appwiring.py` to the size bar, and new routes were
-being registered by merging lines to fit rather than where they belong.
+The unauthenticated routers are mounted apart from the guarded set, so each exemption is visible
+rather than a missing argument.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from fastapi import FastAPI
+from fastapi.params import Depends
+
+from . import conversations, questions, settings, system
+from .diagnostics import traces
+from .fleet import (
+    api_audit,
+    api_changes,
+    api_health,
+    api_hook_activity,
+    api_items,
+    api_judge_evals,
+    api_lanes,
+    api_search,
+    api_stats,
+)
+from .library import documents, impact, overview, workflows
+from .library import playbooks as library_playbooks
+from .pending import proposals, recipe_revision
+from .routines import (
+    cards,
+    detail,
+    finishline,
+    gate,
+    jobs,
+    lifecycle,
+    patch,
+    patterns,
+    recipe,
+    reminders,
+    schedule,
+    webhooks,
+)
+from .routines import files as routine_files
+from .routines import messages as routine_messages
+from .routines import secrets as own_secrets
+from .routines import settings as routine_settings
+from .runs import control as run_control
+from .runs import files as run_files
+from .runs import finished as finished_runs
+from .runs import messages as run_messages
+from .runs import reads as run_reads
+from .screens import relay
+
+#: The routers under `/api` that require the bearer, in mounting order.
+GUARDED = (
+    system,
+    cards, detail, recipe, jobs, lifecycle, reminders, patch, routine_files, own_secrets,
+    routine_settings, patterns, gate,
+    conversations,
+    run_reads, run_files, run_messages, run_control, finished_runs,
+    schedule, api_stats, api_changes, api_health, finishline, api_judge_evals, api_hook_activity,
+    questions, api_audit, api_items, routine_messages, recipe_revision, proposals,
+    traces, settings,
+    overview, documents, impact, workflows, library_playbooks,
+    api_lanes, api_search,
+)
 
 
-def include_api_routers(app: FastAPI, deps: list) -> None:
-    from . import api_hooks, questions, settings
-    from .conversations import (
-        api_background,
-        api_branches,
-        api_conversation_config,
-        api_conversation_create,
-        api_conversation_grants,
-        api_conversation_playbooks,
-        api_conversations,
-        api_refusal_flag,
-    )
-    from .diagnostics import api_traces
-    from .fleet import (
-        api_audit,
-        api_changes,
-        api_health,
-        api_hook_activity,
-        api_items,
-        api_judge_evals,
-        api_lanes,
-        api_search,
-        api_stats,
-    )
-    from .library import api_playbooks, api_workflows
-    from .pending import api_pending, api_recipe_revision
-    from .routines import (
-        cards,
-        detail,
-        files,
-        finishline,
-        gate,
-        jobs,
-        lifecycle,
-        messages,
-        patch,
-        patterns,
-        recipe,
-        reminders,
-        schedule,
-    )
-    from .routines import secrets as own_secrets
-    from .routines import settings as routine_settings
-    from .runs import api_run_claims, api_run_control, api_run_undo, api_runs
-    from .system import (
-        api_credential_names,
-        api_credential_screen,
-        api_debug,
-        api_desktops,
-        api_fs,
-        api_llm_tasks,
-        api_push,
-    )
-
-    for module in (api_push,
-                   cards, detail, recipe, jobs, lifecycle, reminders, patch,
-                   files, own_secrets, routine_settings, patterns, gate,
-                   api_conversation_create,   # before api_conversations: its
-                   # /conversations/defaults must be matched before /{slug}
-                   api_conversations,
-                   api_conversation_config,
-                   api_conversation_playbooks,
-                   api_conversation_grants,   # F783 + D216: a conversation's `grants:` rows —
-                   # the deny tombstones, the grants it holds, and (part a) the shared-store
-                   # exposure dial; only the routine page had any of the three
-                   api_background, api_branches, api_desktops, api_runs,
-                   api_run_control, api_run_undo,   # D269's ⤺ lives apart: undoing a FINISHED
-                   # run's work is not steering a live one, and api_run_control is at its bar
-                   api_refusal_flag,
-                   api_run_claims,   # /runs/{id}/claims — the execution-claim audit the run
-                   # page's panel reads. A literal suffix, so its position shadows nothing; it
-                   # is its own module because api_runs is at the house size bar and the read
-                   # parses the whole transcript, which the detail poll should not pay for
-                   schedule, api_stats, api_changes, api_health, finishline,
-                   api_judge_evals,   # D259: the claim judge's past calls, labelled by a person
-                   api_hook_activity,   # the hook stream's two readings: what fires next, and
-                   # who spoke into which run — operator-only, like the other fleet reads
-                   api_credential_names,
-                   api_credential_screen,   # D296: the VALUE-level counterpart of the names
-                   # route — the comparison the export's sandbox cannot make for itself
-                   questions,
-                   api_audit,
-                   api_items, messages,
-                   # before api_pending: /pending-creations/{pid}/revise is D200's own
-                   # approval (it resumes a run, it does not write config) and must be
-                   # matched before that module's sibling {pid} routes
-                   api_recipe_revision, api_pending,
-                   api_traces,
-                   settings,
-                   api_workflows, api_playbooks, api_llm_tasks,
-                   api_lanes, api_search, api_fs, api_debug):
+def include_api_routers(app: FastAPI, deps: Sequence[Depends]) -> None:
+    """Mount every router. `deps` are the dependencies the guarded ones carry."""
+    for module in GUARDED:
         app.include_router(module.router, prefix="/api", dependencies=deps)
-    # The ONE deliberately unauthenticated API route: webhook trigger ingest. Third
-    # parties call it, so the per-trigger URL token is the auth (constant-time compare,
-    # rate-limited, size-capped — see api_hooks), never the global bearer.
-    app.include_router(api_hooks.hooks_router, prefix="/api")
-    # The run's live tail is a WebSocket (F606): no bearer dependency, because an HTTP
-    # dependency fails on a websocket scope — `streams.serve` admits it by its stream ticket.
-    app.include_router(api_runs.ws_router, prefix="/api")
-    # The OAuth provider redirect target — also unauthenticated (a browser redirect carries no
-    # bearer), guarded instead by the unguessable per-flow `state`. Mounted at /oauth/callback
-    # (NOT under /api), like the index/static routes.
+    # Third parties call it, so the trigger's own URL token is the auth.
+    app.include_router(webhooks.router, prefix="/api")
+    # The sockets. An HTTP dependency fails on a websocket scope, which has no Request, so each is
+    # admitted by its stream ticket inside `live/streams.serve`.
+    app.include_router(run_reads.ws_router, prefix="/api")
+    app.include_router(system.events.ws_router, prefix="/api")
+    # The console's root files: the page has to load before it can hold a token.
+    app.include_router(system.console.router)
+    # A provider's redirect carries no bearer; the unguessable per-flow `state` guards it.
     app.include_router(settings.oauth.callback_router)
-    # The noVNC screens — the shared browser's and every agent desktop's — relayed SAME-ORIGIN
-    # (F527) by one implementation (api_screen_view). Mounted at /browser-view and /desktop-view,
-    # not under /api, because the browser loads them as a document + assets rather than as an
-    # API: noVNC builds its own relative asset paths, and any prefix it does not know about would
-    # send them somewhere else.
-    from .screens import api_screen_view
-
-    # The asset half keeps the console's bearer dependency — a relayed noVNC asset is exactly
-    # as protected as any other route (noVNC's own fetches from inside the frame carry no
-    # header, so require_auth's `screen_for_path` pass-cookie branch is what admits them).
-    app.include_router(api_screen_view.router, dependencies=deps)
-    # The websocket half must NOT carry it: a FastAPI HTTP dependency applied to a websocket
-    # route fails at connect time with "require_auth() missing 1 required positional argument:
-    # 'request'" (a websocket scope has no Request). It validates the same pass cookie itself.
-    # The two are separate routers precisely so this exemption cannot spread to the GETs and
-    # quietly unauthenticate a signed-in browser session.
-    app.include_router(api_screen_view.ws_router)
-    # Minting a screen's pass is an OPERATOR act, so those routes sit on the /api surface with
-    # the console's bearer dependency — unlike the two above, which are reached by the frame
-    # itself and carry the pass instead (F530).
-    app.include_router(api_screen_view.pass_router, prefix="/api", dependencies=deps)
+    # The relayed noVNC screens, outside `/api` because noVNC builds its own relative asset paths.
+    # The assets keep the bearer dependency, which a screen's pass cookie also satisfies; the
+    # sockets check that cookie themselves, and are a router of their own so that exemption cannot
+    # spread to the assets. Minting a pass is the operator's act.
+    app.include_router(relay.router, dependencies=deps)
+    app.include_router(relay.ws_router)
+    app.include_router(relay.pass_router, prefix="/api", dependencies=deps)

@@ -73,7 +73,7 @@ def test_the_filer_is_told_in_the_observation_while_it_can_still_fix_it(tmp_path
     check reads as a claim.
     """
     from disposal_loops import _deliver, _loop
-    from rsched.engine.actions.admin_handlers import handle_report
+    from rsched.engine.actions.outbound import handle_report
     from rsched.engine.observations.render import format_observation
 
     home = tmp_path / "routines"

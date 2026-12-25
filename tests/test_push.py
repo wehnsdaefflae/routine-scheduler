@@ -227,7 +227,7 @@ def test_the_installed_console_wears_the_console_ground():
 
     static = Path(__file__).resolve().parent.parent / "static"
     deck = re.search(r"--deck:\s*light-dark\(#[0-9a-f]{6},\s*(#[0-9a-f]{6})\)",
-                     (static / "base.css").read_text(encoding="utf-8"))
+                     (static / "styles" / "base.css").read_text(encoding="utf-8"))
     assert deck, "base.css no longer declares --deck as light-dark(light, dark)"
     manifest = json.loads((static / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["theme_color"] == manifest["background_color"] == deck.group(1)
@@ -244,10 +244,10 @@ def test_worker_auth_cache_literals_stay_paired():
     there kills subscription healing SILENTLY — the worker finds no credential, returns, and
     the only symptom is notifications that stop arriving weeks later."""
     static = Path(__file__).resolve().parent.parent / "static"
-    api_js = (static / "api.js").read_text(encoding="utf-8")
+    auth_js = (static / "data" / "auth.js").read_text(encoding="utf-8")
     sw_js = (static / "sw.js").read_text(encoding="utf-8")
     for literal in ('"rsched-auth"', '"/__auth_token"'):
-        assert literal in api_js, literal
+        assert literal in auth_js, literal
         assert literal in sw_js, literal
 
 

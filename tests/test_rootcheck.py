@@ -15,7 +15,7 @@ from rsched.config import MachineConfig, changelog
 from rsched.config.decisions import DecisionEndpointConfig
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import Decision, DecisionAnswer
-from rsched.engine.actions.exec_env import _extra_secrets
+from rsched.engine.actions.exec_env import extra_secrets
 from rsched.engine.asks import rootcheck
 from rsched.engine.observations.render import format_observation
 from rsched.machines import privilege
@@ -216,7 +216,7 @@ def test_a_root_machines_key_reaches_only_the_call_the_check_sees(make_routine, 
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"K": "PEM-ROOT", "K2": "PEM-AGENT"})
 
     def keys(util):
-        return json.loads(_extra_secrets(ctx, util)["RSCHED_MACHINE_KEYS"])
+        return json.loads(extra_secrets(ctx, util)["RSCHED_MACHINE_KEYS"])
 
     assert keys("remote") == {"root-box": "PEM-ROOT", "agent-box": "PEM-AGENT"}
     assert keys("") == {"agent-box": "PEM-AGENT"}

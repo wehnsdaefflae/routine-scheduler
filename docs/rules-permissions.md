@@ -198,7 +198,7 @@ The two halves stay honest apart because the callers share nothing:
 
 - **the routine page** maps one kind to the one panel that owns that dial, opens any fold on the
   way, scrolls the reader onto the control and flashes it; a fix living off the page (Settings → Secrets, the Library)
-  is a link instead. That map has ONE copy — `FIX` in `static/components/surface-view.js` —
+  is a link instead. That map has ONE copy — `FIX` in `static/views/routine/surface-view.js` —
   which the setup-check strip imports; the strip is what an operator reads first, so a row that
   offers a way out on one surface and not the other abandons the reader at the top of the page.
   The strip's BAND is weighted by its worst row, in the palette's own terms: `blocks` → err,
@@ -258,7 +258,7 @@ so the vocabulary cannot grow at one end alone:
   both modules and asserts the emitted kinds are exactly the table's base kinds — a
   `kind:variant` entry is a second WORDING of one kind, so each is compared on the kind it
   belongs to. Miss this registration and that test reds on the set difference.
-- **its panel** — the `FIX` map in `static/components/surface-view.js`, which the setup-check
+- **its panel** — the `FIX` map in `static/views/routine/surface-view.js`, which the setup-check
   strip imports. Bound the same way from the browser side:
   `test_no_fix_kind_reaches_the_console_without_a_case_here` parses the map out of the file and
   asserts its keys are exactly the `REMEDIES` kinds, so missing it reds that test. At RUNTIME an
@@ -266,10 +266,10 @@ so the vocabulary cannot grow at one end alone:
   wrong — but silence is not a state a release may ship in: the operator would read the remedy on
   a terminal and find nothing on the page that owns the dial. The runtime is forgiving; the gate
   is not.
-- **its anchor** — the section `id` the owning panel carries (`views/routine-config*.js` — the
-  orchestrator plus its four `routine-config-{schedule,identity,models,access}.js` sections) or the
+- **its anchor** — the section `id` the owning panel carries (`views/routine/settings/*.js` — the
+  orchestrator plus its four `{schedule,identity,models,access}.js` sections) or the
   `data-ability` / `data-drop` attribute an ability card stamps on the control
-  (`components/abilities.js`). This is the ONE registration nothing static can see: a fix whose
+  (`components/abilities/panel.js`). This is the ONE registration nothing static can see: a fix whose
   target is absent from the document disables itself, while a fix that travels to a panel where
   the act cannot be performed reads as correct until somebody presses it.
 - **its journey** — a `CASES` row in `tests/ui/test_surface_fix.py` naming the ONE control that
@@ -740,7 +740,7 @@ and back out):
   READABLE and WITHDRAWABLE from the subject's own surface, both homes: the routine page's
   *Secret exposure* dial sets a name back to "ask on first use", and since D216 rank 1 a
   conversation's capabilities panel carries a *granted forever* card whose press clears ONE
-  named true row through `web/conversations/api_conversation_grants.py` — the mirror of its *declined access*
+  named true row through `web/conversations/grants.py` — the mirror of its *declined access*
   card below, sign-locked so neither press can touch a row of the other sign. Withdrawing
   TIGHTENS where clearing a tombstone loosens; both land the entity on **undecided**. Since
   D216 part (a) a conversation can also DECIDE exposure in advance rather than only clear what
@@ -797,11 +797,11 @@ separate feature; this request grammar does not implement it.
   undecided, and EVERY subject has that undo: the routine page's *Declined access*
   panel (a settings draft, accepted like any other edit) and, since F783, a
   conversation's capabilities panel, whose press clears ONE named row through
-  `web/conversations/api_conversation_grants.py` — a conversation has no draft to accept, and a
+  `web/conversations/grants.py` — a conversation has no draft to accept, and a
   wholesale rewrite of `grants:` from a page that cannot re-read it first would drop a
   row (including a `secret:` allow-forever) that landed in between. Clearing only ever
   LOOSENS a denial, so it carries no grant decision of its own; it is operator-only all
-  the same (`app.ROUTINE_TOKEN_MUTATIONS` is empty), because a run that could clear the
+  the same (`auth.ROUTINE_TOKEN_MUTATIONS` is empty), because a run that could clear the
   denial set on it would make every tombstone advisory.
 - **allowed now / denied now** — this run only, for the WHOLE run: the overlay on the
   RunContext is saved to the run's own dir (`engine/asks/grantoverlay.py`, `grants-now.json`) at
@@ -895,7 +895,7 @@ docs (they ride the cascade; they grant nothing).
   directory every callable kind must have read-write. A `shell` command, a script or an
   `fs: roots` util can write it, and `process.run_jailed` reports the change rather than
   preventing it (docs/sandboxing.md § `routine.yaml` is sealed at the action layer).
-- **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions/actions.py`
+- **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions/validate.py`
   tests the model's own string inside the schema-retry cycle (no turn spent), and
   `seals.read_gate` tests the RESOLVED path, which is what makes
   `state/../.memory/INDEX.md` and the absolute form refusals too.

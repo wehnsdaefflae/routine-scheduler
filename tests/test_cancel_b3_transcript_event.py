@@ -34,14 +34,14 @@ def test_the_cancel_type_is_in_the_contract():
 
 
 def test_both_renderers_know_the_type():
-    """An event type with no renderer in `components/transcript.js` is silently DROPPED by its
+    """An event type with no renderer in `components/transcript/transcript.js` is silently DROPPED by its
     `add()`, so the console shows nothing at all; `cli/render.py` falls back to a bare type line.
     Both are checked here against their own source, because this type's whole purpose is being
     VISIBLE to a reader afterwards.
     """
-    js = (STATIC / "components" / "transcript.js").read_text(encoding="utf-8")
+    js = (STATIC / "components" / "transcript" / "transcript.js").read_text(encoding="utf-8")
     assert "action_cancelled:" in js, "no renderer in the console's SIMPLE map → dropped by add()"
-    css = (STATIC / "views.css").read_text(encoding="utf-8")
+    css = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
     assert ".ev.cancelled" in css, "the renderer's class has no style"
     assert "action_cancelled" in (SRC / "cli" / "render.py").read_text(encoding="utf-8")
 

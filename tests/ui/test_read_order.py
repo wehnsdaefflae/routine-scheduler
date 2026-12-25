@@ -91,7 +91,7 @@ def test_a_bus_event_during_an_older_question_read_gets_a_fresh_one(ui, ui_page)
     sent: list[str] = []
     ui_page.on("request", lambda r: sent.append(r.url) if r.url.endswith("/api/questions") else None)
 
-    ui_page.evaluate("() => { import('/static/questions-store.js')"
+    ui_page.evaluate("() => { import('/static/data/questions-store.js')"
                      ".then((m) => m.loadQuestions().catch(() => {})); }")
     until(lambda: held, what="the explicit questions read", page=ui_page)
     ui_page.evaluate("() => window.dispatchEvent(new CustomEvent('rsched-bus', "

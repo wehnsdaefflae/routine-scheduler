@@ -12,7 +12,7 @@ F324 = {
     "title": "Run-view sidebar cluster (collapsible panels, artifacts) — carries D98's panel",
     "detail": ("The shared collapsible-panel component closes R339/R340/R341 AND hosts the "
                "stopping-conditions panel deferred from 0.208.0. [20260826] ADDRESSED 0.230.0: "
-               "new static/components/rail.js renders BOTH the run and conversation views. "
+               "new static/components/rail/rail.js renders BOTH the run and conversation views. "
                "Closes R339/R340/R341/F336."),
 }
 F336 = {
@@ -29,7 +29,7 @@ DEFER_ROW = {
 }
 CLOSE_ROW = {
     "ts": "2026-08-26T22:00:00+02:00", "commit": "71cbe817", "items": ["F324"],
-    "summary": ("0.230.0: new static/components/rail.js renders BOTH views; every section "
+    "summary": ("0.230.0: new static/components/rail/rail.js renders BOTH views; every section "
                 "collapses. Closes R339/R340/R341/F336."),
 }
 

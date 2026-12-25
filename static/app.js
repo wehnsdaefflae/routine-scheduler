@@ -1,79 +1,78 @@
-// Entry: hash router (path + query), location indicators (active nav + breadcrumb), the setup +
-// self-improvement + build-skew banners, the rail and its daemon lamp, and the global live
-// stream (badges + lamp).
+// The console's entry: the hash router, where-you-are (active nav, breadcrumb), the daemon lamp and
+// the notices above every page, and the boot order that starts everything global.
 
-import { api, liveStream } from "/static/api.js";
-import { parseHash } from "/static/router.js";
-import { installTracing } from "/static/trace.js";
-import { installFormPersistence } from "/static/formpersist.js";
-import { fmtAbs } from "/static/format.js";
-import { el, skeleton, startTimeTicker, storage, toast, toastError } from "/static/util.js";
-import { initNotifications, startPresence } from "/static/notify.js";
-import { loadQuestions } from "/static/questions-store.js";
-import { initHeaderBadges } from "/static/components/header-badges.js";
-import { initTaskManager } from "/static/components/taskmanager.js";
-import { initBrowserDock } from "/static/components/browserdock.js";
-import { initDesktopDock } from "/static/components/desktopdock.js";
-import { initSearchBox } from "/static/components/searchbox.js";
-import { mountToc } from "/static/components/toc.js";
-import { renderSkewBanner } from "/static/components/skewbanner.js";
-import { wireSidebar } from "/static/resizable.js";
+import { api } from "/static/data/api.js";
+import { startBus } from "/static/data/bus.js";
+import { initNotifications } from "/static/data/notify.js";
+import { startPresence } from "/static/data/push.js";
+import { loadQuestions } from "/static/data/questions-store.js";
+import { installTracing } from "/static/data/trace.js";
+import { crumbsFor } from "/static/lib/crumbs.js";
+import { installFormPersistence } from "/static/lib/formpersist.js";
+import { wireMainNav } from "/static/lib/resizable.js";
+import { parseHash } from "/static/lib/router.js";
+import { el, skeleton, startTimeTicker, storage, toast, toastError } from "/static/lib/util.js";
+import { initHeaderBadges } from "/static/components/chrome/header-badges.js";
+import { initSearchBox } from "/static/components/chrome/search-box.js";
+import { renderSkewBanner } from "/static/components/chrome/skew-banner.js";
+import { initTaskManager } from "/static/components/chrome/task-manager.js";
+import { mountToc } from "/static/components/chrome/toc.js";
+import { initBrowserDock } from "/static/components/screens/browser-dock.js";
+import { initDesktopDock } from "/static/components/screens/desktop-dock.js";
 
 installTracing();
 installFormPersistence();
 
+// [path pattern, the rail entry it lights (`data-nav`), its page]. A pattern's groups are the page's
+// leading render arguments. Conversations is the landing page, so its one pattern takes the empty
+// hash too.
 const routes = [
-  // Conversations is the landing page: the empty hash AND #/conversations both render it
-  // (group 1 = the optional slug, undefined at root). The Routines dashboard moved to
-  // #/routines. One pattern keeps the render arg shape (box, slug, query) correct at root.
-  [/^(?:#?\/?|#\/conversations(?:\/([a-z0-9-]+))?)$/, () => import("/static/views/conversations.js")],
-  [/^#\/routines$/, () => import("/static/views/dashboard.js")],
-  [/^#\/messages$/, () => import("/static/views/messages.js")],
-  [/^#\/stats$/, () => import("/static/views/stats.js")],
-  // DEVELOPMENT: did a change help — the fleet, then one routine (rail group Develop)
-  [/^#\/changes$/, () => import("/static/views/changes.js")],
-  [/^#\/changes\/([a-z0-9-]+)$/, () => import("/static/views/changes-routine.js")],
-  [/^#\/routine\/([a-z0-9-]+)$/, () => import("/static/views/routine.js")],
-  [/^#\/run\/([a-z0-9-]+:[0-9-]+)$/, () => import("/static/views/run.js")],
-  [/^#\/questions$/, () => import("/static/views/questions.js")],
-  [/^#\/browser$/, () => import("/static/views/browser.js")],
-  [/^#\/desktops$/, () => import("/static/views/desktops.js")],
-  [/^#\/library(?:\/(.*))?$/, () => import("/static/views/library.js")],
-  [/^#\/settings$/, () => import("/static/views/settings.js")],
-  [/^#\/help(?:\/(.*))?$/, () => import("/static/views/help.js")],
+  [/^(?:#?\/?|#\/conversations(?:\/([a-z0-9-]+))?)$/, "conversations",
+    () => import("/static/views/conversations/page.js")],
+  [/^#\/questions$/, "questions", () => import("/static/views/decisions/page.js")],
+  [/^#\/messages$/, "messages", () => import("/static/views/messages/page.js")],
+  [/^#\/routines$/, "dashboard", () => import("/static/views/routines/page.js")],
+  [/^#\/routine\/([a-z0-9-]+)$/, "dashboard", () => import("/static/views/routine/page.js")],
+  [/^#\/run\/([a-z0-9-]+:[0-9-]+)$/, "dashboard", () => import("/static/views/run/page.js")],
+  [/^#\/browser$/, "browser", () => import("/static/views/screens/browser.js")],
+  [/^#\/desktops$/, "desktops", () => import("/static/views/screens/desktops.js")],
+  [/^#\/changes$/, "changes", () => import("/static/views/changes/page.js")],
+  [/^#\/changes\/([a-z0-9-]+)$/, "changes", () => import("/static/views/changes/routine.js")],
+  [/^#\/stats$/, "stats", () => import("/static/views/stats/page.js")],
+  [/^#\/library(?:\/(.*))?$/, "library", () => import("/static/views/library/page.js")],
+  [/^#\/settings$/, "settings", () => import("/static/views/settings/page.js")],
+  [/^#\/help(?:\/(.*))?$/, "help", () => import("/static/views/help.js")],
 ];
 
 let teardown = null;
-let navToken = 0;   // bumped per navigation; lets a superseded route() detect it lost the race
+let navToken = 0;   // bumped per navigation, so a superseded route() can tell
 
+/** Tear down the mounted view and render the one the hash names; an unknown path goes home. */
 async function route() {
   const { path, query } = parseHash();
-  for (const [pattern, load] of routes) {
+  for (const [pattern, nav, load] of routes) {
     const m = pattern.exec(path);
     if (!m) continue;
     const token = ++navToken;
     const view = document.getElementById("view");
     if (teardown) { try { teardown(); } catch { /* view already gone */ } teardown = null; }
-    // Each navigation renders into its OWN container. A view keeps appending to the element it
-    // was handed across its awaits — quick tab switches used to leave a stale render writing
-    // into the live tab. Detached container = stale writes land nowhere visible.
+    // Each navigation renders into its OWN container: a view goes on writing to the element it was
+    // handed across its awaits, and once superseded that element is detached.
     const box = el("div", {});
-    // Instant skeleton while the module loads; each view then swaps in its own skeleton
-    // synchronously before fetching data — no view ever paints blank.
+    // while the module loads; the view then paints its own before it fetches
     box.append(skeleton(["30%", "100%", "100%", "70%", "45%"]));
     view.replaceChildren(box);
-    updateLocation(path);
+    showLocation(nav, path);
     try {
       const mod = await load();
       if (token !== navToken) return;   // superseded while the module loaded
       box.replaceChildren();
-      // Views receive their path params spread, then the parsed query object last.
+      // a view takes its path parameters, then the query object last
       const td = (await mod.render(box, ...m.slice(1), query)) || null;
-      // Superseded mid-render: the container is detached — release the view's listeners now.
+      // superseded mid-render: release the view's listeners now
       if (token !== navToken) { try { td?.(); } catch { /* already gone */ } return; }
-      // A sticky side TOC of the view's sections (best-effort; no-op on short/rail'd views).
       let tocCleanup = null;
-      try { tocCleanup = mountToc(box); } catch { /* toc is a nicety, never fatal */ }
+      try { tocCleanup = mountToc(box); } catch { /* the section index is a nicety, never fatal */ }
       teardown = () => {
         try { td?.(); } catch { /* view already gone */ }
         try { tocCleanup?.(); } catch { /* toc already gone */ }
@@ -89,64 +88,10 @@ async function route() {
   location.hash = "#/";
 }
 
-// ---- location indicators: active nav + breadcrumb -------------------------------------------
-function updateLocation(path) {
-  // Routines moved to #/routines; #/ (and #/conversations) is the Conversations landing.
-  const key = path.startsWith("#/routines") || path.startsWith("#/routine/")
-      || path.startsWith("#/run/") ? "dashboard"
-    : path.startsWith("#/questions") ? "questions"
-    : path.startsWith("#/browser") ? "browser"
-    : path.startsWith("#/desktops") ? "desktops"
-    : path.startsWith("#/messages") ? "messages"
-    : path.startsWith("#/stats") ? "stats"
-    : path.startsWith("#/changes") ? "changes"
-    : path.startsWith("#/library") ? "library"
-    : path.startsWith("#/settings") ? "settings"
-    : path.startsWith("#/help") ? "help"
-    : "conversations";
+function showLocation(nav, path) {
   document.querySelectorAll("[data-nav]").forEach((a) =>
-    a.classList.toggle("active", a.dataset.nav === key));
+    a.classList.toggle("active", a.dataset.nav === nav));
   renderCrumbs(path);
-}
-
-// A segment as the reader should see it: decoded — or as typed, when it is no valid escape.
-// decodeURIComponent THROWS on a broken one (`%E0%A4%A`), and this runs before the route's own
-// error handling: a truncated link used to leave the skeleton up for good.
-const decodeSegment = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
-
-// Breadcrumb built from the URL alone (no extra fetches) — earlier segments link back up.
-function crumbsFor(path) {
-  const parts = path.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeSegment);
-  const top = parts[0] || "";
-  switch (top) {
-    case "": return [{ label: "Conversations" }];
-    case "routines": return [{ label: "Routines" }];
-    case "questions": return [{ label: "Decisions" }];
-    case "messages": return [{ label: "Messages" }];
-    case "stats": return [{ label: "Stats" }];
-    case "settings": return [{ label: "Settings" }];
-    case "browser": return [{ label: "Browser" }];
-    // One shape for every section whose sub-segments are plain names under a linked-back top:
-    // Changes, Help, Conversations and Library were four copies of this, which is
-    // how a new page used to mean another copy. `depth` is how many segments it shows.
-    case "changes": case "help": case "conversations": case "library": {
-      const titles = { changes: "Changes", help: "Help", conversations: "Conversations",
-        library: "Library" };
-      const c = [{ label: titles[top], href: parts.length > 1 ? `#/${top}` : null }];
-      for (const seg of parts.slice(1, top === "library" ? 3 : 2)) c.push({ label: seg });
-      return c;
-    }
-    case "routine": return [{ label: "Routines", href: "#/routines" }, { label: parts[1] || "" }];
-    case "run": {
-      const [slug, ts] = (parts[1] || "").split(":");
-      return [{ label: "Routines", href: "#/routines" },
-        { label: slug || "run", href: slug ? `#/routine/${slug}` : null },
-        { label: ts ? `run ${fmtAbs(ts)}` : "run" }];
-    }
-    // A route with no case of its own names ITSELF, capitalised: a fallback naming another
-    // page would announce the wrong page on every visit to a route added later.
-    default: return [{ label: top.charAt(0).toUpperCase() + top.slice(1) }];
-  }
 }
 
 function renderCrumbs(path) {
@@ -162,9 +107,8 @@ function renderCrumbs(path) {
   });
 }
 
-// ---- first-launch notice: self-improvement routines are off ---------------------------------
-// A meta routine is created disabled (no hidden costs), so until one is enabled the system never
-// improves itself — surfaced once, dismissible, with one-click enables.
+// The self-improvement routines are created disabled, so an instance spends nothing on itself unasked
+// — and improves nothing until one is enabled. Said once, dismissible, with one-click enables.
 const META_DISMISS_KEY = "rsched_meta_notice_dismissed";
 
 function renderMetaBanner(metaRoutines) {
@@ -198,8 +142,7 @@ function renderMetaBanner(metaRoutines) {
   banner.hidden = false;
 }
 
-// The daemon lamp by the brand says, on hover, what the rail used to spell out: the link, the
-// running release and build (Help shows the same), and the server's time zone.
+/** The lamp's tooltip: the link, the running release and build, the server's time zone. */
 function lampTitle(s, link) {
   const lines = [link];
   if (s?.version) lines.push(`rsched ${s.version}${s.build ? ` (${s.build})` : ""}`);
@@ -207,15 +150,8 @@ function lampTitle(s, link) {
   return lines.join("\n");
 }
 
-// ONE status path: the boot render and the 30s poll are the same call, and it returns the
-// payload so boot can read `needs_setup` without a second fetch. They used to be two copies of
-// the same three lines, and that duplication is why a dead `gateNav(...)` call at the head of
-// the poll went unnoticed: it threw a ReferenceError on every tick, so the catch below ran
-// instead and the daemon lamp was switched OFF thirty seconds after every load and stayed off —
-// a console permanently claiming the daemon was down, while the boot copy kept working. Nothing
-// caught it because the poll was reached only on a timer no test outlives; sharing the path puts
-// it under every UI test's js_errors collector. (Navigation gating moved into the views
-// themselves — dashboard.js / routine.js read `llm_ready` and disable their own run controls.)
+/** Read /api/status and paint the lamp and the notices from it; resolves the payload, or null when
+ *  the daemon did not answer. Boot and the poll are the same call. */
 async function refreshStatus() {
   const dot = document.getElementById("daemon-dot");
   try {
@@ -223,8 +159,7 @@ async function refreshStatus() {
     renderMetaBanner(s.meta_routines);
     renderSkewBanner(s);
     dot.classList.add("on");
-    // A pending self-update restart no longer blocks work — it waits for a quiet gap (restart.py) —
-    // so the lamp turns amber to say one is queued, rather than the daemon bouncing unannounced.
+    // amber: a requested restart waits for a quiet moment, and is said rather than sprung
     dot.classList.toggle("restart-pending", !!s.restart_requested);
     dot.title = lampTitle(s, s.restart_requested
       ? "Connected — a restart is pending and applies at the next idle moment"
@@ -237,84 +172,26 @@ async function refreshStatus() {
   }
 }
 
-function globalStream() {
-  // The global event stream drives every view's live refresh (dashboard routine states,
-  // decision badges, run toasts). A stream ticket opens ONE socket and every ticket is purged
-  // when the daemon restarts, so a reconnect must mint a new one — reusing the old URL is how
-  // the bus once went silent with the daemon lamp stuck off (F253, back when EventSource
-  // reconnected by itself). So we own the reconnect the way stream.js/liveTail does: on error,
-  // drop the dead stream and reopen via a fresh liveStream() under capped exponential backoff.
-  let source = null, timer = null, retry = 0, opened = false;
-  const dot = () => document.getElementById("daemon-dot");
-  const handlers = {
-    bus: (ev) => {
-      retry = 0;   // a delivered event proves the stream is healthy — reset the backoff
-      // The bus carries exactly six kinds (daemon/events.py + llm_tasks.py + web/questions/records.py):
-      // run_started, run_state, run_finished, llm_task, llm_process, question_answered. A
-      // handler for a kind nothing publishes reads as live wiring to the next person; the
-      // surface that creates a routine toasts its own result where the click happened.
-      if (ev.event === "run_started") toast(`run started: ${ev.run_id}`);
-      if (ev.event === "run_finished") toast(`run ${ev.state}: ${ev.run_id}`);
-      window.dispatchEvent(new CustomEvent("rsched-bus", { detail: ev }));
-    },
-    onopen: () => {
-      retry = 0;
-      dot()?.classList.add("on");
-      // A reconnect may have missed run start/state/finish events while the stream was down;
-      // fire one synthetic bus tick so every view re-fetches from REST and catches up. NOT on
-      // the FIRST open: the views have just loaded their own data, and the dashboard treats
-      // `reconnect` as "anything may have moved" — so the first open used to re-run the
-      // heaviest read on the page (/api/schedule/week) seconds after render.
-      if (opened) {
-        window.dispatchEvent(new CustomEvent("rsched-bus", { detail: { event: "reconnect" } }));
-      }
-      opened = true;
-    },
-    onerror: () => {
-      dot()?.classList.remove("on");
-      if (source) { source.close(); source = null; }
-      clearTimeout(timer);
-      const delay = Math.min(15000, 1000 * 2 ** retry);   // capped exponential backoff
-      retry += 1;
-      timer = setTimeout(connect, delay);
-    },
-  };
-  function connect() { source = liveStream("/api/events", handlers); }
-  connect();
-}
-
-// ---- resizable + hideable navigation rail (operator request 2026-09-04) ----------------------
-// The main nav is one of four sidebars sharing resizable.js. A grip on its right border (between
-// the rail and the workspace) resizes it on drag and hides/shows it on click — both persisted. It
-// is mounted always but is inert outside the wide layout: the grip's CSS is display:none at ≤1180,
-// and the dragged width lives in --rail-w-set which only the wide layout reads, so the narrow icon
-// rail and the mobile bottom bar are untouched.
-function initRailResize() {
-  const topbar = document.querySelector(".topbar");
-  if (!topbar) return;
-  const grip = el("div", { class: "sb-grip rail",
-    title: "drag to resize the navigation · click to hide or show it" });
-  document.body.appendChild(grip);
-  wireSidebar(grip, { key: "rail", cssVar: "--rail-w-set", hiddenClass: "sb-hidden-rail",
-                      edge: "right", min: 168, max: 340,
-                      measure: () => topbar.getBoundingClientRect().width }).restore();
+function onBusEvent(event) {
+  if (event.event === "run_started") toast(`run started: ${event.run_id}`);
+  if (event.event === "run_finished") toast(`run ${event.state}: ${event.run_id}`);
 }
 
 window.addEventListener("hashchange", route);
 
 (async function boot() {
-  initRailResize();
-  initNotifications(); startPresence();   // D280: a push is held while he is at the console
+  wireMainNav(document.querySelector(".topbar"));
+  initNotifications();
+  startPresence();
   initTaskManager();
-  // The read-only screen previews (and their nav links) — each appears only when this instance
-  // is pointed at that screen, so it self-hides on an install that never set one up.
-  initBrowserDock().catch(() => { /* a preview is a nicety, never fatal to the console */ });
+  // each preview, and its nav link, shows itself only where the instance has such a screen
+  initBrowserDock().catch(() => { /* a preview is a nicety, never fatal */ });
   initDesktopDock().catch(() => { /* likewise */ });
   initSearchBox();
   startTimeTicker();
-  const s = await refreshStatus();   // renders version, meta banner, lamp and clock tooltip
-  // First launch: send the user to setup (Settings) until they finish it. The redirect fires a
-  // hashchange → route(), so we don't call route() again in that branch.
+  const s = await refreshStatus();
+  // First launch goes to Settings until setup is finished. The new hash fires hashchange, which
+  // routes; calling route() here as well would render twice.
   if (s?.needs_setup && !location.hash.startsWith("#/settings")) {
     toast("Welcome! Finish setup: add a model provider, connect GitHub, and point at your repos", 6000);
     location.hash = "#/settings";
@@ -322,9 +199,12 @@ window.addEventListener("hashchange", route);
   }
   route();
 })();
-initHeaderBadges();   // the rail's two counts of work waiting on a person (header-badges.js)
+initHeaderBadges();
 loadQuestions().catch(() => { /* the daemon lamp covers connectivity */ });
-globalStream();
-// The 30s floor under the bus: a dropped event (or a stream that never opened) must not
-// leave the badge or the lamp frozen. The store coalesces this with whatever the bus asked for.
+startBus({
+  onEvent: onBusEvent,
+  onLink: (up) => document.getElementById("daemon-dot")?.classList.toggle("on", up),
+});
+// The floor under the bus: a dropped event, or a stream that never opened, must not leave a badge
+// or the lamp frozen.
 setInterval(() => { loadQuestions().catch(() => {}); refreshStatus(); }, 30000);

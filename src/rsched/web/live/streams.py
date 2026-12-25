@@ -1,21 +1,10 @@
-"""Live streams over WebSockets: the run tail (transcript file + status watcher) and the global bus.
+"""Live streams over WebSockets: a run's tail and the global event bus.
 
-Why WebSockets (F606): over plain HTTP/1.1 a browser keeps about six connections per origin, and
-an EventSource holds one for its whole life. The console holds the global bus plus a tail per
-live view, so a fourth tab found no socket left and never loaded. Browsers count WebSockets
-against a separate, far larger limit, so a stream no longer competes with the page's own fetches
-and the console needs neither HTTP/2 nor TLS for it.
-
-The generators yield `{"event", "data"}` items and know nothing of the transport; `serve`
-admits a socket, then `pump` sends each item as one JSON text frame, a `ping` frame after
-KEEPALIVE_S of silence (the client treats three missed pings as a dead socket), and closes 1000
-when the generator ends. The transcript tailer is offset-based via engine.transcript.read_events,
-which holds back partial lines — a mid-write read never yields broken JSON.
-
-A socket is admitted on a STREAM TICKET in its query string, because the WebSocket API cannot
-send an Authorization header and the bearer token in a URL would leak into logs and history.
-A ticket is minted over the authed channel (`POST /api/stream-ticket`), lives STREAM_TICKET_TTL_S,
-opens exactly ONE socket and authenticates nothing else — no HTTP route reads it.
+The generators yield `{"event", "data"}` items and know nothing of the transport; `serve` admits a
+socket and `pump` feeds it, one JSON text frame per item. They are WebSockets because a browser
+keeps only about six HTTP/1.1 connections per origin and an EventSource holds one for its whole
+life. A WebSocket cannot send an Authorization header, so a socket is admitted by a ticket in its
+query string: minted over the authed channel, short-lived, good for one socket and nothing else.
 """
 
 from __future__ import annotations
@@ -29,93 +18,83 @@ from pathlib import Path
 
 from fastapi import WebSocket
 
+from rsched.config import ServerConfig
 from rsched.core.paths import read_json
+from rsched.daemon.events import EventBus
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.runs.transcript import read_events
+from rsched.web.diagnostics.trace_store import record_server_trace
 
-from .ioload import BusyError, StreamGate
+from .ioload import BusyError
 
 POLL_S = 0.4
+#: Silence after which a `ping` frame goes out; the client takes several missed ones for a dead
+#: socket.
 KEEPALIVE_S = 15.0
 STREAM_TICKET_TTL_S = 60
 
-#: Close codes. 1008 is the protocol's own "policy violation"; the 4xxx range is the
-#: application's, and 4404 mirrors the HTTP status the console already reads as "gone".
-#: 4429 mirrors "too many requests" the same way: the server is at its live-socket ceiling
-#: (`ioload.MAX_LIVE_STREAMS`), which is not the client's fault and clears on its own, so
-#: `static/stream.js` treats it like any other drop — back off with jitter, catch up over REST.
+#: Polls made after the run turned terminal, to drain the end of its transcript.
+TERMINAL_POLLS = 3
+
+#: Close codes. 1008 is the protocol's own "policy violation"; the 44xx ones mirror the HTTP
+#: status they stand for. The client takes CLOSE_BUSY like any drop: it backs off and reconnects.
 CLOSE_UNAUTHORIZED = 1008
 CLOSE_GONE = 4404
 CLOSE_BUSY = 4429
 
-#: The gate used when an app carries none of its own (`web/app.py` builds one per app). ONE per
-#: process, never one per socket: a per-socket gate would count to one and bound nothing, which
-#: is the exact failure this ceiling exists to end. Shared state in a module is otherwise avoided
-#: here — the alternative was letting a missing `app.state.stream_gate` raise AttributeError on
-#: the handshake, turning a wiring omission into a dead console.
-_FALLBACK_GATE = StreamGate()
+#: What a `state` event carries of the run's status.json.
+STATE_FIELDS = ("state", "phase", "question", "turn", "usage", "model", "updated", "deliberation")
+
+Stream = AsyncGenerator[dict, None]
 
 
 def _event(name: str, data: dict) -> dict:
     return {"event": name, "data": data}
 
 
-async def run_stream(run_dir: Path, start_offset: int = 0) -> AsyncGenerator[dict, None]:
-    """Yield transcript events (event: transcript) interleaved with state changes
-    (event: state); ends shortly after the run reaches a terminal state.
+async def run_stream(run_dir: Path, start_offset: int = 0) -> Stream:
+    """The run's transcript events from `start_offset` on, with a `state` event at every change of
+    its state, phase or pending question, and one `end` once it is terminal and drained.
     """
     transcript = run_dir / "transcript.jsonl"
     offset = start_offset
-    last_state = None
-    terminal_grace = 3  # extra polls after terminal state to drain the file tail
+    last_seen = None
+    polls_left = TERMINAL_POLLS
     while True:
-        # disk reads happen off the loop — a stream generator runs ON it, and a slow
-        # (networked) filesystem would otherwise stall every other request per poll
+        # off the loop: on a slow filesystem each poll would otherwise stall every other request
         events, offset = await asyncio.to_thread(read_events, transcript, offset)
         for ev in events:
             yield _event("transcript", ev)
         raw = await asyncio.to_thread(read_json, run_dir / "status.json")
-        st: dict = raw if isinstance(raw, dict) else {}
-        state = st.get("state")
-        phase = st.get("phase")
-        question = st.get("question")
-        # A changed pending question must ride its own state event even when state+phase are
-        # unchanged (F93: the run-page question form only re-renders on a `state` event, so a
-        # question that changes without a state/phase transition would never reach an open run
-        # page). phase transitions ride the same event — the phase-graph diagram updates on them.
+        status: dict = raw if isinstance(raw, dict) else {}
+        state = status.get("state")
+        question = status.get("question")
+        # the question counts as a change of its own: the run page draws its form only on a
+        # `state` event, and one question can follow another with state and phase unmoved
         qid = question.get("qid") if isinstance(question, dict) else None
-        if state and (state, phase, qid) != last_state:
-            last_state = (state, phase, qid)
-            yield _event("state", {"state": state, "phase": phase,
-                                   "question": question,
-                                   "turn": st.get("turn"), "usage": st.get("usage"),
-                                   "model": st.get("model"), "updated": st.get("updated"),
-                                   "deliberation": st.get("deliberation")})
+        seen = (state, status.get("phase"), qid)
+        if state and seen != last_seen:
+            last_seen = seen
+            yield _event("state", {name: status.get(name) for name in STATE_FIELDS})
         if state in TERMINAL_STATES:
-            terminal_grace -= 1
-            if terminal_grace <= 0:
+            polls_left -= 1
+            if polls_left <= 0:
                 yield _event("end", {"state": state})
                 return
         await asyncio.sleep(POLL_S)
 
 
-async def traced_run_stream(run_dir: Path, start_offset: int, server) -> AsyncGenerator[dict, None]:
-    """run_stream wrapped in close-cause telemetry (F175): when the stream closes — the run
-    ended (`end`), the transport was torn down under us (`cancelled` mid-await, `closed` on
-    generator teardown), or the generator itself failed (`error`) — one `stream-close` line
-    lands in the ui-trace day file with the stream's lifetime and events carried. Client
-    `reconnect` traces record how a drop LOOKED from the browser; this records what the
-    server SAW, so an audit can tell a server-side fault from a transport kill: a drop the
-    client reports while the server logs `cancelled` originated outside the app.
+async def traced_run_stream(run_dir: Path, start_offset: int, server: ServerConfig) -> Stream:
+    """`run_stream`, leaving one `stream-close` row in the UI trace with why it closed: `end`,
+    `cancelled` or `closed` when the transport went away under it, `error` when it failed. The
+    client traces only how a drop looked from the browser; this row tells whose fault it was.
     """
-    from rsched.web.diagnostics.api_traces import record_server_trace
-
     started = time.monotonic()
     carried = 0
     cause = "end"
     try:
         async for ev in run_stream(run_dir, start_offset):
-            if ev.get("event") == "transcript":
+            if ev["event"] == "transcript":
                 carried += 1
             yield ev
     except asyncio.CancelledError:
@@ -134,17 +113,16 @@ async def traced_run_stream(run_dir: Path, start_offset: int, server) -> AsyncGe
                                    f"{carried} events")
 
 
-async def bus_stream(bus) -> AsyncGenerator[dict, None]:
-    """The global event bus (dashboard badges, run toasts, every view's live refresh)."""
+async def bus_stream(bus: EventBus) -> Stream:
+    """The global event bus: badges, toasts and every view's live refresh."""
     with bus.subscribe() as q:
         while True:
             yield _event("bus", await q.get())
 
 
 def admits(ws: WebSocket) -> bool:
-    """Spend the socket's stream ticket. An instance with auth disabled admits everyone, as
-    `require_auth` does; otherwise the ticket must be one this process minted, unexpired, and
-    unused — it is removed here, so a URL that leaked opens nothing a second time.
+    """Spend the socket's ticket: True when this process minted it and it is neither expired nor
+    used. With auth disabled everyone is admitted, as `require_auth` does.
     """
     if not ws.app.state.server.token:
         return True
@@ -153,37 +131,27 @@ def admits(ws: WebSocket) -> bool:
     return expiry is not None and expiry >= time.monotonic()
 
 
-async def serve(ws: WebSocket, open_stream: Callable[[], AsyncGenerator[dict, None]]) -> None:
-    """Admit the socket, then pump the stream `open_stream()` returns into it.
+async def serve(ws: WebSocket, open_stream: Callable[[], Stream]) -> None:
+    """Admit the socket, then feed it the stream `open_stream()` returns, holding one of the
+    server's live-stream slots until it closes.
 
-    Admission comes FIRST, so an unauthenticated caller learns nothing — not even whether
-    the run it named exists. `open_stream` may raise LookupError for a resource that is not
-    there; the socket is then closed CLOSE_GONE. A refusal is sent AFTER accepting, because
-    a browser reports every rejected handshake as the same bare 1006 — accepted and then
-    closed, the code and reason reach the console and its traces.
-
-    Then the socket takes one of the server's live-stream slots and holds it for its whole life
-    (`ioload.StreamGate`). Past the ceiling it is closed CLOSE_BUSY instead: a run tail costs
-    two I/O-pool jobs every POLL_S for as long as it is open, so an unbounded number of sockets
-    is an unbounded number of jobs a second — and 0.376.0 removed the client-side ration that
-    had been standing in for this bound. The ceiling is checked AFTER the ticket, so an
-    unauthenticated caller can neither learn it nor occupy a slot by connecting.
+    The socket is accepted before it can be refused, because a browser reports every rejected
+    handshake as the same bare 1006. The ticket is judged first, so a caller without one learns
+    neither the ceiling nor whether the run it named exists. `open_stream` raises LookupError for
+    a resource that is not there.
     """
     await ws.accept()
     if not admits(ws):
         await ws.close(code=CLOSE_UNAUTHORIZED, reason="missing or invalid stream ticket")
         return
-    gate = getattr(ws.app.state, "stream_gate", None) or _FALLBACK_GATE
     try:
-        with gate.hold():
+        with ws.app.state.stream_gate.hold():
             await _open_and_pump(ws, open_stream)
     except BusyError as exc:
         await ws.close(code=CLOSE_BUSY, reason=str(exc)[:120])
 
 
-async def _open_and_pump(ws: WebSocket, open_stream: Callable[[], AsyncGenerator[dict, None]],
-                         ) -> None:
-    """Open the resource and pump it, or close CLOSE_GONE if it is not there."""
+async def _open_and_pump(ws: WebSocket, open_stream: Callable[[], Stream]) -> None:
     try:
         stream = open_stream()
     except LookupError as exc:
@@ -192,15 +160,13 @@ async def _open_and_pump(ws: WebSocket, open_stream: Callable[[], AsyncGenerator
     await pump(ws, stream)
 
 
-async def pump(ws: WebSocket, stream: AsyncGenerator[dict, None]) -> None:
-    """Send each item as one JSON text frame until the stream ends or the peer goes away.
+async def pump(ws: WebSocket, stream: Stream) -> None:
+    """Send each item as one frame until the stream ends or the peer goes away.
 
-    Three tasks share the socket: `forward` drains the generator, `keepalive` sends a ping
-    after each KEEPALIVE_S of silence, and `peer` waits for the disconnect (the console sends
-    nothing, so a receive only ever returns when the browser closes). Whichever finishes
-    first ends the other two — cancelling `forward` cancels the generator mid-await, which is
-    the `cancelled` close cause the run tail's trace records. Only a stream that ENDED closes
-    the socket normally; one that failed closes 1011, and a vanished peer needs no close.
+    Three tasks share the socket: `forward` drains the stream, `keepalive` pings after a silence,
+    and `peer` waits for the disconnect, the console sending nothing itself. The first to finish
+    ends the others. A stream that ended closes the socket 1000 and one that failed 1011; a peer
+    that left needs no close.
     """
     lock = asyncio.Lock()
     last_sent = time.monotonic()
@@ -212,9 +178,8 @@ async def pump(ws: WebSocket, stream: AsyncGenerator[dict, None]) -> None:
             last_sent = time.monotonic()
 
     async def forward() -> None:
-        # Closed explicitly on EVERY exit: a send that fails leaves the generator suspended at
-        # its yield, and only aclose() runs its cleanup now rather than at garbage collection —
-        # the bus subscription and the run tail's close trace both live in that cleanup.
+        # Closed explicitly: a failed send leaves the generator suspended at its yield, and its
+        # cleanup (the bus subscription, the close trace) must not wait for garbage collection.
         try:
             async for item in stream:
                 await send(item)

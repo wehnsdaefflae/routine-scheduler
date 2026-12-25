@@ -86,7 +86,7 @@ def test_one_named_row_is_written_and_every_other_row_survives(conv):
 
 def test_the_row_it_writes_is_the_row_a_decisions_allow_forever_writes(tmp_path):
     """Pre-exposure and an `allow_forever` click must leave the SAME row, or the engine would
-    honour one and not the other (`web/grants_apply.apply_forever` is the Decisions path)."""
+    honour one and not the other (`permissions/grants_apply.apply_forever` is the Decisions path)."""
     from rsched.permissions import grants_apply
 
     server = _server(tmp_path)
@@ -124,7 +124,7 @@ def test_a_stray_key_in_the_body_is_refused(conv):
 
 def test_the_reader_answers_with_the_rows_this_conversation_carries(conv):
     """The dial needs the rows; the store's NAMES come from `/api/settings/secrets`, which is
-    denied to the routine token (`app.ROUTINE_TOKEN_DENIED_READS`) and must not be mirrored
+    denied to the routine token (`auth.ROUTINE_TOKEN_DENIED_READS`) and must not be mirrored
     here. So the reader answers with this conversation's own `secret:` rows alone — a tombstone
     of another class is the declined card's business."""
     c, _c_dir, slug = conv
@@ -135,7 +135,7 @@ def test_the_reader_answers_with_the_rows_this_conversation_carries(conv):
 
 def test_the_exposure_write_is_refused_to_the_routine_token(tmp_path):
     """The one thing this must never allow: a run granting itself a secret. Every write on this
-    router is operator-only, because `app.ROUTINE_TOKEN_MUTATIONS` is empty — pinned here
+    router is operator-only, because `auth.ROUTINE_TOKEN_MUTATIONS` is empty — pinned here
     because an exposure write is precisely what a refused run would reach for."""
     server = _server(tmp_path, routine_token="routine-tok")
     c_dir = _conversation(server)

@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web.diagnostics.api_traces import KINDS
+from rsched.web.diagnostics import trace_store
+from rsched.web.diagnostics.traces import KINDS
 from servers import authed_client, make_test_server
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -69,7 +70,7 @@ def test_both_new_kinds_are_on_the_allowlist_and_it_is_still_an_allowlist(client
 
 def _authed_fetch_body() -> str:
     """`authedFetch`'s own text — from its signature to the closing brace at column 0."""
-    text = (STATIC / "api.js").read_text(encoding="utf-8")
+    text = (STATIC / "data" / "api.js").read_text(encoding="utf-8")
     start = text.index("async function authedFetch(")
     end = text.index("\n}\n", start)
     return text[start:end]
@@ -88,8 +89,8 @@ def test_the_fetch_is_measured_without_the_token_gate():
 
 def test_the_tracer_imports_the_hook_and_floors_what_it_records():
     """trace.js owns the policy (api.js only observes), and the floor keeps the pollers out."""
-    text = (STATIC / "trace.js").read_text(encoding="utf-8")
-    assert re.search(r'import \{[^}]*onRequestTiming[^}]*\} from "/static/api\.js"', text), text
+    text = (STATIC / "data" / "trace.js").read_text(encoding="utf-8")
+    assert re.search(r'import \{[^}]*onRequestTiming[^}]*\} from "/static/data/api\.js"', text), text
     floor = re.search(r"const SLOW_REQUEST_MS = (\d+)", text)
     assert floor, "the slow-request floor must be a named constant"
     assert 300 <= int(floor.group(1)) <= 2000, floor.group(1)
@@ -101,7 +102,7 @@ def test_a_query_string_never_reaches_the_store():
     module records no free-text input — the trace module's standing contract. The PATH is kept
     whole, because which endpoint is slow is the entire question.
     """
-    text = (STATIC / "trace.js").read_text(encoding="utf-8")
+    text = (STATIC / "data" / "trace.js").read_text(encoding="utf-8")
     assert re.search(r'function endpointOf\(path\) \{\s*return String\(path\)\.split\("\?"\)\[0\]',
                      text), text
 
@@ -110,7 +111,4 @@ def test_a_query_string_never_reaches_the_store():
 def test_the_new_kinds_are_documented_where_the_store_is(kind):
     """A kind nobody can find is a kind nobody reads: the module docstring that explains the
     store has to name what it now holds."""
-    doc = (Path(__file__).resolve().parents[1]
-           / "src" / "rsched" / "web" / "diagnostics" / "api_traces.py").read_text(encoding="utf-8")
-    head = doc[:doc.index('"""', doc.index('"""') + 3)]
-    assert f"`{kind}`" in head, f"api_traces' docstring does not mention the {kind} kind"
+    assert f"`{kind}`" in (trace_store.__doc__ or ""), f"trace_store's docstring does not mention the {kind} kind"

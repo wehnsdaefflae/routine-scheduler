@@ -18,7 +18,7 @@ from .helpers import lane_members, until
 def _week_unfolded(ui_page):   # the week schedule arrives folded; every test here reads it
     ui_page.add_init_script("localStorage.setItem('rsched_dash_week', 'open')")
 
-# ---- pointer-gesture helpers (weekgrid-drag.js) ------------------------------------------
+# ---- pointer-gesture helpers (week-grid-drag.js) ------------------------------------------
 
 def _center(loc):
     b = loc.bounding_box()

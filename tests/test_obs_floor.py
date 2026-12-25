@@ -4,8 +4,8 @@ import pytest
 
 import render_guard
 from helpers import health_events, run_context, server_config, server_for
+from rsched.core.actionkinds import KINDS
 from rsched.engine.actions import executor
-from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.memory.notebook import MEMORY_NOTE_ADVISED_LINES

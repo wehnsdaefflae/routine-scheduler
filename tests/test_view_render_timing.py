@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.web.diagnostics.api_traces import KINDS
+from rsched.web.diagnostics import trace_store
+from rsched.web.diagnostics.traces import KINDS
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
-TRACE_JS = STATIC / "trace.js"
+TRACE_JS = STATIC / "data" / "trace.js"
 
 
 def test_the_render_kind_is_accepted_by_the_store():
@@ -50,7 +51,4 @@ def test_an_implausible_render_time_is_dropped_rather_than_recorded():
 
 
 def test_the_kind_is_documented_where_the_store_is():
-    doc = (Path(__file__).resolve().parents[1]
-           / "src" / "rsched" / "web" / "diagnostics" / "api_traces.py").read_text(encoding="utf-8")
-    head = doc[:doc.index('"""', doc.index('"""') + 3)]
-    assert "`render`" in head, "api_traces' docstring does not mention the render kind"
+    assert "`render`" in (trace_store.__doc__ or "")

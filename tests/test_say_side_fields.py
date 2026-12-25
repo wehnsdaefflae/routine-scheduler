@@ -1,6 +1,6 @@
 """A side field written inside `say` as markup (F679)."""
 
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 
 
 def _problems(say: str, **extra) -> list[str]:

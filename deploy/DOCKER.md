@@ -664,7 +664,7 @@ result:
 4. Subscribe each device under **Settings → Notifications**.
 
 Whatever terminates TLS must pass `X-Forwarded-Proto`: the app reads it to decide the
-`secure` flag on the browser-screen cookie (`web/api_browser_view.py`), because behind a
+`secure` flag on the browser-screen cookie (`web/screens/relay.py`), because behind a
 proxy the request it sees is plain `http`.
 
 **This host** (since 2026-10-29): `https://rsched.markwernsdorfer.com`, a CNAME to the router's

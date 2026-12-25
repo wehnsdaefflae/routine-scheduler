@@ -103,7 +103,7 @@ def test_leaf_test_modules_owe_only_themselves_and_quality():
 
 @pytest.mark.parametrize("name", [
     "src/rsched/engine/loop/loop.py",          # source anything reaches
-    "static/components/transcript.js",    # the browser suite executes it
+    "static/components/transcript/transcript.js",    # the browser suite executes it
     "tests/conftest.py",                  # every test is handed its fixtures
     "tests/ui/conftest.py",               # the same, for the browser suite
     "tests/helpers.py",                   # a shared builder many modules import

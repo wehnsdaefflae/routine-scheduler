@@ -1,27 +1,3 @@
 {
-  "markers": {
-    "src/rsched/engine/actions/perform.py": 1,
-    "src/rsched/web/app.py": 5,
-    "src/rsched/web/appwiring.py": 5,
-    "src/rsched/web/assetskew.py": 1,
-    "src/rsched/web/control/pause.py": 1,
-    "src/rsched/web/conversations/api_conversation_config.py": 1,
-    "src/rsched/web/conversations/api_conversations.py": 2,
-    "src/rsched/web/conversations/api_refusal_flag.py": 2,
-    "src/rsched/web/diagnostics/api_traces.py": 4,
-    "src/rsched/web/diagnostics/slowsample.py": 3,
-    "src/rsched/web/files/artifacts.py": 2,
-    "src/rsched/web/files/servable.py": 1,
-    "src/rsched/web/held_accepts.py": 2,
-    "src/rsched/web/pending/api_owed_obligation.py": 1,
-    "src/rsched/web/routers.py": 1,
-    "src/rsched/web/runs/api_run_undo.py": 1,
-    "src/rsched/web/runs/api_runs.py": 2,
-    "src/rsched/web/settings/serverpatch.py": 1,
-    "src/rsched/web/system/api_core.py": 2,
-    "src/rsched/web/system/api_credential_names.py": 2,
-    "src/rsched/web/system/api_credential_screen.py": 1,
-    "src/rsched/web/system/api_debug.py": 2,
-    "src/rsched/web/system/api_llm_tasks.py": 1
-  }
+  "markers": {}
 }

@@ -174,22 +174,22 @@ def test_the_server_patch_vocabulary_carries_both_pointers():
     """Without this the operator cannot land the value at all: `config_patch` is judged
     against `SERVER_PATCH_FIELDS` at filing and against `ServerPatch` at the apply."""
     from rsched.settings import configflow
-    from rsched.web.settings.serverpatch import ServerPatch
+    from rsched.web.settings.server import ServerPatch
 
     assert {"system_tool_call_model", "system_tool_call_effort"} <= configflow.SERVER_PATCH_FIELDS
     assert set(ServerPatch.model_fields) == configflow.SERVER_PATCH_FIELDS
 
 
 def test_the_patch_route_refuses_a_default_the_catalog_does_not_carry():
-    from rsched.web.settings.serverpatch import _catalog_problem
+    from rsched.web.settings.server import _pointer_problem
 
     server = _server(system_model="Big")
 
-    assert "not a catalog model" in _catalog_problem(server, {"system_tool_call_model": "Ghost"})
-    assert _catalog_problem(server, {"system_tool_call_model": "Cheap"}) == ""
+    assert "not a catalog model" in _pointer_problem(server, {"system_tool_call_model": "Ghost"})
+    assert _pointer_problem(server, {"system_tool_call_model": "Cheap"}) == ""
     # blanking it is a real intent and must always pass
-    assert _catalog_problem(server, {"system_tool_call_model": ""}) == ""
-    assert "must be one of" in _catalog_problem(server, {"system_tool_call_effort": "screaming"})
+    assert _pointer_problem(server, {"system_tool_call_model": ""}) == ""
+    assert "must be one of" in _pointer_problem(server, {"system_tool_call_effort": "screaming"})
 
 
 def test_the_settings_route_for_the_tool_call_default_is_mounted():
@@ -272,7 +272,7 @@ def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_
 
 def test_the_routine_page_payload_names_the_tool_call_default():
     """The blank `tool_call` option on a routine's page says what the engine resolves it to, so
-    the page needs the pointer the engine now reads (`routine-config-models.js` blankLabel)."""
+    the page needs the pointer the engine now reads (`settings/models.js` blankLabel)."""
     from types import SimpleNamespace
 
     from rsched.settings.config_fields import effort_picker

@@ -31,7 +31,7 @@ def test_a_slow_request_becomes_a_row_naming_the_endpoint_and_the_wait(ui, ui_pa
 
     ui_page.route("**/api/stats**", hold)
     # Not awaited: the page stays responsive while the request hangs, like the real thing.
-    ui_page.evaluate("""() => { import('/static/api.js').then(
+    ui_page.evaluate("""() => { import('/static/data/api.js').then(
         (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
 
     until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
@@ -62,7 +62,7 @@ def test_a_slow_request_measured_in_a_hidden_tab_says_so(ui, ui_page):
         route.continue_()
 
     ui_page.route("**/api/stats**", hold)
-    ui_page.evaluate("""() => { import('/static/api.js').then(
+    ui_page.evaluate("""() => { import('/static/data/api.js').then(
         (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
 
     until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
@@ -73,6 +73,31 @@ def test_a_slow_request_measured_in_a_hidden_tab_says_so(ui, ui_page):
     assert row["target"] == "/api/stats", row
     assert "status 200" in row["detail"] and "streams open" in row["detail"], row
     assert re.match(r"\d+ms", row["detail"]), row
+
+
+def test_a_slow_request_the_tab_was_hidden_during_says_so_after_it_is_back(ui, ui_page):
+    """The tab is in front again when the response lands, but the wait still counted its absence."""
+    ui_page.add_init_script(
+        "window.__vis = 'visible'; Object.defineProperty(document, 'visibilityState', "
+        "{configurable: true, get: () => window.__vis});")
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar")
+
+    def hold(route):
+        for state in ("hidden", "visible"):
+            ui_page.evaluate("(s) => { window.__vis = s;"
+                             " document.dispatchEvent(new Event('visibilitychange')); }", state)
+        ui_page.wait_for_timeout(HELD_MS)
+        route.continue_()
+
+    ui_page.route("**/api/stats**", hold)
+    ui_page.evaluate("""() => { import('/static/data/api.js').then(
+        (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
+
+    until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
+          timeout_s=30)
+    (row, *_) = [r for r in _rows(ui, "slow") if r["target"] == "/api/stats"]
+    assert "backgrounded (wall clock, not server time)" in row["detail"], row
 
 
 def test_a_navigation_becomes_a_render_row_naming_the_view(ui, ui_page):

@@ -12,55 +12,14 @@
       "ENVELOPE_KEYS",
       "writePointer"
     ],
-    "static/api.js": [
-      "detailMessage"
+    "static/components/decisions/taxonomy.js": [
+      "EXPIRING_MS",
+      "classOf"
     ],
-    "static/components/bg-start.js": [
-      "labelFor"
-    ],
-    "static/components/change-marks.js": [
-      "VERDICTS"
-    ],
-    "static/components/conceptlinks.js": [
-      "permissionLink"
-    ],
-    "static/components/decision-lifecycle.js": [
-      "declinedChip",
-      "pickupChip",
-      "proofChip",
-      "withdrawnChip"
-    ],
-    "static/components/goals-rail.js": [
-      "goalsCard"
-    ],
-    "static/components/held-accept.js": [
-      "heldLine"
-    ],
-    "static/components/item-age.js": [
-      "ageDays",
-      "ageLabel"
-    ],
-    "static/components/ladder-settings.js": [
-      "derivedTurns"
-    ],
-    "static/components/pattern-bar.js": [
-      "forgetPatterns",
-      "loadPatterns"
-    ],
-    "static/components/root-check.js": [
-      "ROOT_CHECK_LABELS"
-    ],
-    "static/components/row-tools.js": [
-      "rowAddress",
-      "rowText"
-    ],
-    "static/components/run-accounting.js": [
-      "parseAccounting"
-    ],
-    "static/components/rundeliverables.js": [
+    "static/components/files/deliverables.js": [
       "sizeLabel"
     ],
-    "static/components/settings-digest.js": [
+    "static/components/settings/digest.js": [
       "JUDGE_WORDS",
       "budgetLine",
       "finishLineLine",
@@ -68,19 +27,68 @@
       "scheduleLine",
       "triggerLine"
     ],
-    "static/components/settings-field.js": [
+    "static/components/settings/field.js": [
       "keysOf"
     ],
-    "static/components/settings-form.js": [
+    "static/components/settings/ladder.js": [
+      "derivedTurns"
+    ],
+    "static/components/settings/root-check.js": [
+      "ROOT_CHECK_LABELS"
+    ],
+    "static/components/transcript/concept-links.js": [
+      "permissionLink"
+    ],
+    "static/components/transcript/row-tools.js": [
+      "rowAddress",
+      "rowText"
+    ],
+    "static/components/ui/model-picker.js": [
+      "effortOptions"
+    ],
+    "static/data/api.js": [
+      "detailMessage"
+    ],
+    "static/data/ref-titles.js": [
+      "__seed"
+    ],
+    "static/lib/format.js": [
+      "fmtStamp",
+      "fmtWeekdayTime"
+    ],
+    "static/lib/poll.js": [
+      "pollUntil",
+      "pollWhileLive"
+    ],
+    "static/views/conversations/bg-start.js": [
+      "labelFor"
+    ],
+    "static/views/conversations/goals-rail.js": [
+      "goalsCard"
+    ],
+    "static/views/decisions/lifecycle.js": [
+      "declinedChip",
+      "pickupChip",
+      "proofChip",
+      "withdrawnChip"
+    ],
+    "static/views/messages/item-age.js": [
+      "ageDays",
+      "ageLabel"
+    ],
+    "static/views/routine/settings/form.js": [
       "canonical",
       "sortKeys"
     ],
-    "static/ref-titles.js": [
-      "__seed"
+    "static/views/routine/settings/held-accept.js": [
+      "heldLine"
     ],
-    "static/views/questions-taxonomy.js": [
-      "EXPIRING_MS",
-      "classOf"
+    "static/views/routine/settings/pattern-bar.js": [
+      "forgetPatterns",
+      "loadPatterns"
+    ],
+    "static/views/run/accounting.js": [
+      "parseAccounting"
     ]
   }
 }

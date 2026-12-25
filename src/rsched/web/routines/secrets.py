@@ -3,7 +3,7 @@
 run's slug.
 
 An own secret needs no grant — ownership is the grant — and is invisible to every other routine.
-Values are write-only and names are the operator's alone (`app.ROUTINE_TOKEN_DENIED_READS`). Each
+Values are write-only and names are the operator's alone (`auth.ROUTINE_TOKEN_DENIED_READS`). Each
 home resolves the slug through its own registry first, so a typo cannot create an orphan file of
 credentials.
 """
@@ -14,9 +14,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.secrets import store as secret_store
-from rsched.web.conversations.conversations_common import conversation_info
 
-from .lookup import routine_info
+from .lookup import conversation_info, routine_info
 
 router = APIRouter(tags=["secrets"])
 

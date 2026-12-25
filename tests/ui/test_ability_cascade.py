@@ -1,4 +1,4 @@
-"""Unticking an ability card switches off that ability and no other (components/abilities.js)."""
+"""Unticking an ability card switches off that ability and no other (components/abilities/panel.js)."""
 
 from __future__ import annotations
 

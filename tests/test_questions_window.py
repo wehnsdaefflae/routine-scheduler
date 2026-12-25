@@ -179,7 +179,7 @@ def test_an_unruled_patch_is_sent_at_any_age(client):
 
 
 def test_unruled_is_the_pages_unapplied_predicate():
-    """`unruled` is the server's copy of `questions-taxonomy.js` `unapplied`: withdrawn and
+    """`unruled` is the server's copy of `decisions/taxonomy.js` `unapplied`: withdrawn and
     audit rows are out, and only an explicit False counts as unapplied."""
     row = {"answered": True, "config_patch": {"x": 1}, "config_patch_applied": False}
     assert patchreceipt.unruled(row)

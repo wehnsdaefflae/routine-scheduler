@@ -8,7 +8,7 @@ tags:
 - testing
 - release
 axis: the REPO and the change asked for vary; what stays fixed is the loop — read the map before the source, edit in a disposable branch, gate before committing, land through the repo's own merge path, and leave no branch behind
-updated: '2026-11-25'
+updated: '2026-12-25'
 setup:
   permissions:
   - shell
@@ -24,9 +24,9 @@ setup:
   connections: {}
   note: >-
     The shell permission is what makes this playbook work at all — a build, a test run and a
-    merge are shell work. `{{repo}}` must be BOTH the workdir and a write root: the workdir is
-    the project directory and the first write root, and the file actions resolve reads against
-    the read roots, so a repo that is write-only is unreadable to them.
+    merge are shell work. `{{repo}}` is BOTH the workdir and a write root: a conversation's
+    working directory is its first write root, and a write root is readable as well, so the
+    file actions and the shell work on the same tree.
 ---
 
 ## Parameters

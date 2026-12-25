@@ -17,12 +17,12 @@ dependencies = [
     # Imported DIRECTLY across config/ and web/, so they are declared directly. They arrive
     # transitively today (pydantic via fastapi, cryptography + py_vapid via pywebpush) — a bump
     # that repins or drops one would otherwise break us silently. markdown2 renders the Help
-    # tab's guides (docs_build.py) and arrives through nothing else.
+    # tab's guides (web/system/guides.py) and arrives through nothing else.
     "pydantic>=2.11",
     "markdown2>=2.5",
     "cryptography>=43.0",
     "py-vapid>=1.9",
-    # `websockets` is the same case and was the ONE undeclared member of it: api_screen_view
+    # `websockets` is the same case and was the ONE undeclared member of it: web/screens/relay.py
     # imports it for the noVNC relay and arrives at it via uvicorn[standard]'s extra.
     "websockets>=13",
     # psutil gives the abort fallback pid liveness with the process create-time, so a reused

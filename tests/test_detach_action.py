@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import yaml
 
 from rsched.config import ServerConfig
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.children import detach
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions import capabilities

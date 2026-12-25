@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import PurePosixPath
 
+from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
 from rsched.core.ids import is_slug
 from rsched.library.pyworkflow import REQUIRED_META, parse_py
 from rsched.library.taskcontract import pattern_problems
@@ -57,9 +58,6 @@ def _tools_problems(meta: dict, filename: str) -> list[str]:
     the schema to the allowlist, so an imported kind it excludes describes a channel the run
     cannot emit.
     """
-    # deferred: the action vocabulary sits in the engine, which imports this package
-    from rsched.engine.actions.actions import ALWAYS_KINDS, KINDS
-
     tools = meta.get("tools")
     if tools is None:
         return []
@@ -68,7 +66,7 @@ def _tools_problems(meta: dict, filename: str) -> list[str]:
     problems: list[str] = []
     if unknown := [t for t in tools if t not in KINDS]:
         problems.append(f"{filename}: tools names unknown action kind(s) "
-                        f"{unknown} — the vocabulary is engine/actions/actionschema.KINDS")
+                        f"{unknown} — the vocabulary is core/actionkinds.KINDS")
     if stray := [n for n in meta.get("action_imports") or []
                  if n in KINDS and n not in tools and n not in ALWAYS_KINDS]:
         problems.append(f"{filename}: imports action kind(s) {stray} that tools: excludes — "

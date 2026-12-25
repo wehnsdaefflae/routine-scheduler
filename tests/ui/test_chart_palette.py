@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-CHART = """(theme) => import('/static/components/charts.js').then((m) => {
+CHART = """(theme) => import('/static/components/ui/charts.js').then((m) => {
   document.documentElement.dataset.theme = theme;
   const day = new Date().toISOString().slice(0, 10);
   const runs = ['alpha', 'beta'].map((routine, i) => ({

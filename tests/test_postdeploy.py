@@ -25,7 +25,7 @@ NOW = datetime(2026, 10, 23, 3, 0, tzinfo=UTC)
 
 
 def _status(**over) -> dict:
-    """An `/api/status` payload as `web/app.py` builds it, overridable per test."""
+    """An `/api/status` payload as `web/system/status.py` builds it, overridable per test."""
     return {"version": "0.444.0", "build": "ca142b06 2026-10-23", "disk_build": "ca142b06 2026-10-23",
             "build_skew": False, "server_tz": "Europe/Berlin", "active_runs": {}, **over}
 
@@ -46,7 +46,7 @@ def test_a_daemon_serving_an_older_version_than_the_checkout_is_the_deploy_that_
 
 
 def test_the_daemons_own_skew_verdict_is_read_and_not_recomputed():
-    """`/api/status` already carries `build_skew` (web/assetskew, F696): the server is the only
+    """`/api/status` already carries `build_skew` (web/system/skew, F696): the server is the only
     party holding both the stamp it booted with and the checkout's stamp NOW. A second
     implementation here would be a second thing to keep true.
     """
@@ -64,7 +64,7 @@ def test_a_version_match_with_both_stamps_known_is_the_only_pass():
 
 
 def test_a_deployment_with_no_git_stamp_is_a_note_and_says_what_it_cannot_see():
-    """`assetskew.stamps_skewed` is deliberately false whenever either stamp is unknown — "no
+    """`skew.stamps_skewed` is deliberately false whenever either stamp is unknown — "no
     stamp must never read as a skew". That hole is the version axis's reason for existing, and
     what it cannot cover must be SAID rather than passed over.
     """

@@ -1,0 +1,213 @@
+"""The console's shared primitives (`static/lib/`, `static/components/ui/`), each run in the
+browser's ESM context on its own contract, before any page's use of it."""
+
+from __future__ import annotations
+
+
+def _evaluate(ui, page, script: str):
+    page.goto(ui.url)
+    page.wait_for_selector(".topbar")
+    return page.evaluate(script)
+
+
+def test_the_count_share_and_stamp_formatters(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/format.js').then((m) => ({
+        plural: [m.plural(0, 'run'), m.plural(1, 'run'), m.plural(2, 'run'),
+                 m.plural(1, 'body', 'bodies'), m.plural(3, 'body', 'bodies')],
+        pct: [m.fmtPct(null), m.fmtPct(undefined), m.fmtPct(0), m.fmtPct(0.126), m.fmtPct('0.5')],
+        stamp: [m.fmtStamp('2026-07-08T22:14:59+02:00'), m.fmtStamp(''), m.fmtStamp(null)],
+        day: [m.fmtWeekdayTime(new Date(2026, 6, 8, 22, 14)),
+              m.fmtWeekdayTime(+new Date(2026, 6, 8, 22, 14)),
+              new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit',
+                minute: '2-digit' }).format(new Date(2026, 6, 8, 22, 14))],
+        waits: [m.waitPhrase(1), m.waitPhrase(3)] }))""")
+    assert out["plural"] == ["0 runs", "1 run", "2 runs", "1 body", "3 bodies"]
+    assert out["pct"] == ["—", "—", "0%", "13%", "50%"]          # unknown is not nought
+    assert out["stamp"] == ["2026-07-08 22:14", "—", "—"]        # the server's clock, as written
+    assert len(set(out["day"])) == 1
+    assert out["waits"] == ["1 waits on you", "3 wait on you"]
+
+
+def test_only_the_newest_read_may_paint(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/latest.js').then((m) => {
+        const reads = m.newestRead();
+        const first = reads.begin();
+        const alone = first();
+        const second = reads.begin();
+        const overtaken = [first(), second()];
+        reads.dispose();
+        return { alone, overtaken, disposed: [second(), reads.begin()()] };
+    })""")
+    assert out == {"alone": True, "overtaken": [False, True], "disposed": [False, False]}
+
+
+_POLLER = """async (scenario) => {
+    const { pollWhileLive } = await import('/static/lib/poll.js');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const node = document.body.appendChild(document.createElement('div'));
+    let live = scenario !== 'ended', reads = 0;
+    const seen = {};
+    const poll = pollWhileLive(node, async (mounted) => {
+        reads += 1;
+        seen.mounted = mounted();
+        if (reads === 2) throw new Error('a read that fails');
+    }, { isLive: () => live, everyMs: 40, lastMs: 40,
+         ...(scenario === 'no last read' ? { wantsLast: () => false } : {}) });
+    seen.atOnce = reads;
+    await wait(300);
+    seen.whileLive = reads;
+    if (scenario === 'removed') node.remove();
+    else if (scenario === 'stopped') poll.stop();
+    else live = false;
+    seen.atEnd = reads;
+    await wait(300);
+    seen.after = reads - seen.atEnd;
+    await wait(200);
+    seen.later = reads - seen.atEnd;
+    poll.refresh();
+    await wait(20);
+    seen.refreshed = reads - seen.atEnd - seen.later;
+    return seen;
+}"""
+
+
+def _poll(ui, page, scenario: str) -> dict:
+    page.goto(ui.url)
+    page.wait_for_selector(".topbar")
+    return page.evaluate(_POLLER, scenario)
+
+
+def test_a_live_poller_reads_on_through_a_failure_and_once_more_after_the_end(ui, ui_page):
+    out = _poll(ui, ui_page, "live")
+    assert out["atOnce"] == 1 and out["whileLive"] >= 3      # the second read failed
+    # the read armed while live, then the one that finds what the close-out wrote; then silence
+    assert out["after"] == 2 and out["later"] == 2
+    assert out["refreshed"] == 1
+
+
+def test_a_live_poller_without_a_last_read_stops_with_the_run(ui, ui_page):
+    out = _poll(ui, ui_page, "no last read")
+    assert out["after"] == 1 and out["later"] == 1           # the one already armed
+
+
+def test_a_run_that_had_ended_is_read_once(ui, ui_page):
+    out = _poll(ui, ui_page, "ended")
+    assert out["atOnce"] == 1 and out["whileLive"] == 1 and out["later"] == 0
+
+
+def test_a_live_poller_ends_with_its_node_and_with_stop(ui, ui_page):
+    for scenario in ("removed", "stopped"):
+        out = _poll(ui, ui_page, scenario)
+        assert out["whileLive"] >= 3, scenario
+        assert out["later"] == 0 and out["refreshed"] == 0, scenario
+
+
+def test_a_refresh_overtakes_the_read_in_flight_and_costs_no_last_read(ui, ui_page):
+    """The read overtaken may not paint, and the read after the run's end still comes, whether the
+    refresh met a read in flight or the wait for that last one."""
+    out = _evaluate(ui, ui_page, """async () => {
+        const { pollWhileLive } = await import('/static/lib/poll.js');
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const node = document.body.appendChild(document.createElement('div'));
+        let live = true;
+        const answers = [], painted = [];
+        const poll = pollWhileLive(node, async (mayPaint) => {
+            const n = answers.length;
+            await new Promise((r) => answers.push(r));
+            if (mayPaint()) painted.push(n);
+        }, { isLive: () => live, everyMs: 60000, lastMs: 200 });
+        poll.refresh();
+        live = false;
+        answers[1](); await wait(20);
+        answers[0](); await wait(20);
+        const overlapped = [...painted];
+        poll.refresh();
+        answers[2](); await wait(400);
+        answers[3]?.(); await wait(400);
+        return { overlapped, painted, reads: answers.length };
+    }""")
+    assert out == {"overlapped": [1], "painted": [1, 2, 3], "reads": 4}
+
+
+def test_waiting_for_another_party_ends_done_late_or_gone(ui, ui_page):
+    out = _evaluate(ui, ui_page, """async () => {
+        const { pollUntil } = await import('/static/lib/poll.js');
+        const node = document.body.appendChild(document.createElement('div'));
+        const run = async (step, opts) => {
+            let steps = 0;
+            const how = await pollUntil(node, () => { steps += 1; return step(steps); },
+                { everyMs: 20, forMs: 5000, ...opts });
+            return [how, steps];
+        };
+        const done = await run((n) => n === 3);
+        const immediate = await run(() => true, { immediate: true, everyMs: 60000 });
+        const [late] = await run(() => false, { forMs: 100 });
+        const failed = await run(() => { throw new Error('refused'); }).catch((e) => e.message);
+        const gone = await run((n) => { if (n === 2) node.remove(); return false; });
+        return { done, immediate, late, failed, gone };
+    }""")
+    assert out == {"done": ["done", 3], "immediate": ["done", 1], "late": "timeout",
+                   "failed": "refused", "gone": ["gone", 2]}
+
+
+def test_a_column_heading_carries_only_what_it_was_given(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/components/ui/table.js').then((m) => [
+        m.th('runs').outerHTML, m.th('cost', 'per run', 'num').outerHTML])""")
+    assert out == ["<th>runs</th>", '<th title="per run" class="num">cost</th>']
+
+
+def test_the_effort_picker_keeps_a_level_the_server_no_longer_lists(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/components/ui/model-picker.js').then((m) => {
+        const read = (sel) => ({ value: sel.value, words: [...sel.options].map((o) => o.text) });
+        const attributed = m.effortSelect(['low'], 'low',
+            { blank: 'effort: keep', 'aria-label': 'main effort' });
+        const late = m.effortSelect();
+        late.append(...m.effortOptions(['low']));
+        return { unset: read(m.effortSelect(['low', 'high'])), late: read(late),
+                 attributed: { ...read(attributed), label: attributed.getAttribute('aria-label'),
+                               blank: attributed.hasAttribute('blank') },
+                 retired: read(m.effortSelect(['low'], 'max')) };
+    })""")
+    assert out["unset"] == {"value": "", "words": ["provider default", "low", "high"]}
+    assert out["late"] == {"value": "", "words": ["provider default", "low"]}
+    assert out["attributed"] == {"value": "low", "words": ["effort: keep", "low"],
+                                 "label": "main effort", "blank": False}
+    assert out["retired"] == {"value": "max", "words": ["provider default", "low", "max (unknown)"]}
+
+
+def test_a_model_the_harness_cannot_run_is_offered_disabled(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/components/ui/model-picker.js').then((m) =>
+        [m.modelOption('a'), m.modelOption('b', { context_tokens: 8000, fit: 'tight' }),
+         m.modelOption('c', { context_tokens: 4000, fit: 'impossible' }, { selected: true })]
+          .map((o) => [o.text, o.value, o.disabled, o.selected && o.hasAttribute('selected')]))""")
+    assert out == [["a", "a", False, False], ["b · 8.0k ctx · tight window", "b", False, False],
+                   ["c · 4.0k ctx", "c", True, True]]
+
+
+def test_a_long_body_is_clamped_with_a_button_that_opens_it(ui, ui_page):
+    out = _evaluate(ui, ui_page, """() => import('/static/components/ui/clamped-body.js').then((m) => {
+        const long = m.clampedBody('x'.repeat(181), 'msg-text');
+        const seen = [[long.node.className, long.toggle.textContent]];
+        for (let i = 0; i < 2; i += 1) {
+            long.toggle.click();
+            seen.push([long.node.className, long.toggle.textContent]);
+        }
+        return { seen, short: m.clampedBody('x'.repeat(180)).toggle,
+                 lines: m.clampedBody('a\\nb').toggle !== null };
+    })""")
+    assert out["seen"] == [["msg-text clamped", "expand"], ["msg-text", "collapse"],
+                           ["msg-text clamped", "expand"]]
+    assert out["short"] is None and out["lines"] is True
+
+
+def test_a_bare_link_keeps_the_paren_it_opened(ui, ui_page):
+    """A paren the URL opened belongs to it with the punctuation before it; the sentence's own
+    closing punctuation stays outside."""
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/md.js').then((m) =>
+        ['see https://x.y/(a.) ok', 'https://x.y/A_(b)', '(https://x.y/z).', 'https://x.y/z, so',
+         'see https://x.y/A_(b).', '(see https://x.y/A_(b)).']
+          .map((t) => { const n = m.mdInline(t);
+                        return [n.querySelector('a').textContent, n.textContent === t]; }))""")
+    assert out == [["https://x.y/(a.)", True], ["https://x.y/A_(b)", True],
+                   ["https://x.y/z", True], ["https://x.y/z", True],
+                   ["https://x.y/A_(b)", True], ["https://x.y/A_(b)", True]]

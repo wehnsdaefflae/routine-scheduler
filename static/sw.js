@@ -1,8 +1,7 @@
-// Web Push service worker (tier 2 notifications) — served at /sw.js so its scope is the
-// whole console. Deliberately minimal: no caching, no offline — the daemon self-updates
-// and the fresh_ui middleware handles staleness. This worker turns pushes into
-// notifications, clicks into a focused Decisions page, and a browser-side subscription
-// rotation back into a subscription the server knows about.
+// The Web Push service worker, served at /sw.js so its scope is the whole console. It turns pushes
+// into notifications, a click into a focused page, and a subscription the browser rotated back into
+// one the server knows. It caches nothing and works nothing offline: the daemon updates itself, and
+// what is fresh is the server's to say.
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -13,9 +12,7 @@ self.addEventListener("push", (event) => {
   catch { data = { body: event.data && event.data.text() }; }
   const tag = data.tag || "rsched-decision";   // one notification per decision, however many pushes
   if (data.close) {
-    // The decision was answered (or withdrawn): the server sends a same-tag "close" push so we
-    // clear the tray notification instead of showing another one — no stale alert for a settled
-    // decision.
+    // answered or withdrawn: clear the notification this tag raised, and show nothing
     event.waitUntil(self.registration.getNotifications({ tag })
       .then((ns) => ns.forEach((n) => n.close())));
     return;
@@ -27,13 +24,10 @@ self.addEventListener("push", (event) => {
   }));
 });
 
-// A browser may retire a push subscription on its own (key rotation, a storage sweep, a long
-// silence). The server only learns of the dead endpoint when it next pushes and the service
-// answers 404/410 — by which time that notification is already lost, and every later one is too:
-// nothing re-registers, and Settings still reports "subscribed" because the BROWSER has a
-// subscription, just not the one the server stores. So re-register here, on the spot.
-// AUTH_CACHE/AUTH_ENTRY are PAIRED WITH static/api.js (a worker cannot read localStorage) —
-// change them in one file only and this goes silently dead.
+// A browser may retire a push subscription on its own. The server would learn of the dead endpoint
+// only from its next push, which is lost, while the browser still says "subscribed" — so re-register
+// here, on the spot. The two literals are PAIRED WITH static/data/auth.js (a worker cannot read
+// localStorage): changed in one file alone, this goes silently dead.
 const AUTH_CACHE = "rsched-auth";
 const AUTH_ENTRY = "/__auth_token";
 
@@ -70,11 +64,8 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/#/questions";
-  // navigate() is allowed only on a window this worker CONTROLS. The handler used to take any
-  // window (`includeUncontrolled`) — a console tab opened before the worker activated, or
-  // hard-reloaded, is not controlled — and its navigate() rejected unhandled: the click focused
-  // a tab and never reached the decision. So: a controlled window is focused and navigated, and
-  // when there is none (or its navigate fails anyway) a new window opens on the url.
+  // navigate() works only on a window this worker CONTROLS, which a tab opened before it activated
+  // is not: so a controlled window is focused and navigated, and failing that a new one opens.
   event.waitUntil((async () => {
     for (const w of await self.clients.matchAll({ type: "window" })) {
       try { await w.focus(); await w.navigate(url); return; }

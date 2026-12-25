@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 from rsched.health.log import log_health_event
 from rsched.health.stream import health_records
 from rsched.redaction.commandscreen import screened_capped

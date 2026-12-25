@@ -170,7 +170,7 @@ def test_the_console_renders_the_absence_as_its_own_clause():
     operator cannot see — which is how this one would have been missed again."""
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1] / "static" / "components"
+    root = Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
     gaps = (root / "obs-accounting.js").read_text(encoding="utf-8")
     assert "found.absent" in gaps
     assert "arrived" in gaps                 # the word that makes it the right diagnosis

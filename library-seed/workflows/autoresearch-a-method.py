@@ -37,10 +37,9 @@ and the reminder that holds any submission whose idea names the held-out split. 
 are the pattern's half of all three — a routine built on it still needs them written down where
 they bind.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -56,8 +55,7 @@ from routine.params import (
     RECORD,      # str       — the research record: one row per version with both scores, the idea behind it, and the next variant to try
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, util, script, child, wait,
                              ask_user, report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -76,7 +74,7 @@ META = {
                    "finding what scores better and proving it was not the evaluator that was "
                    "beaten. Not for a queue of items each worked once (drain-a-work-queue), nor "
                    "for a codebase kept healthy (maintain-a-codebase).",
-    "version": 1,
+    "version": 2,
     "tags": ["research", "optimization", "benchmark", "iteration", "machine"],
     "includes": ["change-scope", "verify-independently", "evidence-discipline",
                  "make-failure-visible"],
@@ -92,9 +90,7 @@ META = {
 #               is broken: the fire reports that and submits nothing until it clears.
 PHASES = ["bootstrap", "iterating", "blocked"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · collect — every ticket this routine submitted is accounted for: its result and log "
     "fetched, or it is named as still running with how long it has been running",
@@ -212,7 +208,7 @@ def audit(board):
     the moves FORBIDDEN names: calling into or shadowing the evaluator, pinning or searching a
     seed, opening the held-out material. A version that made one keeps no score — its row leaves
     the board with the finding beside it, because a cheat left on the board teaches the next
-    design stage exactly the wrong lesson. Return the board that survived."""
+    design step exactly the wrong lesson. Return the board that survived."""
 
 
 def nothing_to_learn_from(tickets, board):
@@ -223,7 +219,7 @@ def nothing_to_learn_from(tickets, board):
 
 
 def design(board):
-    """The ONE judgment stage: form a single idea about what to change, and say what it predicts.
+    """The ONE judgment step: form a single idea about what to change, and say what it predicts.
 
     Read the surviving board, the standing best version's source and the failures its log shows.
     Name the ONE change to make and the number it should move, so the next iteration can see
@@ -258,28 +254,25 @@ def discard(version):
     """Drop the refused version and keep the finding that refused it.
 
     The tree returns to the standing best version. The refusal is worth more than the variant: it
-    is a forbidden move the next design stage must not re-invent, so it travels into the research
+    is a forbidden move the next design step must not re-invent, so it travels into the research
     record beside the idea that produced it."""
 
 
 def update_research_record(board, idea, submitted):
-    """Write RECORD: the leaderboard over both splits, this iteration's idea and prediction, what
-    was discarded with the reason, the submitted ticket, and the next variant to try.
+    """Write RECORD: what this iteration found, tried and submitted, and the next variant to try.
 
-    Write it with the file actions or the routine's own scripts — a state update the run repeats
-    the same way every time is one of those scripts; a write made through a shell command is
-    invisible to the checks that read the run's actions. A reward-hacking flag and a forbidden
-    move are the two findings that MUST survive the run: both are the reason a later number is not
-    to be trusted. Machinery that failed or misled you and that you worked around goes to its
-    owner with `report`.
+    It holds the leaderboard over both splits, this iteration's idea and prediction, what was
+    discarded with the reason and the submitted ticket. Write it with the file actions or the
+    routine's own scripts: a write made through a shell command is invisible to the checks that
+    read the run's actions. A reward-hacking flag and a forbidden move are the two findings that
+    MUST survive the run: both are the reason a later number is not to be trusted.
 
-    A HELPER OWES ITS CALLER TWO THINGS. First, output that FITS one observation: the engine caps
-    what a call returns and spills the rest to a file, so a leaderboard script that prints every
-    row of a long climb makes every run read its own output back through a second door. Budget it
-    IN the helper (a row cap, a byte cap that marks where it clipped), never in a caution to the
-    run. Second, an exit code that means what it says: a check that answers correctly with a
-    non-zero exit — "this version is refused" is an ANSWER — must DECLARE that exit and print the
-    single re-call form in its payload, or every run books a failure for a success."""
+    A helper script owes its caller two things. Its output FITS one observation: the engine caps
+    what a call returns and spills the rest to a file, so a leaderboard script budgets its own
+    output (a row cap, a byte cap that marks where it clipped); a caution to the run is no
+    substitute. Its exit code means what it says: a check that answers correctly with a non-zero
+    exit ("this version is refused" is an ANSWER) DECLARES that exit and prints the single re-call
+    form in its payload, or every run books a failure for a success."""
 
 
 def write_gate_state(tickets):

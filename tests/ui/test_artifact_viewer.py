@@ -38,7 +38,9 @@ def test_the_viewer_shows_the_artifact_picked_last(ui, ui_page):
     name = ui_page.locator(".art-viewer-head .art-name")
     expect(name).to_have_text("fast.md")
 
-    held[0].continue_()                    # the superseded response arrives after all
+    for route in held:                     # the superseded responses arrive after all; a list
+        route.continue_()                  # refresh may have re-opened slow.md, and one left held
+                                           # blocks the page's teardown
     ui_page.wait_for_timeout(600)
     expect(name).to_have_text("fast.md")
     expect(ui_page.locator(".art-viewer .prose")).to_have_text("the fast one")

@@ -13,7 +13,7 @@ from helpers import server_config, util_library, write_util
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints import routine_env
 from rsched.endpoints.base import Completion
-from rsched.engine.actions.exec_env import _decision_env, _extra_secrets, _llm_env
+from rsched.engine.actions.exec_env import _decision_env, _llm_env, extra_secrets
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.models.listmodels import do_list_models
 from rsched.execution import childenv
@@ -170,7 +170,7 @@ def test_extra_secrets_carries_the_endpoint_vars(monkeypatch):
                                                   models={"main": "opus"}),
                           granted_now=set(), grant_args={},
                           server=_server(routine_token="rt"))
-    env = _extra_secrets(ctx)
+    env = extra_secrets(ctx)
     assert routine_env.LLM_VAR in env and routine_env.LLM_KEYS_VAR in env
     assert env["RSCHED_ROUTINE"] == "r"            # the sibling injections still stand
 

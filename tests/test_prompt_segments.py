@@ -97,7 +97,7 @@ def test_the_turn_that_calibrates_the_window_records_the_breakdown(make_routine)
 
 def test_the_run_detail_carries_the_breakdown_to_the_run_view(api_client, make_routine) -> None:
     """The measurement is only diagnostic if a reader can SEE it: the run view's bar
-    (static/components/promptsegbar.js) reads `prompt_segments` off GET /api/runs/<id>, so the
+    (static/views/run/prompt-segbar.js) reads `prompt_segments` off GET /api/runs/<id>, so the
     route has to carry what status.json recorded — in the composer's prompt ORDER, which is
     what makes the bar readable as the prompt rather than as a set of numbers.
     """

@@ -6,9 +6,9 @@ import json
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for
 from rsched.endpoints.base import Completion
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import schema_for_kinds
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation

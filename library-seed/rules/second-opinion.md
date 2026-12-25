@@ -1,11 +1,10 @@
 ---
-tags: [judgment, verification, delegation, irreversible, review]
 effect:
   with: Before an irreversible or contested judgment, a run gets one independent read from a different model family and says where the two disagreed.
   without: A run commits an unrecallable act on a single model's judgment, and a shared blind spot is never visible.
   when: A run reaches a judgment that cannot be taken back — a release, a verdict, a message that cannot be unsent.
+tags: [judgment, verification, delegation, irreversible, review]
 ---
-
 # rule: second-opinion — one independent read before a judgment you cannot take back
 
 Some judgments cost nothing to get wrong, because the next run fixes them. Others cannot be
@@ -43,5 +42,5 @@ the same question, whose disagreement is information you could not have generate
   with evidence, rather than averaging two opinions or deferring to the newer one. And if it
   cannot be settled in this run, that is itself the finding: say so instead of shipping the
   half nobody could confirm.
-- **Where the act is the user's to authorize, the second read never substitutes for his go.**
-  It can inform what you put to him; it cannot stand in for the approval he alone can give.
+- **Where the act is the user's to authorize, the second read never substitutes for their go.**
+  It can inform what you put to them; it cannot stand in for the approval they alone can give.

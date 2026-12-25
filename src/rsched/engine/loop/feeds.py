@@ -12,12 +12,12 @@ from __future__ import annotations
 import logging
 
 from rsched.core.schema_guard import validate
-from rsched.engine.actions import actionroute
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions import route
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.commands import CommandError, parse_command
 from rsched.engine.actions.diagnosis import util_rejection_outcome
 from rsched.engine.actions.retiredkinds import hint as retired_kind_hint
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.children import child, runtree
@@ -99,7 +99,7 @@ def render_command_result(obs: dict, ctx=None) -> str:
 def run_user_command(loop, m: dict) -> None:
     """Execute ONE user-authored action (a chat slash command) at the turn boundary —
     the model action's exact path (parse → schema validate → validate_action against the
-    same workflow tools ∩ capabilities → actionroute.dispatch_action) minus the model, so it
+    same workflow tools ∩ capabilities → route.dispatch_action) minus the model, so it
     costs no turn. The observation lands in the transcript AND the message list; a failure
     becomes a teaching observation instead of killing the run.
 
@@ -124,7 +124,7 @@ def run_user_command(loop, m: dict) -> None:
                 ctx.count_util(*counted)
             raise CommandError("; ".join([*problems,
                                           *filter(None, [retired_kind_hint(action)])]))
-        obs = actionroute.dispatch_action(loop, action, ctx)
+        obs = route.dispatch_action(loop, action, ctx)
     except CommandError as exc:
         obs = {"kind": "user_command", "error": str(exc)}
     except RunAborted:

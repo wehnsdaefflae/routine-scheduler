@@ -2,7 +2,7 @@
 
 Every transport enforces `loop.action_schema` structurally, descriptions included, so dumping
 the same object into the prompt pays for the contract twice. What the FLAT schema cannot encode
-is which fields belong to which kind; `actions.KIND_FIELDS` does, so the prompt carries that
+is which fields belong to which kind; `validate.KIND_FIELDS` does, so the prompt carries that
 index and the wire carries the prose. Where the wire enforces nothing — an endpoint whose
 `schema_mode` is `none`, a grammar shed mid-run — the full projection is stated instead: in the
 composed prompt when any member of the serving chain is unenforced, else once, as an appended
@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 
-from rsched.engine.actions.actions import KIND_FIELDS
 from rsched.engine.actions.sidefields import SIDE_FIELDS
+from rsched.engine.actions.validate import KIND_FIELDS
 from rsched.engine.loop import enginenote, turndebris
 from rsched.engine.loop.run_context import RunContext
 

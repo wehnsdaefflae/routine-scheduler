@@ -11,7 +11,7 @@ deterministic, no network, no timing.
 def test_detail_message_renders_a_422_validation_list_legibly(ui, ui_page):
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    out = ui_page.evaluate("""() => import('/static/api.js').then((m) => ({
+    out = ui_page.evaluate("""() => import('/static/data/api.js').then((m) => ({
         string: m.detailMessage('keep_runs must be a positive integer'),
         list: m.detailMessage([{loc: ['body', 'rules'], msg: 'extra fields not permitted',
                                 type: 'extra_forbidden'}]),

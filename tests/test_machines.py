@@ -13,7 +13,7 @@ import pytest
 from ctx_builders import make_ctx
 from helpers import server_config, server_for, util_library
 from rsched.config import MachineConfig, RoutineConfig, load_server_config
-from rsched.engine.actions.exec_env import _extra_secrets, _machine_env
+from rsched.engine.actions.exec_env import _machine_env, extra_secrets
 from rsched.engine.loop import runtime
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import childenv
@@ -152,7 +152,7 @@ def test_machine_env_no_bindings(tmp_path):
 
 def test_extra_secrets_merges_connections_and_machines(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"GPU_KEY": "PEM"})
-    env = _extra_secrets(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}))
+    env = extra_secrets(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}))
     assert bindings.MACHINE_KEYS_VAR in env
 
 

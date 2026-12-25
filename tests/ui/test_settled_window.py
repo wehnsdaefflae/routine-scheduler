@@ -51,7 +51,7 @@ def test_leaving_the_page_releases_the_window(ui, ui_page):
     ui_page.wait_for_selector("#view h1")
     sent: list[str] = []
     ui_page.on("request", lambda r: sent.append(r.url) if "/api/questions" in r.url else None)
-    ui_page.evaluate("() => import('/static/questions-store.js')"
+    ui_page.evaluate("() => import('/static/data/questions-store.js')"
                      ".then((m) => m.loadQuestions())")
     until(lambda: sent, what="a questions read after leaving the page", page=ui_page)
     assert all(u.endswith("/api/questions") for u in sent), sent

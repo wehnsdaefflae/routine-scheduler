@@ -1,4 +1,4 @@
-"""The attachment picker's chips (components/filepicker.js) are removable from the keyboard, and a
+"""The attachment picker's chips (components/files/file-picker.js) are removable from the keyboard, and a
 file picked beside a routine's brief is FILED before Run now fires the run — so the run it starts
 has the file on disk, and its paths in its opening context, from its first turn."""
 

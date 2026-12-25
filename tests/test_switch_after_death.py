@@ -45,7 +45,7 @@ def test_a_switch_armed_on_a_dead_run_serves_the_resumed_legs_first_turn(make_ro
     assert status == "failed"
     assert asked and "big" not in asked
 
-    # what the console writes on a terminal run (api_run_control.switch_model)
+    # what the console writes on a terminal run (web/runs/control.switch_model)
     atomic_write_json(run_dir / "control.json",
                       {"switch_model": {"main": "big", "ts": "2026-11-05T01:05:00"}})
     asked.clear()

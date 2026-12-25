@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from rsched.core.schema_guard import SchemaViolation, parse_reply
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import validate_action
 
 
 def _parse_both_layers(text: str) -> dict:

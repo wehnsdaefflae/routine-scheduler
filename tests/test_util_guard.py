@@ -165,7 +165,7 @@ def test_seed_sync_never_resurrects_deleted(tmp_path, monkeypatch):
 
 def test_write_util_path_validation():
     """F280: 'path' is a third, byte-faithful content source — and stands ALONE."""
-    from rsched.engine.actions.actions import validate_action
+    from rsched.engine.actions.validate import validate_action
 
     base = {"say": "s", "kind": "write_util", "name": "from-file"}
     assert validate_action({**base, "path": "state/draft.py"}) == []

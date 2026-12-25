@@ -1,22 +1,10 @@
-"""Which shell commands may have WRITTEN, and the record that says one did (D158, R2654).
+"""Which shell commands may have WRITTEN, and the record that says one did.
 
-Every write protection the engine has lives in the FILE-action gate (`seals.write_gate`);
-a `bash -c` redirect calls none of it. Inside the routine's OWN dir the kernel refuses those writes
-anyway (`ownseal`, D179), so what remains ungated is every path outside it — the point of an
-escape hatch. Where the jail cannot engage (`sandbox: off`, no Landlock) the marker below is again
-the whole mechanism. Which writes a shell line performs is undecidable, so nothing here refuses.
-
-D158 replaced prevention with ACCOUNTABILITY: a write-shaped command carries an `ungated_write`
-marker on its observation AND files an `ungated_write` HEALTH EVENT, the durable stream an audit
-reads. ONE ROW PER RUN, not per command: the audit needs WHICH RUN to open, and the per-call
-detail is already in that run's transcript.
-
-The marker is conservative in one direction only: a hit claims "this may have written", never
-"this did not".
-
-The health row names the SPAN that matched (`writing_span`), not just the command's opening: a
-fleet command is routinely long enough that the write shape sits past the recorded prefix, and a
-row an auditor cannot judge in one look sends them to the transcript to re-derive the match.
+Every write protection lives in the FILE-action gate, which a `bash -c` redirect never calls.
+Which writes a shell line performs is undecidable, so nothing here refuses — the mechanism is
+ACCOUNTABILITY: a write-shaped command carries an `ungated_write` marker on its observation and
+files ONE `ungated_write` health event per run, naming the span that matched. The marker is
+conservative in one direction only: a hit claims "this may have written", never "this did not".
 """
 
 from __future__ import annotations
@@ -25,10 +13,13 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rsched.health import log as health_log
+from rsched.health import stream as health_stream
+
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from rsched.engine.loop.run_context import RunContext
 
-#: Command shapes that may WRITE. Conservative by design (D158): a hit means "may have written,
+#: Command shapes that may WRITE. Conservative by design: a hit means "may have written,
 #: and no file-action gate saw it". Flagging reads would make the marker noise, so the list
 #: stays at the shapes that write in their ordinary use.
 _WRITE_SHAPES = (
@@ -42,8 +33,7 @@ _WRITE_SHAPES = (
     # the start, after a separator / line break, after a RUNNER (`sudo`, `time`, `env`,
     # `nohup`, `xargs`, `find -exec`) or a shell keyword, with the runner's own flags allowed
     # in between (`xargs -0 -r rm -f`). `tok=` is an assignment, never an invocation.
-    # `-exec` has no leading `\b`: both ` ` and `-` are non-word, so `\b-exec` never matches
-    # (F730; pinned by the `find-exec-rm` case).
+    # `-exec` has no leading `\b`: both ` ` and `-` are non-word, so `\b-exec` never matches.
     (r"(?:^|[\n;&|(`{]|\b(?:sudo|time|env|nohup|xargs|then|do|else)\s|-exec\s)"
      r"(?:\s*-{1,2}[\w-]+)*\s*"
      r"(?:cp|mv|rm|rmdir|mkdir|ln|touch|chmod|chown)(?:\s|$)(?!=)"),
@@ -72,11 +62,10 @@ _WRITE_RE = re.compile("|".join(_WRITE_SHAPES), re.DOTALL)
 _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 
 #: `>=`, `->` and `=>` are COMPARISONS and arrows, never redirects — blanked before the shape
-#: test (F730). So is a `>` whose whole right-hand side is a NUMBER — `if len(v)>4300:`, a
-#: slice `[…>1]`, an f-string's `{x:>8}` — because a redirect writes a PATH and a bare number is
-#: not one. A multi-line inline program is not a quoted span (`_QUOTED` stops at the newline), so
-#: those comparisons reached the shape test as redirects: 15 of 3,268 fleet commands flagged on
-#: one, every one a pure read (F983). The digits must not run on into a name, so `>9.json` and
+#: test. So is a `>` whose whole right-hand side is a NUMBER — `if len(v)>4300:`, a slice
+#: `[…>1]`, an f-string's `{x:>8}` — because a redirect writes a PATH and a bare number is not
+#: one; a multi-line inline program is not a quoted span (`_QUOTED` stops at the newline), so
+#: nothing else would blank them. The digits must not run on into a name, so `>9.json` and
 #: `>2.log` still flag.
 _COMPARISON = re.compile(r"->|=>|>=|>(?=\d+(?![\w.-]))")
 
@@ -93,7 +82,7 @@ def _matched(command: str) -> re.Match[str] | None:
 
 
 def marks_a_write(command: str) -> bool:
-    """Whether this shell command's SHAPE suggests it wrote something (D158).
+    """Whether this shell command's SHAPE suggests it wrote something.
 
     Stream plumbing and text are neutralised before the test, or nearly every defensive command
     would flag:
@@ -115,10 +104,10 @@ def marks_a_write(command: str) -> bool:
 def writing_span(command: str) -> str:
     """The text that MADE this command write-shaped, condensed to one line.
 
-    A record that names only the command's first characters is unreadable when the shape sits
-    further in: the span is what an auditor needs to see to judge the row in one look, and it
-    cannot leak what the command does not contain, so it is screened by whatever screened the
-    command. Empty for a command no shape matched.
+    A long command's write shape can sit past any recorded prefix, so the span is what an
+    auditor needs to judge the row in one look. It cannot leak what the command does not
+    contain, so it is screened by whatever screened the command. Empty for a command no shape
+    matched.
     """
     match = _matched(command)
     if match is None:
@@ -136,16 +125,15 @@ def already_filed(routines_home: Path, run_id: str) -> bool:
     if not run_id:
         return False
     try:
-        from rsched.health.stream import health_records
-
         return any(rec.get("event") == "ungated_write" and rec.get("run_id") == run_id
-                   for rec in reversed(health_records(Path(routines_home))))
-    except Exception:
+                   for rec in reversed(health_stream.health_records(Path(routines_home))))
+    except Exception:  # fails open: an unreadable stream files the event
         return False
 
 
 def record_ungated_write(ctx: RunContext, command: str) -> None:
-    """File the run's `ungated_write` health event, once per run (R2654).
+    """File the run's `ungated_write` health event, once per run: an audit needs WHICH RUN to
+    open, and the per-call detail is already in that run's transcript.
 
     Best-effort: `log_health_event` swallows its own I/O errors, so a stream that cannot be
     written costs an audit row and never a turn.
@@ -154,9 +142,7 @@ def record_ungated_write(ctx: RunContext, command: str) -> None:
     run_id = ctx.run_id
     if already_filed(home, run_id):
         return
-    from rsched.health.log import log_health_event
-
-    log_health_event(
+    health_log.log_health_event(
         home, "ungated_write",
         routine=ctx.routine.slug, run_id=run_id,
         detail=f"turn {ctx.turn}: shell command whose shape may have written, "

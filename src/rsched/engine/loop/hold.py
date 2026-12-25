@@ -11,7 +11,7 @@ once, in precedence order — reminder, rule, provenance. The ledger lives withi
 from __future__ import annotations
 
 from rsched.engine.actions import thenscript, writeform
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 
 #: Every observation kind that means "the action did not run", with the SOURCE whose ledger
 #: entry it records. `is_hold` and the ledger's rebuild read this one table, so a third hold

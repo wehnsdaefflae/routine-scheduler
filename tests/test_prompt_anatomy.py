@@ -9,8 +9,9 @@ from types import SimpleNamespace
 
 import rsched
 from helpers import run_context, server_config
+from rsched.core.actionkinds import KINDS
 from rsched.core.schema_guard import retry_message
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 from rsched.engine.prompt.composer import build_system_prompt, kickoff_message
 from rsched.engine.prompt.digest import state_digest
@@ -113,7 +114,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "lead with what the last observation taught you",
         # the note channel (ACTION_SCHEMA description + composer contract sentence)
         "worth keeping beyond this context window",
-        # the finish summary's two labelled parts — static/md.js `outcomeLine` reads the Work
+        # the finish summary's two labelled parts — static/lib/md.js `outcomeLine` reads the Work
         # label back. ACTION_SCHEMA's `summary` description is the engine's only statement of
         # the shape since 0.536.0: the `finish` bullet recited the same two parts, and that
         # recital was cut with every other field recital the enforced wire already carries.

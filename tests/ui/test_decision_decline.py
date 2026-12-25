@@ -107,6 +107,6 @@ def test_a_meta_decision_has_no_decline_button(ui, ui_page):
     # the lifecycle component refuses to build the control for a meta item; the page has no
     # meta fixture of its own here, so the invariant is asserted on the component's own guard
     assert ui_page.evaluate(
-        "async () => { const m = await import('/static/components/decision-lifecycle.js');"
+        "async () => { const m = await import('/static/views/decisions/lifecycle.js');"
         " return m.lifecycleControls({ qid: 'q-m', meta: true, mode: 'deferred' }, {}).length; }"
     ) == 0

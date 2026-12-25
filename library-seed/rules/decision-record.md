@@ -37,21 +37,17 @@ put there goes in the summary, or in a `note` on the action where you learned it
   finds there instead of re-deriving it, which is the point. So a summary has to let the reader
   tell an observation from a conclusion from an assumption — what you ran and what came back,
   what you inferred from it, what you merely supposed and never tested. Write a mechanism you
-  did not test as the supposition it is, and name the check that would settle it. One run wrote
-  an untested mechanism into its record in the same voice as a measurement; later runs obeyed it
-  for days against what the artefact plainly did, and the operator met the result — *"a false
-  belief a run wrote and then obeyed"* (`llmsectest-weekday:20261020-040003`). When a later run
-  disproves such a claim, its own summary says so and names the entry it overturns, and any
-  `.memory/` note repeating the claim is corrected, so nobody inherits it a third time.
+  did not test as the supposition it is, and name the check that would settle it: one written
+  in the voice of a measurement is obeyed by later runs against what the artefact plainly does.
+  When a later run disproves such a claim, its own summary says so and names the entry it
+  overturns, and any `.memory/` note repeating the claim is corrected, so nobody inherits it a
+  third time.
 - **A record at its size limit must still accept a correction — so SPLIT the topic, never
   condense the evidence.** A capped store (a `.memory/` note) refuses the write exactly when it
   matters most: the moment a run has disproved something it asserts. Condensing what is already
   established to make room trades proven evidence for an unproven claim, which is the wrong
   thing to lose. Move the topic into a note of its own and leave a pointer where it was, so the
-  correction fits and nothing established is destroyed. Measured in
-  `moltbook-heartbeat:20261021-164943`: two edits to a note sitting at its cap were refused while
-  the block being patched asserted a mechanism that run had just refuted; splitting the topic
-  out made the correction fit in one write. A limit was set to keep a record readable — it was
+  correction fits and nothing established is destroyed. A limit keeps a record readable — it is
   never a licence to keep a known-false assertion because the true one does not fit.
 - **Artefacts stay present-tense.** What a thing is belongs in the thing; how it got there
   belongs in the record.

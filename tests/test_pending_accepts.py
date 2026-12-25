@@ -80,13 +80,13 @@ def test_the_settings_page_reads_the_held_accept(client):
 def test_a_held_accept_applies_when_the_run_ends(client):
     """The operator's words: it applies when the run ends — through the same endpoint an
     idle accept takes, so held and immediate land identically."""
-    from rsched.web import held_accepts
+    from rsched.web.routines import drains
 
     c, tmp = client
     run_dir = _running(tmp)
     assert _accept(c, keep_runs=11).status_code == 409
     mk_run(tmp / "routines" / "apir", run_dir.name, "finished", outcome="ok")
-    rows = held_accepts.drain_one(c.app, "apir")
+    rows = drains.drain_held_accepts(c.app)
     assert rows and rows[0]["ok"] and rows[0]["applied"] == ["keep_runs"], rows
     raw = yaml.safe_load((tmp / "routines" / "apir" / "routine.yaml").read_text())
     assert raw["retention"]["keep_runs"] == 11
@@ -96,7 +96,7 @@ def test_a_held_accept_applies_when_the_run_ends(client):
 def test_a_held_accept_expires_when_the_value_moved_under_it(client):
     """The expiry rule: a field somebody else decided while the run held the accept is NOT
     overwritten by the older click. The accept expires whole and says which field moved."""
-    from rsched.web import held_accepts
+    from rsched.web.routines import drains
 
     c, tmp = client
     run_dir = _running(tmp)
@@ -107,7 +107,7 @@ def test_a_held_accept_expires_when_the_value_moved_under_it(client):
     raw.setdefault("retention", {})["keep_runs"] = 7
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     mk_run(tmp / "routines" / "apir", run_dir.name, "finished", outcome="ok")
-    rows = held_accepts.drain_one(c.app, "apir")
+    rows = drains.drain_held_accepts(c.app)
     assert rows and rows[0]["expired"] == ["keep_runs"], rows
     assert yaml.safe_load(path.read_text())["retention"]["keep_runs"] == 7   # not overwritten
     held = pending_accepts.read(tmp / "routines", "apir")

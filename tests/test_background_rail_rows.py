@@ -123,3 +123,33 @@ def test_a_pending_task_of_another_conversation_is_not_this_ones_row(client):
     c.post(f"/api/conversations/{theirs}/background", data={"prompt": "not mine"})
     assert c.get(f"/api/conversations/{mine}/background").json() == []
     assert len(c.get(f"/api/conversations/{theirs}/background").json()) == 1
+
+
+def test_a_queued_task_can_be_cancelled_before_the_manager_takes_it_up(client):
+    """The rail offers its cancel on a `queued` row, and a global pause holds intake for as long
+    as it lasts — so the request itself has to be withdrawable, by its owner alone."""
+    c, server = client
+    mine, theirs = _conversation(c), _conversation(c)
+    taskid = c.post(f"/api/conversations/{mine}/background",
+                    data={"prompt": "scrape"}).json()["taskid"]
+    request = server.background_home / ".requests" / f"{taskid}.json"
+
+    assert c.post(f"/api/conversations/{theirs}/background/{taskid}/cancel").status_code == 404
+    assert request.exists()
+
+    r = c.post(f"/api/conversations/{mine}/background/{taskid}/cancel")
+    assert r.status_code == 200 and r.json()["cancelled"] is True, r.text
+    assert not request.exists()
+    assert c.get(f"/api/conversations/{mine}/background").json() == []
+
+
+def test_a_request_the_manager_is_already_making_is_not_reported_cancelled(client):
+    """Once the task's dir exists the manager is past reading the request, so removing the file
+    would stop nothing."""
+    c, server = client
+    slug = _conversation(c)
+    taskid = c.post(f"/api/conversations/{slug}/background",
+                    data={"prompt": "scrape"}).json()["taskid"]
+    (server.background_home / taskid).mkdir()
+    assert c.post(f"/api/conversations/{slug}/background/{taskid}/cancel").status_code == 404
+    assert (server.background_home / ".requests" / f"{taskid}.json").exists()

@@ -69,7 +69,7 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
 def test_a_resume_that_cannot_happen_leaves_no_unlock_behind(web, monkeypatch):
     """The marker is a ONE-SHOT unlock the next leg of the run dir reads, whatever starts it.
     Left behind by a resume that was refused, it would hand a later plain converse recipe write
-    it never presented for — the failure api_run_control already guards against."""
+    it never presented for — the failure web/runs/messages already guards against."""
     from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
@@ -139,8 +139,8 @@ def test_a_queued_proposal_shows_on_the_decisions_page_read_model(web):
 def test_the_card_has_its_own_band_rather_than_the_generic_create_it_row():
     """A kind with no band falls through `pending.js summarize()` to the lane label with a
     "create it" button that can only 400 — the failure that module's own comment records. The
-    band and its row live in `static/components/recipe-card.js`."""
-    root = Path(__file__).resolve().parents[1] / "static" / "components"
+    band and its row live in `static/views/decisions/recipe-card.js`."""
+    root = Path(__file__).resolve().parents[1] / "static" / "views" / "decisions"
     card = (root / "recipe-card.js").read_text(encoding="utf-8")
     assert f'export const RECIPE = "{recipeproposal.KIND}"' in card
     assert "/revise" in card and "apply it" in card

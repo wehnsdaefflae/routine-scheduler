@@ -240,13 +240,13 @@ def test_leaving_settings_stops_the_restart_watch(ui, ui_page):
 
 def test_a_pending_file_card_refresh_dies_with_its_card(ui, ui_page):
     """The files card coalesces a burst of file observations into one refetch 1.5 s later
-    (components/fileactivity.js poke). Leaving the view inside that window used to send the
+    (components/rail/file-activity.js poke). Leaving the view inside that window used to send the
     refetch anyway, for a card nobody can see."""
     ui.seed_run("uir", "20260714-070000", "running")
     ui_page.goto(f"{ui.url}/#/help")
     ui_page.wait_for_selector("#view h1")
     ui_page.evaluate("""async () => {
-      const { createFileActivity } = await import("/static/components/fileactivity.js");
+      const { createFileActivity } = await import("/static/components/rail/file-activity.js");
       const box = document.createElement("div");
       document.body.append(box);
       window.__card = { box, files: createFileActivity(box,
@@ -272,7 +272,7 @@ def test_a_task_tree_stopped_before_its_first_read_lands_stays_stopped(ui, ui_pa
                   lambda route: route.continue_() if held else held.append(route))
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    ui_page.evaluate("""() => import('/static/components/subruntree.js').then((m) => {
+    ui_page.evaluate("""() => import('/static/components/rail/subrun-tree.js').then((m) => {
         const host = document.createElement('div');
         document.body.append(host);
         window.__tree = m.createSubRunTree(host, {
@@ -288,7 +288,7 @@ def test_a_task_tree_stopped_before_its_first_read_lands_stays_stopped(ui, ui_pa
 
 
 def test_leaving_a_development_view_stops_its_run_finished_reread(ui, ui_page):
-    """The Changes views re-read on a finished run, debounced (components/run-finished.js). A
+    """The Changes views re-read on a finished run, debounced (views/changes/run-finished.js). A
     finish that lands after the reader left must not reach the daemon: the listener and its
     pending timer both go with the view — and while it IS mounted, a finish is a reason."""
     ui_page.goto(f"{ui.url}/#/changes/uir")

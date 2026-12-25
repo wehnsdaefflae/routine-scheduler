@@ -16,7 +16,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from rsched.engine.actions.actionbrief import brief_value
+from rsched.engine.actions.canon import brief_value
 from rsched.runs.transcript import read_events
 
 #: The index file inside `runs/`.

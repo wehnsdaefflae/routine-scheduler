@@ -1,6 +1,6 @@
 """The playbook offer's SENTENCE, asserted where it is COMPOSED — in the browser (R3645).
 `playbook_offer.offer` returns a sentence FRAGMENT (no subject, no terminal punctuation) and
-static/components/playbook-row.js supplies the lead-in clause and the question mark, so the
+static/views/conversations/playbook-row.js supplies the lead-in clause and the question mark, so the
 sentence an operator reads exists in NEITHER file, and the server-side guard
 (tests/test_playbook_offer.py) is a banned-substring check with no access to the console's
 half: reword the lead-in and it goes stale while a new collision renders unchallenged. 0.443.0

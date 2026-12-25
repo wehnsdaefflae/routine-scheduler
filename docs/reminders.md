@@ -37,7 +37,7 @@ avoided. There is deliberately no cheaper passive tier.
 ## The match target
 
 At the `action` kind — the default, and the only one that can hold — everything rests on
-`engine/actionschema.canon(action)`: THE canonical one-line rendering of an action, the documented
+`engine/actions/canon.canon(action)`: THE canonical one-line rendering of an action, the documented
 thing a pattern matches. (The other kinds match their own targets; see *The trigger kinds* below.)
 
 ```
@@ -48,7 +48,7 @@ shell: rm -rf build/          the command IS the action
 read_file paths=a.md,b.md     the kind that carries a LIST names it — `view_image` too
 view_image paths=a.png,b.png  (a multi-image view names every file it looks at)
 write_file path=state/x.json  every other kind names its identifying field
-memory_write name=n mode=edit a write with several FORMS says which (`actionbrief.MODAL_KINDS`):
+memory_write name=n mode=edit a write with several FORMS says which (`actionkinds.MODAL_KINDS`):
                               `replace` (whole content), `edit` (an anchor), `delete`, and for
                               `write_util` also `install` (from a file)
 subruns                       a kind with no identifying field is just itself
@@ -366,7 +366,7 @@ can be regression-tested against the archive before any run pays for it.
 
 The matching itself is `readmodels/gatereplay.py`, and it is PURE: parsed event rows in, a report
 out. It replays the engines rather than restating them — the action target is
-`actionschema.canon`, the observation target `observations.render.format_observation`, the pattern test
+`canon.canon`, the observation target `observations.render.format_observation`, the pattern test
 `reminders.matching` — because a second implementation would agree with yesterday's engine and
 nothing else. Only the CLI module reads a routine's run directory, which is what lets the suite
 test the replay at all: no test may read the live homes (`tests/production_guard`), so the logic

@@ -7,7 +7,7 @@ tags:
 - report
 - web
 axis: the research TOPIC and the report's depth/format — the method (search, corroborate, cite, synthesize) stays fixed
-updated: 2026-07-14
+updated: '2026-07-14'
 ---
 
 # Research a topic and deliver a cited report

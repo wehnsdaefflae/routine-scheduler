@@ -82,7 +82,7 @@ scratch from the routine's first runs (keyed by run id, arbitrary payloads), whi
   "addressed": [{"ts": "…", "commit": "d0ab60d…", "run_id": "self-audit:20260725-000002",
                  "summary": "0.103.0 — F202 run messages carry file attachments…",
                  "title": "", "link": "explicit"}],
-  "evidence": ["src/rsched/web/runs/api_runs.py"],
+  "evidence": ["src/rsched/web/runs/messages.py"],
   "refs": ["F200"],
   "archive_only": false,
   "severity": "improvement"
@@ -429,7 +429,7 @@ claimed, taken from the text that was judged: the title, else the detail's openi
 
 `GET /api/items/orphans` serves all three, tagged `kind: "deferral"` / `kind: "undelivered"` /
 `kind: "prose-closure"`, and the Messages page banners them above the list in three groups
-(`static/components/orphan-banner.js`), because they are invisible to every filter below it. It
+(`static/views/messages/orphan-banner.js`), because they are invisible to every filter below it. It
 SURFACES rather than gates — a human judges the promise, and the fix for a false-positive
 deferral is to write the closure note so it names what it delivered. Each group filters by its
 OWN kind: a group written as "not the other one" put every new kind into the deferral group,

@@ -11,7 +11,7 @@ import yaml
 
 from helpers import server_for
 from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations import retired
 from rsched.engine.observations.render import format_observation

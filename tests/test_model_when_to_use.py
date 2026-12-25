@@ -129,4 +129,4 @@ def test_nothing_in_the_engine_reads_the_note_to_decide_anything():
     readers = {line.split(":", 1)[0] for line in hits if "models[" in line or "mc.note" in line}
 
     assert readers <= {"src/rsched/engine/models/listmodels.py",
-                       "src/rsched/web/settings/endpoints.py"}, readers
+                       "src/rsched/web/settings/models.py"}, readers

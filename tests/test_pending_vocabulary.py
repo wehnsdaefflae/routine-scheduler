@@ -99,7 +99,7 @@ def test_a_sound_creation_proposal_still_queues_and_still_materializes(server, s
 
 def test_a_lane_member_naming_no_routine_is_refused_at_filing(server, sched_ctx):
     """The worst of the set, because the accept does NOT refuse it: `api_lanes` and
-    `manage_lane` both demand that a member exist, but `api_pending._materialize_lane` passes
+    `manage_lane` both demand that a member exist, but `creations.change_lane` passes
     members straight to the store — so the queue path alone built a lane naming a ghost."""
     obs = handle_manage_lane(sched_ctx, {"verb": "create", "name": "FAU comms",
                                          "members": ["routine-improver", "no-such-routine"]})

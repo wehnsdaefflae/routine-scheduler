@@ -309,7 +309,7 @@ EVENTS: dict[str, Event] = {
         "and frame."),
     "util_killed": Event(
         "A child command the engine ran — a util, a routine `script` or a `shell` command — "
-        "was stopped by a SIGNAL (`engine/actions/executor`). The engine survives it and the "
+        "was stopped by a SIGNAL (`engine/actions/callend`). The engine survives it and the "
         "run reads an ordinary failed command. `kind` is util · script · shell, `util` its "
         "name or the head of the command; `children_vm_hwm_kb` is the run's high-water memory "
         "across its finished children, an upper bound on the one that died.",

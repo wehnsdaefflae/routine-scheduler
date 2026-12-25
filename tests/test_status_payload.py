@@ -28,7 +28,7 @@ def test_an_unset_public_url_is_served_as_empty_rather_than_omitted(tmp_path):
 
 
 def test_a_public_url_set_through_settings_is_what_status_then_serves(tmp_path):
-    """The field is operator-settable at runtime (web/connections/oauth.py), so the payload must
+    """The field is operator-settable at runtime (web/connections/card.py), so the payload must
     read the live server object rather than a value captured when the app was built."""
     server = make_test_server(tmp_path)
     with authed_client(server) as client:

@@ -48,7 +48,7 @@ ROUTINES_MENU = "filters, sort, view and lanes"
 
 
 def open_menu(page, label: str = ROUTINES_MENU) -> None:
-    """Open the page's `⋯` menu named `label` (components/moremenu.js), as a reader does: the
+    """Open the page's `⋯` menu named `label` (components/ui/more-menu.js), as a reader does: the
     controls it holds are hidden until then."""
     menu = page.locator(f'details.more-menu:has(> summary[aria-label="{label}"])')
     menu.wait_for(state="attached")
@@ -61,7 +61,7 @@ RUN_MENU = "more for this run"
 
 
 def open_rail(page, *names: str) -> None:
-    """Unfold the run rail's sections `names` (components/rail.js) as a reader does: only what
+    """Unfold the run rail's sections `names` (components/rail/rail.js) as a reader does: only what
     the run made and its goal arrive open. A section added late is waited for first."""
     for name in names:
         cap = page.locator(f'.rail-cap[data-rail="{name}"]')
@@ -72,7 +72,7 @@ def open_rail(page, *names: str) -> None:
 
 def answered_row(page, text: str | None = None):
     """A row of the Decisions page's answered view (`?view=answered`), unfolded: a settled
-    decision is a one-line summary (components/settled-card.js) until the reader opens it."""
+    decision is a one-line summary (views/decisions/settled-card.js) until the reader opens it."""
     rows = page.locator(".question-item.answered")
     row = rows.filter(has_text=text).first if text else rows.first
     expect(row).to_be_visible()
@@ -90,7 +90,7 @@ def open_week(page) -> None:
 
 
 def settings_tab(page) -> None:
-    """Show the routine page's Settings tab (components/pagetabs.js), as a fix link does."""
+    """Show the routine page's Settings tab (components/ui/page-tabs.js), as a fix link does."""
     page.wait_for_selector(".rgroup-head", state="attached")
     page.evaluate("() => document.querySelector('[data-tab-pane=\"settings\"]')"
                   "?.dispatchEvent(new CustomEvent('tab-show'))")
@@ -111,7 +111,7 @@ def picker_ready(picker):
     returns the picker's listing.
 
     That listing writes the folder it shows into the path field when the field still holds
-    what it held when the listing began (dirpicker.js). A `fill` selects the field, then
+    what it held when the listing began (dir-picker.js). A `fill` selects the field, then
     inserts — and a listing landing between the two finds the field unchanged, writes the
     daemon's home, and the typed path is appended to it.
     """
@@ -140,7 +140,7 @@ def accept(page) -> None:
 
 
 def confirm_modal(page, label: str) -> None:
-    """Answer the themed confirm dialog (components/dialog.js) with its button named `label`.
+    """Answer the themed confirm dialog (components/ui/dialog.js) with its button named `label`.
     Native dialogs are gone; one appearing anywhere would block and fail the test, which is
     the point."""
     page.locator(".modal-overlay").get_by_role("button", name=label, exact=True).click()
@@ -296,10 +296,10 @@ class FakeBroker:
 
 def run_desktops(ui, monkeypatch, *rows: dict) -> FakeBroker:
     """Point the fixture console at a desktop service running `rows`."""
-    from rsched.web.system import api_desktops
+    from rsched.web.system import desktops
 
     broker = FakeBroker(list(rows))
-    monkeypatch.setattr(api_desktops, "_broker", broker)
+    monkeypatch.setattr(desktops, "_broker", broker)
     ui.server_cfg.desktop_broker_url = "http://127.0.0.1:1"
     ui.server_cfg.desktop_view_url = DEAD_DESKTOP
     return broker

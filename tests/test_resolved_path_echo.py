@@ -13,7 +13,7 @@ import pytest
 
 from helpers import action_ctx
 from rsched.engine.actions import pathecho
-from rsched.engine.actions.actionroute import dispatch_action
+from rsched.engine.actions.route import dispatch_action
 from rsched.sandbox import jailnotes, sandbox
 from rsched.sandbox.sandbox import SandboxPolicy
 

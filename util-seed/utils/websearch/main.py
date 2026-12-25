@@ -12,11 +12,14 @@ ingests: web
 
 Returns title / url / snippet for the top results. No API key required. With --json emits a
 structured list; otherwise a readable digest. Network is needed for a live query; --selftest
-runs offline against a fixture (result normalization), per the util doc standard."""
+runs offline against a fixture."""
+
+from __future__ import annotations
 
 import argparse
 import json
 import sys
+from typing import Any
 
 FIXTURE = [
     {"title": "Example Result", "href": "https://example.com/a", "body": "A snippet of text."},
@@ -24,8 +27,8 @@ FIXTURE = [
 ]
 
 
-def _normalize(raw: list[dict]) -> list[dict]:
-    """DDG's {title, href, body} → our {title, url, snippet}. Pure; testable offline."""
+def normalize(raw: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The search package's rows as {title, url, snippet}; a row without a URL is dropped."""
     out = []
     for r in raw:
         url = r.get("href") or r.get("url") or ""
@@ -37,22 +40,23 @@ def _normalize(raw: list[dict]) -> list[dict]:
     return out
 
 
-def run(query: str, max_results: int = 8, region: str = "us-en") -> list[dict]:
+def run(query: str, max_results: int = 8, region: str = "us-en") -> list[dict[str, str]]:
+    """The top results for `query`, best first."""
     if not query.strip():
         raise ValueError("empty query")
-    from ddgs import DDGS
+    from ddgs import DDGS     # here, so --selftest needs no third-party package
 
     with DDGS() as ddgs:
         raw = list(ddgs.text(query, region=region, max_results=max_results))
-    return _normalize(raw)
+    return normalize(raw)
 
 
 def selftest() -> int:
-    results = _normalize(FIXTURE)
+    results = normalize(FIXTURE)
     assert len(results) == 2, results
     assert results[0] == {"title": "Example Result", "url": "https://example.com/a",
                           "snippet": "A snippet of text."}, results[0]
-    assert _normalize([{"title": "no url"}]) == [], "results without a url are dropped"
+    assert normalize([{"title": "no url"}]) == [], "results without a url are dropped"
     print("selftest: ok", file=sys.stderr)
     return 0
 
@@ -71,7 +75,7 @@ def main() -> int:
         p.error("provide a QUERY")
     try:
         results = run(args.query, max_results=args.max, region=args.region)
-    except Exception as exc:  # network / package errors → clean nonzero exit
+    except Exception as exc:     # network or package: a line, not a traceback
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if args.json:

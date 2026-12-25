@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.children.subruns import SubrunManager
 
 
@@ -83,7 +83,7 @@ def test_only_a_child_run_still_takes_a_model_field():
     capability — where the model is an argument of the call, not of an action. So `child` is
     the one kind left that takes it, and an action naming it anywhere else is refused.
     """
-    from rsched.engine.actions.actions import KIND_FIELDS
+    from rsched.engine.actions.validate import KIND_FIELDS
 
     takers = {k for k, (req, opt) in KIND_FIELDS.items() if "model" in (*req, *opt)}
     assert takers == {"child"}

@@ -1,7 +1,6 @@
-"""Central secrets store: one KEY=VALUE store injected into utils + endpoints.
-Set any credential here (a util's token, a username, an API key, the Claude subscription token as
-CLAUDE_CODE_OAUTH_TOKEN). The engine injects it into every util + endpoint at run time. Values are
-write-only: the API returns key NAMES, never the values.
+"""The central secrets store's routes. Values are WRITE-ONLY: every answer carries names, never
+a value. A secret whose value is a JSON object is a map the console edits one entry at a time;
+the merge happens here, so the other entries never travel to the browser.
 """
 
 from __future__ import annotations
@@ -12,6 +11,9 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from rsched.connections.providers import connection_token_vars
+from rsched.library import reads
+from rsched.machines.bindings import machine_env_vars
 from rsched.secrets import store as secret_store
 
 router = APIRouter()
@@ -19,56 +21,42 @@ router = APIRouter()
 
 @router.get("/settings/secrets")
 def list_secrets(request: Request) -> dict:
-    from rsched.connections.providers import connection_token_vars
-    from rsched.library import reads
-    from rsched.machines.bindings import machine_env_vars
-    store_vals = secret_store.load_secrets()
-    have = set(store_vals)
-    # F209: a declared secret can be provisioned via the DAEMON ENVIRONMENT (os.environ) rather
-    # than the store file — childenv.util_env starts from os.environ, so such a secret DOES
-    # reach a util that declares it. Presence must reflect that, else a working secret reads
-    # "not set" (the Webauthsources symptom). The store is still the only writable surface;
-    # os.environ is read-only presence.
-    provisioned = have | {k for k, v in os.environ.items() if v}
-    # A secret whose value is a JSON object is a MULTI-ENTRY secret (e.g. FTP_SOURCES) — expose its
-    # entry NAMES (never the values) so the UI can add/replace/delete one entry at a time without
-    # re-typing the write-only blob.
-    maps: dict[str, list[str]] = {}
-    for k, raw in store_vals.items():
-        parsed = _parse_map(raw)
-        if parsed is not None:
-            maps[k] = sorted(parsed)
-    # A util declares an engine-injected var (an OAuth connection's access token like
-    # NOTION_ACCESS_TOKEN, or the remote-machine RSCHED_MACHINES/RSCHED_MACHINE_KEYS) only so the
-    # sandbox lets the ENGINE-injected value through — the user never SETS it (it comes from
-    # binding a connection / a machine), so it must not appear as a needed store secret.
-    injected = connection_token_vars() | machine_env_vars()
-    # which env vars do the installed utils declare they need, and are they set yet?
-    utils = reads.utils(request.app.state.server.libraries_home)
-    by_name = {u["name"]: u for u in utils}
-    declared: dict[str, list[str]] = {}
-    # A secret is OPTIONAL (D51) only when EVERY util that declares it marks it optional (`NAME?`);
-    # if any declaring util requires it, it stays required. Start every seen key as optional and
-    # flip it to required the first time a util declares it non-optionally.
-    optional: dict[str, bool] = {}
-    for u in utils:
-        opt = {o.upper() for o in u.get("optional_secrets", [])}
-        for var in u.get("secrets", []):
-            if var.upper() in injected:
-                continue
-            declared.setdefault(var, []).append(u["name"])
-            is_opt = var.upper() in opt
-            optional[var] = optional.get(var, True) and is_opt
-    # Carry the declaring util's usage + docstring so the UI can show the expected FORMAT of a
-    # structured secret (e.g. FTP_SOURCES is a JSON map) right where the user sets it.
-    needed = []
-    for k, us in sorted(declared.items()):
-        primary = by_name.get(us[0], {})
-        needed.append({"key": k, "utils": us, "set": k in provisioned,
-                       "optional": optional.get(k, False),
-                       "usage": primary.get("usage", ""), "doc": primary.get("doc", "")})
-    return {"keys": sorted(have), "needed": needed, "maps": maps,
+    """The store's names, the entry names inside each JSON-map secret, and what the installed
+    utils still need.
+    """
+    store = secret_store.load_secrets()
+    # A util's env starts from the daemon's own, so a variable set there reaches the util too
+    # and counts as set, though only the store can be written here.
+    provisioned = set(store) | {name for name, value in os.environ.items() if value}
+    maps = {key: sorted(entries) for key, raw in store.items()
+            if (entries := _parse_map(raw)) is not None}
+    return {"keys": sorted(store), "maps": maps,
+            "needed": _needed(reads.utils(request.app.state.server.libraries_home), provisioned),
             "path": str(secret_store.secrets_path())}
+
+
+def _needed(utils: list[dict], provisioned: set[str]) -> list[dict]:
+    """One row per secret an installed util declares, saying whether it is set. A secret is
+    optional only when EVERY util declaring it says so; `usage` and `doc` are the first one's,
+    so the form can show the format a structured value takes.
+
+    A variable the engine injects from a bound connection or machine is left out: a util
+    declares it only so the sandbox lets it through, and nobody sets it.
+    """
+    injected = connection_token_vars() | machine_env_vars()
+    declarers: dict[str, list[dict]] = {}
+    for util in utils:
+        for var in util.get("secrets", []):
+            if var.upper() not in injected:
+                declarers.setdefault(var, []).append(util)
+    return [{"key": var, "utils": [u["name"] for u in us], "set": var in provisioned,
+             "optional": all(_declares_optional(u, var) for u in us),
+             "usage": us[0].get("usage", ""), "doc": us[0].get("doc", "")}
+            for var, us in sorted(declarers.items())]
+
+
+def _declares_optional(util: dict, var: str) -> bool:
+    return var.upper() in {name.upper() for name in util.get("optional_secrets", [])}
 
 
 def _parse_map(raw: str) -> dict | None:
@@ -91,10 +79,8 @@ class SecretEntry(BaseModel):
 
 
 @router.put("/settings/secrets/{key}/entry")
-def put_secret_entry(_request: Request, key: str, body: SecretEntry) -> dict:
-    """Add/replace ONE named entry in a JSON-map secret (e.g. an FTP source), merging server-side so
-    the other entries' values are never returned to the client. Creates the secret if unset.
-    """
+def put_secret_entry(key: str, body: SecretEntry) -> dict:
+    """Add or replace one named entry in a JSON-map secret, creating the secret if unset."""
     name = body.name.strip()
     if not name:
         raise HTTPException(400, "an entry name is required")
@@ -115,7 +101,7 @@ def put_secret_entry(_request: Request, key: str, body: SecretEntry) -> dict:
 
 
 @router.delete("/settings/secrets/{key}/entry/{name}")
-def delete_secret_entry(_request: Request, key: str, name: str) -> dict:
+def delete_secret_entry(key: str, name: str) -> dict:
     """Remove one entry from a JSON-map secret; dropping the last entry deletes the secret."""
 
     def drop(raw: str | None) -> str | None:
@@ -133,7 +119,7 @@ def delete_secret_entry(_request: Request, key: str, name: str) -> dict:
 
 
 @router.put("/settings/secrets")
-def put_secret(_request: Request, body: SecretBody) -> dict:
+def put_secret(body: SecretBody) -> dict:
     try:
         secret_store.set_secret(body.key.strip(), body.value)
     except ValueError as exc:
@@ -144,7 +130,7 @@ def put_secret(_request: Request, body: SecretBody) -> dict:
 
 
 @router.delete("/settings/secrets/{key}")
-def remove_secret(_request: Request, key: str) -> dict:
+def remove_secret(key: str) -> dict:
     if not secret_store.delete_secret(key):
         raise HTTPException(404, f"no secret {key!r}")
     return {"ok": True, "keys": secret_store.secret_keys()}

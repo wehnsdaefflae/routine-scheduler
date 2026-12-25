@@ -12,7 +12,7 @@ from playwright.sync_api import expect
 from .helpers import open_rail
 
 SLUG = "uir"
-FLASH = re.compile(r"\bref-flash\b")   # static/landing.js lights what a journey landed on
+FLASH = re.compile(r"\bref-flash\b")   # static/lib/landing.js lights what a journey landed on
 
 
 def _seed(ui, ts, *, phase="", events=()):

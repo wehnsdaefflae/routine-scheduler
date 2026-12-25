@@ -78,7 +78,7 @@ setup:
 8. **For a referee report, write it in the venue's own form** — summary, significance,
    specific numbered comments tied to section or line, major separated from minor, and a
    recommendation. Comment on the work, not the authors; propose the experiment or analysis that
-   would settle each objection. A review signed in the principal's name is his to approve before
+   would settle each objection. A review signed in the principal's name is theirs to approve before
    it leaves.
 9. **Mark every inference as yours,** and keep quotes verbatim with their page or section. Where
    you doubt a result, say what evidence would change your mind. Where the paper is simply right,

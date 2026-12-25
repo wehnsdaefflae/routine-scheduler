@@ -57,7 +57,7 @@ def test_the_agent_facing_route_still_composes_a_renderable_surface(ui, ui_page)
     # feed it: the route is the agent surface, so no console module stands between the two.
     ui_page.evaluate(
         """async () => {
-             const {api} = await import('/static/api.js');
+             const {api} = await import('/static/data/api.js');
              const {SurfaceStore} = await import('/static/a2ui/surface.js');
              const {mountSurface} = await import('/static/a2ui/render.js');
              await import('/static/a2ui/widgets-layout.js');

@@ -10,7 +10,7 @@ requires:
 # permission: messaging-discord — post to Discord through the bot
 
 The default channel is the operator's agent channel, shared by every routine: a post there is a
-notice to him. It is never a decision surface — a decision goes through `ask_user`; a reply here
-answers none.
+notice to the operator. It is never a decision surface — a decision goes through `ask_user`; a
+reply here answers none.
 Send and read with your own `--cursor` (your slug), so the replies you read are the ones
 addressed to you.

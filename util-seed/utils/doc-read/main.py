@@ -1,7 +1,9 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["pymupdf4llm>=1.28,<2", "markitdown[docx,pptx,xlsx]>=0.1.8,<0.2",
-#                 "lxml>=6,<6.2"]   # 6.2.0 breaks mammoth's docx body parse (upstream)
+#                 "lxml>=6,<6.2"]
+# # mammoth, which converts markitdown's docx, cannot find the document body with lxml 6.2 and
+# # reports a valid file as damaged. Widen the bound only when --selftest's docx case passes.
 # ///
 """doc-read — read a PDF or an Office file (docx/pptx/xlsx) as Markdown, offline, page by page.
 
@@ -37,15 +39,8 @@ format, pages_total, pages [first, last], capped, next_page, no_text_layer, blan
 page_lines ([page, line] — the line each page's marker sits on), chars, ocr (with --ocr),
 and the markdown itself when there is no --out. Without --json the Markdown goes to stdout
 and a one-line summary to stderr. Exit 1 with `error: …` on stderr for an unreadable file,
-2 for a bad call. --selftest is offline: it builds a PDF, a docx, a pptx and an xlsx.
-
-THE `lxml` UPPER BOUND IS LOAD-BEARING, not tidiness. markitdown converts a .docx through
-mammoth, which finds the document body with lxml; lxml 6.2.0 broke that parse, so every
-freshly resolved environment raised `Could not find the body element: are you sure this is a
-docx file?` on a valid document while every cached older environment kept working — the kind
-of break that looks like a corrupt input rather than a dependency. The bound stays until
-mammoth (or lxml) ships the fix; the selftest's docx case is what proves it, so run it after
-widening the bound and before trusting a newer lxml."""
+2 for a bad call. --selftest is offline: it converts a PDF, a docx, a pptx and an xlsx it builds.
+"""
 
 import argparse
 import contextlib
@@ -58,9 +53,12 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from typing import Any
 
+#: Pages converted per call; read_file's conversion asks for the same (engine/files/docread.py).
 MAX_PAGES = 200
 OFFICE_MAX_BYTES = 16 * 1024 * 1024
+#: Where an OOXML zip keeps its document → the format.
 OFFICE = {"word/": "docx", "ppt/": "pptx", "xl/": "xlsx"}
 OCR_DPI = 200
 #: Fewer characters than this over an image standing in for the page is a scan, not a text
@@ -77,7 +75,7 @@ OCR_MIN_S = 20
 def detect(path: Path) -> str | None:
     """`pdf` / `docx` / `pptx` / `xlsx` from the file's magic bytes, or None. A zip is an
     OOXML document only when it carries `[Content_Types].xml` — reading the central directory
-    decompresses nothing.
+    decompresses nothing. The engine's `docread.document_kind` answers the same way.
     """
     with path.open("rb") as fh:
         head = fh.read(8)
@@ -125,45 +123,57 @@ def _deadline() -> float:
     return time.monotonic() + (max(budget - DEADLINE_MARGIN_S, 5) if budget > 0 else 600)
 
 
+class VisionUnavailableError(RuntimeError):
+    """The vision util cannot read ANY page: it is not installed, or it was given no key."""
+
+
 def ask_vision(png: Path, left: float) -> str:
     """One page image through the vision util's OCR task — the text it read."""
     env = {**os.environ, "RSCHED_UTIL_TIMEOUT_S": str(int(left))}
-    res = subprocess.run(["gu", "vision", str(png), "--task", "ocr", "--prompt", OCR_PROMPT,
-                          "--json"], capture_output=True, text=True, timeout=left, env=env,
-                         check=False)
+    try:
+        res = subprocess.run(["gu", "vision", str(png), "--task", "ocr", "--prompt", OCR_PROMPT,
+                              "--json"], capture_output=True, text=True, timeout=left, env=env,
+                             check=False)
+    except FileNotFoundError as exc:
+        raise VisionUnavailableError(str(exc)) from exc
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or res.stdout).strip()[-300:] or f"exit {res.returncode}")
+        why = (res.stderr or res.stdout).strip()[-300:] or f"exit {res.returncode}"
+        if "OPENROUTER_VISION_KEY" in why or "no util named" in why:
+            raise VisionUnavailableError(why)
+        raise RuntimeError(why)
     return str(json.loads(res.stdout).get("text") or "")
 
 
-def ocr(doc, pages: list[int], deadline: float) -> tuple[dict, dict]:
-    """Read each no-text page through vision: ({page: text}, {"done", "failed", "skipped"})."""
+def ocr(doc: Any, pages: list[int], deadline: float) -> tuple[dict[int, str], dict]:
+    """Read each no-text page through vision: ({page: text}, {"done", "failed", "skipped"}).
+    Once vision proves unavailable the remaining pages fail with its reason, unasked."""
     texts: dict[int, str] = {}
-    report: dict = {"done": [], "failed": {}, "skipped": []}
-    fatal = ""
+    done: list[int] = []
+    failed: dict[str, str] = {}
+    skipped: list[int] = []
+    unavailable = ""
     with tempfile.TemporaryDirectory(prefix="doc-read-") as tmp:
         for p in pages:
             left = deadline - time.monotonic()
-            if fatal:
-                report["failed"][str(p)] = fatal
+            if unavailable:
+                failed[str(p)] = unavailable
                 continue
             if left < OCR_MIN_S:
-                report["skipped"].append(p)
+                skipped.append(p)
                 continue
             png = Path(tmp) / f"page-{p}.png"
             doc[p - 1].get_pixmap(dpi=OCR_DPI).save(str(png))
             try:
                 texts[p] = ask_vision(png, left)
-                report["done"].append(p)
+                done.append(p)
             except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
-                report["failed"][str(p)] = str(exc)
-                if (isinstance(exc, FileNotFoundError) or "OPENROUTER_VISION_KEY" in str(exc)
-                        or "no util named" in str(exc)):
-                    fatal = str(exc)       # every later page would fail the same way
-    return texts, report
+                failed[str(p)] = str(exc)
+                if isinstance(exc, VisionUnavailableError):
+                    unavailable = str(exc)
+    return texts, {"done": done, "failed": failed, "skipped": skipped}
 
 
-def _page_kind(page, rect_type) -> str:
+def _page_kind(page: Any, rect_type: Any) -> str:
     """`text`, `scan` or `blank`. A SCAN has (next to) no text layer and an image standing in
     for the page: one covering half of it or more, or any image at all on a page without a
     character. A scanner's stamped page number is not a text layer, so a few characters over
@@ -182,7 +192,8 @@ def _page_kind(page, rect_type) -> str:
 
 def convert_pdf(path: Path, spec: str | None, max_pages: int, want_ocr: bool,
                 deadline: float) -> tuple[str, dict]:
-    import pymupdf
+    """The page window as Markdown, one marker line opening each page, and its summary."""
+    import pymupdf                     # deferred, as every converter is: a refusal needs none
     import pymupdf4llm
 
     doc = pymupdf.open(str(path))
@@ -205,17 +216,15 @@ def convert_pdf(path: Path, spec: str | None, max_pages: int, want_ocr: bool,
     page_lines: list[list[int]] = []
     line = 1
     for p, chunk in zip(window, chunks, strict=True):
+        note, body = "", str(chunk.get("text") or "")
         if p in read:
-            head = (f"<!-- page {p} of {total}: NO TEXT LAYER — the text below was read by OCR "
-                    "(vision); verify it before relying on it -->")
+            note = (": NO TEXT LAYER — the text below was read by OCR (vision); verify it "
+                    "before relying on it")
             body = read[p]
-        elif kinds[p] == "scan":
-            head = (f"<!-- page {p} of {total}: NO TEXT LAYER (a scanned image) — its text "
-                    "is not transcribed here; --ocr reads it -->")
-            body = str(chunk.get("text") or "")      # what little the page does carry
-        else:
-            head, body = f"<!-- page {p} of {total} -->", str(chunk.get("text") or "")
-        block = _lines(head + "\n\n" + body.strip()) + "\n\n"
+        elif kinds[p] == "scan":       # its body is what little text the page does carry
+            note = (": NO TEXT LAYER (a scanned image) — its text is not transcribed here; "
+                    "--ocr reads it")
+        block = _lines(f"<!-- page {p} of {total}{note} -->\n\n{body.strip()}") + "\n\n"
         page_lines.append([p, line])
         line += block.count("\n")
         parts.append(block)
@@ -228,6 +237,7 @@ def convert_pdf(path: Path, spec: str | None, max_pages: int, want_ocr: bool,
 
 
 def convert_office(path: Path, kind: str) -> tuple[str, dict]:
+    """An Office document as Markdown, and its summary. Refused over OFFICE_MAX_BYTES."""
     size = path.stat().st_size
     if size > OFFICE_MAX_BYTES:
         raise ValueError(f"{size:,} bytes is over the {OFFICE_MAX_BYTES:,}-byte cap for an "
@@ -268,6 +278,7 @@ def run(path: Path, spec: str | None = None, max_pages: int = MAX_PAGES,
 
 
 def write_atomic(target: Path, text: str) -> None:
+    """Write `target` whole or not at all: a temp file beside it, then a rename over it."""
     fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=f".{target.name}.")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(text)
@@ -287,6 +298,7 @@ def _summary_line(meta: dict) -> str:
 
 
 def _fixtures(d: Path) -> dict[str, Path]:
+    """One document per format. The PDF has a page of text, a scan, a blank page and text."""
     import pymupdf
 
     pdf = pymupdf.open()
@@ -330,47 +342,35 @@ def _fixtures(d: Path) -> dict[str, Path]:
     book.active.append(["region", "revenue"])
     book.active.append(["north", 4711])
     book.save(str(d / "sheet.xlsx"))
-    with zipfile.ZipFile(d / "plain.zip", "w") as zf:
-        zf.writestr("readme.txt", "not a document")
-    (d / "notes.md").write_text("A note that mentions %PDF-1.7 headers.\n", encoding="utf-8")
     return {"pdf": d / "four.pdf", "docx": docx, "pptx": d / "deck.pptx",
-            "xlsx": d / "sheet.xlsx", "zip": d / "plain.zip", "md": d / "notes.md"}
+            "xlsx": d / "sheet.xlsx"}
 
 
 def selftest() -> int:
-    global ask_vision, OFFICE_MAX_BYTES   # the OCR seam and the cap are swapped below
+    """One real conversion per format, which only the converters themselves can prove;
+    tests/test_doc_read_util.py in the scheduler's repository holds what needs none of them."""
+    global ask_vision                  # the OCR seam is swapped: a selftest is offline
     with tempfile.TemporaryDirectory() as tmp:
         f = _fixtures(Path(tmp))
-        assert [detect(f[k]) for k in ("pdf", "docx", "pptx", "xlsx", "zip", "md")] == \
-            ["pdf", "docx", "pptx", "xlsx", None, None]
-        # the PDF: page markers, the text, a scan reported and a blank page told apart
         text, meta = run(f["pdf"])
-        assert meta["pages"] == [1, 4] and meta["pages_total"] == 4 and not meta["capped"], meta
-        assert meta["no_text_layer"] == [2] and meta["blank"] == [3], meta
-        assert "Opening chapter" in text and "Closing words" in text, text
-        assert "NO TEXT LAYER (a scanned image)" in text and "ocr" not in meta, text
+        assert meta["pages"] == [1, 4], meta
+        assert (meta["no_text_layer"], meta["blank"]) == ([2], [3]), meta
+        assert "Opening chapter" in text, text
+        assert "Closing words" in text, text
+        assert "NO TEXT LAYER (a scanned image)" in text, text
         assert "p. 2" in text, "a scan keeps the little text its layer holds"
         lines = text.split("\n")
         for p, ln in meta["page_lines"]:
             assert lines[ln - 1].startswith(f"<!-- page {p} of 4"), (p, ln, lines[ln - 1])
-        # the window and the cap
-        _t, one = run(f["pdf"], "4")
-        assert one["pages"] == [4, 4] and one["page_lines"] == [[4, 1]], one
-        _t, cut = run(f["pdf"], None, max_pages=2)
-        assert cut["pages"] == [1, 2] and cut["capped"] and cut["next_page"] == 3, cut
-        assert page_window("40-", 50, 200) == (40, 50, False)
-        assert page_window("-5", 50, 200) == (1, 5, False)
-        for bad in ("7-3", "x", "60"):
-            try:
-                page_window(bad, 50, 200)
-                raise AssertionError(f"{bad!r} must be refused")
-            except ValueError:
-                pass
-        # --ocr: ONLY the no-text page goes to vision, and its text is marked as OCR
+        _text, one = run(f["pdf"], "4")
+        assert (one["pages"], one["page_lines"]) == ([4, 4], [[4, 1]]), one
+        _text, cut = run(f["pdf"], max_pages=2)
+        assert (cut["pages"], cut["capped"], cut["next_page"]) == ([1, 2], True, 3), cut
+        # --ocr sends the no-text page alone, and marks what came back
         asked: list[str] = []
         real = ask_vision
 
-        def fake(png, left):
+        def fake(png: Path, left: float) -> str:
             asked.append(png.name)
             return "Scanned page words"
 
@@ -381,51 +381,13 @@ def selftest() -> int:
             ask_vision = real
         assert asked == ["page-2.png"], asked
         assert meta["ocr"] == {"done": [2], "failed": {}, "skipped": []}, meta
-        assert "read by OCR" in text and "Scanned page words" in text, text
-
-        def keyless(png, left):
-            raise RuntimeError("error: OPENROUTER_VISION_KEY is not set")
-
-        ask_vision = keyless
-        try:
-            text, meta = run(f["pdf"], want_ocr=True)
-        finally:
-            ask_vision = real
-        assert "OPENROUTER_VISION_KEY" in meta["ocr"]["failed"]["2"], meta
-        assert "NO TEXT LAYER (a scanned image)" in text, text
-        # past the call's deadline a page is skipped, never started — and named
-        import pymupdf
-
-        ask_vision = fake
-        try:
-            texts, report = ocr(pymupdf.open(str(f["pdf"])), [2], time.monotonic())
-        finally:
-            ask_vision = real
-        assert texts == {} and report["skipped"] == [2], report
-        # the Office formats
-        assert "Memo body paragraph" in run(f["docx"])[0]
-        assert "Quarterly deck title" in run(f["pptx"])[0]
-        xlsx_text, xlsx_meta = run(f["xlsx"])
-        assert "4711" in xlsx_text and xlsx_meta["format"] == "xlsx", xlsx_text
-        # refusals: not a document, an Office file over the cap
-        for k in ("zip", "md"):
-            try:
-                run(f[k])
-                raise AssertionError(f"{k} must be refused")
-            except ValueError as exc:
-                assert "not a PDF or an Office" in str(exc)
-        cap, OFFICE_MAX_BYTES = OFFICE_MAX_BYTES, 10
-        try:
-            run(f["docx"])
-            raise AssertionError("an Office file over the cap must be refused")
-        except ValueError as exc:
-            assert "cap for an Office document" in str(exc)
-        finally:
-            OFFICE_MAX_BYTES = cap
-        # --out lands whole
-        out = Path(tmp) / "out.md"
-        write_atomic(out, "x\n")
-        assert out.read_text(encoding="utf-8") == "x\n"
+        assert "read by OCR" in text, text
+        assert "Scanned page words" in text, text
+        for kind, words in (("docx", "Memo body paragraph"), ("pptx", "Quarterly deck title"),
+                            ("xlsx", "4711")):
+            text, meta = run(f[kind])
+            assert words in text, (kind, text)
+            assert meta["format"] == kind, meta
     print("selftest: ok", file=sys.stderr)
     return 0
 

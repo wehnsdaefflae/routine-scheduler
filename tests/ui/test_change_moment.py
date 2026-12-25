@@ -1,4 +1,4 @@
-"""The MOMENT TEST on the Changes page (components/change-moment.js over
+"""The MOMENT TEST on the Changes page (views/changes/moment.js over
 measures/changes/moment.py): a change whose rates could not be judged still says which
 repeated failure it removed and which it brought in — and is therefore not folded away among
 the changes that "came faster than it ran"."""

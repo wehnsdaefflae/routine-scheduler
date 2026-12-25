@@ -10,7 +10,7 @@ requires:
 # permission: recipe-authoring — revise this routine's own instructions
 
 Change the smallest thing that fixes what a run observed. Keep the operator's wording and every
-constraint; one you think is wrong is a question for him, not an edit.
+constraint; one you think is wrong is a question for them, not an edit.
 Name capabilities, never a util or its flags: tools change under a recipe; what worked belongs
 in memory. A service or protocol may be named.
 Say in your finish summary what you changed and why. The recipe is versioned, but a bad edit is

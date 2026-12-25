@@ -15,9 +15,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from rsched.core.actionkinds import KINDS, PSEUDO_UTILS
 from rsched.utils import library
 
-from .actionschema import ACTION_SCHEMA, KINDS, PSEUDO_UTILS
+from .actionschema import ACTION_SCHEMA
 
 if TYPE_CHECKING:
     from rsched.permissions.grantpolicy import GrantPolicy

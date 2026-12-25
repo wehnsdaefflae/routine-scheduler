@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 
 import pytest
+from fastapi.testclient import TestClient
 
 from helpers import health_events, tmp_server
 from rsched.config import ServerConfig, load_routine
@@ -16,7 +17,9 @@ from rsched.daemon.reap import resume
 from rsched.daemon.runner import Runner
 from rsched.runs.registry import read_run, run_index, scan
 from rsched.scheduling import pause
+from rsched.web.app import create_app
 from run_builders import mk_run
+from servers import make_test_server
 
 
 def _server(tmp_path) -> ServerConfig:
@@ -53,17 +56,14 @@ def test_a_self_update_restart_keeps_its_more_specific_reason(tmp_path):
     assert read_json(restart.shutdown_mark_path(server))["reason"] == "self-update restart"
 
 
-def test_the_lifespan_shutdown_half_is_what_writes_it(tmp_path, monkeypatch):
+def test_the_lifespan_shutdown_half_is_what_writes_it(tmp_path):
     """Pins the SEAM, not just the function: the mark has to be written by the one exit path
-    every graceful shutdown reaches. An appwiring that stops calling it is the defect coming
-    back, and it would be invisible to every other test here."""
-    import inspect
-
-    from rsched.web import appwiring
-    source = inspect.getsource(appwiring._make_lifespan)
-    before, _, after = source.partition("yield")
-    assert "mark_graceful_exit" in after, "the mark must be written AFTER the yield"
-    assert "mark_graceful_exit" not in before
+    every graceful shutdown reaches, and not before the app stops serving."""
+    server = make_test_server(tmp_path)
+    mark = restart.shutdown_mark_path(server)
+    with TestClient(create_app(server, with_scheduler=False)):
+        assert not mark.exists(), "a serving daemon has not exited"
+    assert read_json(mark)["reason"] == "external shutdown (SIGTERM)"
 
 
 # --- half 2: the run a restart killed is RESUMED -----------------------------------------

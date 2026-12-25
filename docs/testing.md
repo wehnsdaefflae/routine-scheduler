@@ -27,7 +27,7 @@ CLAUDE.md's Commands section is the short form.
   `held_peak_bytes`, anon + swap — not an estimate; `NEED_MB`'s comment holds the table. Two conftest
   env knobs keep it honest AND fast: `RSCHED_SKIP_DOCS_BUILD` (the app lifespan's docs build
   — a to_thread task shutdown can only await) and `RSCHED_RETRY_BASE_DELAY` (endpoint retry
-  LOGIC runs, the 1s/2s backoff clock doesn't); test_docs_build / test_with_retries_backoff
+  LOGIC runs, the 1s/2s backoff clock doesn't); test_guides / test_with_retries_backoff
   clear them to pin the real paths. Single test: `uv run pytest tests/test_loop.py -q`
   or `-k <name>`. Live endpoint smoke tests run only with `RSCHED_LIVE_TESTS=1`, as does
   `tests/test_live_judge.py` — every judge model in use (and `RSCHED_JUDGE_MODEL`, a candidate)
@@ -99,7 +99,7 @@ CLAUDE.md's Commands section is the short form.
   that child is a fresh interpreter that would load the production config. Never weaken it to
   make a test pass; a test that needs to write there is pointed at `tmp_path` instead.
   `tests/render_guard.py` is its RENDER FLOOR: every observation `executor.dispatch` or
-  `actionroute.dispatch_action` returns in a test is RENDERED, and a renderer that raises FAILS
+  `route.dispatch_action` returns in a test is RENDERED, and a renderer that raises FAILS
   the test — the engine's own floor, which keeps a live run going, raises in the suite. A test
   of the result DICT proves nothing about the words the run reads: 0.410.0 tested three refusals
   that way and the first live one ended a run. A handler test past both seams renders its own.
@@ -138,7 +138,7 @@ CLAUDE.md's Commands section is the short form.
   scan's MACHINERY (`MIN_SCOPED`, `MIN_NAMESPACE_SITES`), not on its hits — zero hits is the
   healthy state, so a floor on hits would be a floor on the defect.
   Its THIRD rule is the CONFIG half of the same lesson and F1040 is why: the engine's per-call
-  env reads (`engine/exec_env._llm_env`, `_decision_env`, `_machine_env`) run before every util
+  env reads (`engine/actions/exec_env._llm_env`, `_decision_env`, `_machine_env`) run before every util
   call and were hedged with `hasattr` on `ctx.server`, so a config-shape fault was answered with
   an empty catalog instead of raised. What those guards protected turned out to be eight
   incomplete `SimpleNamespace` stand-ins across six modules, never production — every caller

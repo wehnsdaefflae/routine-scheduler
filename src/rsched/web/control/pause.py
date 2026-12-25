@@ -1,38 +1,33 @@
-"""Settings: the global scheduling pause (D34). POST drops the durable pause sentinel
-(scheduling/pause.py) — the scheduler skips scheduled fires and defers trigger/one-shot
-intake until DELETE removes it; manual "run now" stays available as the operator's
-explicit override. /api/status reports the flag (`paused`); the dashboard polls it
-for its banner. Both calls are idempotent, like the restart pair next door.
+"""Set and lift the global scheduling pause (`scheduling/pause.py` says what it holds).
 
-Lifting the pause makes NOTHING up (D237, operator 2026-11-05): a fire the pause skipped is
-gone, and the next one is on the subject's own cron. This handler made up lane fires (D156)
-and routine fires (D183) until then; do not rebuild that as an obvious improvement.
+Lifting it makes nothing up: a fire the pause skipped is gone, and the next one is on the subject's
+own schedule. Do not add a catch-up here.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Request
 
+from rsched.config import ServerConfig
+from rsched.daemon.runner import Runner
+from rsched.runs import registry
 from rsched.scheduling import pause as pause_ctl
+from rsched.web.routines.live_signal import merge_control
 
 router = APIRouter()
 
 
 @router.post("/settings/pause")
 def pause_scheduling(request: Request) -> dict:
+    """Pause, and hold the routine runs active at this click. A run started by hand later is the
+    operator's override and is not held.
+    """
     server = request.app.state.server
     pause_ctl.set_paused(server, True)
-    # Only runs active at this click inherit the hold. A later explicit Run now
-    # remains an override; children read their root run's control file too.
-    from rsched.runs import registry
-    from rsched.web.routines.live_signal import merge_control
-
-    roots = {run.dir for info in registry.scan(server).values()
-             for run in info.runs if run.state in registry.ACTIVE_STATES}
-    roots.update(run.run_dir for run in tuple(request.app.state.runner.active.values())
-                 if run.run_dir.parent.parent.parent.resolve() == server.routines_home.resolve())
-    for root in roots:
-        merge_control(root, {"scheduling_pause": pause_ctl.generation(server)})
+    for run_dir in _active_routine_runs(server, request.app.state.runner):
+        merge_control(run_dir, {"scheduling_pause": pause_ctl.generation(server)})
     return {"ok": True, "paused": True}
 
 
@@ -40,3 +35,16 @@ def pause_scheduling(request: Request) -> dict:
 def resume_scheduling(request: Request) -> dict:
     pause_ctl.set_paused(request.app.state.server, False)
     return {"ok": True, "paused": False}
+
+
+def _active_routine_runs(server: ServerConfig, runner: Runner) -> set[Path]:
+    """The run dir of every active routine run; its children read the same control file.
+
+    Two sources, because neither has them all: the disk knows a run the daemon does not own, and
+    the runner one that has written no status yet.
+    """
+    on_disk = {run.dir for info in registry.scan(server).values()
+               for run in info.runs if run.state in registry.ACTIVE_STATES}
+    owned = {run.run_dir for (home, _slug), run in tuple(runner.active.items())
+             if home == "routines"}
+    return on_disk | owned

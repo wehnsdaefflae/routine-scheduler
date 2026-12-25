@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.authoring import handle_remove_util
+from rsched.engine.actions.validate import validate_action
 from rsched.permissions.grantpolicy import GrantPolicy, load_policy
 from rsched.utils import catalog, library
 

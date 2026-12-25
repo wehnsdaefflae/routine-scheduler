@@ -1,10 +1,9 @@
 {
   "bar": 500,
   "over_the_bar": {
-    "src/rsched/engine/actions/actionschema.py": 509,
-    "static/base.css": 1164,
-    "static/views.css": 1976,
-    "static/views/library.js": 564,
-    "static/views/run.js": 570
+    "static/styles/base.css": 1164,
+    "static/styles/views.css": 1976,
+    "static/views/library/page.js": 564,
+    "static/views/run/page.js": 570
   }
 }

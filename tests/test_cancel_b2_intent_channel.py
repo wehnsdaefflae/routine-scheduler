@@ -11,7 +11,9 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import server_for
-from rsched.engine.actions.executor import _ended_by_cancel, do_shell, do_util
+from rsched.engine.actions.callend import _ended_by_cancel
+from rsched.engine.actions.shellcall import do_shell
+from rsched.engine.actions.utilcall import do_util
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.execution import process, utils_run
 from rsched.utils import library

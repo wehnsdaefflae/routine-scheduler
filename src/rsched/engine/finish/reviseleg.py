@@ -14,7 +14,7 @@ from typing import Any
 
 from rsched.library.stages import STAGES_DIR
 
-#: The kinds a narrow leg may emit. `list_models` rides `actions.ALWAYS_KINDS` like everywhere.
+#: The kinds a narrow leg may emit. `list_models` rides `actionkinds.ALWAYS_KINDS` like everywhere.
 LEG_KINDS = ("read_file", "edit_file", "write_file", "finish", "report")
 
 #: The leg's per-window turn backstop.

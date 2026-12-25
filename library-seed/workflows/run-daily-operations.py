@@ -23,10 +23,9 @@ records in its own memory which one worked):
   page's markers);
 - the capacity reads (free disk, a quota, a rate limit).
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -42,8 +41,7 @@ from routine.params import (
     VOICE,       # str        — optional: the account and voice outward writes use, kept consistent across runs
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, view_image,
                              memory_read, memory_write, ask_user, report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -62,7 +60,7 @@ META = {
                    "work, so no run gate. Not for a queue that ends when empty "
                    "(drain-a-work-queue), nor for a project with a counterparty "
                    "(steward-a-project).",
-    "version": 2,
+    "version": 3,
     "tags": ["operations", "daily", "operator", "presence", "sync"],
     "includes": ["audit-coverage", "verify-independently", "make-failure-visible",
                  "feedback-loop"],
@@ -76,9 +74,7 @@ META = {
 #               here. No phase is skip-eligible: the date itself makes work.
 PHASES = ["bootstrap", "steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · drain_completed — everything that completed since the last run is taken in, verified and "
     "cleared at its source",
@@ -227,12 +223,10 @@ def improve():
 
 
 def update_state():
-    """Bring the state files up to date: the watch list, the snapshot of what is in flight and the
-    dates the periodic duties last ran.
+    """Bring the state files up to date.
 
-    Write these files with the file actions or the routine's own scripts — a state update the run
-    repeats the same way every time is one of those scripts; a write made through a shell command is
-    invisible to the checks that read the run's actions. A file under state/ is one a later run
-    reads, under a stable name overwritten in place; snapshots and screenshots only this run needed
-    are deleted before finishing. Machinery that failed or misled you and that you worked around
-    goes to its owner with `report`."""
+    They hold the watch list, the snapshot of what is in flight and the dates the periodic duties
+    last ran. Write state files with the file actions or the routine's own scripts: a write made
+    through a shell command is invisible to the checks that read the run's actions. A file under
+    state/ is one a later run reads, under a stable name overwritten in place; snapshots and
+    screenshots only this run needed are deleted before finishing."""

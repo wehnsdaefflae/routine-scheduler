@@ -1,4 +1,4 @@
-"""/api/stats — the usage roll-up over the wire, in the exact shape static/views/stats.js
+"""/api/stats — the usage roll-up over the wire, in the exact shape static/views/stats/page.js
 consumes: totals for the cards, the by_* slices for the tables, and per-run rows for the
 configurable charts. Aggregation math itself lives in test_stats.py; this pins the route
 wiring + serialized surface."""
@@ -49,7 +49,7 @@ def test_stats_route_serves_the_stats_tab_shape(api_client, make_routine):
 
 def test_stats_route_carries_util_stats(api_client, make_routine):
     """The per-util section rides the same payload (aggregation math in
-    test_util_stats.py; this pins the wire shape stats.js consumes)."""
+    test_util_stats.py; this pins the wire shape stats/page.js consumes)."""
     c, tmp = api_client
     make_routine(slug="alpha")
     control = tmp / "routines" / ".control"
@@ -68,7 +68,7 @@ def test_stats_route_carries_util_stats(api_client, make_routine):
 
 def test_stats_route_carries_the_compression_rollup(api_client, make_routine):
     """The per-routine compression section rides the same payload (aggregation math in
-    test_compression_stats.py; this pins the wire shape stats.js consumes)."""
+    test_compression_stats.py; this pins the wire shape stats/page.js consumes)."""
     c, tmp = api_client
     make_routine(slug="alpha")
     control = tmp / "routines" / ".control"

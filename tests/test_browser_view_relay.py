@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rsched.web.app import create_app
-from rsched.web.screens import api_screen_view
+from rsched.web.screens import relay
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def _stub_upstream(monkeypatch, response: httpx.Response) -> dict:
             response.request = httpx.Request("GET", url)
             return response
 
-    monkeypatch.setattr(api_screen_view.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(relay.httpx, "AsyncClient", _Client)
     return seen
 
 
@@ -91,11 +91,11 @@ def test_the_relay_authenticates_to_the_sidecar(app_client, monkeypatch):
     """The sidecar's ports sit behind a bearer proxy now (deploy/browser-auth-proxy.py), so the
     console is one of its CALLERS: without the header the screen is a 401 the user cannot act on.
     """
-    from rsched.web.screens import screen_proxy
+    from rsched.web.screens.screen import Screen
 
-    monkeypatch.setattr(screen_proxy, "auth_headers",
-                        lambda key: {"Authorization": "Bearer t0k"} if key == "BROWSER_CDP_TOKEN"
-                        else {})
+    monkeypatch.setattr(Screen, "auth_headers",
+                        lambda screen: {"Authorization": "Bearer t0k"}
+                        if screen.secret_key == "BROWSER_CDP_TOKEN" else {})
     client, _cfg = app_client
     built = _stub_upstream(monkeypatch, httpx.Response(200, content=b"ok",
                                                        headers={"content-type": "text/plain"}))

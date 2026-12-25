@@ -522,13 +522,13 @@ that keep it a boundary:
 - **Read roots only.** A path under a write-only grant stays unserved.
 - **A run's one-time fs grants are not included.** They live on the live `RunContext` in memory,
   so no later call could resolve them honestly.
-- **Containment is still proven on the opened descriptor** (`artifacts.open_within`), which takes
+- **Containment is still proven on the opened descriptor** (`containment.open_within`), which takes
   the same widened root list — a path test before the open can be raced by the routine's own
   util, which is the whole reason that proof exists.
 - **ONE predicate decides both sides** (`web/files/servable.py`): the card renders a click only where
   the route would open the file, so a chip the console cannot honour cannot reappear. A row it
   will not serve is still listed, with the boundary named in its tooltip.
-- **A row on a network share is judged OFF the request** (`web/files/fileverdicts.py`, 2026-11-21).
+- **A row on a network share is judged OFF the request** (`web/files/card.py`, 2026-11-21).
   Resolving and statting such rows per request was the console's slowest route — up to 74 s for
   one card, 5 s for one row on the NAS sshfs share — so a background job applies the same
   predicate and the card serves the kept verdict, at most `VERDICT_MAX_AGE_S` old; until one

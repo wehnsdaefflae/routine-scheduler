@@ -3143,12 +3143,12 @@ def test_write_util_edit_mode_teaches_on_bad_anchor(make_routine, scripted, monk
 
 
 def test_edit_mode_is_one_rule_for_both_library_kinds():
-    """write_util and write_rule patch through ONE anchor rule (`authoring.anchor_edit`, now shared with memory_write's edit mode), so a
+    """write_util and write_rule patch through ONE anchor rule (`anchoredit.anchor_edit`, now shared with memory_write's edit mode), so a
     guard taught to one kind cannot be missing from the other — the rule kind's refusal of an
     empty anchor is the case in point: "" occurs between every two characters, and counted it
     reads as "occurs N× … set all: true", after which `all: true` would weave the replacement
     between every character."""
-    from rsched.engine.actions.authoring import anchor_edit
+    from rsched.engine.actions.anchoredit import anchor_edit
 
     kw = {"current": "the util's current source", "verbatim_from": "<show>",
           "whole": "'content'"}

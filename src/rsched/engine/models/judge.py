@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from rsched.core.schema_guard import validate
 from rsched.engine.actions import kindaliases, paramsalvage, rejectionmemo, writeform
-from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.authoring import recreate_denial
 from rsched.engine.actions.diagnosis import (
@@ -18,6 +17,7 @@ from rsched.engine.actions.diagnosis import (
 )
 from rsched.engine.actions.replyactions import reply_actions
 from rsched.engine.actions.retiredkinds import hint as retired_kind_hint
+from rsched.engine.actions.validate import normalize_action, validate_action
 from rsched.permissions.availability import request_denial
 from rsched.permissions.grantpolicy import REQUEST_ROUTE_MARK
 

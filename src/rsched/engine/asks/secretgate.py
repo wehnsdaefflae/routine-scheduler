@@ -8,8 +8,8 @@ proceeds: a decline protects the credential, and forbidding the util is a `util:
 
 from __future__ import annotations
 
-from rsched.engine.actions.actionschema import PSEUDO_UTILS
-from rsched.engine.actions.executor import script_home
+from rsched.core.actionkinds import PSEUDO_UTILS
+from rsched.engine.actions.scriptcall import script_home
 from rsched.execution import scripts
 from rsched.utils import calltree, library
 

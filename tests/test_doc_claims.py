@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -34,6 +34,7 @@ NOT_IN_THIS_REPO = {
     "session_search": "Hermes Agent's tool, the model for our past-run search (architecture.md)",
     "encrypted_key": "a key in Chrome's own `Local State` file (browser-sessions.md)",
     "logged_out": "a flag every `job-inbox` source reports — the util library, not this repo",
+    "withheld_coverage": "a field the `rsched` util's export reports — the util library",
     "walk_files": "a function inside the `code-search` util, which lives in the util library",
     "feedback_cursor": "a Steward-hub state key, quoted in curated-rules.md's provenance table",
     "wall_clock_min": "quoted as the tail of the budget key `max_wall_clock_min`, in a list of "
@@ -58,7 +59,7 @@ _SUFFIXES = ("py", "js", "css", "md", "json", "toml", "yaml", "yml", "html", "sh
 #: A path-shaped token, with the line number when the prose cites one.
 _PATHCITE = re.compile(r"`([A-Za-z_][\w./-]*\.(?:" + "|".join(_SUFFIXES) + r"))(?::(\d+))?`")
 #: Where a doc's relative path can be rooted: the repo itself, the package (`rsched/x.py`), the
-#: package's own namespace (`engine/actions/actions.py`), `static` (`views/run.js`) and `tests`
+#: package's own namespace (`engine/actions/validate.py`), `static` (`views/run/page.js`) and `tests`
 #: (`ui/test_flows.py`) — the five spellings these guides actually use.
 _ROOTS = ("", "src", "src/rsched", "static", "tests")
 
@@ -79,7 +80,7 @@ COUNTS = (
      re.compile(r"\b(\d+)\s+docs,\s+one file each in\s+`library-seed/permissions/`"),
      lambda: _seed("permissions"),
      "'N docs' alone is ambiguous, so this entry carries the sentence it belongs to"),
-    ("action kinds in actionschema.KINDS", re.compile(r"\b(\d+)-kind schema\b"),
+    ("action kinds in actionkinds.KINDS", re.compile(r"\b(\d+)-kind schema\b"),
      lambda: len(KINDS), "the projection's own summary of the schema a run is given"),
 )
 
@@ -216,17 +217,17 @@ def test_the_identifier_finder_is_not_vacuous() -> None:
     tokens = {token for _n, _l, token in claims}
     assert len(claims) > 1500, f"only {len(claims)} identifier claims found — did `_TICKED` break?"
     # One per SPELLING, not per symbol: a bare name, a module-qualified one (written with the
-    # file, `engine/actions.BACKGROUNDABLE_KINDS`) and a function call with its parens. Each
+    # file, `core/actionkinds.BACKGROUNDABLE_KINDS`) and a function call with its parens. Each
     # of the last two was a whole claim class this finder silently dropped once.
     for known in ("BACKGROUNDABLE_KINDS", "DEFAULT_RULES", "kindsurface.schema_for_kinds",
-                  "actions.BACKGROUNDABLE_KINDS"):
+                  "actionkinds.BACKGROUNDABLE_KINDS"):
         assert known in tokens, (f"`{known}` is quoted in a guide but the finder missed it — "
                                  "the extraction regexes no longer see a whole claim class")
     assert "KIND_PROSE" in _source_words(), "the source universe no longer reaches kindprose.py"
 
 
 def test_every_path_a_guide_cites_resolves_to_a_file() -> None:
-    """`engine/actions/actions.py` in prose is a claim that the file is where the doc says it is."""
+    """`engine/actions/validate.py` in prose is a claim that the file is where the doc says it is."""
     missing = []
     for name, lineno, raw, _cited in _path_claims(line_cites=False):
         if not _resolve(raw):
@@ -259,9 +260,9 @@ def test_the_path_finder_is_not_vacuous() -> None:
     """Both path passes pinned to citations a reader can verify by hand."""
     paths = {raw for _n, _l, raw, _c in _path_claims(line_cites=False)}
     assert len(paths) > 150, f"only {len(paths)} distinct in-repo paths found — regex broken?"
-    for known in ("engine/actions/actions.py", "src/rsched/web/docs_build.py", "views/help.js"):
+    for known in ("engine/actions/validate.py", "src/rsched/web/system/guides.py", "views/help.js"):
         assert known in paths or _resolve(known), f"`{known}` no longer resolves"
-    assert "engine/actions/actions.py" in paths, "the path finder no longer sees the commonest spelling"
+    assert "engine/actions/validate.py" in paths, "the path finder no longer sees the commonest spelling"
     cites = _path_claims(line_cites=True)
     assert cites, ("no `path:line` citation found in docs/ — there were 2 when this check was "
                    "written; if the prose dropped them, this pass now proves nothing")

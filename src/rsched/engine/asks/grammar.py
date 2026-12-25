@@ -44,7 +44,7 @@ def field_problems(obj: dict) -> list[str]:
         problems.append("kind=ask_user takes 'question' (one question) or 'questions' "
                         "(several in one action), not both — put the single one in the list")
     # Truthiness, not presence: a constrained decoder emits other kinds' fields as empty
-    # strings / false / null (see `actions.normalize_action`).
+    # strings / false / null (see `validate.normalize_action`).
     if riding := [f for f in PER_QUESTION if obj.get(f)]:
         problems.append(f"kind=ask_user: {riding} belong to EACH question when you pass "
                         "'questions' — move them into the entries they are about")

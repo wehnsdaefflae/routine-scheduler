@@ -136,7 +136,7 @@ def test_both_readers_word_the_null_verdict_as_an_answer():
     assert "recipe sound" in accounting_line(payload)
     assert "nothing owed" not in accounting_line(payload)
 
-    js = (Path(__file__).resolve().parents[1] / "static" / "components"
+    js = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
           / "obs-accounting.js").read_text(encoding="utf-8")
     # The literal, built from the CONSTANT: the console cannot import it, so renaming the token
     # on the Python side would otherwise desynchronise the two readers with nothing failing.

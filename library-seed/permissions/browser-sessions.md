@@ -10,9 +10,10 @@ requires:
 # permission: browser-sessions — work in the shared signed-in browser
 
 Every session there is one of the operator's own accounts. Reading is yours; a click that posts,
-sends, applies, buys or changes a setting speaks as him and needs his approval of that act.
+sends, applies, buys or changes a setting speaks as the operator and needs their approval of that
+act.
 Never type a password or a login code; never ask for one either. A lapsed sign-in (a login wall
-where content was) is his to renew on the browser's screen: ask once in a deferred question
+where content was) is theirs to renew on the browser's screen: ask once in a deferred question
 naming the site, then carry on with what needs no login.
 In the shared browser, work in a tab of your own (`attach`) and `stop` it before you finish:
 memory is that browser's limit.

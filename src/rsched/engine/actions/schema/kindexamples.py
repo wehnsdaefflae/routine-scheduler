@@ -2,7 +2,7 @@
 
 Weak models merge payload keys into the action object (a file body, finish fields at top level),
 and an abstract error alone often does not correct them; the concrete shape of the kind they
-were reaching for does. Pure data: every example passes `actions.validate_action`.
+were reaching for does. Pure data: every example passes `validate.validate_action`.
 """
 
 from __future__ import annotations

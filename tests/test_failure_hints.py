@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.endpoints.base import EndpointError
-from rsched.web.settings import failure_hints
+from rsched.web.settings import endpoint_probe
 from servers import authed_client, make_test_server
 
 LIVE_404 = ('antigravity-proxy: HTTP 404: {"type":"error","error":{"type":"not_found_error",'
@@ -19,14 +19,14 @@ LIVE_503 = ('antigravity-proxy: HTTP 503: {"type":"error","error":{"type":"api_e
 
 
 def test_the_live_antigravity_404_says_the_model_is_not_enabled_yet():
-    hint = failure_hints.explain(LIVE_404)
+    hint = endpoint_probe.explain_failure(LIVE_404)
     assert "not enabled for this account" in hint and "Nothing here is misconfigured" in hint
 
 
 def test_the_503_that_follows_it_carries_the_same_cause():
     """The proxy cools the model after the 404 and answers 503 with the upstream error inside —
     the cause, not the cooldown, is what the operator needs to read."""
-    assert "not enabled for this account" in failure_hints.explain(LIVE_503)
+    assert "not enabled for this account" in endpoint_probe.explain_failure(LIVE_503)
 
 
 @pytest.mark.parametrize(("error", "needle"), [
@@ -35,12 +35,12 @@ def test_the_503_that_follows_it_carries_the_same_cause():
      "cooling down"),
 ])
 def test_the_other_proxy_refusals_are_named(error, needle):
-    assert needle in failure_hints.explain(error)
+    assert needle in endpoint_probe.explain_failure(error)
 
 
 def test_an_error_nobody_has_explained_gets_no_invented_hint():
-    assert failure_hints.explain("HTTP 500: upstream exploded") == ""
-    assert failure_hints.explain("") == ""
+    assert endpoint_probe.explain_failure("HTTP 500: upstream exploded") == ""
+    assert endpoint_probe.explain_failure("") == ""
 
 
 def test_the_endpoint_test_route_carries_the_hint(tmp_path, monkeypatch):

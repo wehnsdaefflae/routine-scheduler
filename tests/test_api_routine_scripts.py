@@ -35,7 +35,7 @@ def test_the_rail_reads_the_same_catalog_the_run_is_given(api_client):
     tidy = rows[0]
     # `header.parse_header` keeps the docstring's WHOLE first line as the summary —
     # name included, exactly as a run is shown it ("tidy-up — delete …"). The rail strips
-    # that leading `<name> —` itself (components/runscripts.js) rather than the route
+    # that leading `<name> —` itself (components/rail/scripts.js) rather than the route
     # editing the header: one reader, one text, and the console does its own layout.
     assert tidy["summary"] == "tidy-up — delete the temp files a run leaves behind."
     assert "tidy-up [--dry-run]" in tidy["usage"]

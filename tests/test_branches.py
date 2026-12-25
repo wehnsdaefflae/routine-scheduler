@@ -330,3 +330,34 @@ def test_api_lineage_survives_another_conversations_broken_config(server, client
     back = client.get("/api/conversations/c-p/lineage")
     assert back.status_code == 200, back.text
     assert [b["slug"] for b in back.json()["branches"]] == [slug]
+
+
+def test_api_lineage_does_not_call_a_parent_with_a_broken_config_deleted(server, client):
+    """`exists` is about the conversation, not about whether its file parses: the list still
+    shows it, so the branch's way back must still lead there."""
+    d = _parent(server)
+    slug = client.post("/api/conversations/c-p/branch", json={"turn": 1}).json()["slug"]
+    (d / "routine.yaml").write_text("name: [unclosed\n", encoding="utf-8")
+    parent = client.get(f"/api/conversations/{slug}/lineage").json()["parent"]
+    assert (parent["slug"], parent["name"], parent["exists"]) == ("c-p", "c-p", True)
+
+
+def test_api_fork_copies_off_the_event_loop(server, client, monkeypatch):
+    """A fork copies every attachment of the parent: on the event loop that froze every other
+    request and live tail for as long as the copy took."""
+    import asyncio
+
+    _parent(server)
+    real, on_loop = branches.fork_conversation, []
+
+    def spy(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(branches, "fork_conversation", spy)
+    assert client.post("/api/conversations/c-p/branch", json={"turn": 1}).status_code == 200
+    assert on_loop == [False]

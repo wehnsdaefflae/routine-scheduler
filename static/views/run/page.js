@@ -1,0 +1,570 @@
+// Run view: live transcript (resilient live tail with visible reconnect state), intervention
+// controls, and a sub-run selector. Which sub-run you're reading — and the transcript offset —
+// live in the URL (#/run/{id}?sub=N), so a deep link reopens the exact view.
+
+import { referChip } from "/static/components/ui/refer-chip.js";
+import { api, apiUpload } from "/static/data/api.js";
+import { filePicker } from "/static/components/files/file-picker.js";
+import { questionPanel } from "/static/components/decisions/answer-form.js";
+import { deliberationControl } from "/static/components/settings/deliberation.js";
+import { confirmDialog } from "/static/components/ui/dialog.js";
+import { setQuery, remount } from "/static/lib/router.js";
+import { loadQuestions } from "/static/data/questions-store.js";
+import { liveTail } from "/static/data/live-tail.js";
+import { createArtifacts } from "/static/components/files/artifacts.js";
+import { createRunRail } from "/static/views/run/rail.js";
+import { createPlanStrip } from "/static/views/run/plan-strip.js";
+import { createPhaseGraph } from "/static/components/rail/phase-graph.js";
+import { createRunAccounting } from "/static/views/run/accounting.js";
+import { mountRunJob } from "/static/views/run/job.js";
+import { createModelSwitch } from "/static/views/run/switch.js";
+import { moreMenu } from "/static/components/ui/more-menu.js";
+import * as runsup from "/static/views/run/supervise.js";
+import { renderLadder } from "/static/views/run/ladder-strip.js";
+import { attentionBlock } from "/static/components/decisions/attention-block.js";
+import { waitingLabel } from "/static/components/transcript/waiting-label.js";
+import { createTranscript } from "/static/components/transcript/transcript.js";
+import { fmtAbs, fmtDur, fmtTokens, toDate } from "/static/lib/format.js";
+import { busy, chip, el, emptyState, skeleton, streamStatus, toast, toastError } from "/static/lib/util.js";
+import { forgetField } from "/static/lib/formpersist.js";
+import { followScroll } from "/static/lib/follow.js";
+import { TERMINAL, WORKING } from "/static/lib/states.js";
+import { trace } from "/static/data/trace.js";
+
+export async function render(view, runId, query = {}) {
+  const [slug, ts] = runId.split(":");
+  // sub ids are path-like strings ("2", or "2/1" from a search hit into a NESTED child —
+  // the tab bar only has top-level tabs, so a nested link lands on its top-level subtree)
+  const initialSub = query.sub != null && query.sub !== "" ? String(query.sub) : null;
+  // The run's state, read by the duration clock, the rail's pollers and every live predicate.
+  // Declared before any of them is armed: a render that throws part-way leaves what it armed
+  // running, and a callback reading a `let` still in its temporal dead zone throws forever.
+  let curState = "";
+
+  // The head says what the run IS (state word, how long); the levers a reader reaches for
+  // rarely — rewind, undo, model and effort, deliberation, follow, the token and model readout —
+  // are its "⋯" menu, and the routine list is the "Other runs" menu beside it.
+  const stateChip = el("span", { class: "word run-state" }, "connecting");
+  const usageSpan = el("span", {});
+  const durSpan = el("span", { class: "muted" });
+  const modelSpan = el("span", {});
+  const stream = streamStatus();
+  const controls = el("div", { class: "row" });
+  const navHost = el("span", {});
+  const more = moreMenu("more for this run", [], { face: "⋯" });
+  // The kicker names a home that is NOT a routine (the topbar's crumbs already say routine);
+  // the title link is retargeted once the run detail names its home (boot below).
+  const kickerEl = el("div", { class: "kicker", hidden: true });
+  const titleLink = el("a", { href: `#/routine/${slug}` }, slug);
+  // The run view is a two-column layout wherever the viewport can hold a rail (views.css
+  // `.run-view`): everything that reads top-to-bottom lives in the main column, the rail is
+  // the second column with its grip on the shared border, and the main column takes whatever
+  // width the rail leaves — a dragged or hidden rail resizes the content, at every width.
+  view.classList.add("run-view");
+  const col = el("section", { class: "run-main" });
+  view.append(col);
+  col.append(el("div", { class: "page-head" },
+    el("div", {},
+      kickerEl,
+      el("h1", {}, titleLink, `, run of ${fmtAbs(ts)}`),
+      el("div", { class: "runbar" }, stateChip, stream.node, durSpan)),
+    el("div", { class: "row" }, controls, navHost, more)));
+  // A run started by hand with a BRIEF answers for that one line instead of its recipe's Done
+  // when — so the brief is what this run was FOR; it leads the page. Filled at boot.
+  const briefLine = el("div", { class: "run-brief-line", "data-run-brief": "", hidden: true });
+  col.append(briefLine);
+
+  // The WORKING PLAN strip (D54): the run's own living decomposition (state/plan.md), shown
+  // at the top so "where is this run in its own plan" is answerable at a glance. Home-agnostic
+  // (keyed by run id); hides itself when the run keeps no plan. Refreshed on phase transitions.
+  const planBox = el("div", {});
+  col.append(planBox);
+  const planStrip = createPlanStrip(planBox, { url: `/api/runs/${runId}/plan` });
+
+  // Elapsed wall clock: start ts → last status update while live (ticking), frozen at the
+  // final update once terminal.
+  let lastUpdated = "";
+  const tickDur = () => {
+    const start = toDate(ts);
+    if (!start) return;
+    const end = TERMINAL.has(curState) ? toDate(lastUpdated) : new Date();
+    if (end) durSpan.textContent = `⏱ ${fmtDur((end - start) / 1000)}`;
+  };
+  const durTimer = setInterval(tickDur, 5000);
+
+  // Whether there is still anything live to poll for. A run whose detail read 404s never
+  // reports a state ("no state yet" reads as live); its path below stops the one poller
+  // mounted before the read, and that stop is final even against an in-flight refresh.
+  const runLive = () => !TERMINAL.has(curState);
+  // The resume / rewind / converse paths re-attach by remounting this view once the run is live
+  // again. Left inside that window, the remount must not fire: remount() re-renders whatever
+  // route is CURRENT, which by then is another page.
+  let disposed = false;
+  const remountSoon = () => setTimeout(() => { if (!disposed) remount(); }, 800);
+
+  const questionBox = el("div", {});
+  col.append(questionBox);
+
+  // Side rail: what the run produced, where it is, and what it answered for — its sections,
+  // their order and the two run-keyed pollers live in views/run/rail.js.
+  const { rail, artBody, graphBody, goalBody, subRunTree, fileActivity, turnHref, showScripts } =
+    createRunRail(view, { runId, isLive: runLive, navHost });
+  // phasegraph, artifacts, scripts are HOME-scoped — mounted once the run detail names its home
+  let phaseGraph = null;
+  let artifacts = null;
+  let runJob = null;
+
+  // sub-run selector (main + each spawned child); hidden until there is at least one sub-run
+  const subBar = el("div", { class: "subbar", hidden: true });
+  col.append(subBar);
+
+  // main transcript stays mounted (its tail keeps running); a sub-run renders into its own box
+  const mainBox = el("div", { class: "mt" });
+  const subBox = el("div", { class: "mt", hidden: true });
+  col.append(mainBox, subBox);
+  mainBox.append(skeleton(["100%", "80%", "100%"]));
+
+  // "waiting for the model" — lives at the BOTTOM of the conversation while the run works.
+  const waitingBox = el("div", { class: "mt" });
+  col.append(waitingBox);
+
+  // ONE input, ONE send, pinned to the foot of the page. Where it goes follows the run's state,
+  // never a choice: a live run's input is INJECTED at its next turn boundary; a terminal run's
+  // CONTINUES this run in place (a message for the routine's NEXT run is the routine page's,
+  // F233). A textarea (F346: Ctrl+Enter sends) with a stable persist key (F215: the placeholder
+  // changes with the state, and a draft keyed by it would never restore); no inline flex, so the
+  // `.composer` rules can give it its own line on a phone (F238).
+  const msgInput = el("textarea", { rows: 2, placeholder: "message…",
+    "data-persist": "run-msg" });
+  const sendBtn = el("button", { class: "btn primary" }, "send");
+  // Attachments: the same affordance as the conversation composer (file dialog, chips,
+  // paste-to-attach). Files are saved beside the run's polled inbox and auto-attached
+  // by the engine — so a run message can carry screenshots/PDFs too.
+  const { picker, files, clearFiles, wirePaste } = filePicker();
+  wirePaste(msgInput);
+  // "editable recipe" checkbox (D37, revised): sits right next to the input, OFF by
+  // default. Checked, the finished run resumes as the SAME conversation — the sole
+  // difference is that the continued leg may edit this routine's own recipe files
+  // (main.md / stages/ / tuning.yaml) via the run-scoped unlock.
+  let isTerminal = false;
+  const recipeChk = el("input", { type: "checkbox", "data-nopersist": true });
+  const recipeLbl = el("label", { class: "row small", hidden: true,
+    style: "gap:4px;align-items:center;white-space:nowrap;color:var(--ink-2)",
+    title: "when checked, the continued conversation may edit this routine's recipe files "
+      + "(main.md, stages/, tuning.yaml) — it still sees this whole conversation" },
+    recipeChk, el("span", {}, "editable recipe"));
+  const syncPlaceholder = () => {
+    msgInput.placeholder = recipeChk.checked
+      ? "message… (this continuation may edit the routine's recipe files)"
+      : isTerminal ? "message… (continues this run)"
+      : "inject a message into the run…";
+  };
+  recipeChk.onchange = syncPlaceholder;
+  function setModes(terminal) {
+    isTerminal = terminal;
+    // recipe editing targets this routine's OWN files (routine runs only) and unlocks on
+    // resuming a FINISHED run.
+    const recipeOk = terminal;
+    recipeLbl.hidden = !recipeOk;
+    if (!recipeOk) recipeChk.checked = false;
+    syncPlaceholder();
+  }
+  setModes(false);
+  const ref = referChip(msgInput, { className: "composer-ref mt" });
+  const setRef = ref.setRef;
+  col.append(el("div", { class: "run-composer" },
+    ref.node, el("div", { class: "row composer" }, msgInput, sendBtn, picker, recipeLbl)));
+
+  // Auto-scroll ("follow"): on by default; the user can toggle it, and scrolling up pauses it.
+  let autoscroll = true;
+  const followChk = el("input", { type: "checkbox", checked: true });
+  followChk.onchange = () => { autoscroll = followChk.checked; if (autoscroll) scrollDown(); };
+  const followLbl = el("label", { class: "row small", style: "gap:6px" },
+    followChk, el("span", {}, "Follow the newest message"));
+
+  let paused = false;
+  const pauseBtn = el("button", { class: "btn small" }, "⏸ pause");
+  const abortBtn = el("button", { class: "btn small danger armed" }, "✕ abort");
+  const resumeBtn = el("button", { class: "btn small", hidden: true }, "↻ resume run");
+  resumeBtn.onclick = async () => {
+    resumeBtn.disabled = true;
+    try {
+      await api(`/api/runs/${runId}/resume-run`, { method: "POST" });
+      toast("resuming where it left off — reconnecting…");
+      remountSoon();
+    } catch (err) { toastError(err); resumeBtn.disabled = false; }
+  };
+  // All three in run/supervise.js, which says why each exists: ⟲ rewind a terminal run (D69),
+  // ⤺ undo what one wrote (D269), 👁 supervise a live one at its next boundary (F750).
+  const rewindBtn = runsup.createRewindButton(runId, remountSoon);
+  const [undoBtn, superviseBtn] = [runsup.createUndoButton, runsup.createSuperviseButton]
+    .map((make) => make(runId));
+  controls.append(pauseBtn, abortBtn, resumeBtn, superviseBtn);
+
+  // Live model + effort mid-run switch (applies at the next turn; the engine re-resolves both).
+  const { node: switchBox, setModel } = createModelSwitch(runId, modelSpan);
+
+  // Mid-run deliberation re-level (run-scoped, like the model switch: the durable value
+  // stays on the routine page). Applied at the next turn boundary via control.json.
+  const delibSummary = el("summary", { style: "cursor:pointer;color:var(--ink-2)" },
+    "⚙ deliberation");
+  const delibBox = el("details", { class: "small" }, delibSummary);
+  const delib = deliberationControl("standard", {
+    onCommit: async (level) => {
+      try {
+        const r = await api(`/api/runs/${runId}/deliberation`, { method: "POST",
+          body: { level } });
+        toast(`${r.switch} — takes effect next turn (this run)`);
+        delibSummary.textContent = `⚙ deliberation: ${level}`;
+      } catch (err) { toastError(err); }
+    },
+  });
+  delibBox.append(el("div", { class: "mt" }, delib.node));
+  more.pop.append(el("div", { class: "row" }, rewindBtn, undoBtn), switchBox, delibBox, followLbl,
+    el("div", { class: "run-details muted small" }, modelSpan, el("div", {}, "Tokens ", usageSpan)));
+
+  // ---- transcript sources: main run = resilient tail; a sub-run = paged fetch + poll ----------
+  const subs = new Map();          // n -> label
+  let viewingSub = null;           // null = main, else sub-run number
+  let tail = null;                 // the always-on main tail (state + main transcript)
+  let subPoll = null, subOffset = 0, subTranscript = null;
+
+  const scrollDown = () => { if (autoscroll) window.scrollTo(0, document.body.scrollHeight); };
+  // What the run is ACTUALLY doing (F170) — the wording lives in components/transcript/waiting-label.js
+  let pendingAction = null;
+  const setWaiting = (active) => {   // shown only for the main run (a sub-run is polled, not live)
+    waitingBox.replaceChildren();
+    if (active && viewingSub == null) waitingBox.append(busy(waitingLabel(pendingAction)));
+  };
+
+  function stopSubPoll() {
+    if (subPoll) { clearInterval(subPoll); subPoll = null; }
+    // the sub-run transcript owns its own attachment object URLs — a tab switch and the view's
+    // teardown both come through here, and both are the end of that render
+    subTranscript?.destroy();
+  }
+
+  function renderSubBar() {
+    if (!subs.size) { subBar.hidden = true; subBar.replaceChildren(); return; }
+    subBar.hidden = false;
+    subBar.replaceChildren(el("span", { class: "faint small" }, "transcript:"));
+    const tab = (n, text) => el("button",
+      { class: `btn small ${viewingSub === n ? "primary" : ""}`, onclick: () => selectSub(n) }, text);
+    subBar.append(tab(null, "main"));
+    for (const [n, label] of [...subs.entries()].sort((a, b) => a[0] - b[0]))
+      subBar.append(tab(n, `#${n} ${label}`));
+  }
+
+  function addSubTab(n, label) {
+    if (!subs.has(n) || (label && subs.get(n) !== label)) {
+      subs.set(n, label || subs.get(n) || `sub ${n}`);
+      renderSubBar();
+    }
+  }
+
+  function selectSub(n) {
+    if (viewingSub === n) return;
+    viewingSub = n;
+    setQuery({ sub: n == null ? "" : String(n), offset: "" });   // offset is a load-time deep link only
+    stopSubPoll();
+    renderSubBar();
+    setWaiting(WORKING.has(curState));   // main only; cleared while reading a sub
+    mainBox.hidden = n != null;          // the main tail keeps running underneath
+    subBox.hidden = n == null;
+    if (n != null) mountSubPolling(n, 0);
+  }
+
+  function mountSubPolling(n, startOffset) {
+    stopSubPoll();
+    subBox.replaceChildren();
+    subTranscript = createTranscript(subBox, {
+      loadSub: (m, o) => api(`/api/runs/${runId}/transcript?sub=${n}/${m}&offset=${o}`),
+      isLive: runLive, slug, runId, sub: n,   // F591 reminder links; F217 the row's own address
+      onRefer: setRef,
+      fileUrl: (rel) => `/api/runs/${runId}/file?path=${encodeURIComponent(rel)}`,
+    });
+    subOffset = startOffset || 0;
+    const pull = async () => {
+      try {
+        const { events, offset } = await api(`/api/runs/${runId}/transcript?sub=${n}&offset=${subOffset}`);
+        subOffset = offset;
+        for (const ev of events) subTranscript.add(ev);
+        if (events.length) scrollDown();
+      } catch { /* transient — keep polling */ }
+    };
+    pull();
+    subPoll = setInterval(() => { TERMINAL.has(curState) ? stopSubPoll() : pull(); }, 3000);
+  }
+
+  // ---- state + controls -----------------------------------------------------------------------
+  function setState(state) {
+    curState = state;
+    stateChip.textContent = state;   // silence for a finished run; colour only for live, asking, failed
+    stateChip.className = `word run-state ${WORKING.has(state) ? "live" : state === "waiting_user" ? "summons"
+      : state === "failed" ? "err" : state === "finished" ? "" : "warn"}`;
+    const terminal = TERMINAL.has(state);
+    pauseBtn.disabled = abortBtn.disabled = terminal;
+    pauseBtn.hidden = abortBtn.hidden = terminal;   // controls for a live run
+    superviseBtn.hidden = terminal;   // a rung needs a turn boundary still to come (F750)
+    resumeBtn.hidden = !terminal;                   // resume only a terminal run
+    rewindBtn.hidden = undoBtn.hidden = !terminal;  // D69/D269: a terminal run only
+    if (terminal) rewindBtn.disabled = undoBtn.disabled = false;
+    switchBox.hidden = false;        // F837: a dead run's switch arms its resume
+    delibBox.hidden = terminal;                     // deliberation re-level is mid-run only
+    setModes(terminal);
+    tickDur();
+    if (state === "paused") { paused = true; pauseBtn.textContent = "▶ resume"; }
+    else if (paused && state !== "paused") { paused = false; pauseBtn.textContent = "⏸ pause"; }
+    setWaiting(WORKING.has(state));                 // the model is working
+    scrollDown();
+  }
+
+  let shownQid = null;
+  function showQuestion(q) {
+    // Diagnostic (F93): trace only real transitions of the shown question (live-stream state events
+    // fire often) — captures whether/when the run page rendered a given clarify question.
+    const qid = q ? q.qid : null;
+    if (qid !== shownQid) { trace("run-question", qid || "none", curState); shownQid = qid; }
+    questionPanel(questionBox, q);
+  }
+
+  pauseBtn.onclick = async () => {
+    try { await api(`/api/runs/${runId}/${paused ? "resume" : "pause"}`, { method: "POST" }); }
+    catch (err) { toastError(err); }
+  };
+  abortBtn.onclick = async () => {
+    if (!(await confirmDialog(`Abort ${runId}?`, { confirmLabel: "abort" }))) return;
+    try { await api(`/api/runs/${runId}/abort`, { method: "POST" }); }
+    catch (err) { toastError(err); }
+  };
+  const doSend = async () => {
+    if (!msgInput.value.trim()) return;
+    const mode = isTerminal ? "converse" : "inject";
+    const text = ref.pending
+      ? `> re ${ref.pending.label}: ${ref.pending.snippet}\n\n${msgInput.value}`
+      : msgInput.value;
+    sendBtn.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append("text", text);
+      for (const f of files()) fd.append("files", f);
+      if (mode === "converse") {
+        if (recipeChk.checked) fd.append("recipe_edit", "1");
+        await apiUpload(`/api/runs/${runId}/converse`, fd);
+        msgInput.value = "";     // clear on submit (F215) — don't leave sent text on screen
+        clearFiles();
+        forgetField(msgInput);   // delivered — must not refill after the reload below
+        toast(recipeChk.checked
+          ? "message delivered — the conversation continues with an editable recipe…"
+          : "message delivered — waking the run to continue the conversation…");
+        remountSoon();           // reattach the tail to the now-live run
+        return;                  // keep the button disabled until the remount lands
+      }
+      const r = await apiUpload(`/api/runs/${runId}/inject`, fd);
+      toast(r.delivery === "mid-run" ? "injected — picked up at the next turn" : "queued for the next run");
+      msgInput.value = "";
+      clearFiles();
+      setRef(null);
+      forgetField(msgInput);   // sent — the draft must not refill on reload
+    } catch (err) { toastError(err); }
+    sendBtn.disabled = false;
+  };
+  sendBtn.onclick = doSend;
+  msgInput.onkeydown = (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSend(); }
+  };
+
+  // ---- boot -----------------------------------------------------------------------------------
+  let detail;
+  try { detail = await api(`/api/runs/${runId}`); }
+  catch (err) {
+    mainBox.replaceChildren(emptyState("✕", "Run not found",
+      `${err.message} — it may have been pruned by retention.`));
+    // Nothing further mounts, so what already has stops here — and with it nothing is left
+    // for a teardown to do.
+    subRunTree.stop();
+    planStrip.destroy();
+    clearInterval(durTimer);
+    return null;
+  }
+  const home = detail.home || "routine";
+  showScripts(home);
+  // the goal section is THIS run's accounting: what it reported, at its end, for each line it
+  // answered for — a routine's Done when and the open outcomes of its finish line. A
+  // conversation has neither (its spine is the plan it writes itself), so it has no goal section.
+  let accounting = null;
+  if (home === "conversation") {
+    Object.assign(kickerEl, { textContent: `conversation / ${slug}`, hidden: false });
+    titleLink.href = `#/conversations/${slug}`;
+    phaseGraph = createPhaseGraph(graphBody, {
+      graphUrl: `/api/conversations/${slug}/phasegraph`,
+      statsUrl: `/api/runs/${runId}/phases`, turnHref });
+    artifacts = createArtifacts(artBody, { slug, base: "conversations" });
+    rail.toggle("goal", false);
+  } else if (home === "background") {
+    // a detached task has no page/routes of its own — results deliver to the owner
+    Object.assign(kickerEl, { textContent: `background task / ${slug}`, hidden: false });
+    titleLink.removeAttribute("href");
+    graphBody.append(el("div", { class: "faint small" },
+      "detached background task — its result is delivered to the owning conversation"));
+    // a detached task answers to its OWNER; it has no goal of its own
+    rail.toggle("goal", false);
+  } else {
+    phaseGraph = createPhaseGraph(graphBody, {
+      graphUrl: `/api/routines/${slug}/phasegraph`,
+      statsUrl: `/api/runs/${runId}/phases`, turnHref });
+    artifacts = createArtifacts(artBody, { slug, base: "routines" });
+    accounting = createRunAccounting(goalBody, { slug });
+    // F646, operator order: a routine with JOBS shows the one this run is working on, here
+    // where the run is actually watched. Adds its own rail section only once a read finds a job
+    // this run owed or opened — most routines keep none (views/run/job.js).
+    runJob = mountRunJob(rail, { slug, runId, isLive: runLive });
+  }
+  accounting?.set(detail);
+  // The escalation ladder's strip — which rung is current, how long until the next escalation,
+  // what the last rung ruled. The section is ADDED only for a run that actually has a ladder
+  // record (the conversation rail's idiom for `browser`/`background`): the overwhelming majority
+  // of runs have no rung, and a card that is always present and always empty teaches a reader to
+  // skip the one place supervision is reported.
+  if (detail.ladder) renderLadder(rail.add("oversight", el("div", {})), rail, detail.ladder);
+  let accountingRead = TERMINAL.has(detail.state);   // a finished run's read already carries it
+  if (detail.brief) {
+    briefLine.hidden = false;
+    briefLine.replaceChildren(el("span", { class: "rb-label" }, "brief"),
+      el("span", { class: "rb-text prose" }, detail.brief),
+      el("span", { class: "faint small" }, "— started by hand; this run answers for it instead "
+        + "of its recipe's Done when"));
+  }
+  mainBox.replaceChildren();
+  // D289: his seven classes LEAD, the narrative follows. Empty renders nothing at all, so a
+  // run with nothing for him reads exactly as it did before (components/decisions/attention-block.js).
+  const att = attentionBlock(detail.attention);
+  if (att) mainBox.append(att);
+  const transcript = createTranscript(mainBox, {
+    // deferred questions become answerable right in the conversation…
+    answer: async (qid, text, decision) =>
+      api(`/api/questions/${qid}/answer`, { method: "POST", body: decision ? { decision } : { text } }),
+    // …and subrun lines unfold into the child's own conversation, in place.
+    loadSub: (n, o) => api(`/api/runs/${runId}/transcript?sub=${n}&offset=${o}`),
+    isLive: runLive, slug, runId,   // F591 a reminder id links to its row; F217 a row's ⧉/🐞
+    onRefer: setRef,
+    // …and the running call gets its ✕ (F586, decided as D160-C). The TURN is what travels, so
+    // a cancel can never land on the call after the one the operator was looking at.
+    cancelAction: (turn) =>
+      api(`/api/runs/${runId}/cancel-action`, { method: "POST", body: { turn } }),
+    // message attachments render inline: the run file route serves attachments/ rels
+    fileUrl: (rel) => `/api/runs/${runId}/file?path=${encodeURIComponent(rel)}`,
+  });
+
+  // Question state stays in sync everywhere: an answer given on the Decisions page (or in
+  // another tab) closes the inline form here via the bus; at boot, questions this run
+  // asked that were settled later (or consumed by a later run) render as settled.
+  const onBus = (e) => {
+    const ev = e.detail || {};
+    if (ev.event === "question_answered") transcript.closeQuestion(ev.qid,
+      "✅ answered (queued for the next run)");
+  };
+  window.addEventListener("rsched-bus", onBus);
+  const syncQuestions = async () => {
+    try {
+      // through the shared store (questions-store.js): one reader, so this joins whatever
+      // fetch the header badge or the notifier already has in flight
+      const { items, at } = await loadQuestions();
+      transcript.reconcileQuestions(
+        new Set(items.filter((q) => q.routine === slug && !q.answered).map((q) => q.qid)), at);
+    } catch { /* cosmetic — forms just stay open */ }
+  };
+  setTimeout(syncQuestions, 1500);   // after the initial transcript page has rendered
+
+  setState(detail.state);
+  // `?revise=1` is where a routine page's "Change through Revise recipe" lands: the message box
+  // of a finished run, with its recipe made editable — the one place a recipe change is asked
+  // for in words, by the run that knows what happened
+  if (query.revise === "1" && home === "routine" && TERMINAL.has(detail.state)) {
+    recipeChk.checked = true;
+    syncPlaceholder();
+    msgInput.scrollIntoView({ block: "center" });
+    msgInput.focus();
+  }
+  usageSpan.textContent = fmtTokens(detail.usage);
+  lastUpdated = detail.updated || "";
+  tickDur();
+  setModel(detail.model);
+  if (detail.deliberation) {
+    delib.set(detail.deliberation);
+    delibSummary.textContent = `⚙ deliberation: ${detail.deliberation}`;
+  }
+  showQuestion(detail.question);
+  for (const n of detail.subruns || []) subs.set(n, `sub ${n}`);
+  const subIds = (detail.subruns || []).map(String);
+  const wantedSub = initialSub == null ? null
+    : subIds.includes(initialSub) ? initialSub
+    : subIds.includes(initialSub.split("/")[0]) ? initialSub.split("/")[0] : null;
+  viewingSub = wantedSub == null ? null : Number(wantedSub);
+  renderSubBar();
+  mainBox.hidden = viewingSub != null;
+  subBox.hidden = viewingSub == null;
+
+  // The main tail runs for the whole life of the view: transcript + state, reconnecting with
+  // backoff and resuming from its last confirmed offset when the stream drops.
+  tail = liveTail({
+    page: (o) => `/api/runs/${runId}/transcript?offset=${o}`,
+    events: (o) => `/api/runs/${runId}/events?offset=${o}`,
+    offset: 0,
+    onEvent: (ev) => {
+      if (ev.type === "assistant_action") {
+        pendingAction = ev.payload || null; setWaiting(WORKING.has(curState));
+      } else if (ev.type === "observation" || ev.type === "finish") {
+        pendingAction = null; setWaiting(WORKING.has(curState));
+      }
+      if (ev.type === "child_start") { addSubTab(ev.payload.n, ev.payload.label); subRunTree.poke(); }
+      if (ev.type === "child_end") subRunTree.poke();
+      // a deliverable landed — the rail refreshes without waiting for run end
+      if (ev.type === "observation" && !ev.payload?.error
+          && (ev.payload?.kind === "write_file" || ev.payload?.kind === "edit_file")
+          && String(ev.payload?.path || "").includes("artifacts/")) artifacts?.poke();
+      if (ev.type === "observation" && ["read_file", "view_image", "write_file", "edit_file"]
+          .includes(ev.payload?.kind)) fileActivity.poke();
+      transcript.add(ev);
+      if (viewingSub == null) scrollDown();
+    },
+    onState: (s) => {
+      if (s.updated) lastUpdated = s.updated;
+      setState(s.state);
+      phaseGraph?.setPhase(s.phase);
+      planStrip.refresh();   // the plan is a living doc — track the run's edits as it advances
+      if (s.usage) usageSpan.textContent = fmtTokens(s.usage);
+      if (s.model) setModel(s.model);
+      showQuestion(s.question);
+      if (TERMINAL.has(s.state)) {
+        artifacts?.refresh(); subRunTree.refresh(); fileActivity.refresh();
+        // the accounting is written with the finish: read it once the run has ended
+        if (accounting && !accountingRead) {
+          accountingRead = true;
+          api(`/api/runs/${runId}`).then((d) => accounting.set(d)).catch(() => {});
+        }
+      }
+    },
+    onStatus: (s) => stream.set(s),
+    onGone: () => stream.set("ended"),
+  });
+  if (viewingSub != null) mountSubPolling(viewingSub, 0);
+
+  // Manual scroll pauses following; scrolling back to the bottom resumes it (follow.js —
+  // only an upward move pauses). The checkbox mirrors the live follow state.
+  const stopFollow = followScroll({ margin: 60,
+    pause: () => { if (followChk.checked) { followChk.checked = false; autoscroll = false; } },
+    resume: () => { if (!followChk.checked) { followChk.checked = true; autoscroll = true; } },
+  });
+
+  return () => { disposed = true;
+                 if (tail) tail.stop(); stopSubPoll(); clearInterval(durTimer);
+                 artifacts?.destroy();
+                 subRunTree.stop();   // its 3s poll reschedules while isLive(), which a torn-down
+                                    // view freezes at its last non-terminal state — forever
+                 runJob?.stop();
+                 transcript.destroy();
+                 planStrip.destroy();
+                 stopFollow();
+                 window.removeEventListener("rsched-bus", onBus); };
+}

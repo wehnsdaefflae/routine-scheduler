@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from .subruns import SubrunManager
 
 #: How long a `wait` blocks when the action names no `timeout_s`; the console reads it through
-#: `engine/actions/actionlimits.py`.
+#: `engine/actions/limits.py`.
 WAIT_DEFAULT_TIMEOUT_S = 600
 
 

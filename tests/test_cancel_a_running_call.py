@@ -37,7 +37,7 @@ def test_the_four_endings_each_report_their_own_code():
 
 def test_the_cancel_code_is_positive_and_its_own():
     """POSITIVE because a negative return code means "killed by signal N" on POSIX and
-    `executor._note_if_killed` reads one to file a `util_killed` health event — the event whose
+    `callend.note_if_killed` reads one to file a `util_killed` health event — the event whose
     job is catching the cgroup OOM killer. A deliberate human act must never land there.
     """
     assert CANCEL_EXIT > 0

@@ -129,9 +129,9 @@ def test_the_console_beats_only_in_the_foreground():
     desktop is not a person looking at this page. Only the client knows that, which is why
     this is a POST of its own rather than a flag on the `/api/status` poll every reader makes.
     """
-    notify_js = (Path(__file__).resolve().parents[1] / "static" / "notify.js").read_text(
+    push_js = (Path(__file__).resolve().parents[1] / "static" / "data" / "push.js").read_text(
         encoding="utf-8")
 
-    assert "/api/push/present" in notify_js
-    assert "if (document.hidden) return;" in notify_js
-    assert "visibilitychange" in notify_js
+    assert "/api/push/present" in push_js
+    assert "if (document.hidden) return;" in push_js
+    assert "visibilitychange" in push_js

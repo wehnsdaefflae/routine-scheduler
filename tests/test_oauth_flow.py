@@ -12,6 +12,7 @@ import pytest
 from rsched.connections import exchange, store
 from rsched.secrets import store as secrets
 from rsched.web.connections import oauth as oauth_mod
+from rsched.web.connections.flows import PendingFlow, PendingFlows
 from run_builders import hammer
 
 
@@ -32,8 +33,7 @@ def oauth_client(api_client, monkeypatch):
     secrets.set_secret("NOTION_OAUTH_CLIENT_ID", "cid-123")
     secrets.set_secret("NOTION_OAUTH_CLIENT_SECRET", "sek")
     # in-flight state is process-global; keep tests independent
-    oauth_mod._flows.clear()
-    oauth_mod._state_index.clear()
+    monkeypatch.setattr(oauth_mod, "pending_flows", PendingFlows())
     return client, tmp_path
 
 
@@ -223,24 +223,25 @@ def test_set_public_url_validates(oauth_client):
     assert client.app.state.server.public_url == "https://h.ts.net"
 
 
-def test_concurrent_flow_bookkeeping_never_raises(monkeypatch):
+def test_concurrent_flow_bookkeeping_never_raises():
     """The handlers are sync, so FastAPI runs them on worker threads at once: authorize-start,
     the card's poll and the provider's callback all prune the one flow table. Unguarded, a
     prune iterated it while another thread changed it, or read a flow another prune had just
     dropped — "dictionary changed size during iteration" / KeyError, a 500 on whichever
     request lost (the same hammer over the unguarded table raised both)."""
-    monkeypatch.setattr(oauth_mod, "_flows", {})
-    monkeypatch.setattr(oauth_mod, "_state_index", {})
+    flows = PendingFlows()
 
     def churn(tag: int) -> None:
         for i in range(2000):
-            fid, state = f"{tag}-{i}", f"s-{tag}-{i}"
-            oauth_mod._register(fid, {"state": state, "expires_at": 0})   # born expired
-            oauth_mod._flow(fid)
-            oauth_mod._claim(state)
+            flow = PendingFlow("notion", "acme", "https://h/oauth/callback", flow_id=f"{tag}-{i}",
+                               state=f"s-{tag}-{i}", code_verifier="v", expires_at=0)
+            flows.add(flow)                                       # born expired
+            flows.get(flow.flow_id)
+            flows.claim(flow.state)
+            flows.settle(flow, "connected")
 
     assert hammer(churn) == []
-    assert oauth_mod._flows == {} and oauth_mod._state_index == {}
+    assert flows._flows == {} and flows._ids_by_state == {}
 
 
 def test_concurrent_github_device_flows_never_raise(monkeypatch):
@@ -270,4 +271,24 @@ def test_a_refused_authorize_start_leaves_no_flow_behind(oauth_client):
     secrets.set_secret("GOOGLE_OAUTH_CLIENT_SECRET", "gsek")
     r = client.post("/api/settings/oauth/google/authorize-start", json={"account": "me"})
     assert r.status_code == 400
-    assert oauth_mod._flows == {} and oauth_mod._state_index == {}
+    flows = oauth_mod.pending_flows
+    assert flows._flows == {} and flows._ids_by_state == {}
+
+
+def test_a_flow_is_claimed_once_and_settled_for_its_poll():
+    """The callback's `state` is single-use; the card still polls the flow by id, and an expired
+    flow is not brought back by settling it."""
+    flows = PendingFlows()
+    flow = PendingFlow("notion", "acme", "https://h/oauth/callback")
+    flows.add(flow)
+    assert flows.claim(flow.state) is flow
+    assert flows.claim(flow.state) is None and flows.claim("") is None
+    flows.settle(flow, "error", "denied")
+    settled = flows.get(flow.flow_id)
+    assert settled is not None and (settled.status, settled.error) == ("error", "denied")
+
+    gone = PendingFlow("notion", "late", "https://h/oauth/callback", expires_at=0)
+    flows.add(gone)
+    assert flows.get(gone.flow_id) is None
+    flows.settle(gone, "connected")
+    assert flows.get(gone.flow_id) is None

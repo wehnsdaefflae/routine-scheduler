@@ -178,27 +178,27 @@ def test_a_job_checkpoint_refuses_a_placeholder_too(make_routine, scripted):
 # ---- what the console RENDERS ------------------------------------------------------------------
 
 def test_the_console_renders_every_category_problems_can_report():
-    """Lockstep, in the spirit of `BRIEF_FIELD` (tests/test_actions.py): `static/` is no-build
+    """Lockstep, in the spirit of `BRIEF_FIELD` (tests/test_brief_field_mirror.py): `static/` is no-build
     and cannot import the engine, so a category the engine adds and the console does not render
     shows the operator a finish deferred for a reason they cannot see. That is exactly how the
     placeholder clause would have been missed.
     """
     from pathlib import Path
 
-    js = (Path(__file__).resolve().parents[1] / "static" / "components"
+    js = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
           / "obs-accounting.js").read_text(encoding="utf-8")
     for key in accounting.problems({}, DONE, OUTCOMES):
         assert f"found.{key}" in js, key
 
 
 def test_the_transcript_reads_the_accounting_renderers_from_their_own_module():
-    """The extraction the ratchet forced (static/components/transcript.js was at its ceiling):
+    """The extraction the ratchet forced (static/components/transcript/transcript.js was at its ceiling):
     the renderers moved out, so the import has to come back in — a no-build ES module that
     calls a function it does not import is a ReferenceError in the browser and nowhere else.
     """
     from pathlib import Path
 
-    components = Path(__file__).resolve().parents[1] / "static" / "components"
+    components = Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
     module = (components / "obs-accounting.js").read_text(encoding="utf-8")
     callers = {"accountingGaps": "obs-text.js", "accountingLine": "transcript.js"}
     for fn, caller in callers.items():
@@ -207,7 +207,7 @@ def test_the_transcript_reads_the_accounting_renderers_from_their_own_module():
         assert f"function {fn}(" not in source         # …and nowhere else
         assert f"{fn}(" in source                      # …but still called here
         imports = [line for line in source.splitlines()
-                   if "/static/components/obs-accounting.js" in line or (
+                   if "/static/components/transcript/obs-accounting.js" in line or (
                        line.startswith("import {") and fn in line)]
         assert any(fn in line for line in imports), (
             f"{caller} calls {fn}() without importing it from obs-accounting.js — a "

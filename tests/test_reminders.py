@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.capabilities import capabilities_for, floor_capabilities
 from rsched.permissions.declarations import read_library_requires

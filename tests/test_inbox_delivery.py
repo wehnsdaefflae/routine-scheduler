@@ -16,7 +16,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
 #: never heard of is the failure this pins.
 _NOT_INBOX_CHANNELS = {
     "vision-util",   # engine/mediaops — how an image was described, not where it came from
-    "web-settings",  # web/settings/restart — the restart sentinel's provenance
+    "web-settings",  # web/control/restart — the restart sentinel's provenance
 }
 
 _VIA_LITERAL = re.compile(r'(?:"via":\s*|via=)"([a-z0-9_-]*)"')

@@ -1,8 +1,9 @@
-"""Machine catalog settings: CRUD over the config.yaml `machines:` block, plus a host-key
-SCAN and a live reachability TEST — both run the reserved `remote` util server-side (the very
-code a run uses), so what Settings proves is exactly what a routine gets. The private key never
-lives here; a machine's `key_var` names a Secrets-store key, set on the Secrets page.
+"""The machine catalog's routes: CRUD over config.yaml's `machines` block, plus a host-key scan
+and a live reachability test. Both run the reserved `remote` util, the very code a run uses, so
+what Settings proves is what a routine gets. A machine names its login key by `key_var`; the
+key itself is in the Secrets store and no answer here carries it.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,20 +14,22 @@ from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config import MachineConfig
+from rsched.config import MachineConfig, ServerConfig
 from rsched.config.store import rewrite_block
 from rsched.execution import utils_run
 from rsched.machines import bindings, privilege
 from rsched.machines.remote import REMOTE_UTIL
 from rsched.sandbox import sandbox
-from rsched.secrets.store import load_secrets
+from rsched.secrets import store as secret_store
+
+from .checks import found
 
 router = APIRouter()
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")   # catalog key = the name routines bind
 
 
-def _machine_view(server, mac: MachineConfig, have_keys: set[str]) -> dict:
+def _machine_view(server: ServerConfig, mac: MachineConfig, have_keys: set[str]) -> dict:
     """The row: public metadata plus what the box last said about its login's rights —
     `privileged` is None until a test probed it, which counts as root.
     """
@@ -39,16 +42,16 @@ def _machine_view(server, mac: MachineConfig, have_keys: set[str]) -> dict:
 
 @router.get("/settings/machines")
 def list_machines(request: Request) -> dict:
-    """The machine catalog (non-secret) — for the Settings card and the routine binding picker.
-    Each entry reports whether its key_var secret is set (never the value).
+    """The catalog, for the Settings card and the routine binding picker. Each entry says
+    whether its `key_var` secret is set, never the value.
     """
     server = request.app.state.server
-    have = set(load_secrets())
+    have = set(secret_store.load_secrets())
     return {"machines": [_machine_view(server, m, have) for m in server.machines.values()]}
 
 
-def _rewrite_machines(request: Request, mutate: Callable[[dict], None]) -> dict:
-    """Every machine-catalog save, named once: the block plus the one live field it refreshes."""
+def _rewrite(request: Request, mutate: Callable[[dict], None]) -> dict:
+    """One save of the `machines` block, answered with the loader's problems."""
     return {"ok": True, "problems": rewrite_block(
         request.app.state.server, "machines", mutate, "machines")}
 
@@ -70,11 +73,9 @@ class MachineBody(BaseModel):
 @router.put("/settings/machines/{name}")
 def upsert_machine(request: Request, body: MachineBody, name: str) -> dict:
     """Add or edit the catalog machine `name`. A field the request SENDS replaces what
-    config.yaml holds — sent empty, it is cleared — and a field it leaves out is KEPT.
-
-    The Settings form has no control for `exclusive`, so an edit never sends it; writing the
-    model's default for every unsent field reset it on each save, and re-scanning a GPU box's
-    host key quietly ended its one-job-at-a-time queue.
+    config.yaml holds (sent empty, it is cleared) and a field it leaves out is KEPT: the
+    form has no control for `exclusive`, and a default written in its place would end the
+    machine's one-job-at-a-time queue.
     """
     if not _NAME_RE.match(name):
         raise HTTPException(400, "machine name must be lowercase [a-z0-9] with - or _")
@@ -87,24 +88,20 @@ def upsert_machine(request: Request, body: MachineBody, name: str) -> dict:
         machines[name] = {**kept, **{k: v for k, v in sent.items()
                                      if v not in ("", None) and v != []}}
 
-    return _rewrite_machines(request, mutate)
+    return _rewrite(request, mutate)
 
 
 @router.delete("/settings/machines/{name}")
 def delete_machine(request: Request, name: str) -> dict:
     """Remove a catalog machine. A routine still bound to it simply resolves to nothing at run
-    time (the same 'bind ahead of connecting' tolerance connections have), so no cross-home scan.
+    time, as a connection bound ahead of being made does, so bindings are not searched.
     """
-    if name not in request.app.state.server.machines:
-        raise HTTPException(404, f"no machine {name!r}")
-
-    def mutate(machines: dict) -> None:
-        machines.pop(name, None)
-
-    return _rewrite_machines(request, mutate)
+    found(request.app.state.server.machines, name, "machine")
+    return _rewrite(request, lambda machines: machines.pop(name, None))
 
 
-def _run_remote(server, args: list[str], extra_secrets: dict[str, str]) -> tuple[int, str, str]:
+def _run_remote(server: ServerConfig, args: list[str],
+                extra_secrets: dict[str, str]) -> tuple[int, str, str]:
     """Run the reserved `remote` util from the daemon/web process (base sandbox policy — no run
     filesystem roots; the util only needs the network its `net:` line declares).
     """
@@ -113,6 +110,7 @@ def _run_remote(server, args: list[str], extra_secrets: dict[str, str]) -> tuple
 
 
 def _parse_util_json(code: int, out: str, err: str) -> dict:
+    """The util's `--json` answer marked `ok`, or `ok: false` with why there is none."""
     if code != 0:
         return {"ok": False, "error": (err.strip() or out.strip()
                                        or f"remote util exited {code}")}
@@ -130,8 +128,8 @@ class ScanBody(BaseModel):
 @router.post("/settings/machines/scan")
 async def scan_host(request: Request, body: ScanBody) -> dict:
     """Read a host's public key line for pinning — the operator reviews it and saves it into the
-    machine's `host_key`. This is the ONE step that does not verify a pinned key (it bootstraps
-    the pin), so it is Settings-only, never something a run does.
+    machine's `host_key`. The ONE step that verifies no pinned key (it bootstraps the pin), so it
+    is Settings-only, never something a run does.
     """
     server = request.app.state.server
     if not body.host.strip():
@@ -148,8 +146,7 @@ async def test_machine(request: Request, name: str) -> dict:
     puts every routine bound to it under the root command check.
     """
     server = request.app.state.server
-    if name not in server.machines:
-        raise HTTPException(404, f"no machine {name!r}")
+    found(server.machines, name, "machine")
     env, warnings = bindings.machines_for_routine([name], server.machines)
 
     def call() -> dict:

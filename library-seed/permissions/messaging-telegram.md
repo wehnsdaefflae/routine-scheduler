@@ -9,5 +9,5 @@ requires:
 ---
 # permission: messaging-telegram — send Telegram messages as the operator
 
-Never run `login`: it sends a code to the operator's phone and needs him to finish it. A lapsed
-session is his to renew — ask once in a deferred question, then carry on without Telegram.
+Never run `login`: it sends a code to the operator's phone and needs them to finish it. A lapsed
+session is theirs to renew — ask once in a deferred question, then carry on without Telegram.

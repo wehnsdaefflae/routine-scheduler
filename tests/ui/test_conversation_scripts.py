@@ -1,4 +1,4 @@
-"""A conversation's rail lists its own scripts (F833, components/runscripts.js)."""
+"""A conversation's rail lists its own scripts (F833, components/rail/scripts.js)."""
 
 from __future__ import annotations
 

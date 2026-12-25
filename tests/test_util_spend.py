@@ -136,7 +136,7 @@ def test_a_util_that_bought_nothing_books_nothing(tmp_path):
 
 
 def test_a_context_stand_in_without_booking_still_runs_the_util():
-    """FAIL OPEN, for the reason `exec_env._extra_secrets` does: this path runs for EVERY util
+    """FAIL OPEN, for the reason `exec_env.extra_secrets` does: this path runs for EVERY util
     call and some callers hand in a context stand-in carrying only what their own subject needs,
     so a hard `ctx.add_usage` would turn an unbooked reading into an AttributeError that kills
     unrelated util calls (8 tests in 6 files red in 0.532.0's second gate, the same cause)."""

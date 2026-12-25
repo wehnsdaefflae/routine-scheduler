@@ -3,9 +3,10 @@
 The mechanism: every run reads each source in SOURCES in full, finds what is new since the marker
 the last run left, judges each new item (extract and categorize it, test it against a criterion,
 match it against a watch rule) and delivers ONE output the principal consumes: a digest, a
-ranked watchlist, a message, or a one-shot run of a worker routine armed for an item's date. Days with nothing new are real for this mechanism. The run records the fingerprint of
-every source as it read it, so the routine's run gate can skip a fire whose sources still match
-and a quiet day costs no run at all.
+ranked watchlist, a message, or a one-shot run of a worker routine armed for an item's date. Days
+with nothing new are real for this mechanism. The run records the fingerprint of every source as
+it read it, so the routine's run gate can skip a fire whose sources still match and a quiet day
+costs no run at all.
 
 Two practices carry the mechanism. "Nothing new" is a claim about EVERY source read raw: a
 filtered, keyword-narrowed or cached view answers a narrower question than the one asked, so the
@@ -24,10 +25,9 @@ records in its own memory which one worked):
   arms a one-shot run of another routine;
 - where readers vote on or answer the output, a read of that feedback.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -42,8 +42,7 @@ from routine.params import (
     RECHECK_AFTER,  # str        — the interval after which a run is due even when no source the gate can read changed (the floor for sources the gate cannot see)
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, util, script, view_image,
                              schedule_run, ask_user, report, finish)
 from routine.state import phase    # the cross-run lifecycle phase (state/phase.json)
@@ -61,7 +60,7 @@ META = {
                    "the sources; quiet days are normal and a run gate can skip them. Not for a "
                    "corpus the principal picks from and acts on (curate-and-act), nor for "
                    "answering the mail itself (answer-a-mailbox).",
-    "version": 2,
+    "version": 3,
     "tags": ["watch", "monitor", "digest", "diff", "delivery"],
     "includes": ["audit-coverage", "feedback-loop"],
     "tools": None,          # None = every action kind the routine's capabilities allow
@@ -75,9 +74,7 @@ META = {
 #               RECHECK_AFTER has not passed.
 PHASES = ["bootstrap", "steady"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · read_feedback — every vote and reply on the last output since the last run is folded "
     "into this run's ranking",
@@ -249,8 +246,8 @@ def deliver(output):
     """Deliver the output through the ONE channel OUTPUT names; put its link before the principal.
 
     Writing a file is not the principal learning it changed: the summary names it, and when
-    OUTPUT says it reaches him by message, sending that message is part of this step. An output that cannot be delivered
-    makes the run partial, with the undelivered output named."""
+    OUTPUT says it reaches him by message, sending that message is part of this step. An output
+    that cannot be delivered makes the run partial, with the undelivered output named."""
 
 
 def read_back(output):
@@ -281,13 +278,10 @@ def advance_markers(verdicts):
 def tidy_state():
     """Leave state/ and scripts/ lean.
 
-    Write every state file with the file actions or the routine's own scripts — a state update
-    the run repeats the same way every time is one of those scripts; a write made through a
-    shell command is invisible to the checks that read the run's actions. A file under state/
-    is one a later run reads, under a stable name overwritten in place; a script is named for the
-    step it performs and reused; anything only this run needed is deleted
-    before finishing. Machinery that failed or misled you and that you worked around goes to
-    its owner with `report`."""
+    Write state files with the file actions or the routine's own scripts: a write made through a
+    shell command is invisible to the checks that read the run's actions. A file under state/ is
+    one a later run reads, under a stable name overwritten in place; a script is named for the
+    step it performs and reused; anything only this run needed is deleted before finishing."""
 
 
 def write_gate_state(readings):

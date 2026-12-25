@@ -1,5 +1,8 @@
-"""Endpoint settings: CRUD over the config.yaml endpoints block, the system model,
-and a live test call.
+"""The chat endpoints' routes: CRUD over config.yaml's `endpoints` block.
+
+An endpoint is a TRANSPORT: where completions go and how they authenticate. A key is never
+returned, only where the live one comes from; and no save may leave an endpoint that had a
+credential without one (`endpoints/credentials.py`).
 """
 
 from __future__ import annotations
@@ -10,34 +13,25 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config import (
-    DEFAULT_CONTEXT_TOKENS,
-    DEFAULT_MODEL_MAX_TOKENS,
-    EFFORT_LEVELS,
-    ENDPOINT_KINDS,
-    NATIVE_MM_KINDS,
-    EndpointConfig,
-    ModelConfig,
-    SchemaMode,
-)
+from rsched.config import DEFAULT_CONTEXT_TOKENS, ENDPOINT_KINDS, EndpointConfig, SchemaMode
 from rsched.config.store import rewrite_block
-from rsched.endpoints.catalog import limits
 from rsched.endpoints.credentials import credential_problem, key_source, resolve_inline_key
-from rsched.endpoints.window import effective_window_pair, fit_fields
+
+from .checks import found
+from .models import model_views
+from .role_models import role_models_view
 
 router = APIRouter()
 
-TEST_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answer"],
-               "properties": {"answer": {"type": "integer"}}}
-
-# Below this, an output cap likely truncates a reasoning model's think-and-answer turn.
-MIN_PLAUSIBLE_MAX_TOKENS = 4096
+#: Fields a save that leaves them unset keeps: the console's forms have no control for some, and
+#: send others only when they are filled in.
+KEPT_WHEN_UNSET = ("temperature", "extra_body", "max_tokens", "key_env_file", "tool_choice",
+                   "gateway")
+#: Fields a save keeps only when it does not send them: sent blank, they are cleared.
+KEPT_WHEN_ABSENT = ("base_url", "key_var")
 
 
 def _endpoint_view(name: str, ep: EndpointConfig) -> dict:
-    # An endpoint is a TRANSPORT and nothing else here: which subscription login serves a model
-    # behind the gateway, and whether it needs signing in again, is the gateway's own business
-    # and is read on its management panel.
     return {"name": name, "kind": ep.kind, "base_url": ep.base_url,
             "key_env_file": ep.key_env_file, "key_var": ep.key_var,
             "schema_mode": ep.schema_mode, "tool_choice": ep.tool_choice,
@@ -47,295 +41,78 @@ def _endpoint_view(name: str, ep: EndpointConfig) -> dict:
             "has_inline_key": bool(ep.api_key), "key_source": key_source(ep)}
 
 
-def _max_tokens_warning(mc: ModelConfig, ep: EndpointConfig | None,
-                        found: dict | None = None, served: bool | None = None) -> str | None:
-    """The audit flag in the Settings models list.
-
-    Re-aimed once limits are discovered (endpoints/catalog/limits.py): UNSET is now the normal,
-    correct state — it means "use what the provider says" — so it no longer warns. What is worth
-    flagging is a model riding the FLOOR because no provider would answer for it, an implausible
-    hand value, and a hand value that contradicts the window.
-
-    `served` (limits.serves) splits the floor case in two, because the old single sentence asked
-    the operator to check something the software already knows. A gateway that LISTS the id but
-    publishes no figures for it (CLIProxyAPI's catalog is ids only) is a permanent, correct state
-    that only a hand value settles — saying "check the id" there sends them hunting a typo that
-    is not present. `None` means the provider publishes no catalog at all, so the question stays
-    open and the wording stays the old, undecided one.
-    """
-    found = found or {}
-    configured = mc.max_tokens or (ep.max_tokens if ep else None)
-    if not configured and not found.get("max_output_tokens"):
-        floor = f"the floor ({DEFAULT_MODEL_MAX_TOKENS:,}) applies"
-        if served is False:
-            return (f"this provider does not list a model id {mc.model!r} — {floor}. Fix the "
-                    "id to one the endpoint serves (its catalog is what was checked)")
-        if served:
-            return (f"the provider serves this id but publishes no output limit for it — "
-                    f"{floor}. Set the real limit here; discovery cannot fill it in")
-        return (f"no provider limit found for this model id — {floor}. Check the id is one "
-                "this provider actually serves, or set the real limit here")
-    if not configured:
-        return None                       # discovered: this is the state we WANT
-    if configured < MIN_PLAUSIBLE_MAX_TOKENS:
-        return (f"max_tokens {configured:,} is implausibly low "
-                f"(< {MIN_PLAUSIBLE_MAX_TOKENS:,}) — reasoning models need room to think "
-                "AND answer")
-    ctx, _ = effective_window_pair(mc, ep, found)
-    if ctx and configured > ctx:
-        return (f"max_tokens {configured:,} tokens exceeds the "
-                f"model's context window ({ctx:,} tokens)")
-    return None
-
-
-def _window_warning(mc: ModelConfig, found: dict | None) -> str | None:
-    """A hand-set context window that disagrees with the provider's own figure. Not an error —
-    sizing DOWN is a legitimate budget and the engine honours it — but a value set before
-    discovery existed is usually a stale guess, and this is the only place it would ever surface.
-    """
-    found = found or {}
-    provider = found.get("context_tokens")
-    if not mc.context_tokens or not provider:
-        return None
-    mine = mc.context_tokens
-    if mine < provider * 0.9:
-        return (f"this model is capped at ~{mine:,} tokens by hand; its provider reports "
-                f"{provider:,}. Clear the field to use the full window.")
-    if mine > provider * 1.1:
-        return (f"this model claims ~{mine:,} tokens by hand; its provider reports only "
-                f"{provider:,}. Clear the field unless you know better than the provider.")
-    return None
-
-
-def _found(server, mc) -> dict:
-    """One model's PROVIDER-DISCOVERED limits row, or {} (endpoints/catalog/limits.py)."""
-    return limits.lookup(server.routines_home, mc.endpoint, mc.model) or {}
-
-
-def _served(server, mc) -> bool | None:
-    """Does the endpoint's own catalog list this model id? None = it publishes none."""
-    return limits.serves(server.routines_home, mc.endpoint, mc.model)
-
-
-def _model_view(mc: ModelConfig, endpoints: dict, found: dict | None = None,
-                served: bool | None = None) -> dict:
-    """A catalog model's raw config PLUS the effective multimodal/context/max_tokens
-    (endpoint-kind or endpoint default filled in) so the list can label it and the editor
-    can show what's set, the max_tokens audit flag, and the window-fit sizing every model
-    picker labels options with (R112/R128 — `window.fit` is "ok" | "tight" | "impossible").
-    """
-    ep = endpoints.get(mc.endpoint)
-    kind = ep.kind if ep else ""
-    found = found or {}
-    return {"name": mc.name, "endpoint": mc.endpoint, "model": mc.model,
-            "multimodal": mc.multimodal, "temperature": mc.temperature,
-            "audio": mc.audio, "video": mc.video,
-            "context_tokens": mc.context_tokens,
-            "max_tokens": mc.max_tokens, "fallbacks": list(mc.fallbacks),
-            "note": mc.note,            # D279(a): when to use this model, for a run choosing one
-            "multimodal_effective": mc.multimodal if mc.multimodal is not None
-            else (kind in NATIVE_MM_KINDS),
-            "context_effective": (mc.context_tokens or limits.window_tokens(found)
-                                  or (ep.context_tokens if ep else 0)),
-            "max_tokens_effective": (mc.max_tokens or found.get("max_output_tokens")
-                                     or (ep.max_tokens if ep else None)
-                                     or DEFAULT_MODEL_MAX_TOKENS),
-            "served": served,
-            "max_tokens_warning": _max_tokens_warning(mc, ep, found, served),
-            "window_warning": _window_warning(mc, found),
-            "window": fit_fields(mc, ep, found)}
-
-
 @router.get("/settings/endpoints")
 def list_endpoints(request: Request) -> dict:
+    """The endpoints with the model catalog and the role models: the Settings page in one read."""
     server = request.app.state.server
     return {"endpoints": [_endpoint_view(n, e) for n, e in server.endpoints.items()],
-            "models": [_model_view(m, server.endpoints, _found(server, m), _served(server, m))
-                       for m in server.models.values()],
-            "system_model": server.system_model or None,
-            "system_effort": server.system_effort or None,
-            "system_tool_call_model": server.system_tool_call_model or None,
-            "system_tool_call_effort": server.system_tool_call_effort or None,
-            "system_uncensored_model": server.system_uncensored_model or None,
-            "system_uncensored_effort": server.system_uncensored_effort or None,
-            "effort_levels": list(EFFORT_LEVELS),
-            "compaction_model": server.compaction_model or None,
-            "compaction_effort": server.compaction_effort or None}
+            "models": model_views(server), **role_models_view(server)}
 
 
-@router.get("/settings/models")
-def list_models(request: Request) -> dict:
-    """The model catalog alone — for the routine/conversation model pickers (name → attrs)."""
-    server = request.app.state.server
-    return {"models": [_model_view(m, server.endpoints, _found(server, m), _served(server, m))
-                       for m in server.models.values()],
-            "system_model": server.system_model or None,
-            "system_effort": server.system_effort or None,
-            "system_tool_call_model": server.system_tool_call_model or None,
-            "system_tool_call_effort": server.system_tool_call_effort or None,
-            "system_uncensored_model": server.system_uncensored_model or None,
-            "system_uncensored_effort": server.system_uncensored_effort or None,
-            "effort_levels": list(EFFORT_LEVELS),
-            "compaction_model": server.compaction_model or None,
-            "compaction_effort": server.compaction_effort or None}
-
-
-def _rewrite_endpoints(request: Request, mutate: Callable[[dict], None]) -> dict:
-    """Every endpoints save, named once: the block plus the two live fields it refreshes."""
+def _rewrite(request: Request, mutate: Callable[[dict], None]) -> dict:
+    """One save of the `endpoints` block, answered with the loader's problems."""
     return {"ok": True, "problems": rewrite_block(
         request.app.state.server, "endpoints", mutate, "endpoints", "system_model")}
 
 
 class EndpointBody(BaseModel):
+    """An endpoint as the console saves it."""
+
     name: str
     kind: str
     base_url: str = ""
-    # THREE states, and the distinction is the point (D208, endpoints/credentials.py):
-    # absent or "" keep a stored inline key (the editor submits the field blank on every
-    # unrelated edit); an explicit null CLEARS it. Read via model_fields_set, never a dump.
+    # Three states: absent or "" keeps a stored inline key, because the editor submits the
+    # field blank on every unrelated edit; an explicit null clears it.
     api_key: str | None = ""
     key_env_file: str = ""
     key_var: str = ""
-    # the loader's own vocabulary: as a free string, a mode it cannot load was saved with
-    # `ok: true` and quietly reverted to the default by the next load (R102)
+    # the loader's own vocabulary, so a mode it cannot load is refused rather than reverted
     schema_mode: SchemaMode = "json_schema"
-    # anthropic only: `auto` lets effort reach the model, `forced` keeps a validated forced route
-    # (config.models). None = leave whatever is in config.yaml untouched.
-    tool_choice: Literal["auto", "forced"] | None = None
-    context_tokens: int = DEFAULT_CONTEXT_TOKENS  # a DEFAULT models inherit (per-model wins)
-    temperature: float | None = None  # a DEFAULT catalog models inherit
-    max_tokens: int | None = None     # a DEFAULT catalog models inherit
-    # openai only: merged verbatim into every request body (aggregator/provider routing, e.g.
-    # OpenRouter {"provider": {...}}). None = leave whatever is in config.yaml untouched.
-    extra_body: dict | None = None
+    tool_choice: Literal["auto", "forced"] | None = None   # anthropic only
+    # defaults the endpoint's catalog models inherit
+    context_tokens: int = DEFAULT_CONTEXT_TOKENS
+    temperature: float | None = None
+    max_tokens: int | None = None
+    extra_body: dict | None = None   # openai only: merged verbatim into every request body
 
 
 @router.post("/settings/endpoints")
 @router.put("/settings/endpoints/{name}")
 def upsert_endpoint(request: Request, body: EndpointBody, name: str | None = None) -> dict:
+    """Create or replace one endpoint. What a save may omit without losing it is
+    `KEPT_WHEN_UNSET` and `KEPT_WHEN_ABSENT`; any other omitted field takes its default.
+    """
     if body.kind not in ENDPOINT_KINDS:
         raise HTTPException(400, f"kind must be one of {ENDPOINT_KINDS} — direct model APIs only")
     key = name or body.name
 
     def mutate(endpoints: dict) -> None:
-        spec = {k: v for k, v in body.model_dump().items()
-                if k != "name" and v not in ("", None)}
+        spec = {k: v for k, v in body.model_dump(exclude={"name"}).items()
+                if v not in ("", None)}
         prev = endpoints.get(key, {})
         resolve_inline_key(spec, prev, submitted=body.model_fields_set, api_key=body.api_key)
-        # A PUT is a full replace, but the credential-save form sends only a subset — preserve
-        # every config-only / omitted field so saving a key (or editing base_url) never silently
-        # drops one, including a custom key_env_file.
-        for field in ("temperature", "extra_body", "max_tokens",
-                      "key_env_file", "tool_choice", "gateway"):
+        for field in KEPT_WHEN_UNSET:
             if field not in spec and field in prev:
                 spec[field] = prev[field]
-        for field in ("base_url", "key_var"):
+        for field in KEPT_WHEN_ABSENT:
             if field not in body.model_fields_set and field in prev:
                 spec[field] = prev[field]
-        # Last, on the ASSEMBLED spec: every preserved field is in it, so the check reads the
-        # endpoint as it would be loaded. It raises, which aborts the whole read-modify-write
-        # inside the config lock — nothing is written on a refusal.
+        # Last, on the assembled spec, so it judges the endpoint as it would be loaded. Raising
+        # here aborts the read-modify-write: nothing is written on a refusal.
         if problem := credential_problem(key, spec, prev):
             raise HTTPException(400, problem)
         endpoints[key] = spec
 
-    return _rewrite_endpoints(request, mutate)
+    return _rewrite(request, mutate)
 
 
 @router.delete("/settings/endpoints/{name}")
 def delete_endpoint(request: Request, name: str) -> dict:
+    """Remove an endpoint no catalog model is bound to."""
     server = request.app.state.server
-    if name not in server.endpoints:
-        raise HTTPException(404, f"no endpoint {name!r}")
+    found(server.endpoints, name, "endpoint")
     used = [m.name for m in server.models.values() if m.endpoint == name]
     if used:
         raise HTTPException(400, f"{name!r} still serves catalog model(s) {used} — reassign or "
                                  "delete them first")
-
-    def mutate(endpoints: dict) -> None:
-        endpoints.pop(name, None)
-
-    return _rewrite_endpoints(request, mutate)
-
-
-# --- the model catalog: named models bound to an endpoint, carrying per-model attrs ----------
-def _rewrite_models(request: Request, mutate: Callable[[dict], None]) -> dict:
-    """Every catalog save, named once: the block plus the one live field it refreshes."""
-    return {"ok": True, "problems": rewrite_block(
-        request.app.state.server, "models", mutate, "models")}
-
-
-class ModelBody(BaseModel):
-    name: str
-    endpoint: str
-    model: str
-    multimodal: bool | None = None    # None = default by the endpoint kind
-    # D192 — the two time-based modalities. Plain opt-ins with no kind default: a catalog
-    # model takes audio/video only if the operator says it does AND its endpoint's wire
-    # carries it (endpoints/media_types.supports_media_type).
-    audio: bool = False
-    video: bool = False
-    context_tokens: int | None = None  # None = inherit the endpoint's context_tokens
-    temperature: float | None = None  # None = inherit the endpoint's temperature
-    max_tokens: int | None = None     # None = inherit the endpoint's max_tokens
-    fallbacks: list[str] = []         # ordered failover chain (catalog model names)
-    # D279(a) — WHEN TO USE THIS MODEL, one line, returned by `list_models` so a run choosing
-    # a `model` reads why rather than only what exists. Advice, never a routing rule: nothing
-    # in the engine reads it to decide anything, and blank is dropped like every unset field.
-    note: str = ""
-
-
-@router.post("/settings/models")
-@router.put("/settings/models/{name}")
-def upsert_model(request: Request, body: ModelBody, name: str | None = None) -> dict:
-    server = request.app.state.server
-    if body.endpoint not in server.endpoints:
-        raise HTTPException(400, f"unknown endpoint {body.endpoint!r} — add it first")
-    key = name or body.name
-    for fb in body.fallbacks:
-        if fb == key:
-            raise HTTPException(400, "a model cannot name itself as a fallback")
-        if fb not in server.models:
-            raise HTTPException(400, f"fallback {fb!r} is not a catalog model — add it first")
-
-    def mutate(models: dict) -> None:
-        # drop empty/None so an unset attribute means "inherit the endpoint default". The
-        # modality opt-ins (D192) are dropped when OFF as well: unlike `multimodal`, whose
-        # False is the operator explicitly overriding a kind default, an off audio/video bit
-        # inherits nothing, so writing `audio: false` into every row would say nothing.
-        models[key] = {k: v for k, v in body.model_dump().items()
-                       if k != "name" and v not in ("", None) and v != []
-                       and not (k in ("audio", "video") and v is False)}
-
-    return _rewrite_models(request, mutate)
-
-
-@router.delete("/settings/models/{name}")
-def delete_model(request: Request, name: str) -> dict:
-    server = request.app.state.server
-    if name not in server.models:
-        raise HTTPException(404, f"no model {name!r}")
-    if server.system_model == name:
-        raise HTTPException(400, f"{name!r} is the system model — reassign the system model first")
-    for field, what in (("compaction_model", "compaction model"),
-                        ("system_tool_call_model", "fleet tool-call model"),
-                        ("system_uncensored_model", "fleet uncensored model")):
-        if getattr(server, field) == name:
-            raise HTTPException(400, f"{name!r} is the {what} — reassign or clear it first")
-    users = [m.name for m in server.models.values() if name in m.fallbacks]
-    if users:
-        raise HTTPException(400, f"{name!r} is a fallback of {users} — remove it there first")
-
-    def mutate(models: dict) -> None:
-        models.pop(name, None)
-
-    return _rewrite_models(request, mutate)
-
-
-# Providers whose account balance the endpoint card can show, sniffed from base_url.
-CREDIT_MANAGE_URLS = {
-    "openrouter": "https://openrouter.ai/settings/credits",
-    "nanogpt": "https://nano-gpt.com/balance",
-}
-
-
+    return _rewrite(request, lambda endpoints: endpoints.pop(name, None))

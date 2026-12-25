@@ -1,0 +1,38 @@
+/* The DEVELOPMENT view's additions — a fourth stylesheet for the same reason rail.css is a third:
+ * views.css and base.css sit frozen at their ratchet ceilings over the 350-line bar, and the bar
+ * is per FILE. Tokens only, like views.css: no colour of its own.
+ *
+ * The OUTCOME panel (views/changes/outcome-panel.js) leads a routine's development view. A measure
+ * that moved the right way wears OK, the wrong way ERR; "no progress" in a count is ERR too,
+ * because a routine spending volume on a number that does not move is the reading the panel is
+ * there to surface. An undeclared contract is SUMMONS: it waits on a person to declare it. */
+.outcome-move.ok { color: var(--ok); }
+.outcome-move.bad, .outcome-table .bad { color: var(--err); }
+.outcome-panel .summons { color: var(--summons); }
+.outcome-table td .mono { margin-left: 4px; }
+
+/* The PER-RUN COST panel (views/changes/cost-panel.js, D163) sits beside the outcome panel: what a
+ * run of this routine costs, against what it produces. A flagged trend is ERR, like every other
+ * flag on this view; nothing else here carries a tone, because every figure is a median over
+ * recent runs and says so in words. */
+.cost-panel { margin-bottom: 6px; }
+.cost-figure { font-family: var(--f-display); font-size: var(--t-l); }
+.cost-flagged { color: var(--err); margin-top: 6px; }
+
+/* RECIPE HEALTH's process-overhead column (views/changes/routine-health.js): a recipe version whose
+ * median run reached the fleet bar wears ERR, like every other flag on this view. Its own token
+ * rather than a bare state word: the two state classes that mean this (`bad`, `warn`) are named
+ * only by rules this table can never match, which is exactly the shape rule B of
+ * tests/test_static_class_contract.py exists to refuse. */
+.health-over { color: var(--err); }
+
+/* The MOMENT TEST on a change (views/changes/moment.js): a repeated failure the change
+ * removed is OK, one it brought in is ERR, an aim the runs before never repeated is WARN, and
+ * what persists is quiet. A window that reached across a neighbouring change wears WARN. */
+.chg-moment { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: var(--f-display); font-size: var(--t-xs); }
+.mo-mark { font-family: var(--f-display); font-size: var(--t-xs); white-space: nowrap; }
+.mo-mark.mo-fixed { color: var(--ok); }
+.mo-mark.mo-introduced { color: var(--err); }
+.mo-mark.mo-unfounded, .mo-confounded { color: var(--warn); }
+.mo-mark.mo-persists, .mo-mark.mo-quiet { color: var(--ink-2); }
+.mo-table { margin-top: 8px; }

@@ -124,7 +124,7 @@ def selector_parts(css: str):
 @lru_cache(maxsize=1)
 def survey() -> dict:
     """Read every stylesheet and every static/**/*.js once; the tests share the answer."""
-    sheets = sorted(STATIC.glob("*.css"))
+    sheets = sorted(STATIC.rglob("*.css"))
     named: set[str] = set()
     parts: dict[str, list[list[frozenset[str]]]] = {}
     for sheet in sheets:

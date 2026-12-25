@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.engine.actions.actionbrief import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.loop.historyarchive import parse_index
 from rsched.engine.loop.run_context import work_dir
 

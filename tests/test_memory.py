@@ -2,7 +2,7 @@
 
 from helpers import run_context, server_config
 from rsched.engine.actions import executor
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.observations.render import format_observation
 
 

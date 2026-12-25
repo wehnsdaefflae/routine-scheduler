@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from helpers import health_events, run_context, server_config
-from rsched.engine.actions.actionschema import brief_value
+from rsched.engine.actions.canon import brief_value
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.loop.loop import EngineLoop
 from rsched.permissions.grantpolicy import GrantPolicy

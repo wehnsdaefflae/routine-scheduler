@@ -1,7 +1,7 @@
-"""The Messages page's FILTER BAR on the real console (`static/components/messages-filters.js`):
+"""The Messages page's FILTER BAR on the real console (`static/views/messages/filters.js`):
 the chips that narrow the list, and the contract that makes a chip honest — the number on it is
 the number of rows clicking it yields, counted over the UNFILTERED set. Its own module because
-the bar is: `views/messages.js` was at its size ceiling when the PURPOSE axis arrived (the
+the bar is: `views/messages/page.js` was at its size ceiling when the PURPOSE axis arrived (the
 operator, 2026-12-23), so the bar was extracted and these are that component's tests, while
 `test_messages_page.py` keeps the page around it — the cards, the composer, the inbox queue.
 """

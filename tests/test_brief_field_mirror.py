@@ -8,10 +8,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.engine.actions.actionschema import BRIEF_FIELD
+from rsched.core.actionkinds import BRIEF_FIELD
 from rsched.engine.actions.retiredkinds import RETIRED
 
-JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript.js")
+JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript" / "transcript.js")
 
 
 def _js_map() -> dict[str, str]:

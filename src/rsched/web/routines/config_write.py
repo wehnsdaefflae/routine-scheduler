@@ -2,7 +2,7 @@
 and announced to a live run.
 
 These functions take the app or the server rather than a request, because the background drains
-(`web/autoapply_drain.py`, `web/held_accepts.py`) land edits through them with no request in hand.
+(`drains`) land edits through them with no request in hand.
 """
 
 from __future__ import annotations

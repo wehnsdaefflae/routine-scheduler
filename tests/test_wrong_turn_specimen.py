@@ -1,4 +1,4 @@
-"""The `wrong_turn_detected` row carries its own SPECIMEN, bounded: a health row is durable and the action it describes is not — the rejected action lives only on the run's transcript, which retention deletes with the run directory, so a study of this corpus counted nineteen rows of one reason and could recover five of the actions. The row therefore keeps `action_line`, the rejected action's canonical one-line rendering (`engine/actionschema.canon`, the engine's only renderer, screened and capped by `commandscreen.screened_capped`), and a reply that was not an action object at all carries no such field rather than a null every reader must handle.
+"""The `wrong_turn_detected` row carries its own SPECIMEN, bounded: a health row is durable and the action it describes is not — the rejected action lives only on the run's transcript, which retention deletes with the run directory, so a study of this corpus counted nineteen rows of one reason and could recover five of the actions. The row therefore keeps `action_line`, the rejected action's canonical one-line rendering (`engine/actions/canon.canon`, the engine's only renderer, screened and capped by `commandscreen.screened_capped`), and a reply that was not an action object at all carries no such field rather than a null every reader must handle.
 """
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events, server_for
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.loop import wrongturn
 from rsched.engine.loop.runtime import run_routine
 from rsched.health.vocab import EVENTS
@@ -20,9 +20,9 @@ TS = "20261205-120000"
 #: A valid, side-effect-free action — the turn that lands after the rejection.
 READ = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}
 #: An action that PARSES as an object and fails validation: `edit_file` requires `anchor`
-#: (`engine/actions.KIND_FIELDS`). Its canonical rendering is what the row must carry.
+#: (`engine/actions/validate.KIND_FIELDS`). Its canonical rendering is what the row must carry.
 HALF_EDIT = {"say": "Fixing the typo.", "kind": "edit_file", "path": "src/auth.py"}
-#: The rendering `actionschema.canon` gives it — written out so the test pins the STRING a
+#: The rendering `canon.canon` gives it — written out so the test pins the STRING a
 #: later reader greps for, not merely agreement with whatever the renderer does today.
 HALF_EDIT_LINE = "edit_file path=src/auth.py"
 

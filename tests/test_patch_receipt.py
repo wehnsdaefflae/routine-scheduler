@@ -196,7 +196,7 @@ def test_a_still_open_patch_question_names_the_control_that_would_apply_it(tmp_p
          "config_patch": {"routine": "apir", "budgets": {"max_turns": 600}}}])
     assert QUESTION in digest
     # the one-click action, by the name the operator sees on it (static/components/
-    # configproposal.js:74) — not "the UI" and not "the Decisions page" alone
+    # config-proposal.js:74) — not "the UI" and not "the Decisions page" alone
     assert "approve & apply" in digest
     # and WHAT it would change, so the run knows whose config is still the old one
     assert "apir" in digest
@@ -233,7 +233,7 @@ def test_an_open_question_carrying_no_patch_gains_nothing(tmp_path):
 # "config_patch NOT APPLIED … (config-optimizer is unchanged)", with an invitation to press a
 # button, about changes that were live at source.
 #
-# The apply BUTTON was never affected: static/components/configproposal.js resolves
+# The apply BUTTON was never affected: static/components/decisions/config-proposal.js resolves
 # `q.config_target || q.routine`. So the fix is to read the receipt off the same field the
 # button trusts, which is also the field `messages/questions` writes on the record.
 

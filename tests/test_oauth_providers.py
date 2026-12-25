@@ -44,3 +44,12 @@ def test_connection_token_vars():
     every = providers.connection_token_vars()
     assert "NOTION_ACCESS_TOKEN" in every
     assert every == {f"{pid.upper()}_ACCESS_TOKEN" for pid in providers.provider_ids()}
+
+
+def test_the_app_credentials_are_read_through_the_store_module(monkeypatch):
+    """A name bound at import would escape a test's patch of the store and read the real one."""
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
+                        lambda: {"GOOGLE_OAUTH_CLIENT_ID": "cid", "GOOGLE_OAUTH_SCOPES": "a,b"})
+    creds = providers.client_creds("google")
+    assert creds is not None and creds.client_id == "cid"
+    assert providers.authorize_scopes("google") == "a b"

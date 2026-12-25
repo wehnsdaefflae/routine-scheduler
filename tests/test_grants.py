@@ -338,7 +338,7 @@ def test_the_recipe_denial_names_the_request_route_once():
 def test_validate_action_carries_capability_denials():
     """The capability check rides the same retry cycle as the workflow allowlist; finish is
     always permitted and grants=None means unrestricted."""
-    from rsched.engine.actions.actions import validate_action
+    from rsched.engine.actions.validate import validate_action
 
     policy = GrantPolicy(active=("messaging-discord",),
                          gated_utils={"discord": ("messaging-discord",)},

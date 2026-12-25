@@ -6,8 +6,8 @@ import datetime as dt
 
 from helpers import run_context, server_config
 from rsched.engine.actions import executor
-from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import normalize_action, validate_action
 from rsched.engine.memory import index, memfields
 from rsched.engine.observations.render import format_observation
 from rsched.engine.prompt.digest import state_digest

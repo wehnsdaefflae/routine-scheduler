@@ -9,8 +9,8 @@ form independently, which is the shape the contract implies.
 from __future__ import annotations
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.fieldshapes import canonical
+from rsched.engine.actions.validate import normalize_action, validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.grantpolicy import load_policy
 from rsched.reminders import store

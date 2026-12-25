@@ -16,7 +16,7 @@ from typing import Any
 
 from rsched.engine.loop import enginenote
 
-from .actionschema import brief_value, canon
+from .canon import brief_value, canon
 from .diagnosis import field_help
 
 #: The phrase every permanence claim carries — the one string tests and readers match on.

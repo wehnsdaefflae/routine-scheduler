@@ -10,8 +10,8 @@ doc held without its capability fails CLOSED.
 
 from __future__ import annotations
 
+from rsched.core.actionkinds import KINDS
 from rsched.core.ids import is_slug
-from rsched.engine.actions.actionschema import KINDS
 from rsched.fleet.jobs import LEVELS as JOB_LEVELS
 from rsched.fleet.jobs import normalize_setting as normalize_job_setting
 

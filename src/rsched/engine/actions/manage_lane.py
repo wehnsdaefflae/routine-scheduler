@@ -1,42 +1,22 @@
-"""The `manage_lane` action handler — a CONVERSATION manages routine LANES from chat (D61).
+"""The `manage_lane` action handler — routine LANES managed from chat, through one `verb`.
 
-One compact kind carries every operation through a `verb` field, mirroring `/api/lanes`:
-
-    verb=list                                    → the whole store (default + every lane)
-    verb=create   name=… [members=…] [on_failure=…] [cron=…]
-    verb=update   target=<lane id> [name=…] [members=…] [on_failure=…] [cron=…]
-                  [paused=…]
-    verb=delete   target=<lane id>
-    verb=set-default  on_failure=<stop|continue>
-    verb=run      target=<lane id>               → arm a sequential fire
-
-**This kind covers the TEMPORAL axis and nothing else** (`rsched.fleet.lanes`). What a routine may
-reach — settings, fs roots, shared stores — lives in its own routine.yaml, which no run writes;
-a change there is a `config_patch` the user approves (docs/lanes-tags.md).
-
-`cron` is the LANE schedule (D71): member crons are suppressed while it is set; the server tz is
-recorded beside it; an empty string clears it. `paused` (update only) gates the cron without
-touching it — an explicit run still works.
-
-Members are flat ordered slugs, wrapped into the store's member records and validated against
-the live registry as `api_lanes._validate_members` does. A chain fires each member ONCE, so a
-flow with an inbound and an outbound end BRACKETS the lane with two members (D90). Same
-`rsched.fleet.lanes` / `rsched.fleet.lane_runs` store as the web, so the two are identical.
-
-Conversation-INITIATED, not conversation-only (F328): every depth-0 run is offered it. From a
-root conversation a verb applies; from any other depth-0 run a mutating verb becomes a PROPOSAL
-on the Decisions page. `list` answers directly. A CHILD (depth > 0) is refused outright.
+Covers the TEMPORAL axis and nothing else, on the same `fleet.lanes` / `fleet.lane_runs` store
+as the web, so the two are identical. Conversation-INITIATED: from a root conversation a verb
+applies; from any other depth-0 run a mutating verb becomes a PROPOSAL the operator accepts,
+`list` answers directly, and a child run is refused. `cron` is the LANE schedule — member
+crons are suppressed while it is set — and `paused` gates it without touching it.
 """
+
 from __future__ import annotations
 
 from rsched.config import timezone
 from rsched.engine.loop.run_context import RunContext
 from rsched.fleet import lane_runs, lanes
-from rsched.messages.pending import READ_ONLY_VERBS
+from rsched.messages.pending import READ_ONLY_VERBS, queued_lane_obs
 from rsched.runs import registry
 from rsched.runs.runkind import is_root_conversation
 
-VERBS = ("list", "create", "update", "delete", "set-default", "run")
+from .validate import LANE_VERBS
 
 
 def _known_slugs(ctx: RunContext) -> set[str]:
@@ -48,7 +28,7 @@ def _reject(reason: str) -> dict:
     return {"kind": "manage_lane", "rejected": True, "reason": reason}
 
 
-def _slug_list_or_error(action: dict, field: str):
+def _slug_list_or_error(action: dict, field: str) -> tuple[list[str] | None, dict | None]:
     """The action's `field` as a list of strings, or a teaching rejection. (None, None)
     when the field is absent — 'leave unchanged' for update, empty for create.
     """
@@ -60,10 +40,13 @@ def _slug_list_or_error(action: dict, field: str):
     return list(raw), None
 
 
-def _members_or_error(ctx: RunContext, action: dict):
+def _members_or_error(ctx: RunContext,
+                      action: dict) -> tuple[list[dict] | None, dict | None]:
     """Wrap the action's flat `members` (ordered slugs) into the store's member RECORDS,
     validated against the live registry. Returns (records, None) or (None, reject);
-    (None, None) when the field is absent — 'leave unchanged' for update, [] for create.
+    (None, None) when the field is absent — 'leave unchanged' for update, [] for create. A
+    chain fires each member ONCE, so a flow with an inbound and an outbound end brackets the
+    lane with two members.
     """
     slugs, err = _slug_list_or_error(action, "members")
     if err:
@@ -113,11 +96,9 @@ def _proposal_line(ctx: RunContext, action: dict, verb: str) -> str:
 
 def _queued_obs(ctx: RunContext, action: dict, verb: str) -> dict:
     """A scheduled run's lane proposal, JUDGED against the live vocabulary and then filed for
-    the operator (D229) — the twin of create_routine's. A value the accept would refuse is
-    refused to THIS run, which can still fix it.
+    the operator — the twin of create_routine's. A value the accept would refuse is refused to
+    THIS run, which can still fix it.
     """
-    from rsched.messages.pending import queued_lane_obs
-
     return queued_lane_obs(ctx, action, verb, _proposal_line(ctx, action, verb))
 
 
@@ -127,7 +108,7 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
     renders. Bad input is a teaching rejection (corrected by the model), never a crash.
 
     Action fields (reused from the shared schema):
-      verb        — one of VERBS (required)
+      verb        — one of LANE_VERBS (required)
       target      — the lane id (required for update/delete/run)
       name        — the lane's display name (required for create; optional for update)
       members     — ordered routine slugs (optional; create/update)
@@ -136,8 +117,8 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
       paused      — gate the lane's cron without clearing it (optional; update)
     """
     verb = str(action.get("verb") or "").strip()
-    if verb not in VERBS:
-        return _reject(f"manage_lane requires a 'verb' field, one of {list(VERBS)}; got "
+    if verb not in LANE_VERBS:
+        return _reject(f"manage_lane requires a 'verb' field, one of {list(LANE_VERBS)}; got "
                        f"{verb!r}")
 
     home = ctx.server.routines_home

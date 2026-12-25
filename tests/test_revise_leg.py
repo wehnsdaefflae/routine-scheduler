@@ -34,7 +34,7 @@ def _probe() -> dict:
 
 
 def _arm(routine_dir, run_dir, *, narrow: bool = True) -> None:
-    """What the card's approval files (web/pending/api_recipe_revision.py): marker + live message."""
+    """What the card's approval files (web/pending/recipe_revision.py): marker + live message."""
     text = "The operator approved: trim the run flow's step 2."
     write_revise_marker(run_dir, text, leg=NARROW if narrow else "")
     file_message(routine_dir, text, via="web-converse")

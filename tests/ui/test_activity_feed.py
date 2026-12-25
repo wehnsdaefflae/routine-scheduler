@@ -1,4 +1,4 @@
-"""The Messages page's activity feed (components/activityfeed.js) against the real console."""
+"""The Messages page's activity feed (views/messages/activity-feed.js) against the real console."""
 
 from __future__ import annotations
 

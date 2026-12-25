@@ -25,7 +25,7 @@ from rsched.messages.reports.ledger import (
 from rsched.messages.reports.threads import ThreadCapError
 from rsched.readmodels import messages
 from rsched.runs.conversations import attachment_note
-from rsched.web.conversations.conversations_common import _save_attachments
+from rsched.web.files.attachments import save_attachments
 
 from .lookup import routine_info, server_of
 from .queued_messages import (
@@ -60,7 +60,7 @@ async def create_message(request: Request, slug: str, text: Annotated[str, Form(
     over a record with an empty `text`. No words and no file is a 400.
     """
     info = routine_info(request, slug)
-    rels = await _save_attachments(info.cfg.dir, files or [])
+    rels = await save_attachments(info.cfg.dir, files)
     body = clean_text(text) if rels else required_text(text)
     # the block opens with a blank line to part it from the words above, if there are any
     path = inbox.file_message(info.cfg.dir, (body + attachment_note(rels)).lstrip("\n"),

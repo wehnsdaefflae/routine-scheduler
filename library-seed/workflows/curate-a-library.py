@@ -24,10 +24,9 @@ records in its own memory which one worked):
 - the library's lint and each item's own test;
 - addressed reports, to every holder a change touches.
 
-This file is a PATTERN, not a program: the orchestrator never executes it — it ACTS IT OUT, one
-engine action per turn, following the control flow below (its branches, loops and error
-handling). The dummy imports name the parameters the clarifier pins down for the concrete
-routine; decomposition turns the pattern into the routine's own recipe (main.md + stages/).
+This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
+engine actions, following the control flow below (its branches, loops and error handling).
+Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
 """
 
 # --- Parameter contract -------------------------------------------------------------------------
@@ -42,8 +41,7 @@ from routine.params import (
     INTAKE,      # str   — how other routines hand in defects (addressed reports) and how each is closed
 )
 
-# The engine actions the orchestrator may take — exactly one per turn, each answered by an
-# OBSERVATION the next turn reasons about. Shown as ordinary calls for readability.
+# The engine actions this pattern uses, shown as ordinary calls for readability.
 from routine.actions import (read_file, write_file, edit_file, util, script, child, wait,
                              children, read_rule, write_rule, write_util, remove_util,
                              memory_read, memory_write, ask_user, report, finish)
@@ -63,7 +61,7 @@ META = {
                    "multi-pass consolidation toward a measurable target is a campaign. Not for "
                    "code with its own test suite and deployment (maintain-a-codebase), nor for "
                    "proposals someone else applies (audit-and-propose).",
-    "version": 2,
+    "version": 3,
     "tags": ["curation", "library", "evidence", "maintenance", "fleet"],
     "includes": ["audit-coverage", "change-scope", "make-failure-visible",
                  "verify-independently"],
@@ -78,9 +76,7 @@ META = {
 #               TARGET is met, then steady.
 PHASES = ["bootstrap", "steady", "campaign"]
 
-# What a finished run leaves behind, one line per outcome, each naming the step that produces it.
-# The finish accounts for every line once: met (with the observation that shows it), unmet (with
-# what remains for the next run) or not due (with how that was established).
+# What one finished run leaves behind: one line per outcome, naming the step that produces it.
 DONE_WHEN = [
     "d1 · take_intake — every report handed to this routine is fixed and answered, answered with "
     "why it waits, or passed to its owner",
@@ -146,9 +142,9 @@ def main():
 def orient():
     """Read the state digest, REVIEWED and the campaign record before reading any holder's runs.
 
-    The digest carries the phase, the last result and any messages or answers;
-    reports handed to the routine arrive with it. REVIEWED says when each item was last reviewed
-    and on what evidence."""
+    The digest carries the phase, the last result and any messages or answers; reports handed to
+    the routine arrive with it. REVIEWED says when each item was last reviewed and on what
+    evidence."""
 
 
 def bootstrap():
@@ -227,8 +223,7 @@ def record_verdict(item, verdict):
 def room_to_finish_cleanly():
     """True while the budget can study, change and verify the next item and still lint and record.
 
-    A boundary check, never a ration: the items left keep their place in the order for the next
-    pass."""
+    The items left keep their place in the order for the next pass."""
 
 
 def lint_library():
@@ -241,13 +236,11 @@ def tidy_state():
     """Set the lifecycle phase at its milestone and leave state/ lean.
 
     The phase is campaign while TARGET is set and not met, steady otherwise — the label from PHASES
-    under the key `phase`, never the stage the run is in. Write every state file with the file actions or
-    the routine's own scripts — a state update the run repeats the same way every time is one of
-    those scripts; a write made through a shell command is invisible to the checks that read the
-    run's actions. A file under state/ is one a later run reads, under a stable name overwritten in
-    place; staged copies and census files only this pass needed are deleted before finishing.
-    Machinery that failed or misled you and that you worked around goes to its owner with
-    `report`."""
+    under the key `phase`, never the stage the run is in. Write state files with the file actions
+    or the routine's own scripts: a write made through a shell command is invisible to the checks
+    that read the run's actions. A file under state/ is one a later run reads, under a stable name
+    overwritten in place; staged copies and census files only this pass needed are deleted before
+    finishing."""
 
 
 def write_gate_state(inventory):

@@ -312,7 +312,7 @@ def test_a_dead_row_does_not_hold_the_holders_own_action(make_routine, scripted)
 # --- the grammar, checked inside the schema-retry cycle ------------------------------------
 
 def test_the_dead_op_needs_a_target_an_id_and_a_reason(tmp_path):
-    from rsched.engine.actions.actions import validate_action
+    from rsched.engine.actions.validate import validate_action
     from rsched.permissions.grantpolicy import load_policy
 
     policy = load_policy(tmp_path, [], {"reminders": "global"})

@@ -7,9 +7,10 @@ import jsonschema
 import pytest
 
 from action_parse import _parse_both_layers
+from rsched.core.actionkinds import KINDS
 from rsched.core.schema_guard import SchemaViolation, extract_json, retry_message
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS, example_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, example_action
+from rsched.engine.actions.validate import validate_action
 
 
 def test_schema_compiles_and_example_passes():
@@ -170,7 +171,7 @@ def test_extract_json_failure_and_retry_message():
 
 
 def test_normalize_action_strips_grammar_padding():
-    from rsched.engine.actions.actions import normalize_action
+    from rsched.engine.actions.validate import normalize_action
 
     padded = {"say": "s", "kind": "child", "prompt": "do x", "label": "",
               "n": None, "all": False, "question": "", "options": [],
@@ -212,7 +213,7 @@ def test_every_kind_has_a_valid_example():
 
 
 def test_write_util_content_must_be_string():
-    from rsched.engine.actions.actions import validate_action
+    from rsched.engine.actions.validate import validate_action
     bad = {"say": "s", "kind": "write_util", "name": "x", "content": {"not": "a script"}}
     assert any("one string" in p for p in validate_action(bad))
     ok = {"say": "s", "kind": "write_file", "path": "p.json", "content": {"fine": True}}
@@ -223,7 +224,7 @@ def test_normalize_drops_nonempty_strays_when_complete():
     """glm's second failure shape: a complete write_file plus a non-empty foreign field.
     Strays are dropped when required fields are present — and kept when they're not, so
     the retry error still names them."""
-    from rsched.engine.actions.actions import normalize_action, validate_action
+    from rsched.engine.actions.validate import normalize_action, validate_action
     complete = {"say": "s", "kind": "write_file", "path": "state/phase.json",
                 "content": {"phase": "gather"}, "status": "ok", "workflow": "self-audit"}
     out = normalize_action(dict(complete))
@@ -265,7 +266,7 @@ def test_finish_reply_to_field():
     """D117: the agent's conversation reply may target an earlier message via `reply_to`.
     It rides finish through both schema layers and survives normalize; on any OTHER kind it
     is a foreign field and is dropped (only finish declares it)."""
-    from rsched.engine.actions.actions import normalize_action, validate_action
+    from rsched.engine.actions.validate import normalize_action, validate_action
     fin = {"say": "s", "kind": "finish", "status": "ok", "summary": "done",
            "reply_to": "your earlier question about the deploy target"}
     assert _parse_both_layers(json.dumps(fin)) == fin          # passes schema + semantic layers
@@ -285,7 +286,7 @@ def test_finish_reply_to_field():
 
 
 def test_canon_renders_each_form_the_spec_defines():
-    from rsched.engine.actions.actionschema import canon
+    from rsched.engine.actions.canon import canon
 
     # a util is its NAME and its ARGUMENTS — `util:fs-ops` alone cannot tell `mv` from `rm`,
     # which is the whole reason the arguments are in the match target
@@ -314,7 +315,7 @@ def test_canon_is_untruncated_so_a_regex_sees_the_whole_action():
     """A caller needing a width applies its own. Matching a pre-truncated string would silently
     change what a regex can see as an action's arguments grow — the match target must not move
     under the reminders written against it."""
-    from rsched.engine.actions.actionschema import canon
+    from rsched.engine.actions.canon import canon
 
     long_args = ["--flag=" + "x" * 300]
     assert canon({"kind": "util", "name": "u", "args": long_args}).endswith("x" * 300)
@@ -323,7 +324,8 @@ def test_canon_is_untruncated_so_a_regex_sees_the_whole_action():
 def test_canon_covers_every_action_kind_without_raising():
     """A kind missing from BRIEF_FIELD must degrade to its bare name, not explode — this map has
     already drifted behind the kind list once (ten kinds, caught in the 2026-08-21 sweep)."""
-    from rsched.engine.actions.actionschema import KINDS, canon
+    from rsched.core.actionkinds import KINDS
+    from rsched.engine.actions.canon import canon
 
     for kind in KINDS:
         out = canon({"kind": kind})
@@ -333,7 +335,7 @@ def test_canon_covers_every_action_kind_without_raising():
 def test_brief_value_is_the_field_value_alone():
     """The three turn-recording sites store the kind SEPARATELY, so they want the value only.
     Each used to carry its own copy of this lookup with a different truncation."""
-    from rsched.engine.actions.actionschema import brief_value
+    from rsched.engine.actions.canon import brief_value
 
     assert brief_value({"kind": "util", "name": "codemap", "args": ["--json"]}) == "codemap"
     assert brief_value({"kind": "write_file", "path": "a.json"}) == "a.json"

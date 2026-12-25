@@ -95,7 +95,7 @@ class OwedWatch:
 
     def _file_owed_to_operator(self, home: Path, today: date) -> None:
         """One card per obligation that waits on the operator: he says it is done, drops it, or
-        keeps it (web/pending/api_owed_obligation.py).
+        keeps it (web/pending/owed.py).
         """
         owed = owed_work.waiting_on_operator(home, today)
         live = {owed_work.card_key(ob) for ob in owed}

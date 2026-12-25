@@ -9,9 +9,9 @@ requires:
 ---
 # permission: notifications — push a notice to the operator's own devices
 
-A push interrupts him. Send at most one per run. It stands alone (what happened, what you need)
-and carries only what he would want to be interrupted for: a result he is waiting on, a failure
-he must know about now.
-A decision goes through `ask_user`, which already reaches his devices by browser push; never push
-it a second time.
-Success he did not ask to hear about stays in your summary.
+A push interrupts the operator. Send at most one per run. It stands alone (what happened, what
+you need) and carries only what they would want to be interrupted for: a result they are waiting
+on, a failure they must know about now.
+A decision goes through `ask_user`, which already reaches their devices by browser push; never
+push it a second time.
+Success they did not ask to hear about stays in your summary.

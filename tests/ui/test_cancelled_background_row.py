@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 # Action/observation PAIRS, so the action row's own brief can be asserted too: a kill that
 # carried a handle rendered an empty brief (`String(a[BRIEF_FIELD.kill])` = `a.n` = undefined).
 _FIXTURE = """async (rows) => {
-  const {createTranscript} = await import('/static/components/transcript.js');
+  const {createTranscript} = await import('/static/components/transcript/transcript.js');
   const box = document.createElement('div'); box.id = 'cx'; document.body.append(box);
   const t = createTranscript(box, {isLive: () => true});
   let turn = 0;
@@ -150,7 +150,7 @@ def test_the_three_endings_a_cancel_can_have_each_read_differently(ui, ui_page):
 
 def test_the_kill_actions_own_row_names_the_handle_in_its_brief(ui, ui_page):
     """The ACTION line, not the observation: `BRIEF_FIELD.kill` is `n` (held in lockstep with
-    the Python map by tests/test_actions.py), so a handle-addressed kill rendered a BLANK brief
+    the Python map by tests/test_brief_field_mirror.py), so a handle-addressed kill rendered a BLANK brief
     — the same defect one line earlier in the same row."""
     _open(ui, ui_page)
     ui_page.evaluate(_FIXTURE, [[_ACT_KILL_HANDLE, _KILL_HANDLE],

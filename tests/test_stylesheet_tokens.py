@@ -6,13 +6,13 @@ import re
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
-BASE = (STATIC / "base.css").read_text(encoding="utf-8")
-VIEWS = (STATIC / "views.css").read_text(encoding="utf-8")
+BASE = (STATIC / "styles" / "base.css").read_text(encoding="utf-8")
+VIEWS = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
 #: Every OTHER stylesheet the console loads. base.css and views.css both sit over the house bar
 #: at their ratchet ceilings, so an addition ships as a NEW stylesheet (index.html says so at
 #: each `<link>`) — and the rules below are about a stylesheet, not about two filenames. Without
-#: this each new file arrived unchecked: static/obs.css (F723) was the fourth.
-AUX = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.glob("*.css"))
+#: this each new file arrived unchecked: static/styles/obs.css (F723) was the fourth.
+AUX = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.rglob("*.css"))
        if p.name not in ("base.css", "views.css")}
 
 #: A colour written out rather than read from a token — `%23` is a `#` inside a data URI, which is
@@ -106,10 +106,10 @@ def test_no_type_token_names_a_serif_face():
     """The console uses no serif type (operator, 2026-10-12: "you need to make sure not to use
     serif fonts in the webui").
     """
-    from rsched.web import docs_build
+    from rsched.web.system import guides
 
-    for name, text in (("static/base.css", BASE),
-                       ("docs_build.THEME_TOKENS", docs_build.THEME_TOKENS)):
+    for name, text in (("static/styles/base.css", BASE),
+                       ("guides.THEME_TOKENS", guides.THEME_TOKENS)):
         for token, value in re.findall(r"(--f-[\w-]+)\s*:\s*([^;]+);", text):
             assert not SERIF_FACE.search(value), (
                 f"{name} {token} names a serif face: {value.strip()}")

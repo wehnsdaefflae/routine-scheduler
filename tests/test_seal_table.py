@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from helpers import run_context, server_config
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.files import docread
 from rsched.engine.files.seals import read_gate, write_gate
 from rsched.engine.goals import obligations

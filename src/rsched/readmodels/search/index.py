@@ -22,7 +22,7 @@ from . import incremental, schema, sources
 log = logging.getLogger("rsched.readmodels.search")
 
 # A snippet marks its matches with these private-use characters, so no HTML rides the payload;
-# static/components/searchbox.js splits on the same two.
+# static/components/chrome/search-box.js splits on the same two.
 MARK_START, MARK_END = "\ue000", "\ue001"
 MAX_LIMIT = 200
 #: A long pass commits every this many files, so readers see its progress and a crash keeps it.

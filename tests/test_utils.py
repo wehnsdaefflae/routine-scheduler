@@ -273,7 +273,7 @@ def test_failed_util_observation_teaches_usage(tmp_path):
 
 def test_util_show_returns_source(tmp_path):
     """`util show <name>` is write_util's read counterpart — repair needs the source."""
-    from rsched.engine.actions.executor import do_util
+    from rsched.engine.actions.utilcall import do_util
     from rsched.engine.observations.render import format_observation
 
     library.ensure_library(tmp_path)
@@ -306,7 +306,7 @@ sys.exit(3)
 def test_failed_util_teaches_repair_and_keeps_trace_tail(tmp_path):
     """A nonzero exit carries the repair path (show → fix → write_util, or a deferred
     ask_user for environmental walls) and preserves the traceback's END through truncation."""
-    from rsched.engine.actions.executor import do_util
+    from rsched.engine.actions.utilcall import do_util
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "boomer", FAILING_UTIL)
@@ -342,11 +342,11 @@ def test_missing_connection_is_named_as_a_requestable_entity(tmp_path):
     `connection:<provider>` request, the way a missing fs-write root already does. The
     observed failure was an agent explaining the missing binding in prose and moving on.
     """
-    from rsched.engine.actions.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import unbound_connection_request
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
-    route = _unbound_connection_request(_ctx(tmp_path), "gapi")
+    route = unbound_connection_request(_ctx(tmp_path), "gapi")
     assert "connection:google" in route
     assert "GOOGLE_ACCESS_TOKEN" in route and "ask_user" in route
     assert "in prose" in route                      # …and says not to just narrate it
@@ -357,7 +357,7 @@ def test_a_bound_connection_produces_no_request_route(tmp_path):
     binds the provider must not be given misleading grant advice."""
     from types import SimpleNamespace
 
-    from rsched.engine.actions.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import unbound_connection_request
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
@@ -365,28 +365,28 @@ def test_a_bound_connection_produces_no_request_route(tmp_path):
     ctx.routine = SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[],
                                   fs_write_roots=[], connections={"google": "personal"},
                                   machines=[])
-    assert _unbound_connection_request(ctx, "gapi") == ""
+    assert unbound_connection_request(ctx, "gapi") == ""
     # …and so must one holding it for THIS run: the token was injected, so asking again
     # would put the user's own allow-now back in front of them
     ctx = _ctx(tmp_path)
     ctx.granted_now = frozenset({"connection:google"})
     ctx.grant_args = {"connection:google": "personal"}
-    assert _unbound_connection_request(ctx, "gapi") == ""
+    assert unbound_connection_request(ctx, "gapi") == ""
 
 
 def test_a_util_needing_no_connection_produces_no_route(tmp_path):
     """Every other failing util keeps the plain repair hint — no grant noise."""
-    from rsched.engine.actions.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import unbound_connection_request
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "boomer", FAILING_UTIL)
-    assert _unbound_connection_request(_ctx(tmp_path), "boomer") == ""
+    assert unbound_connection_request(_ctx(tmp_path), "boomer") == ""
 
 
 def test_the_failing_util_hint_carries_the_connection_route(tmp_path, monkeypatch):
     """End to end: the route rides the hint of a REAL failed call, ahead of the generic
     repair text (the binding is the actual fix)."""
-    from rsched.engine.actions.executor import do_util
+    from rsched.engine.actions.utilcall import do_util
 
     monkeypatch.delenv("GOOGLE_ACCESS_TOKEN", raising=False)
     library.ensure_library(tmp_path)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from helpers import bare_routine, run_context, server_config
-from rsched.engine.actions.executor import available_scripts, script_home
+from rsched.engine.actions.scriptcall import available_scripts, script_home
 from rsched.engine.files.seals import write_gate
 from rsched.sandbox import ownseal
 from servers import authed_client, make_test_server

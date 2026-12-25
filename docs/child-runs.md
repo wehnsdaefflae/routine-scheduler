@@ -266,7 +266,7 @@ tree of sequential subtasks (→), parallel subruns (⇉) and oversight rungs (�
 workflow pattern, and a per-node turn-budget meter (amber ≥85%, red over), children nested. It is
 a read-model over the on-disk `sub/` transcripts — live while the run runs. A row whose
 `start_turn` is known is a LINK to the parent turn that started that child (D193,
-`components/turnlink.js` — the same mechanism a phase node uses), so the tree answers "where
+`components/transcript/turn-link.js` — the same mechanism a phase node uses), so the tree answers "where
 did this come from" and not only "what ran". In the transcript,
 each child unfolds in place; `run-once` prints the same tree as `↳ subtask …` / `↰ subtask …`
 lines. The rails' **files** card folds children in too: a path a subtask read or wrote counts

@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.catalog import providers
 from rsched.endpoints.instrument import InstrumentedEndpoint
-from rsched.web.settings import failure_hints
+from rsched.web.settings import endpoint_probe
 
 HEADERS = {"Authorization": "Bearer ui-test-token"}
 RAW = 'proxy: HTTP 404: {"error":{"message":"Requested entity was not found."}}'
@@ -27,5 +27,5 @@ def test_the_card_shows_the_hint_above_the_raw_error(ui, ui_page, monkeypatch):
     card.get_by_role("button", name="test", exact=True).click()
     hint = card.locator("[data-test-hint]")
     expect(hint).to_contain_text("not enabled for this account")
-    assert failure_hints.explain(RAW) in hint.inner_text().replace("\n", " ")
+    assert endpoint_probe.explain_failure(RAW) in hint.inner_text().replace("\n", " ")
     expect(card.locator(".test-result")).to_contain_text("Requested entity was not found")

@@ -1,5 +1,5 @@
 """The general-rule picker's one dear control: withdrawing an unbound rule's TEXT from a live
-run's context (components/rulepicker.js).
+run's context (components/abilities/rule-picker.js).
 """
 
 from __future__ import annotations

@@ -4,7 +4,7 @@
 def test_a_pre_stringified_body_is_refused_with_a_teaching_error(ui, ui_page):
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    out = ui_page.evaluate("""() => import('/static/api.js').then(async (m) => {
+    out = ui_page.evaluate("""() => import('/static/data/api.js').then(async (m) => {
         const caught = async (body) => {
             try { await m.api('/api/status', {method: 'POST', body}); return null; }
             catch (e) { return e.message; }

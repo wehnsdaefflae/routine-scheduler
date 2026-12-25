@@ -70,7 +70,7 @@ def test_the_held_refusal_is_a_state_and_never_speaks_in_the_error_channel(ui, u
     expect(banner).to_contain_text("waiting")            # the HELD state, as a sentence
     expect(banner).to_have_attribute("role", "status")   # …in a channel that is not the error one
     # The error channel: `toast(…, {error: true})` wears `err` on the one toast host and files
-    # an `error` trace with it (static/util.js). Neither is this refusal's. The class OUTLIVES
+    # an `error` trace with it (static/lib/util.js). Neither is this refusal's. The class OUTLIVES
     # the toast's own visibility (`toast` clears `hidden`, never the class), so this is not a
     # race against the 6 s timeout: a refusal that spoke there leaves the mark behind.
     expect(ui_page.locator("#toast.err")).to_have_count(0)

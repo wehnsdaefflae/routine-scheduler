@@ -24,9 +24,9 @@ from .catalog import open_decisions, record_dir
 #: of askers keeps growing.
 SETTLED_MAX = 1000
 
-#: What a settled receipt card reads (`static/views/questions.js`'s answered branch, the declined
-#: chip, the unapplied-patch bar), and nothing else: an ask's machinery means nothing once it is
-#: answered. A field a settled surface needs is added here, or it never reaches the page.
+#: What a settled receipt card reads (`static/views/decisions/page.js`'s answered branch, the
+#: declined chip, the unapplied-patch bar), and nothing else: an ask's machinery means nothing once
+#: it is answered. A field a settled surface needs is added here, or it never reaches the page.
 SETTLED_FIELDS = frozenset({
     "qid", "routine", "conversation", "background", "owner", "meta", "mode", "type",
     "report", "report_target", "question", "asked", "run_id", "run_state",

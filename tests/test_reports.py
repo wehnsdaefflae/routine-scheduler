@@ -11,10 +11,11 @@ import pytest
 
 from helpers import bare_routine, seed_reports
 from report_loops import _loop, _rows
-from rsched.engine.actions.actions import ALWAYS_KINDS, ASK_OPTIONS_MAX, validate_action
-from rsched.engine.actions.actionschema import KINDS
-from rsched.engine.actions.admin_handlers import handle_report
+from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
+from rsched.engine.actions.outbound import handle_report
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
+from rsched.engine.actions.validate import validate_action
+from rsched.engine.asks.grammar import ASK_OPTIONS_MAX
 from rsched.engine.observations.render import format_observation
 from rsched.fleet import jobs
 from rsched.items.reports import REF_RE

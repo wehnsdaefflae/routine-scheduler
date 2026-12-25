@@ -5,12 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from rsched.web.app import (
-    ROUTINE_TOKEN_DENIED_READS,
-    ROUTINE_TOKEN_MUTATIONS,
-    _in_subtree,
-    create_app,
-)
+from rsched.web.app import create_app
+from rsched.web.auth import ROUTINE_TOKEN_DENIED_READS, ROUTINE_TOKEN_MUTATIONS, _in_subtree
 from servers import TEST_TOKEN, make_test_server
 
 ROUTINE_TOKEN = "routine-tok"
@@ -48,7 +44,7 @@ def test_the_reads_that_defeat_the_sandbox_take_the_operator_token(client, tmp_p
     """`{dir}` is the test's OWN directory, not `/` (F534). The claim here is about the
     TIER — routine denied, operator served — and probing the filesystem root made the
     operator half depend on where the suite runs: `Path("/").iterdir()` raises EACCES
-    inside the Landlock jail a util subprocess gets, so `api_fs` answered its own 403 and
+    inside the Landlock jail a util subprocess gets, so `fs` answered its own 403 and
     this test failed for the one runner that executes the gate from inside a sandbox. Two
     release entries reported green from the unjailed partition while it was red.
     """
@@ -57,7 +53,7 @@ def test_the_reads_that_defeat_the_sandbox_take_the_operator_token(client, tmp_p
 
 
 def test_a_tier_refusal_is_distinguishable_from_an_ordinary_403(client):
-    """static/api.js drops the stored token on `insufficient_scope` alone, so a browser
+    """static/data/api.js drops the stored token on `insufficient_scope` alone, so a browser
     holding the routine token is never stranded with an unactionable toast."""
     r = _as_routine(client, "/api/search?q=token")
     assert "insufficient_scope" in r.headers.get("www-authenticate", "")

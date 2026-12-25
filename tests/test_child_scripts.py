@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from helpers import run_context, server_config
 from rsched.config import ServerConfig
-from rsched.engine.actions.executor import available_scripts, script_home
+from rsched.engine.actions.scriptcall import available_scripts, script_home
 from rsched.engine.children.build import _sub_routine
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine

@@ -283,7 +283,7 @@ def test_nothing_new_was_added_to_the_action_schema(make_routine):
     """The answer rides the SUMMARY, like D195's flaw answer — no new finish field. An
     undeclared one would be silently dropped by `normalize_action`, and a declared one grows
     the budgeted always-on contract in a file at its size ceiling."""
-    from rsched.engine.actions.actions import KIND_FIELDS
+    from rsched.engine.actions.validate import KIND_FIELDS
 
     assert KIND_FIELDS["finish"] == (("status", "summary"),
                                      ("accounting", "reply_to", "final", "attention"))

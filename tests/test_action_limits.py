@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.actions import actionlimits
+from rsched.engine.actions import limits
 from rsched.engine.children import wait
 from rsched.engine.children.wait import WAIT_DEFAULT_TIMEOUT_S
 from rsched.execution.scripts import SCRIPT_TIMEOUT_S
@@ -18,7 +18,7 @@ from rsched.execution.utils_run import UTIL_DEFAULT_TIMEOUT_S
 def test_the_served_limits_are_the_engines_own_constants():
     """One source of truth: every served value IS the constant the executor applies, so a
     change to either side cannot leave the console measuring against a dead number."""
-    assert actionlimits.LIMITS == {
+    assert limits.LIMITS == {
         "util": UTIL_DEFAULT_TIMEOUT_S,
         "script": SCRIPT_TIMEOUT_S,
         "shell": SHELL_DEFAULT_TIMEOUT_S,
@@ -27,7 +27,7 @@ def test_the_served_limits_are_the_engines_own_constants():
     # the `wait` default is NAMED, where the other three already had names and this one was a
     # literal in the middle of an expression (engine/wait.wait)
     assert WAIT_DEFAULT_TIMEOUT_S == 600
-    assert all(isinstance(v, int) and v > 0 for v in actionlimits.LIMITS.values())
+    assert all(isinstance(v, int) and v > 0 for v in limits.LIMITS.values())
 
 
 class _Sub:
@@ -68,5 +68,5 @@ def test_the_named_wait_default_is_the_deadline_wait_applies(monkeypatch):
 def test_status_serves_them_so_the_console_keeps_no_copy(api_client):
     c, _ = api_client
     body = c.get("/api/status").json()
-    assert body["action_limits"] == actionlimits.LIMITS
+    assert body["action_limits"] == limits.LIMITS
     assert body["action_limits"]["wait"] == WAIT_DEFAULT_TIMEOUT_S

@@ -140,14 +140,14 @@ refused at authoring time rather than silently never firing.
 `pre-action` hold rendered as an ordinary collapsed result fold, so the one row whose whole job
 is to be re-read sat behind a click, and the rule's slug was dead text in the middle of its
 prose. The transcript now draws a STRIP on every row whose payload names a rule, outside the
-fold — `static/components/concept-rows.js` `ruleFireStrip`, styled in `static/obs.css` in the
+fold — `static/components/transcript/concept-rows.js` `ruleFireStrip`, styled in `static/styles/obs.css` in the
 same SIGNAL palette the held row wears, with the held variant carrying its full weight and ⦿
 marker. The strip reads `<rule>/<id>`, the rule linking to its own prose at
 `#/library/rule/<slug>`, so the full text is one click away rather than one `read_rule` away for
 the person watching. The slug comes from `assists` — the field every carrying event already
 names for the resume rebuild (see Guards) — and from nowhere else: linking a concept by
 pattern-matching prose would make a rule called `work-order` a false positive in every say line
-on the instance, which is why `components/conceptlinks.js` links only from structured fields.
+on the instance, which is why `components/transcript/concept-links.js` links only from structured fields.
 
 `observation` and `boundary` are free: they append to a message the run was getting anyway.
 `boundary` uses the same carrier a mid-run rule binding already does — `enginenote.append`,
@@ -355,7 +355,7 @@ label had nowhere to go:
   an int per key by a one-shot boot migration that kept the int as `fires` — the fires already
   counted are the denominator the labels are read against.
 - **the health read model and its table** carry the four columns beside `fires`
-  (`readmodels/health_cautions.cautions`, `static/views/routine-health.js`), the same columns a
+  (`readmodels/health_cautions.cautions`, `static/views/changes/routine-health.js`), the same columns a
   reminder's row shows and reusing its classes.
 - **the `assist_hold` observation asks for the label** the way `reminder_hold` does
   (`engine/observations/holds.py`): the hold names the assist key to carry, the four labels and their

@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 # The real renderer, mounted twice — once knowing the routine, once not. The box id says which,
 # so one fixture serves both halves of property 1.
 _FIXTURE = """async ([slug, events]) => {
-  const {createTranscript} = await import('/static/components/transcript.js');
+  const {createTranscript} = await import('/static/components/transcript/transcript.js');
   const box = document.createElement('div');
   box.id = slug ? 'with-slug' : 'no-slug';
   document.body.append(box);

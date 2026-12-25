@@ -11,7 +11,8 @@ from rsched.config import ServerConfig, load_server_config
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.execution import childenv
 from rsched.items import records
-from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
+from rsched.web.app import create_app
+from rsched.web.auth import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 
@@ -69,7 +70,7 @@ def test_routine_token_tier_reads_but_never_mutates_config(tmp_path, make_routin
             assert r.status_code == 403, (method, path, r.status_code, r.text)
             assert "config_patch" in r.json()["detail"]
             # the tier refusal is machine-distinguishable from an ordinary 403 (RFC 6750) —
-            # static/api.js re-opens the token gate on THIS header and nothing else
+            # static/data/api.js re-opens the token gate on THIS header and nothing else
             assert 'error="insufficient_scope"' in r.headers["www-authenticate"]
         # the allowlist is EMPTY — no routine-tier mutation exists, so a POST never
         # passes the tier gate on any path
@@ -88,7 +89,7 @@ def test_the_routine_token_reads_no_wider_than_the_sandbox(tmp_path, make_routin
     """"Read-only" is not the same as "may read anything". A util subprocess runs inside a
     Landlock jail scoped to its routine's granted roots — and is handed RSCHED_API_TOKEN, so
     three GET subtrees were one curl away from exactly what that jail forbids: any directory
-    listing on the host (api_fs's own docstring calls names-only "still reconnaissance"),
+    listing on the host (names alone are reconnaissance),
     every secret NAME with the utils declaring it, and the daemon's stacks.
     """
     make_routine(slug="apir")
@@ -98,7 +99,7 @@ def test_the_routine_token_reads_no_wider_than_the_sandbox(tmp_path, make_routin
         rt = {"Authorization": "Bearer routine-tok"}
         pt = {"Authorization": f"Bearer {TOKEN}"}
         # the fs probe names the test's OWN directory, never `/`: under the Landlock jail a
-        # util subprocess runs in, listing the filesystem root raises EACCES and api_fs
+        # util subprocess runs in, listing the filesystem root raises EACCES and `fs`
         # answers its own 403, which made this assertion depend on where the gate ran (F534).
         for path in (f"/api/fs/list?path={tmp_path}", "/api/settings/secrets",
                      "/api/debug/threads"):
@@ -148,23 +149,23 @@ def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
     """
     from types import SimpleNamespace
 
-    from rsched.engine.actions.exec_env import _extra_secrets
+    from rsched.engine.actions.exec_env import extra_secrets
     from rsched.execution.childenv import scoped_env
     # A REAL ServerConfig: the injection reads are unhedged, and it has every field by birth.
     srv = ServerConfig(routine_token="routine-tok")
     rt = SimpleNamespace(slug="apir", connections={}, machines=[], models={})
     ctx = SimpleNamespace(server=srv, routine=rt, granted_now=set(), grant_args={})
-    assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == "routine-tok"
+    assert extra_secrets(ctx)["RSCHED_API_TOKEN"] == "routine-tok"
     ctx.server.routine_token = ""              # tier off → the name still cannot come from the store
-    assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == ""
+    assert extra_secrets(ctx)["RSCHED_API_TOKEN"] == ""
     monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"RSCHED_API_TOKEN": "the-primary-console-token"})
-    env = scoped_env({"RSCHED_API_TOKEN"}, _extra_secrets(ctx))
+    env = scoped_env({"RSCHED_API_TOKEN"}, extra_secrets(ctx))
     assert env["RSCHED_API_TOKEN"] == ""
 
 
 def test_a_dead_lifespan_task_does_not_fail_the_shutdown(tmp_path, monkeypatch):
-    """`_observe` logs a lifespan task the moment it dies. The shutdown then awaited it again,
+    """`lifespan._observed` logs a lifespan task the moment it dies. The shutdown then awaited it again,
     and the exception that re-raised failed the whole lifespan shutdown — every task after it
     (the push listener, the scheduler) left running into a closing loop."""
     from rsched.readmodels.search import maintainer
@@ -1592,6 +1593,7 @@ def test_system_model_and_llm_ready(client):
     assert c.get("/api/status").json()["llm_ready"] is True          # fixture: system_model → m
     # the system_model must name a catalog model
     assert c.put("/api/settings/system-model", json={"name": "nope"}).status_code == 400
+    assert c.put("/api/settings/system-model", json={"name": ""}).status_code == 400
     # add a second catalog model and point the system model at it
     assert c.post("/api/settings/models",
                   json={"name": "x", "endpoint": "dummy", "model": "x-id"}).status_code == 200
@@ -2032,6 +2034,25 @@ def test_test_remote_endpoint(client):
     assert bad["ok"] is False and bad["error"], bad
 
 
+def test_a_remote_starting_with_a_dash_is_an_address_not_a_git_option(client, monkeypatch):
+    """Read as an option, `--upload-pack=<command>` runs that command against the origin of
+    whatever repo the daemon was started in, and any other flag reports that origin as the
+    tested remote."""
+    import subprocess
+    c, tmp = client
+    bare, work = tmp / "r.git", tmp / "w"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-q", str(work)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work), "remote", "add", "origin", str(bare)],
+                   check=True, capture_output=True)
+    monkeypatch.chdir(work)
+    ran = tmp / "ran"
+    for remote in (f"--upload-pack=touch {ran};", "--quiet"):
+        r = c.post("/api/settings/test-remote", json={"remote": remote}).json()
+        assert r["ok"] is False, r
+    assert not ran.exists()
+
+
 def test_source_repo_settings(tmp_path):
     """The self-audit push target: GET reports the scheduler's own repo; PUT points origin
     at a fork + pushes. Uses a throwaway repo + local bare remote — never the real tree."""
@@ -2068,6 +2089,30 @@ def test_source_repo_settings(tmp_path):
         assert r["ok"] and r["pushed"] is True, r
         assert yaml.safe_load(cfg_path.read_text())["source_remote"] == str(bare)
         assert c.get("/api/settings/source").json()["remote"] == str(bare)   # now visible as origin
+
+
+def test_a_source_remote_starting_with_a_dash_is_an_address_not_a_git_option(client):
+    """Read as an option, git refused the command, `origin` kept its old address, and the push that
+    followed went there while the page reported the new remote as saved and pushed."""
+    import subprocess
+
+    def git(d, *a):
+        return subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    c, tmp = client
+    old, src = tmp / "old.git", tmp / "src_repo"
+    subprocess.run(["git", "init", "-q", "--bare", str(old)], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(src)], check=True, capture_output=True)
+    git(src, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "i", "--allow-empty")
+    c.app.state.server.source_repo = src
+    for origin in ("absent", "present"):        # added the first time, re-pointed the second
+        if origin == "present":
+            git(src, "remote", "set-url", "origin", str(old))
+        r = c.put("/api/settings/source", json={"remote": "--push"}).json()
+        assert r["pushed"] is False, (origin, r)
+        assert git(src, "config", "remote.origin.url") == "--push", origin
+    assert git(old, "for-each-ref") == ""
 
 
 def test_static_and_index_are_no_cache(client):

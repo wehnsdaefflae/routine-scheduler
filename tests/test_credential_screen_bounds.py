@@ -13,7 +13,7 @@ from credscreenkit import (
     seed_stores,
     seeded_client,
 )
-from rsched.web.system import api_credential_screen
+from rsched.web.system import credentials
 
 
 @pytest.fixture
@@ -102,11 +102,11 @@ def test_a_call_over_the_query_byte_budget_is_refused_with_the_bound_that_stoppe
     r = screen_paths(client, *many)
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
-    assert f"at most {api_credential_screen.MAX_QUERY_BYTES} query bytes" in detail, detail
+    assert f"at most {credentials.MAX_QUERY_BYTES} query bytes" in detail, detail
     assert "batch on BYTES rather than on a path count" in detail, detail
     # The count bound did NOT stop it: this is the shape that used to fail opaquely — a list
     # well under MAX_PATHS whose paths are long enough to blow the request line.
-    assert len(many) < api_credential_screen.MAX_PATHS
+    assert len(many) < credentials.MAX_PATHS
     assert "paths per call" not in detail, detail
 
 
@@ -116,8 +116,8 @@ def test_the_byte_budget_leaves_room_under_the_servers_own_request_line_limit(cl
     authentication, so the budget has to leave room for the method, the path, the HTTP version
     and the headers that share that allowance — and a call at the budget must come back with a
     real answer rather than the opaque 400."""
-    assert api_credential_screen.MAX_QUERY_BYTES < 65_536
-    assert 65_536 - api_credential_screen.MAX_QUERY_BYTES >= 8 * 1024, \
+    assert credentials.MAX_QUERY_BYTES < 65_536
+    assert 65_536 - credentials.MAX_QUERY_BYTES >= 8 * 1024, \
         "too little headroom: a call this route admits could still be refused by the server"
     # A batch filling most of the budget is answered, not refused: the bound is usable.
     padded = "y" * 180
@@ -127,8 +127,8 @@ def test_the_byte_budget_leaves_room_under_the_servers_own_request_line_limit(cl
     r = screen_paths(client, *paths)
     assert r.status_code == 200, r.text
     sent = len(r.request.url.query)          # httpx hands the raw query back as bytes
-    assert sent > api_credential_screen.MAX_QUERY_BYTES // 2, f"not a real test of the bound: {sent}"
-    assert sent < api_credential_screen.MAX_QUERY_BYTES, f"over the budget, so not an admitted call: {sent}"
+    assert sent > credentials.MAX_QUERY_BYTES // 2, f"not a real test of the bound: {sent}"
+    assert sent < credentials.MAX_QUERY_BYTES, f"over the budget, so not an admitted call: {sent}"
     assert len(r.json()["screened"]) == len(paths)
 
 
@@ -136,7 +136,7 @@ def test_a_count_over_the_path_bound_still_says_so_first(client, inside):
     """The count bound keeps its own clear refusal, and it is the CHEAP check: a list over it is
     rejected without measuring anything, and the caller is told which of the two bounds it hit.
     Without this, adding the byte budget could silently retire a bound the contract advertises."""
-    r = screen_paths(client, *[inside / f"{i}.txt" for i in range(api_credential_screen.MAX_PATHS + 1)])
+    r = screen_paths(client, *[inside / f"{i}.txt" for i in range(credentials.MAX_PATHS + 1)])
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
-    assert f"at most {api_credential_screen.MAX_PATHS} paths per call" in detail, detail
+    assert f"at most {credentials.MAX_PATHS} paths per call" in detail, detail

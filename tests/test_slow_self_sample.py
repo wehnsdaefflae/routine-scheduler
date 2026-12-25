@@ -13,14 +13,14 @@ import pytest
 from fastapi import FastAPI
 
 from helpers import tmp_server
-from rsched.web.diagnostics import slowsample
-from rsched.web.diagnostics.api_traces import traces_dir
-from rsched.web.diagnostics.slowsample import SlowWatch
+from rsched.web.diagnostics import stall_snapshot, stall_watch
+from rsched.web.diagnostics.stall_watch import SlowWatch
+from rsched.web.diagnostics.trace_store import traces_dir
 from servers import authed_client, make_test_server
 
 
 def _samples(server) -> list[Path]:
-    return sorted((Path(server.routines_home) / ".control" / slowsample.SAMPLES_DIR)
+    return sorted((Path(server.routines_home) / ".control" / stall_snapshot.SAMPLES_DIR)
                   .glob("*.json"))
 
 
@@ -54,8 +54,8 @@ def watched(tmp_path):
 
 def test_the_snapshot_names_the_trigger_both_pools_and_the_stacks(watched):
     """The reading the item exists for: who held the pool while the request waited. Armed ON
-    an event loop, as the middleware arms it — only there can anyio's limiter be read; from a
-    bare thread the snapshot would hold whatever limiter an earlier test left behind."""
+    an event loop, as the middleware arms it — only there can anyio's limiter be captured;
+    armed from a bare thread, the snapshot would report an error in its place."""
     app, server = watched
 
     async def armed() -> int:
@@ -71,7 +71,7 @@ def test_the_snapshot_names_the_trigger_both_pools_and_the_stacks(watched):
         assert body["trigger"]["method"] == "GET"
         assert body["trigger"]["elapsed_s"] >= 0.05          # it had crossed the floor
         assert body["slow_request_s"] == 0.05
-        assert "STILL in flight" in body["why"]   # the sentence slowsample actually writes
+        assert "STILL in flight" in body["why"]   # the sentence the snapshot actually writes
 
         # BOTH pools, by the names `/api/debug/threads` reports them under
         report = body["report"]
@@ -192,9 +192,9 @@ def test_the_request_path_fails_open_without_a_watch():
     class Bare:
         pass
 
-    assert slowsample.arm(Bare(), "GET", "/api/x") is None
-    assert slowsample.disarm(Bare(), None) == ""
-    assert slowsample.disarm(Bare(), 7) == ""
+    assert stall_watch.arm(Bare(), "GET", "/api/x") is None
+    assert stall_watch.disarm(Bare(), None) == ""
+    assert stall_watch.disarm(Bare(), 7) == ""
 
 
 def test_a_watch_with_nowhere_to_write_records_nothing_and_raises_nothing(tmp_path):
@@ -218,7 +218,7 @@ def _held_watch(tmp_path):
     watch = SlowWatch(app, tick_s=0.01, cooldown_s=3600.0, idle_ticks=4)
     watch._last = time.monotonic()
     tokens = [watch.arm("GET", p) for p in ("/api/desktops", "/api/questions")]
-    live = dict(watch._live)
+    live = list(watch._live.values())
     return watch, tokens, live
 
 
@@ -226,13 +226,13 @@ def test_the_victims_are_pointed_before_the_snapshot_appears(tmp_path, monkeypat
     """The file is what a reader waits on: a request finishing between the write and the
     pointing would lose the one name its slow-request row carries."""
     watch, tokens, live = _held_watch(tmp_path)
-    at_write: list[dict] = []
-    real = slowsample.atomic_write_json
-    monkeypatch.setattr(slowsample, "atomic_write_json",
-                        lambda path, body: (at_write.append(dict(watch._named)),
+    at_write: list[list[str]] = []
+    real = stall_watch.atomic_write_json
+    monkeypatch.setattr(stall_watch, "atomic_write_json",
+                        lambda path, body: (at_write.append([r.sample for r in live]),
                                             real(path, body)))
-    watch._take(time.monotonic(), live, live)
-    assert set(at_write[0]) == set(tokens), at_write
+    watch._take(time.monotonic(), dict.fromkeys(live, 0.0), live)
+    assert len(at_write[0]) == len(tokens) and all(at_write[0]), at_write
     names = {watch.disarm(t) for t in tokens}
     assert names == {_samples(watch.app.state.server)[0].name}
 
@@ -241,7 +241,7 @@ def test_a_request_not_yet_over_the_floor_points_at_the_snapshot_it_is_listed_in
     """The snapshot lists every request in flight, and the cooldown takes no second one for a
     request that crosses the floor a tick later — so that one points at this snapshot too."""
     watch, tokens, live = _held_watch(tmp_path)
-    first = {tokens[0]: live[tokens[0]]}               # only the first is over the floor
+    first = {live[0]: 0.0}                             # only the first is over the floor
     watch._take(time.monotonic(), first, live)
     name = _samples(watch.app.state.server)[0].name
     assert [watch.disarm(t) for t in tokens] == [name, name]
@@ -253,8 +253,8 @@ def test_a_snapshot_that_could_not_be_written_takes_its_pointers_back(tmp_path, 
     def refuse(path, body):
         raise OSError(30, "Read-only file system")
 
-    monkeypatch.setattr(slowsample, "atomic_write_json", refuse)
-    watch._take(time.monotonic(), live, live)
+    monkeypatch.setattr(stall_watch, "atomic_write_json", refuse)
+    watch._take(time.monotonic(), dict.fromkeys(live, 0.0), live)
     assert [watch.disarm(t) for t in tokens] == ["", ""]
 
 

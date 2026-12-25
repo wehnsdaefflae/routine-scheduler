@@ -28,12 +28,12 @@ def _blocking_branch_is_quick_only(body: str, where: str) -> None:
 
 
 def test_chat_inline_blocking_is_quick_strip_only():
-    _blocking_branch_is_quick_only(_body("components/chat.js", "questionInline"),
+    _blocking_branch_is_quick_only(_body("views/conversations/chat.js", "questionInline"),
                                    "chat.js questionInline")
 
 
 def test_transcript_inline_blocking_is_quick_strip_only():
-    _blocking_branch_is_quick_only(_body("components/transcript.js", "questionNode"),
+    _blocking_branch_is_quick_only(_body("components/transcript/transcript.js", "questionNode"),
                                    "transcript.js questionNode")
 
 
@@ -44,11 +44,11 @@ def test_answerform_quick_mode_drops_the_free_text_row():
     answer row (which holds the field, the send and the ask-back) is only put into the surface's
     body when the form is not quick, and the ask-back component only when it is asked for on a
     form that is not quick either — so a quick strip has no component to grow one from."""
-    composed = (STATIC / "components" / "answer-surface.js").read_text(encoding="utf-8")
+    composed = (STATIC / "components" / "decisions" / "answer-surface.js").read_text(encoding="utf-8")
     assert "if (!quick) {" in composed, (
         "answer-surface.js must compose the answer row only for a form that is not quick")
     assert 'body.push("answer-row")' in composed, (
         "the field/send/ask-back row must be the part that `quick` omits")
-    form = (STATIC / "components" / "answerform.js").read_text(encoding="utf-8")
+    form = (STATIC / "components" / "decisions" / "answer-form.js").read_text(encoding="utf-8")
     assert "askBack: askBack && !quick" in form, (
-        "answerform.js quick mode must omit the ask-back button")
+        "answer-form.js quick mode must omit the ask-back button")

@@ -121,7 +121,7 @@ Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delive
 
 ## Monitor + cancel
 
-- The conversation rail (`static/components/bg-tasks.js`, mounted by `static/views/conversations.js`)
+- The conversation rail (`static/views/conversations/bg-tasks.js`, mounted by `static/views/conversations/page.js`)
   shows a **background** card per task: its state chip and label, a cancel button while it runs,
   the time it has been running, and — once terminal — whether its result reached this
   conversation (`delivered` / `awaiting delivery`), a link to the task's own run page, and each
@@ -131,21 +131,22 @@ Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delive
   replaced asked that endpoint about a list nothing could fill (`#/conversations` is the default
   route, so an idle tab polled it forever); the only timer left ticks a live row's elapsed time
   in the DOM and asks the server nothing.
-- **Starting one by hand.** The composer's "⇥ background" control (`static/components/bg-start.js`)
+- **Starting one by hand.** The composer's "⇥ background" control (`static/views/conversations/bg-start.js`)
   takes the message box as the task's prompt, offers its first line as the label in a one-field
   dialog, and posts it. The conversation's own reply is NOT started — a person delegating a job
   is not a person asking the assistant something.
-- API (`web/conversations/api_background.py`): `GET /conversations/{slug}/background` lists them,
+- API (`web/conversations/background.py`): `GET /conversations/{slug}/background` lists them,
   `POST …/background` drops an intent (the human/composer/test analog of the engine action),
   `POST …/background/{id}/cancel` aborts one (`runner.abort` + a pid fallback for a task that outlived a
-  restart). Deleting a conversation tears down its detached jobs. A row carries `started` (the
+  restart), or withdraws its request while the manager has not taken it up. Deleting a
+  conversation tears down its detached jobs. A row carries `started` (the
   run's ts, which is what elapsed time is counted from), `delivered`, and `files` — the landed
   paths, relative to the conversation dir, so the panel can address them. A task whose
   `.requests/<taskid>.json` the manager has not taken up yet is a row too, in state `queued`:
   intake is a tick away, and a control whose result appeared five seconds later read as one
   that did nothing.
 - A detached run's transcript / sub-run tree resolve on the generic `/api/runs/{run_id}` endpoints
-  (`_run_dir` searches `background_home` too).
+  (`web/runs/lookup.find_run` searches `background_home` too).
 
 ## A single action in the background — `background: true`
 
@@ -156,7 +157,7 @@ turn, and its REAL observation is appended at a later turn boundary, tagged with
 context is unchanged — same run, same budget, same conversation — which is precisely what `detach`
 cannot offer.
 
-- **Which kinds.** `engine/actions.BACKGROUNDABLE_KINDS`: `util`, `script`, `shell`,
+- **Which kinds.** `core/actionkinds.BACKGROUNDABLE_KINDS`: `util`, `script`, `shell`,
   `websearch`, `code_search`, `read_file`, `view_image`, `memory_read`, `read_rule` — each a read or a fetch whose
   only effect is its observation. A control kind (`finish`, `ask_user`, `report`, `child`, `wait`, `kill`) is refused — it either steers the run or is already asynchronous in
   its own right. So is every WRITE (`write_file`, `edit_file`, `memory_write`, `delete`, `move`,
@@ -171,20 +172,20 @@ cannot offer.
   backgrounded gate), and with some it never woke on a landing, so a verdict that came back in
   two minutes sat unread through a 20-minute timeout.
 - **The mechanics** live in `engine/background/calls.py`, shaped on `engine/loop/archival.py` rather than on
-  the detached machinery above: `configure` / `start` / `collect` / `settle`. `actionroute.dispatch_action`
+  the detached machinery above: `configure` / `start` / `collect` / `settle`. `route.dispatch_action`
   intercepts the flagged action; `loop._turn_boundary` calls `collect`, which appends the real
   observation where every other boundary feed appends; `closeout.finish_run` calls `settle`.
 - **The thread runs the ORDINARY dispatch path for the kind**, read off the same routing table the
   foreground consults (`engine/background/calls.runner`), so a backgrounded call is the same call it would have
   been synchronously. Two kinds are NOT `executor.dispatch`: `script` is dispatched by
-  `executor.do_script` (it has no `DISPATCH` entry, on purpose — see the next bullet), and the
+  `scriptcall.do_script` (it has no `DISPATCH` entry, on purpose — see the next bullet), and the
   asymmetry is asserted by `tests/test_background_actions.py::test_the_background_runner_matches_the_foreground_routing_table`.
 - **Every CALL-TIME GATE runs on the starting turn, synchronously — the flag defers the work, never
-  the decision** (F633). `util` and `script` are the two backgroundable kinds `actionroute._route`
+  the decision** (F633). `util` and `script` are the two backgroundable kinds `route._route`
   owns rather than `executor.DISPATCH`, because D39 decided secret exposure at call time and the
   user answers it while the run waits; a thread has no turn to block on, so the gate cannot live
-  there. `actionroute._gate_for_background` runs it before anything starts — from
-  `actionroute._SECRET_GATES`, the one table `_route` gates the foreground call from too — and a refusal or a
+  there. `route._gate_for_background` runs it before anything starts — from
+  `route._SECRET_GATES`, the one table `_route` gates the foreground call from too — and a refusal or a
   pending request becomes that turn's observation with nothing backgrounded. Before this, a
   backgrounded `script` raised `KeyError: 'script'` every time and a backgrounded `util` ran with
   its exposure gate never asked — an ergonomics flag had relocated a security decision.
@@ -222,14 +223,14 @@ cannot offer.
   that neither appears when there is nothing to report).
 - **No new transcript event types**: the started record and the real observation are both
   `observation` events carrying `background` and `handle` (plus `started_turn` on the delivery).
-- **The console renders those payloads in ONE place** — `static/components/obs-background.js`,
+- **The console renders those payloads in ONE place** — `static/components/transcript/obs-background.js`,
   which owns every ending a backgrounded call can have (`started`, `cancelled`, `unread`,
   `abandoned`) and the `kill` confirmation that ends one. Its own module because a background
-  call has four endings where every other kind has one, and because `components/transcript.js`
+  call has four endings where every other kind has one, and because `components/transcript/transcript.js`
   sits at its ratchet ceiling. Each ending has its own row state, and the states are the ones the
   payload distinguishes rather than a tidier shorter list: `running` (dashed — no verdict exists
   yet), `lost` (a result nobody read) and `cancelled` (solid — the one ending whose reason is
-  known; `static/obs.css`). F723 is what that costs when it is missing: a cancelled call matched
+  known; `static/styles/obs.css`). F723 is what that costs when it is missing: a cancelled call matched
   no branch, fell through to the ordinary util branch, and rendered `undefined → exit undefined`
   with no state at all, while `kill handle=bg1` read **"sub-workflow #undefined terminated"** —
   the renderer took a sub-workflow NUMBER from an action carrying a HANDLE, so the one
@@ -244,7 +245,7 @@ Three decisions, answered 2026-10-08 (D166, D167, D168), settle how the feature 
 load, where its spend lands, and who gets it.
 
 - **No cap on how many are in flight** (D166, answered **(c) unbounded**: "simplest, and the run's
-  own turn budget is already the practical limit"). Nothing in `actionroute.dispatch_action` counts
+  own turn budget is already the practical limit"). Nothing in `route.dispatch_action` counts
   the live calls; a flagged action meets only the vision steer and the call-time secret gate, both
   of which are about that call and not about how many others are running. The argument for a cap is
   real and was heard — every pending call is a live thread whose spend books against the same run's

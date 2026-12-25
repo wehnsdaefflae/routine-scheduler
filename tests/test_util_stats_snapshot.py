@@ -9,8 +9,12 @@ import contextlib
 import threading
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 from rsched.daemon.events import EventBus
 from rsched.daemon.watches import util_stats_snapshot
+from rsched.web.app import create_app
+from servers import make_test_server
 
 
 def _patch_windows(monkeypatch, quiet: float = 0.02, cap: float = 0.3) -> None:
@@ -125,20 +129,30 @@ async def test_a_raising_compute_never_kills_the_listener(monkeypatch):
         await _stop(task)
 
 
-def test_the_watch_is_mounted_in_the_daemons_lifespan():
+def test_the_watch_is_mounted_in_the_daemons_lifespan(tmp_path, monkeypatch, caplog):
     """A listener nothing starts is prose. It is started where every other long-lived daemon
-    task is (`web/appwiring.py`'s lifespan), observed like them so it cannot die silently, and
-    stopped on the way out.
+    task is (`web/lifespan.py`), stopped on the way out, and a death is logged when it happens.
     """
-    from rsched.web import appwiring
+    seen: list[str] = []
 
-    source = Path(appwiring.__file__).read_text(encoding="utf-8")
-    assert "util_stats_snapshot.bus_listener(server, bus)" in source
-    assert '_observe(utilstats_task, "util-stats snapshot watch")' in source
-    # Split on the lifespan's own `yield` STATEMENT, not on the word: a comment anywhere in the
-    # startup half that merely contains "yield" used to split the file there, so this assertion
-    # read a few lines of prose instead of the shutdown half and failed on a correct tree
-    # (2026-11-09, gate 1794237038004256100 — a postdeploy comment ending "once this half has
-    # yielded"). The statement is unambiguous and is what the test means.
-    shutdown_half = source.split("\n        yield\n")[1]
-    assert "utilstats_task" in shutdown_half, "the watch is never stopped at shutdown"
+    async def listener(_server, _bus):
+        seen.append("started")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            seen.append("cancelled")
+            raise
+
+    async def dies(_server, _bus):
+        raise RuntimeError("the watch died")
+
+    def serve() -> None:
+        with TestClient(create_app(make_test_server(tmp_path), with_scheduler=False)) as client:
+            client.get("/")
+
+    monkeypatch.setattr(util_stats_snapshot, "bus_listener", listener)
+    serve()
+    assert seen == ["started", "cancelled"]
+    monkeypatch.setattr(util_stats_snapshot, "bus_listener", dies)
+    serve()
+    assert "background task 'util-stats snapshot watch' died: the watch died" in caplog.text

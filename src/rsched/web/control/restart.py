@@ -1,11 +1,6 @@
-"""Settings: graceful daemon restart, to pick up committed code. POST drops the SAME
-sentinel the self-audit routine uses (daemon/restart.py); the scheduler's tick loop does
-the rest — it keeps starting runs as usual and exits at the first QUIET GAP (nothing active
-for `RESTART_IDLE_S`; deferred while a run is parked on a human), and the supervisor
-relaunches. Not a drain: a pending restart never blocks a start. DELETE withdraws a
-still-pending request; the sentinel state and the process start time live in /api/status
-(`restart_requested`, `started`), which the UI polls to show the waiting → down → back-up
-cycle.
+"""Ask for a graceful daemon restart, to pick up committed code, or withdraw the request
+(`daemon/restart.py` says when a pending one fires). It is the same sentinel anything else that
+wants a restart drops, so the console shows and withdraws those requests too.
 """
 
 from __future__ import annotations
@@ -21,10 +16,8 @@ router = APIRouter()
 
 @router.post("/settings/restart")
 def request_restart(request: Request) -> dict:
-    """Idempotent — re-posting while one is pending just refreshes the sentinel. The
-    response says what stands between the request and the actual exit, so the UI can tell
-    'restarting momentarily' from 'waiting for the active runs' from 'deferred on a parked
-    run'.
+    """Request the restart, and say what stands before the exit: `active_runs` to wait for, and
+    how many of them are `parked` on a person, which defer it without a deadline.
     """
     atomic_write_json(restart_ctl.sentinel_path(request.app.state.server),
                       {"ts": now_iso(), "via": "web-settings"})
@@ -35,8 +28,6 @@ def request_restart(request: Request) -> dict:
 
 @router.delete("/settings/restart")
 def withdraw_restart(request: Request) -> dict:
-    """Also idempotent — withdrawing an already-consumed (or never-made) request is a no-op;
-    the scheduler notices the missing sentinel next tick and resumes normal scheduling.
-    """
+    """Withdraw a request that has not fired yet; harmless when there is none."""
     restart_ctl.clear_request(request.app.state.server)
     return {"ok": True}

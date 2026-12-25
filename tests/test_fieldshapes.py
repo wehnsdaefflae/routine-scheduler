@@ -9,8 +9,8 @@ from __future__ import annotations
 import pytest
 
 from rsched.core.schema_guard import validate
-from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import normalize_action, validate_action
 from rsched.engine.finish import accounting
 from rsched.engine.memory import memfields
 
@@ -150,7 +150,7 @@ def test_a_string_whose_parts_are_not_whole_entries_stays_refused(written):
 
 def test_a_real_list_is_untouched_and_an_empty_field_never_reaches_the_repair():
     """The repair reads only a NON-EMPTY string. An empty one, a null and an empty list are
-    dropped by the seam's own empty-field stripping before `canonical` runs (actions.py), so
+    dropped by the seam's own empty-field stripping before `canonical` runs (validate.py), so
     `accounting.arrived` still distinguishes "no field" from "a field saying nothing" — the
     distinction F805 exists for. A whitespace-only string survives the strip and is returned as
     written, which the schema refuses as the non-list it is."""

@@ -20,8 +20,8 @@ def test_a_prose_string_is_one_citation_not_one_per_character():
 
 def test_a_list_of_citations_is_unchanged():
     """The declared shape still passes through, including coercion of a non-string element."""
-    assert evidence_list(["src/rsched/web/runs/api_runs.py", "F200", 7]) == [
-        "src/rsched/web/runs/api_runs.py", "F200", "7"]
+    assert evidence_list(["src/rsched/web/runs/reads.py", "F200", 7]) == [
+        "src/rsched/web/runs/reads.py", "F200", "7"]
 
 
 def test_nothing_at_all_is_an_empty_list():

@@ -5,9 +5,9 @@ import json
 import jsonschema
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.schema import properties
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks import batch
 from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets

@@ -11,13 +11,12 @@ from pathlib import Path as _Path
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
+from rsched.core.actionkinds import KINDS
 from rsched.endpoints import media_types
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.wire import anthropic_messages, openai_media
-from rsched.engine.actions import executor
-from rsched.engine.actions.actions import validate_action
-from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.actions.schema import kindexamples
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.files import mediaops, read, write
 from rsched.engine.observations.files import view_image
 from rsched.execution import utils_run
@@ -92,7 +91,7 @@ def test_edit_file_near_miss_hint_shows_true_line(tmp_path):
 
 def test_do_view_image_native(tmp_path):
     (tmp_path / "shot.png").write_bytes(b"IMG")
-    obs = executor.do_view_image({"kind": "view_image", "path": "shot.png"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "shot.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
     assert obs["media"] == [{"path": str(tmp_path / "shot.png"), "media_type": "image/png",
                              "b64": base64.b64encode(b"IMG").decode("ascii")}]
@@ -109,7 +108,7 @@ def test_native_media_carries_bytes_so_a_later_overwrite_cannot_unshow_it(tmp_pa
     """
     shot = tmp_path / "shot.png"
     shot.write_bytes(b"ORIGINAL")
-    obs = executor.do_view_image({"kind": "view_image", "path": "shot.png"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "shot.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
     media = obs["media"]
     assert media[0]["b64"] == base64.b64encode(b"ORIGINAL").decode("ascii")
@@ -133,7 +132,7 @@ def test_failed_view_reads_as_a_failure_and_invites_nothing(tmp_path):
     """R1493's second half: the observation line for a file that could NOT be shown must not
     carry the invitation to describe it. The report's author narrated a page twice from a line
     whose head said "look at it now" and whose tail carried the failure."""
-    obs = executor.do_view_image({"kind": "view_image", "path": "nope.png"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "nope.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
     text = view_image(obs)
     assert "NOT SHOWN" in text and "describe nothing from it" in text
@@ -142,8 +141,8 @@ def test_failed_view_reads_as_a_failure_and_invites_nothing(tmp_path):
 
 def test_do_view_image_vision_fallback(tmp_path, monkeypatch):
     (tmp_path / "shot.png").write_bytes(b"IMG")
-    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, pr: "a red square")
-    obs = executor.do_view_image({"kind": "view_image", "path": "shot.png", "prompt": "?"},
+    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, _pr: "a red square")
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "shot.png", "prompt": "?"},
                                  _ctx(tmp_path, _Endpoint(False)))
     assert "media" not in obs
     assert obs["files"][0]["via"] == "vision-util" and obs["files"][0]["text"] == "a red square"
@@ -152,19 +151,19 @@ def test_do_view_image_vision_fallback(tmp_path, monkeypatch):
 def test_do_view_image_no_endpoint_uses_vision(tmp_path, monkeypatch):
     (tmp_path / "shot.png").write_bytes(b"IMG")
     monkeypatch.setattr(mediaops, "vision_describe", lambda *a: "described")
-    obs = executor.do_view_image({"kind": "view_image", "path": "shot.png"}, _ctx(tmp_path, None))
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "shot.png"}, _ctx(tmp_path, None))
     assert obs["files"][0]["via"] == "vision-util"
 
 
 def test_do_view_image_rejects_non_media(tmp_path):
     (tmp_path / "notes.txt").write_text("hi")
-    obs = executor.do_view_image({"kind": "view_image", "path": "notes.txt"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "notes.txt"},
                                  _ctx(tmp_path, _Endpoint(True)))
     assert "not a media type a model can be shown" in obs["files"][0]["error"]
 
 
 def test_do_view_image_missing_file(tmp_path):
-    obs = executor.do_view_image({"kind": "view_image", "path": "nope.png"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "nope.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
     err = obs["files"][0]["error"]
     # a not-found refusal names the read that shows what IS there, never the bare fact
@@ -178,7 +177,7 @@ def test_do_view_image_oversize_uses_vision(tmp_path, monkeypatch):
     monkeypatch.setattr("rsched.endpoints.media_types.NATIVE_MEDIA_MAX_BYTES", 4)
     monkeypatch.setattr(mediaops, "vision_describe", lambda *a: "described")
     (tmp_path / "shot.png").write_bytes(b"toolong")
-    obs = executor.do_view_image({"kind": "view_image", "path": "shot.png"},
+    obs = mediaops.do_view_image({"kind": "view_image", "path": "shot.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
     assert "media" not in obs and obs["files"][0]["via"] == "vision-util"
 
@@ -186,7 +185,7 @@ def test_do_view_image_oversize_uses_vision(tmp_path, monkeypatch):
 def test_do_view_image_batched_mixed(tmp_path):
     (tmp_path / "a.png").write_bytes(b"IMG")
     (tmp_path / "b.txt").write_text("hi")
-    obs = executor.do_view_image({"kind": "view_image", "paths": ["a.png", "b.txt"]},
+    obs = mediaops.do_view_image({"kind": "view_image", "paths": ["a.png", "b.txt"]},
                                  _ctx(tmp_path, _Endpoint(True)))
     assert obs["media"] == [{"path": str(tmp_path / "a.png"), "media_type": "image/png",
                              "b64": base64.b64encode(b"IMG").decode("ascii")}]
@@ -301,7 +300,7 @@ def test_inject_user_message_event_carries_attachments(make_routine, tmp_path, m
 
 
 def test_apply_media_fallback(make_routine, tmp_path, monkeypatch):
-    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, pr: "DESCRIBED")
+    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, _pr: "DESCRIBED")
     loop = _loop(make_routine, tmp_path)
     loop.messages = [{"role": "user", "content": "OBS",
                       "media": [{"path": str(tmp_path / "x.png"), "media_type": "image/png"}]}]
@@ -321,7 +320,7 @@ def test_apply_media_fallback_converts_every_message_not_just_the_tail(
     observation, the tail-only fallback found nothing, and the chain walked three
     text-only models to `does not support image inputs` and killed the conversation.
     """
-    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, pr: "DESCRIBED")
+    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, _pr: "DESCRIBED")
     loop = _loop(make_routine, tmp_path)
     loop.messages = [
         {"role": "user", "content": "OBS",
@@ -341,7 +340,7 @@ def test_the_media_fallback_keeps_the_limit_the_provider_named(
     from rsched.engine.files.mediafallback import apply_media_fallback
     from rsched.runs.transcript import read_events
 
-    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, pr: "DESCRIBED")
+    monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, _pr: "DESCRIBED")
     loop = _loop(make_routine, tmp_path)
     loop.messages = [{"role": "user", "content": "OBS",
                       "media": [{"path": str(tmp_path / "x.png"), "media_type": "image/png"}]}]

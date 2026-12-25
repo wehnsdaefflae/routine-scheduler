@@ -10,8 +10,8 @@ from rsched.config import EndpointConfig
 from rsched.core.schema_guard import parse_reply
 from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
 from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import validate_action
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RSCHED_LIVE_TESTS") != "1" or not os.environ.get("RSCHED_PROXY_URL"),

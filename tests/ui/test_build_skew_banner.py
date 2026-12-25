@@ -1,7 +1,7 @@
 """The console tells the operator when the page is newer than the server (F696):
 `/static` is served live from disk while every Python object stays at the build this process
 booted with, and pydantic drops an unknown multipart field silently. The server publishes the
-verdict (`build_skew` + `disk_build` on `/api/status`, `web/assetskew.py`); a status key nobody
+verdict (`build_skew` + `disk_build` on `/api/status`, `web/system/skew.py`); a status key nobody
 renders tells a person nothing, so this test LOADS the console and reads the banner.
 """
 

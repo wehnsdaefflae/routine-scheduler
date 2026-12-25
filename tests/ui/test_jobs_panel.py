@@ -1,4 +1,4 @@
-"""The routine page's JOBS panel (components/jobs-panel.js, docs/jobs.md): shown only for a
+"""The routine page's JOBS panel (views/routine/jobs-panel.js, docs/jobs.md): shown only for a
 routine whose job layer is on, every job with its state and what the last run did for it, and
 the operator's pause / resume between runs landing in the engine-owned store."""
 

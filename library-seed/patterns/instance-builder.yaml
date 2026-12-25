@@ -2,8 +2,8 @@ title: Instance builder
 summary: 'Works the scheduler''s own decided backlog: builds, tests and ships changes to this instance,
   then closes the items it finished.'
 workflow: maintain-a-codebase
-when: The job is changing this scheduler itself — its code, its console, its shared web kit — from a standing
-  queue of decided work.
+when: The job is changing this scheduler itself — its code, its console — from a standing queue of decided
+  work.
 asks:
 - field: fs_write_roots
   question: Which checkout may it change?

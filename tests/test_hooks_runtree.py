@@ -239,7 +239,7 @@ def test_the_report_action_routes_a_runtree_target_without_making_an_item(make_r
     """A run-tree hook gets NO `R<n>`: an item is owed an answer by a ROUTINE, and both of
     these runs are gone in minutes — a row nobody can close is the backlog pathology the
     ledger exists to make visible."""
-    from rsched.engine.actions.admin_handlers import handle_report
+    from rsched.engine.actions.outbound import handle_report
 
     d = make_routine("rtitem")
     parent = run_context(d, TS)

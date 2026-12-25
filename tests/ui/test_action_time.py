@@ -15,13 +15,13 @@ def _serve_limits(page, limits):
 
 def test_the_operation_limit_is_the_served_engine_default_not_a_copy(ui, ui_page):
     """The row compares elapsed time with the limit THE ENGINE would apply, so the engine's
-    constants are served (`/api/status.action_limits`, engine/actions/actionlimits.py) and read here.
+    constants are served (`/api/status.action_limits`, engine/actions/limits.py) and read here.
     """
     _serve_limits(ui_page, {"util": 300, "script": 300, "shell": 300, "wait": 42})
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); box.dataset.limits = '';
       document.body.append(box);
       const t = createTranscript(box, {isLive: () => true});
@@ -50,7 +50,7 @@ def test_the_actions_own_timeout_still_wins_over_the_served_default(ui, ui_page)
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); box.dataset.own = '';
       document.body.append(box);
       const t = createTranscript(box, {isLive: () => true});
@@ -69,7 +69,7 @@ def test_action_time_advances_and_stops_on_observation(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); document.body.append(box);
       window.timingFixture = createTranscript(box, {isLive: () => true});
       window.timingFixture.add({type:'assistant_action', turn:1, ts:new Date().toISOString(),
@@ -91,7 +91,7 @@ def test_a_running_call_offers_the_cancel_and_sends_its_turn(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); document.body.append(box);
       window.cancelCalls = [];
       window.cancelFixture = createTranscript(box, {isLive: () => true,
@@ -119,7 +119,7 @@ def test_the_cancel_is_absent_where_there_is_no_call_to_stop(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const mk = (opts, payload) => {
         const box = document.createElement('div'); document.body.append(box);
         const t = createTranscript(box, opts);
@@ -154,7 +154,7 @@ def test_a_failed_cancel_does_not_read_as_a_successful_one(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); document.body.append(box);
       window.failFixture = createTranscript(box, {isLive: () => true,
         cancelAction: () => Promise.reject(new Error('run is not active; nothing to cancel'))});
@@ -176,7 +176,7 @@ def test_the_cancel_goes_away_when_the_observation_lands(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); document.body.append(box);
       window.endFixture = createTranscript(box, {isLive: () => true,
         cancelAction: () => Promise.resolve({})});
@@ -193,7 +193,7 @@ def test_conversation_action_time_has_no_invented_file_deadline(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createChat} = await import('/static/components/chat.js');
+      const {createChat} = await import('/static/views/conversations/chat.js');
       const box = document.createElement('div'); document.body.append(box);
       const chat = createChat(box, {isLive: () => true});
       chat.add({type:'assistant_action', turn:1, ts:new Date().toISOString(),
@@ -209,7 +209,7 @@ def test_replayed_action_time_is_static_and_respects_reduced_motion(ui, ui_page)
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); document.body.append(box);
       const transcript = createTranscript(box, {isLive: () => true});
       transcript.add({type:'assistant_action', turn:1, ts:'2026-09-12T00:00:00Z',

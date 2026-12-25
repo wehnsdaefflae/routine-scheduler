@@ -97,8 +97,8 @@ console**.
 
 The **Browser** tab (`#/browser`) is the screen, full height and interactive — a keyboard is
 what signing a session in needs. The bottom-right column of docks carries the same screen as a
-permanent READ-ONLY preview on every page (`components/browserdock.js` over the shared
-`components/screendock.js`, `pointer-events: none`), so an unattended run can be watched
+permanent READ-ONLY preview on every page (`components/screens/browser-dock.js` over the shared
+`components/screens/dock.js`, `pointer-events: none`), so an unattended run can be watched
 without steering it; it rests open only at ≥1900px, where the reading column leaves a margin,
 and starts collapsed below that. It shares that column (`#docks`, one fixed flex column in
 base.css) with the agent-desktop preview and the LLM activity dock, so opening any of them
@@ -115,7 +115,7 @@ of cards, not a screen). The decision was the operator's, 2026-11-05, option (b)
 The screen is **not** a single seat, which that decision was framed against and the release does
 not depend on: x11vnc runs with `-shared` (`deploy/chrome-entrypoint.sh`), so the RFB server
 admits simultaneous viewers, and the relay opens an independent upstream socket per viewer with
-no seat accounting (`web/api_screen_view._socket`). So `#/browser` was never refused a screen
+no seat accounting (`web/screens/relay.py`). So `#/browser` was never refused a screen
 while the dock held one — the dock and the page could both be connected, and were. What the
 release saves is the duplicate stream, not an interactive screen the operator could not get.
 
@@ -127,20 +127,20 @@ difference lives in one place, `mountScreenDock`'s `newTab` option, so the dock'
 "open the full page" retry link can never disagree; the desktop dock does not take it.
 
 Both load through the console's OWN origin — `/browser-view/…`, relayed by
-`web/screens/api_screen_view.py` to the sidecar's websockify — never from the configured address
+`web/screens/relay.py` to the sidecar's websockify — never from the configured address
 directly. That is what makes it work over https: a page served over https may not open an
 insecure `ws://`, so an embedded raw screen stayed blank exactly where the operator uses it.
 Same-origin means the browser upgrades to `wss://` by itself under the TLS the console already
 terminates: no certificate on the noVNC port, no second hostname to publish.
 
 The relay is ONE implementation for every noVNC screen the console shows: each is a row in
-`web/screen_proxy.SCREENS` (mount prefix, config field, the secret its upstream's bearer door
+`web/screens/screen.py` `SCREENS` (mount prefix, config field, the secret its upstream's bearer door
 checks, the pass cookie's name), and the agent desktops' screens (`/desktop-view/…`,
 [desktop sessions](desktop-sessions.md)) go through the same traversal refusal, the same
 dropped hop-by-hop headers and the same refused redirect. What a desktop adds is a choice of
 screen: one websockify serves every desktop and the socket's `?token=` picks one, so that query
 — and only once it has the broker's shape, 32 hex — is forwarded upstream. The frame URL
-(`components/screen.js`) names the console's own `host` and `port` to noVNC explicitly: the
+(`components/screens/relay.js`) names the console's own `host` and `port` to noVNC explicitly: the
 desktop sidecar's noVNC 1.6 otherwise resolves `path` against the frame's own URL, where 1.3
 (the browser's) resolves it from the root.
 

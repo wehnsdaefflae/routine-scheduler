@@ -3,83 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Declare dual-scheme support at the DOCUMENT level, not only in base.css's `color-scheme`
-     property. This is the companion the CSS property is meant to have: a force-darkening browser
-     (Android "Auto Dark Theme", some desktop dark-mode extensions) keys its opt-out off THIS meta,
-     so without it a page whose CSS says `color-scheme: light` (the user picked light) can still be
-     re-darkened over the top — which is exactly "the light setting doesn't make anything light".
-     `dark light` keeps dark the expressed default so nothing flashes for the shipped dark theme. -->
+<!-- Both schemes are declared at the DOCUMENT level too: a browser that force-darkens pages reads its
+     opt-out from this meta, not from base.css's `color-scheme`, and would darken the light theme. -->
 <meta name="color-scheme" content="dark light">
 <title>rsched · ops console</title>
-<link rel="stylesheet" href="/static/fonts.css">  <!-- the two typefaces (static/fonts/SOURCES.md) -->
-<link rel="stylesheet" href="/static/base.css">
-<link rel="stylesheet" href="/static/views.css">
-<!-- The run rail's cards (static/rail.css). Its own file because views.css and base.css are both
-     over the repo's 350-line house bar and frozen at their ratchet ceilings — the bar is per
-     FILE, so a new stylesheet is the same answer a new module is for an over-bar Python file.
-     Loaded last of the three, so a rail rule wins a specificity tie against a view's. -->
-<link rel="stylesheet" href="/static/rail.css">
-<!-- The development view's additions (static/dev.css) — a fourth file for rail.css's reason. -->
-<link rel="stylesheet" href="/static/dev.css">
-<!-- Observation-row states added after views.css hit its ceiling (static/obs.css) — a fifth
-     file for rail.css's reason. Loaded after views.css, so a state rule wins a tie. -->
-<link rel="stylesheet" href="/static/obs.css">
-<!-- The attention block above a run's narrative (static/attention.css, D289) — a sixth file for
-     rail.css's reason; views.css was at its ceiling when the block was built. -->
-<link rel="stylesheet" href="/static/attention.css">
-<!-- The Messages page's hook-activity panel (static/hookact.css) — a SEVENTH file, same reason:
-     base.css and views.css are both frozen at their ratchet ceilings. Loaded last, so a panel
-     rule wins a specificity tie. -->
-<link rel="stylesheet" href="/static/hookact.css">
-<!-- The new-conversation screen's playbook cards (static/playbook.css, D307) — an EIGHTH file
-     for rail.css's reason; views.css was at its ceiling when the cards were built. Loaded
-     last, so a card rule wins a specificity tie. -->
-<link rel="stylesheet" href="/static/playbook.css">
-<link rel="stylesheet" href="/static/playbook-setup.css">  <!-- the setup panel: playbook.css is at the bar -->
-<!-- The conversation rail's background-task rows (static/bgtasks.css, D308) — a NINTH file,
-     same reason: base.css and views.css are both frozen at their ratchet ceilings. Loaded
-     after views.css, whose .bg-task rules it extends. -->
-<link rel="stylesheet" href="/static/bgtasks.css">
-<!-- The Decisions page's settled receipts and quiet states (static/decisions.css) — a TENTH
-     file, same reason: base.css and views.css are both frozen at their ratchet ceilings. Loaded
-     after views.css, whose `.question-item` rules it narrows. -->
-<link rel="stylesheet" href="/static/decisions.css">
-<!-- The reply footer's ⑂ branch control and its fork dialog (static/branch.css, D306 pt 1+4) —
-     a TENTH file, same reason: base.css and views.css are both frozen at their ratchet
-     ceilings. Loaded after views.css, whose `.msg-meta` footer row it sits in. -->
-<link rel="stylesheet" href="/static/branch.css">
-<!-- The A2UI surface's components (static/a2ui.css, D310 step 3) — an ELEVENTH file, same
-     reason: base.css and views.css are both frozen at their ratchet ceilings. A2UI components
-     arrive as declarative JSON from an agent, so their LOOK is the host's to decide and lives
-     here in this console's own tokens. Loaded last, so an A2UI rule wins a specificity tie. -->
-<link rel="stylesheet" href="/static/a2ui.css">
-<!-- The conversation rail's goals card (static/goals.css, D258) — a TWELFTH file, same reason:
-     base.css and views.css are both frozen at their ratchet ceilings. Loaded last, so a card
-     rule wins a specificity tie. -->
-<link rel="stylesheet" href="/static/goals.css">
-<!-- The live artifact's sandboxed frame and its error card (static/live.css) — a THIRTEENTH
-     file, same reason: base.css and views.css are both frozen at their ratchet ceilings.
-     Loaded last, so a frame rule wins a specificity tie. -->
-<link rel="stylesheet" href="/static/live.css">
-<!-- The quiet layer: what each screen keeps out of sight, and the words that replace badges
-     (static/quiet.css). Its own file because base.css and views.css sit at their ceilings. -->
-<link rel="stylesheet" href="/static/quiet.css">
+<!-- One sheet per surface. ORDER IS THE CASCADE: base.css and views.css come first, and a later sheet
+     wins a tie of specificity against them. -->
+<link rel="stylesheet" href="/static/styles/fonts.css">
+<link rel="stylesheet" href="/static/styles/base.css">
+<link rel="stylesheet" href="/static/styles/views.css">
+<link rel="stylesheet" href="/static/styles/rail.css">
+<link rel="stylesheet" href="/static/styles/dev.css">
+<link rel="stylesheet" href="/static/styles/obs.css">
+<link rel="stylesheet" href="/static/styles/attention.css">
+<link rel="stylesheet" href="/static/styles/hookact.css">
+<link rel="stylesheet" href="/static/styles/playbook.css">
+<link rel="stylesheet" href="/static/styles/playbook-setup.css">
+<link rel="stylesheet" href="/static/styles/bgtasks.css">
+<link rel="stylesheet" href="/static/styles/decisions.css">
+<link rel="stylesheet" href="/static/styles/branch.css">
+<link rel="stylesheet" href="/static/styles/a2ui.css">
+<link rel="stylesheet" href="/static/styles/goals.css">
+<link rel="stylesheet" href="/static/styles/live.css">
+<link rel="stylesheet" href="/static/styles/quiet.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='none' stroke='%233fd8c2' stroke-width='8'/><circle cx='50' cy='16' r='9' fill='%233fd8c2'/></svg>">
-<!-- PWA install (home screen) — the prerequisite for Web Push on iOS Safari, which delivers
-     pushes only to a console installed to the home screen. See static/manifest.webmanifest. -->
+<!-- Installable: iOS Safari delivers Web Push only to a console on the home screen. -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#101419">
-<!-- Chrome deprecates the apple-only spelling and asks for the standard one beside it; the apple
-     one stays for iOS, whose status-bar style below depends on it. -->
+<!-- Both spellings: the standard one, and the apple one iOS's status-bar style depends on. -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="rsched">
 <link rel="apple-touch-icon" href="/static/icon.svg">
-<!-- The stored theme is applied BEFORE first paint. Deferring it to app.js would show a dark
-     console for a frame to somebody who chose light, which is the one thing a theme setting
-     must never do. Dark is the shipped default, so a browser that has never been told stays
-     exactly as it was. -->
+<!-- Applied BEFORE first paint: from app.js it would show a dark frame to somebody who chose light. -->
 <script>
   try {
     var t = localStorage.getItem("rsched_theme");
@@ -88,9 +45,8 @@
 </script>
 </head>
 <body>
-<!-- The rail: one chrome, and the destinations grouped by what they are FOR — PRODUCTION (Work,
-     Fleet: the routines doing their jobs and what they need from you), DEVELOPMENT (Develop: how
-     the system is changing and whether that helps), and the System itself. -->
+<!-- The rail, its destinations grouped by what they are FOR: production (the work and the routines
+     doing it), development (how the system changes and whether that helps), the system itself. -->
 <header class="topbar">
   <a class="brand" href="#/">
     <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true">
@@ -103,41 +59,26 @@
   </a>
   <nav id="nav" aria-label="sections">
     <a href="#/conversations" data-nav="conversations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg>Conversations</a>
-    <!-- An INBOX TRAY, not a question mark: Decisions and Help both drew a circled "?" with a
-         dot, and below 1180px the rail drops its labels — so the bottom bar offered two
-         identical glyphs and the one destination the palette calls SUMMONS was
-         indistinguishable from the documentation. -->
+    <!-- An inbox tray: the narrow rail drops the labels, so no two glyphs may look alike, and Help
+         has the question mark. -->
     <a href="#/questions" data-nav="questions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/><path d="M6.2 4.6 3 13.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4.5L17.8 4.6A2 2 0 0 0 15.9 3.3H8.1a2 2 0 0 0-1.9 1.3Z"/></svg>Decisions<span id="q-badge" class="badge" hidden></span></a>
     <a href="#/messages" data-nav="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>Messages</a>
     <span class="nav-group" aria-hidden="true"></span>
     <a href="#/routines" data-nav="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="15" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/></svg>Routines</a>
     <a href="#/browser" data-nav="browser" id="nav-browser" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6.2" cy="6.5" r=".8" fill="currentColor" stroke="none"/><circle cx="8.8" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg>Browser</a>
-    <!-- The agent desktops: one computer per routine, shown and taken over at #/desktops. Hidden
-         until the instance is pointed at a desktop service (desktop_broker_url +
-         desktop_view_url). A MONITOR on a stand, not the browser's window frame. -->
+    <!-- Hidden until this instance is pointed at a desktop service; Browser above, at a screen. -->
     <a href="#/desktops" data-nav="desktops" id="nav-desktops" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>Desktops</a>
-    <!-- DEVELOPMENT, apart from the production groups above (operator, 2026-10-08): whether the
-         system's changes helped (Changes), what it costs (Stats), and what routines are built
-         from (Library). Set apart by a hairline rule — structure, not urgency — in every layout:
-         above the group on the wide and narrow rails, beside it in the phone's bottom bar
-         (base.css, .nav-zone.dev). Its label is for screen readers; the rule says it to eyes.
-         The Changes glyph is two states joined both ways: a before and an after, compared. -->
+    <!-- DEVELOPMENT, set apart from production by a hairline rule in every layout (base.css
+         `.nav-zone.dev`): structure, not urgency. Its label is for screen readers. -->
     <div class="nav-zone dev" role="group" aria-labelledby="nav-dev-label">
       <span class="nav-group" id="nav-dev-label">Develop</span>
       <a href="#/changes" data-nav="changes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M6 8.4V13a4 4 0 0 0 4 4h5.6"/><path d="M18 15.6V11a4 4 0 0 0-4-4H8.4"/></svg>Changes</a>
-      <!-- The badge counts BLOCKS ONLY THE OPERATOR CAN CLEAR (F796) — a stale backup, due
-           fires dropped by a pause, a one-shot consumed unfired, a lane naming a member that
-           is not a routine. The blocked-work panel this page carries lists the fleet's whole
-           blocked list; these few rows are the ones no run, watcher or cooldown will clear, so
-           they ride the rail like the Decisions count: `.badge` is the summons colour, and
-           nothing merely alive wears one. -->
+      <!-- The badge counts the blocks ONLY THE OPERATOR can clear: `.badge` is the summons colour. -->
       <a href="#/stats" data-nav="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats<span id="blocked-badge" class="badge" hidden></span></a>
       <a href="#/library" data-nav="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13Z"/></svg>Library</a>
     </div>
     <span class="nav-group" aria-hidden="true"></span>
-    <!-- SLIDERS, not a gear: the cog was a 3.2px hub with eight straight spokes, and the rail
-         scales every nav glyph to 18px, at which the spokes lose their teeth and it reads as
-         a brightness icon. -->
+    <!-- Sliders: at rail size a gear reads as a brightness icon. -->
     <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17.5 7H20M4 12h2.5M11 12h9M4 17h7M15.5 17H20"/><circle cx="15" cy="7" r="2.1"/><circle cx="8.5" cy="12" r="2.1"/><circle cx="13" cy="17" r="2.1"/></svg>Settings</a>
     <a href="#/help" data-nav="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2A2.6 2.6 0 1 1 12 12.4v1.1"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></svg>Help</a>
   </nav>
@@ -145,34 +86,25 @@
 </header>
 
 <div class="workspace">
-  <!-- First-launch notice: the seeded self-improvement routines ship disabled (no hidden costs);
-       populated by app.js from /api/status.meta_routines, dismissible via localStorage. -->
+  <!-- Filled by app.js while every self-improvement routine is disabled; dismissible. -->
   <div id="meta-banner" class="notice-banner" hidden></div>
-  <!-- F696: the checkout moved under this process, so /static is newer than the Python
-       serving it. Not dismissible: a reload is the fix, and a dismissed warning about a
-       console that silently discards new form fields is the defect again. -->
+  <!-- The files served are newer than the daemon serving them. NOT dismissible: a reload is the fix,
+       and a console in that state can silently drop what a new form field sends. -->
   <div id="skew-banner" class="notice-banner" hidden></div>
-  <!-- Where you are inside the section the rail has highlighted, plus instance-wide full-text
-       search (searchbox.js): "/" or Ctrl-K focuses it from anywhere. -->
+  <!-- The breadcrumb and the search over the whole instance (components/chrome/search-box.js). -->
   <div class="workbar">
     <nav id="crumbs" class="crumbs" aria-label="breadcrumb"></nav>
     <div id="global-search" class="gsearch"></div>
   </div>
-  <!-- The watch ribbon: the last day and the next few hours, on every page. -->
   <main id="view"></main>
 </div>
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<!-- The bottom-right DOCKS, in ONE column (base.css, #docks): the column is what is fixed to the
-     viewport, and the docks are its children, so opening any of them pushes the others up instead
-     of lying on them. Siblings of the workspace, so navigation never re-creates them — a dock's
-     frame keeps its VNC connection across page changes. Top to bottom:
-     - the agent desktop's read-only preview, hidden until a desktop service is configured and a
-       desktop is running (components/desktopdock.js);
-     - the shared browser's read-only preview, hidden until an instance publishes a screen
-       (config: browser_view_url; components/browserdock.js);
-     - the LLM task manager, mirroring what LLM work is in flight across the backend — it keeps
-       the corner your eye returns to (components/taskmanager.js). -->
+<!-- The bottom-right docks, in ONE column fixed to the viewport (base.css #docks), so opening one
+     pushes the others up instead of covering them. Outside the workspace, so navigation never
+     re-creates them: a dock's frame keeps its connection across pages. Top to bottom: the agent
+     desktop's and the shared browser's read-only previews (components/screens/), each hidden until
+     configured, and the LLM task manager (components/chrome/task-manager.js). -->
 <div id="docks">
   <div id="desktop-dock" class="screen-dock" hidden></div>
   <div id="browser-dock" class="screen-dock" hidden></div>

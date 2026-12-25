@@ -143,7 +143,7 @@ def test_a_disposition_on_your_own_reminder_is_refused(make_routine, scripted):
      "two different reaches"),
 ])
 def test_the_target_field_is_checked_inside_the_schema_retry_cycle(tmp_path, op, fragment):
-    from rsched.engine.actions.actions import validate_action
+    from rsched.engine.actions.validate import validate_action
     from rsched.permissions.grantpolicy import load_policy
 
     policy = load_policy(tmp_path, [], {"reminders": "global"})

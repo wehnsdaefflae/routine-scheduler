@@ -86,12 +86,12 @@ def test_an_action_outside_the_firing_routines_capabilities_never_dispatches(mon
     so a hook can never do what the routine it fires in may not. Proven by refusing a kind the
     loop's workflow does not allow, with `dispatch_action` monkeypatched to explode if reached.
     """
-    from rsched.engine.actions import actionroute
+    from rsched.engine.actions import route
 
     def _boom(*_a, **_k):
         raise AssertionError("dispatch_action must not be reached for a refused action")
 
-    monkeypatch.setattr(actionroute, "dispatch_action", _boom)
+    monkeypatch.setattr(route, "dispatch_action", _boom)
     loop = _Loop(allowed=("read_file",))          # no `util` in this workflow
     obs = perform_mod.perform(loop, {"say": "x", "kind": "util", "name": "websearch"},
                               point="turn-boundary", source="feature:degrade")
@@ -114,7 +114,7 @@ def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypa
     naming its point and author, and `executed_actions` incremented so a later model finish is
     grounded exactly as a slash command grounds one.
     """
-    from rsched.engine.actions import actionroute
+    from rsched.engine.actions import route
 
     seen = {}
 
@@ -122,7 +122,7 @@ def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypa
         seen["action"] = action
         return {"kind": "util", "exit_code": 0, "stdout": "ok"}
 
-    monkeypatch.setattr(actionroute, "dispatch_action", _ok)
+    monkeypatch.setattr(route, "dispatch_action", _ok)
     loop = _Loop()
     obs = perform_mod.perform(loop, {"say": "x", "kind": "util", "name": "websearch"},
                               point="post-action", source="rule:evidence-discipline")
@@ -140,12 +140,12 @@ def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):
     """`points.firing`'s rule 2 at the executing end: a hook layer live in every run must not be
     able to break one. The exception becomes the observation.
     """
-    from rsched.engine.actions import actionroute
+    from rsched.engine.actions import route
 
     def _raise(*_a, **_k):
         raise RuntimeError("the util exploded")
 
-    monkeypatch.setattr(actionroute, "dispatch_action", _raise)
+    monkeypatch.setattr(route, "dispatch_action", _raise)
     loop = _Loop()
     obs = perform_mod.perform(loop, {"say": "x", "kind": "util", "name": "websearch"},
                               point="turn-boundary", source="routine:x")
@@ -153,7 +153,7 @@ def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):
     assert loop.executed_actions == 0
 
 
-def test_perform_routes_through_actionroute_and_never_the_executor():
+def test_perform_routes_through_route_and_never_the_executor():
     """The trap `run_user_command`'s docstring carries, asserted on the source: `/util` once
     went straight to `executor.dispatch` and so skipped D39's secret-exposure gate, letting a
     DECLINED secret reach a util the chat ran. A hook is authored, not a decision about
@@ -163,13 +163,13 @@ def test_perform_routes_through_actionroute_and_never_the_executor():
     import inspect
 
     tree = ast.parse(inspect.getsource(perform_mod))
-    imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert any(m.endswith("actionroute") for m in imported), (
-        "perform must take the model's routing table")
+    froms = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
+    imported = {n.module or "" for n in froms} | {a.name for n in froms for a in n.names}
+    assert "route" in imported, "perform must take the model's routing table"
     assert not any("executor" in m for m in imported), (
         "perform imports the executor — that path skips D39's secret-exposure gate")
     called = {ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-    assert "dispatch_action" in called
+    assert "route.dispatch_action" in called
     assert not any("executor" in c for c in called)
 
 

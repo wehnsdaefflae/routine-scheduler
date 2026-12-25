@@ -49,7 +49,7 @@ sandboxed:
   `key` / `install-command` / `install` are `web/settings/machine_access.py`. The routine page's
   Machines card binds catalog machines to the routine (`routines/patch` PATCH `machines`).
   Conversations bind identically (D102): the conversation header mounts the same card
-  (`api_conversations` PATCH `machines`), and a running reply can ask in-flow with a
+  (`web/conversations/config.py` PATCH `machines`), and a running reply can ask in-flow with a
   `machine:<name>` access request — one click injects `RSCHED_MACHINES` from the next turn.
 
 ## Setting one up: the wizard
@@ -138,7 +138,7 @@ The model sees its bound machines in the prompt's CAPABILITIES section and acts 
 remote list                                     # the machines this routine can reach
 remote exec gpu-box --command "nvidia-smi"      # run and WAIT (short commands only)
 remote submit gpu-box --command "python train.py"   # DETACHED job → a job id
-remote status gpu-box --job <id>                # running | exit=<code> | nojob
+remote status gpu-box --job <id>                # done (+ exit) | running | queued | stopped | pending | nojob
 remote logs   gpu-box --job <id>                # stdout + stderr so far
 remote cancel gpu-box --job <id>                # terminate the job's process group
 remote queue  gpu-box                           # who is waiting, in the order they will run
@@ -160,7 +160,9 @@ commands. A multi-minute-to-hours GPU job belongs in `submit`: it starts a detac
 own session/process group, survivable, killable via `cancel`) and returns a job id. Then either
 poll `status`/`logs`, or pass `submit … --notify-webhook <the routine's own trigger URL>` so the
 remote job POSTs the routine on completion — the routine fires to collect the result, and no run
-sits polling for hours. (See [triggers](triggers.md) for the routine's webhook URL.)
+sits polling for hours. (See [triggers](triggers.md) for the routine's webhook URL.) `status` says
+`queued`, never `running`, for a job still waiting its turn on an exclusive machine, and a
+`stopped` job's `ran` says whether its command had started.
 
 **Three things about the shipped command line, each of which cost a run to learn:**
 
@@ -194,7 +196,7 @@ The order is **fair share** — round-robin across ROUTINES by each routine's ol
 FIFO within one routine. Three jobs from `funscript-trainer` and one from `voice-model-trainer`
 run `f1, v1, f2, f3`: the routine that asked once does not wait behind the routine that asked
 three times. That ordering is defined ONCE, as the `remote` util's `fair_share_order`, and the
-util ships that very function to the box by source; the box orders over the whole round — the
+util ships it to the box inside the queue script; the box orders over the whole round — the
 turns already spent as well as the ones still waiting — and the scheduler only reads the order
 back, never re-derives it, so the position a run is told is the order the machine will actually
 use.
@@ -265,13 +267,13 @@ setting on the routine page is adopted at the next turn and replaces a switch ma
   row's answer, and the machine lists on routine and conversation pages mark root logins
   **root**. The restricted `agent` user the wizard creates probes as unprivileged.
 - **The key follows the check.** While the check is not `off`, a root machine's private key
-  reaches only a DIRECT `remote` util call (`engine/exec_env._machine_env`); a script, or another
+  reaches only a DIRECT `remote` util call (`engine/actions/exec_env._machine_env`); a script, or another
   util whose `calls:` names `remote`, receives the machine's metadata but not its key, since the
   commands it would send are ones the check never sees.
 
 The pieces: `rsched/permissions/rootmodes.py` (the modes and the warning's options), `rsched/machines/privilege.py`
 (the probe, the record, `is_root`), `engine/asks/rootcheck.py` (the gate, called by
-`actionroute.dispatch_checked` for every action the run takes — a `background: true` call on
+`route.dispatch_checked` for every action the run takes — a `background: true` call on
 its starting turn — while an operator's slash command goes unchecked). Settings patterns do not
 govern `root_check`: like action chaining it is the operator's own switch. Like the queue it
 guards what runs send: a person on the box is not checked, and a `share` mounted from a root

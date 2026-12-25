@@ -143,7 +143,7 @@ def test_a_rows_address_names_the_run_the_mount_gave_it(ui, ui_page):
     """The address is only as good as what the MOUNT passes, and nothing else tests that."""
     _seed(ui, ui_page)
     got = ui_page.evaluate("""async () => {
-      const {rowAddress} = await import('/static/components/row-tools.js');
+      const {rowAddress} = await import('/static/components/transcript/row-tools.js');
       const ev = {turn: 7}, a = {kind: 'util', name: 'fs-ops'};
       return {full: rowAddress(ev, a, {runId: 'uir:20261112-090000', slug: 'uir', sub: 2}),
               bare: rowAddress(ev, a, {slug: 'uir'})};
@@ -168,7 +168,7 @@ def test_the_bug_control_is_absent_where_no_routine_owns_the_rows(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     count = ui_page.evaluate("""async () => {
-      const {createTranscript} = await import('/static/components/transcript.js');
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
       const box = document.createElement('div'); box.id = 'noslug'; document.body.append(box);
       const t = createTranscript(box, { isLive: () => true });
       t.add({type:'assistant_action', turn:1, payload:{kind:'util', name:'x', say:'hi'}});

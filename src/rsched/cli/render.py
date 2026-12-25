@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from rsched.engine.actions.actionschema import BRIEF_FIELD
+from rsched.core.actionkinds import BRIEF_FIELD
 from rsched.engine.children import child
 from rsched.engine.finish import recipeproposal
 
@@ -169,7 +169,7 @@ def _refusal(p: dict) -> str:
 
 def accounting_line(p: dict) -> str:
     """A `stopping_update` in the words the console's transcript uses for it
-    (`static/components/obs-accounting.js`).
+    (`static/components/transcript/obs-accounting.js`).
     """
     if p.get("goal_reached"):
         return ("the finish line is reached: scheduling stops; a Decisions card asks to "

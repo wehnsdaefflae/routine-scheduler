@@ -8,7 +8,7 @@ deleted or moved away.
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.files.read import do_read_file
 
@@ -213,3 +213,14 @@ def test_a_listing_or_a_size_read_grounds_destruction(make_routine, tmp_path):
     refusal = do_read_file({"path": str(loose)}, ctx)
     assert refusal["error"].startswith("binary file (64 bytes)") and refusal["size"] == 64
     assert do_delete({"path": str(loose)}, ctx)["removed"] is True
+
+
+def test_a_stray_paths_field_is_named_as_stray_and_not_as_a_memory_access():
+    """Only `read_file` and `view_image` HAVE `paths`. On any other file kind it is a foreign field,
+    so the retry names it once, as stray, rather than refusing an access the action never makes."""
+    problems = validate_action({"say": "s", "kind": "delete", "paths": [".memory/x"]})
+    assert not any(".memory/" in p for p in problems), problems
+    assert any("fields ['paths'] do not belong to kind=delete" in p for p in problems), problems
+    for kind in ("read_file", "view_image"):
+        refused = validate_action({"say": "s", "kind": kind, "paths": ["a", "./.memory/x"]})
+        assert any(".memory/" in p for p in refused), (kind, refused)

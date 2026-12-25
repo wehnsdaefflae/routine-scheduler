@@ -48,7 +48,7 @@ class ServerConfig(ConfigModel):
     # The human/web credential: everything.
     token: BlankableStr = ""
     # The second bearer tier, injected into util subprocesses as RSCHED_API_TOKEN: read-only
-    # against the API plus an explicit non-config allowlist (web/app.py), so no run rewrites
+    # against the API plus an explicit non-config allowlist (web/auth.py), so no run rewrites
     # routine config over HTTP. Empty = the tier is off and the engine injects nothing.
     routine_token: BlankableStr = ""
     routines_home: HomePath = Field(default_factory=lambda: expand("~/routines"))

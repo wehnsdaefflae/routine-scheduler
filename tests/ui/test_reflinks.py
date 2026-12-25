@@ -1,4 +1,4 @@
-"""reflinks.js turns every item id in maintenance prose into a link — however many digits."""
+"""ref-links.js turns every item id in maintenance prose into a link — however many digits."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 def test_an_item_id_past_four_digits_still_links(ui, ui_page):
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    out = ui_page.evaluate("""() => import('/static/components/reflinks.js').then((m) => {
+    out = ui_page.evaluate("""() => import('/static/components/ui/ref-links.js').then((m) => {
         const box = document.createElement('div');
         box.textContent = 'see R10423, F7 and D123456 — not X99';
         m.linkifyRefs(box);
@@ -27,7 +27,7 @@ def test_the_report_only_pass_links_r_ids_and_leaves_d_and_f_as_text(ui, ui_page
     report ids only, and every other token comes out of it byte for byte."""
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    out = ui_page.evaluate("""() => import('/static/components/reflinks.js').then((m) => {
+    out = ui_page.evaluate("""() => import('/static/components/ui/ref-links.js').then((m) => {
         const box = document.createElement('div');
         box.textContent = 'R4232 folds D14 and F63 — see R7 too';
         m.linkifyReportRefs(box);
@@ -45,7 +45,7 @@ def test_a_reference_says_what_the_thing_is_not_only_its_id(ui, ui_page):
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
     out = ui_page.evaluate("""() => Promise.all([
-        import('/static/components/reflinks.js'), import('/static/ref-titles.js'),
+        import('/static/components/ui/ref-links.js'), import('/static/data/ref-titles.js'),
     ]).then(([links, store]) => {
         store.__seed({ R4242: 'the Decisions page is an inbox sorted by urgency',
                        F99: 'x'.repeat(200) });

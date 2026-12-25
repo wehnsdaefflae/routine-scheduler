@@ -107,14 +107,14 @@ def test_fs_list_requires_bearer(api_client):
 
 
 def test_fs_list_truncates_at_max_entries(api_client, monkeypatch):
-    from rsched.web.system import api_fs
+    from rsched.web.system import fs
 
     c, tmp = api_client
     base = tmp / "many"
     base.mkdir()
     for n in range(5):
         (base / f"f{n}.txt").write_text("x", encoding="utf-8")
-    monkeypatch.setattr(api_fs, "MAX_ENTRIES", 3)
+    monkeypatch.setattr(fs, "MAX_ENTRIES", 3)
     data = c.get(f"/api/fs/list?path={base}").json()
     assert data["truncated"] is True
     assert len(data["entries"]) == 3

@@ -5,7 +5,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 BARE = re.compile(r"\b(?:localStorage|sessionStorage)\s*\.")
-ALLOWED = {STATIC / "util.js"}
+ALLOWED = {STATIC / "lib" / "util.js"}
 
 
 def _code(src: str) -> str:
@@ -19,5 +19,5 @@ def test_no_bare_web_storage_call():
                  for p in sorted(STATIC.rglob("*.js")) if p not in ALLOWED
                  for n, line in enumerate(_code(p.read_text(encoding="utf-8")).splitlines(), 1)
                  if BARE.search(line)]
-    assert not offenders, ("use storage / session from static/util.js (they survive a browser "
+    assert not offenders, ("use storage / session from static/lib/util.js (they survive a browser "
                            "that refuses site data):\n" + "\n".join(offenders))

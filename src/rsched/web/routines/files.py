@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from rsched.core.paths import resolve_rel
 from rsched.execution import scripts
 from rsched.settings import pending_edits
-from rsched.web.files import artifacts
+from rsched.web.files import artifacts, containment
 
 from .busy import queue_or_apply
 from .lookup import routine_info, server_of
@@ -59,13 +59,13 @@ def get_attachment(request: Request, slug: str, path: str) -> Response:
 
 @router.get("/routines/{slug}/file")
 def get_routine_file(request: Request, slug: str, path: str) -> dict:
-    """One file under the routine dir as text. Opened through `artifacts.open_within`, so the
+    """One file under the routine dir as text. Opened through `containment.open_within`, so the
     containment is proven on the file actually read: this route answers the routine token, and a
     util racing a symlink into its own dir must not get the console to read past its jail.
     """
     info = routine_info(request, slug)
     try:
-        fd = artifacts.open_within(resolve_rel(info.cfg.dir, path), [info.cfg.dir])
+        fd = containment.open_within(resolve_rel(info.cfg.dir, path), [info.cfg.dir])
     except OSError as exc:              # outside the dir, missing, or not a regular file
         raise HTTPException(404, str(exc)) from exc
     with os.fdopen(fd, encoding="utf-8") as fh:

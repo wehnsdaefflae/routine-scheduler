@@ -27,7 +27,8 @@ A run that went as planned is not a routine that works. Done-when lines met, a g
 - **A complaint about results is about results.** "Do you even…", "zero wins", "you need to get
   better" ask what you produced. Answer with the numbers and change what produces them — more
   or better sources, sharper targeting, a send path that works — never with another self-check.
-  When the design cannot get there, say so and report it to routine-improver as `OUTCOME:`.
+  When the design cannot get there, say so and report it, titled `OUTCOME:`, to the routine
+  that improves routines.
 - **Spend what the outcome is worth.** The budget is a runaway backstop, never a target: a run
   whose work is done finishes, and turns left over are not a defect. The cost that matters is
   cost per outcome.

@@ -9,7 +9,7 @@ PNG_HEX = ("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
 #: observation's own <details> (obsBody collapses every result). `fileUrl` is the console's
 #: generic per-conversation file route, which the page stubs.
 _FIXTURE = """async ([payload]) => {
-  const {createTranscript} = await import('/static/components/transcript.js');
+  const {createTranscript} = await import('/static/components/transcript/transcript.js');
   const box = document.createElement('div'); box.id = 'vitx'; document.body.append(box);
   const t = createTranscript(box, {
     isLive: () => true,

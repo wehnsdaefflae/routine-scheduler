@@ -3,7 +3,7 @@ run, and what the whole stream holds and whose it is (`readmodels/hook_activity`
 
 One route, because they are one panel and one fold of one file. Operator-only: the deliveries
 carry the first line of everything typed into every run on the instance, which
-`app.ROUTINE_TOKEN_DENIED_READS` keeps out of a run's reach.
+`auth.ROUTINE_TOKEN_DENIED_READS` keeps out of a run's reach.
 """
 
 from __future__ import annotations

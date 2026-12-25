@@ -1,43 +1,32 @@
 """ACTION CHAINING — every action one reply wrote, run in order inside ONE turn.
 
-- **Order.** The actions `replyactions.reply_actions` returns run in the order written.
-- **Return.** Nothing is re-posted to the model between elements; every observation is read
-  together at the start of the next turn.
-- **`&&`.** The chain stops at the first element that FAILS; everything after it is named back
-  unexecuted in the stopping element's observation (`replyactions.unexecuted_note`), so a
-  resumed leg replays the same words.
-- **One turn.** `ctx.turn` advances once per reply, but every ELEMENT gets its own
-  `assistant_action` event, observation and message pair, so the transcript keeps action-level
-  granularity (`endpoints/anthropic_messages.native_turns` reads one action per message).
-
-What a chain must not quietly undo:
-
-1. *The permission model.* Every later element goes through the SAME checks as the first
-   (`models/judge.judge`); a refused element stops the chain instead of running.
-2. *The write-grounding gate.* A read EARLIER IN THE SAME CHAIN has not been seen by the model,
-   so it must not ground a later element's overwrite/delete; the chain's paths are held back
-   until it ends (`_hold_grounding`).
-3. *The false-claim shape.* A `finish` or `do_nothing` written after another action was composed
-   before that result existed, so neither may be a later element.
-
-OFF when `routine.yaml` says `chain_actions: false`: element 0 runs, the rest are reported
-unexecuted.
+Nothing is re-posted to the model between elements, and the chain stops at the first element
+that FAILS (`&&`): what did not run is named back in the stopping element's observation. Each
+element keeps its own `assistant_action` event, observation and message pair. A chain must not
+undo the permission model (`_next_unfit`), the write-grounding gate (`_hold_grounding`) or the
+rule that a claim is a reply's first action (`CLAIM_KINDS`). `chain_actions: false` turns it off.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from rsched.core.actionkinds import ALWAYS_KINDS
 from rsched.engine.loop import hold, repetition
+from rsched.engine.models.judge import judge
 from rsched.engine.observations import outcome
 
-from .actions import ALWAYS_KINDS
 from .replyactions import unexecuted_row
+
+if TYPE_CHECKING:
+    from rsched.engine.loop.loop import EngineLoop
 
 #: How many actions of one reply the engine will run — a backstop, not the dial
 #: (`chain_actions` is). The rest come back unexecuted and the run re-emits what it still wants.
 MAX_CHAIN = 8
 
 #: Kinds that may only be a reply's FIRST action: each makes a CLAIM about the world, which a
-#: later element would compose before the earlier results existed.
+#: later element would compose before the earlier results existed — the false-claim shape.
 CLAIM_KINDS = frozenset({"finish", "do_nothing"})
 
 #: Why the engine ran one action, for the two replies it never chains at all.
@@ -56,7 +45,7 @@ RESERVED_REFUSAL = ("the reserved finish turn executes nothing but `finish` (or 
                     + ") — the budget is spent")
 
 
-def configure(loop) -> None:
+def configure(loop: EngineLoop) -> None:
     """The chain's own per-run state, set once before the first turn (`construct.configure`)."""
     loop.unexecuted = []       # this reply's actions that did NOT run (replyactions)
     loop.chain_queue = []      # …and the ones still to run in this turn, in order
@@ -65,7 +54,7 @@ def configure(loop) -> None:
     loop.chain_opening = None  # seen_paths as the turn opened, while a chain holds it back
 
 
-def enabled(loop) -> bool:
+def enabled(loop: EngineLoop) -> bool:
     """Is chaining on for this run? The routine's own switch, defaulting ON.
 
     A missing key reads as ON; nothing writes the field but a user turning it off.
@@ -73,7 +62,7 @@ def enabled(loop) -> bool:
     return bool(getattr(loop.ctx.routine, "chain_actions", True))
 
 
-def take_turn(loop, action: dict, streak: int) -> str | None:
+def take_turn(loop: EngineLoop, action: dict, streak: int) -> str | None:
     """Run this reply's actions and return the run's outcome, or None to take another turn.
 
     The whole of what one landed turn DOES: the finish branch, the reserved-turn refusal, the
@@ -103,18 +92,16 @@ def take_turn(loop, action: dict, streak: int) -> str | None:
     return None
 
 
-def grant_retry_credit(loop, obs: dict) -> bool:
-    """A util's own USAGE REFUSAL does not cost the run a turn: grant the free retry (D340).
+def grant_retry_credit(loop: EngineLoop, obs: dict) -> bool:
+    """A util's own USAGE REFUSAL does not cost the run a turn: grant the free retry.
 
     The tool rejected the call and handed back its usage block, so the run already knows the
-    correct spelling — and under the old accounting it paid a full turn to say it. The operator
-    ruled: *"the engine hands the usage block back and lets the run retry once inside the same
-    turn"*. So the refusal lands at turn N and the credit makes the NEXT landing turn N too,
-    which is the shape `_land(chained=True)` already has for a chained element.
+    correct spelling. The refusal lands at turn N and the credit makes the NEXT landing turn N
+    too — the shape `_land(chained=True)` has for a chained element.
 
     ONE credit per refusal, never cumulative: a second refusal grants its own, and anything
     else the run does spends it. A run cannot buy turns by calling a util wrongly on purpose —
-    the worst case is one free turn per refusal, which is the tax the ruling removes.
+    the worst case is one free turn per refusal.
     """
     if not outcome.is_usage_refusal(loop.ctx, obs):
         return False
@@ -122,7 +109,7 @@ def grant_retry_credit(loop, obs: dict) -> bool:
     return True
 
 
-def spend_retry_credit(loop) -> bool:
+def spend_retry_credit(loop: EngineLoop) -> bool:
     """Is THIS landing the free retry a usage refusal paid for? Spends the credit if so.
 
     Asked by `loop._land` for every action that is not already a chained element, so the
@@ -135,14 +122,14 @@ def spend_retry_credit(loop) -> bool:
     return True
 
 
-def stop_fields(loop, obs: dict) -> dict:
+def stop_fields(loop: EngineLoop, obs: dict) -> dict:
     """The fields naming what did NOT run, for the observation being assembled right now.
 
     Asked by `loop._observe` once per executed action — where the `&&` decision is made and
     recorded. Returns `{}` while the chain goes on, `not_executed` rows + `chain_stopped` for a
     reply never chained (dial off, a finish, the reserved turn) or a chain that STOPS here.
 
-    Also where a usage refusal's free retry is granted (D340): this is the one seam every
+    Also where a usage refusal's free retry is granted: this is the one seam every
     executed action's observation passes through, so the credit is decided exactly once per
     action without `loop._observe` having to ask a second question.
     """
@@ -164,7 +151,7 @@ def stop_fields(loop, obs: dict) -> dict:
             "chain_stopped": reason}
 
 
-def _stop_reason(loop, obs: dict) -> str | None:
+def _stop_reason(loop: EngineLoop, obs: dict) -> str | None:
     """Why the chain stops after the action whose result is `obs`, or None to run the next one.
 
     `&&` first (a failed or held action), then the ends nothing may run past, then the next
@@ -189,15 +176,14 @@ def _stop_reason(loop, obs: dict) -> str | None:
     return _next_unfit(loop)
 
 
-def _next_unfit(loop) -> str | None:
+def _next_unfit(loop: EngineLoop) -> str | None:
     """Why the NEXT queued element may not run, or None — and, when it may, the repaired
     version of it is put back in the queue so what runs is what the checks passed.
 
-    A refused element is not retried — a schema retry would re-run the actions before it — and
-    the reason lets the run re-emit it correctly.
+    Every later element goes through the SAME checks as the first (`models/judge.judge`). A
+    refused one is not retried — a schema retry would re-run the actions before it — and the
+    reason lets the run re-emit it correctly.
     """
-    from rsched.engine.models.judge import judge
-
     nxt = loop.chain_queue[0]
     if nxt.get("kind") in CLAIM_KINDS:
         return (f"a `{nxt['kind']}` only runs as a reply's FIRST action: written after another "
@@ -210,8 +196,10 @@ def _next_unfit(loop) -> str | None:
     return None
 
 
-def _hold_grounding(loop) -> None:
-    """Keep what THIS chain has read out of the write-grounding set until the chain ends.
+def _hold_grounding(loop: EngineLoop) -> None:
+    """Keep what THIS chain has read out of the write-grounding set until the chain ends: the
+    model has not seen a read made earlier in the same chain, so it must not ground a later
+    element's overwrite or delete.
 
     The set as the TURN opened is put back before each further element; what the chain saw is
     accumulated and handed back by `_release_grounding` for the next turn.
@@ -223,7 +211,7 @@ def _hold_grounding(loop) -> None:
     ctx.seen_paths = set(loop.chain_opening)
 
 
-def _release_grounding(loop) -> None:
+def _release_grounding(loop: EngineLoop) -> None:
     """Give back everything the chain saw, once the whole reply has run."""
     if loop.chain_opening is not None:
         loop.ctx.seen_paths = set(loop.chain_opening) | loop.chain_seen | loop.ctx.seen_paths
@@ -231,7 +219,7 @@ def _release_grounding(loop) -> None:
         loop.chain_seen = set()
 
 
-def _refuse_on_reserved_turn(loop, action: dict) -> None:
+def _refuse_on_reserved_turn(loop: EngineLoop, action: dict) -> None:
     """Record a non-finish emitted on the reserved finish turn — and do NOT run it.
 
     Keeps the "engine executes nothing else" promise on providers without constrained decoding;

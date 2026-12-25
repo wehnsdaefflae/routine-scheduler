@@ -21,7 +21,7 @@ def _selects(rules: str, selector: str) -> bool:
 
 
 def test_conversations_mounts_run_rails():
-    src = (STATIC / "views" / "conversations.js").read_text(encoding="utf-8")
+    src = (STATIC / "views" / "conversations" / "page.js").read_text(encoding="utf-8")
     assert 'class: "run-rail left"' in src, "conversation list must ride a left run-rail"
     assert 'class: "run-rail"' in src, "state/tasks/artifacts must ride the right run-rail"
     for gone in ("conv-layout", "pane-handle", "pane-fold", "pane-rail",
@@ -32,13 +32,13 @@ def test_conversations_mounts_run_rails():
 def test_dom_order_list_chat_artifacts():
     """List left of the chat, artifacts right of it — in stacked mode the list lands
     above the chat and the artifacts below, in grid mode the columns fall out naturally."""
-    src = (STATIC / "views" / "conversations.js").read_text(encoding="utf-8")
+    src = (STATIC / "views" / "conversations" / "page.js").read_text(encoding="utf-8")
     assert "view.append(sideRail, main, artRail)" in src, \
         "rail DOM order must be list, chat, artifacts"
 
 
 def test_css_styles_both_rail_positions():
-    rules = _rules((STATIC / "views.css").read_text(encoding="utf-8"))
+    rules = _rules((STATIC / "styles" / "views.css").read_text(encoding="utf-8"))
     assert ".run-rail {" in rules
     assert _selects(rules, ".run-rail.left"), \
         "the left rail variant must be styled (fixed left margin)"
@@ -50,10 +50,10 @@ def test_the_run_views_routine_list_is_a_menu_not_a_column():
     """F619's routine list beside a run is the OTHER RUNS menu in the run's head, so the
     transcript keeps the page's width: no left run-rail is mounted for a run, and rail.css
     carries no left grid column for the run view."""
-    src = (STATIC / "components" / "routine-rail.js").read_text(encoding="utf-8")
+    src = (STATIC / "views" / "run" / "routine-rail.js").read_text(encoding="utf-8")
     assert "moreMenu(" in src and '"Other runs"' in src, "the routine list rides a menu"
     assert "run-rail left" not in src, "the run page mounts no left rail"
-    rules = _rules((STATIC / "rail.css").read_text(encoding="utf-8"))
+    rules = _rules((STATIC / "styles" / "rail.css").read_text(encoding="utf-8"))
     assert ".run-view:has(> .run-rail.left)" not in rules, "no left column is left behind"
 
 
@@ -61,7 +61,7 @@ def test_rails_persist_at_mid_widths():
     """User order 2026-07-16: the rails must REMAIN beside the chat below the fixed-margin
     width too — a sticky three-column grid regime, with the view freed from the reading column.
     """
-    css = (STATIC / "views.css").read_text(encoding="utf-8")
+    css = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
     blocks = [css[m.end():].split("@media", 1)[0] for m in MID_QUERY_RE.finditer(css)]
     block = next((b for b in blocks if "main:has(.conv-view)" in b), "")
     assert block, "shared rail grid regime missing"

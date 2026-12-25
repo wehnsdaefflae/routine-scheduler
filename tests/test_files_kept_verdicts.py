@@ -12,8 +12,8 @@ import yaml
 
 from rsched.core import memo, netmounts
 from rsched.runs.fileactivity import file_activity
-from rsched.web.files import fileverdicts, servable
-from rsched.web.files.filechecks import FileChecks
+from rsched.web.files import card, servable
+from rsched.web.files.card import FileChecks
 from run_builders import mk_run
 
 TS = "20261121-120000"
@@ -194,7 +194,7 @@ def test_a_warm_file_activity_copies_nothing(make_routine, monkeypatch):
 @pytest.fixture
 def kept():
     checks = FileChecks(workers=2)
-    keeper = fileverdicts.KeptVerdicts(checks)
+    keeper = card.KeptVerdicts(checks)
     try:
         yield keeper
     finally:
@@ -230,12 +230,12 @@ def test_a_verdict_ages_out_to_unknown_and_is_refreshed_before_that(kept, monkey
     kept.refresh(tmp_path, rows, lambda: (tmp_path,))
     _wait(kept, tmp_path)
     assert kept.current(tmp_path, rows) == ([True], False)
-    start = fileverdicts.monotonic()
-    monkeypatch.setattr(fileverdicts, "monotonic",
-                        lambda: start + fileverdicts.REFRESH_AFTER_S + 1)
+    start = card.monotonic()
+    monkeypatch.setattr(card, "monotonic",
+                        lambda: start + card.REFRESH_AFTER_S + 1)
     assert kept.current(tmp_path, rows) == ([True], True)    # still served, refresh due
-    monkeypatch.setattr(fileverdicts, "monotonic",
-                        lambda: start + fileverdicts.VERDICT_MAX_AGE_S + 1)
+    monkeypatch.setattr(card, "monotonic",
+                        lambda: start + card.VERDICT_MAX_AGE_S + 1)
     assert kept.current(tmp_path, rows) == ([None], True)    # too old: unknown, not last answer
 
 
@@ -247,4 +247,4 @@ def test_the_bases_are_part_of_a_rows_identity(kept, monkeypatch, tmp_path):
 
 
 def test_the_age_bound_outlasts_several_refreshes():
-    assert fileverdicts.VERDICT_MAX_AGE_S >= 3 * fileverdicts.REFRESH_AFTER_S
+    assert card.VERDICT_MAX_AGE_S >= 3 * card.REFRESH_AFTER_S

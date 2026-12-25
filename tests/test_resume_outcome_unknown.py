@@ -43,10 +43,10 @@ def _checks_then_finishes() -> list[dict]:
 
 def _interrupted(d, server, scripted, monkeypatch, action: dict):
     """Leg one: `action` lands, the process dies before its observation is written."""
-    import rsched.engine.actions.actionroute as actionroute_mod
+    import rsched.engine.actions.route as route_mod
 
     scripted([action, finish()])
-    monkeypatch.setattr(actionroute_mod, "dispatch_action", _die)
+    monkeypatch.setattr(route_mod, "dispatch_action", _die)
     with pytest.raises(KeyboardInterrupt):
         run_routine(d, server, run_ts=TS)
     monkeypatch.undo()

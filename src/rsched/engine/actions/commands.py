@@ -1,28 +1,23 @@
 """User slash commands — the chat's way to run the SAME effect actions the model can.
 
-A command is one line, `/<kind> …` (the composer autocompletes them; its help panel
-documents them). Parsing produces an ordinary action dict that then rides the model
-action's exact path — schema validate → validate_action (workflow tools ∩ capabilities)
-→ actionroute.dispatch_action — at a turn boundary, WITHOUT costing a model turn (see
-feeds.run_user_command). Loop-control kinds (spawn/subtask/wait/ask_user/finish/…)
-are deliberately NOT commands: they steer the model's run; ask the assistant instead.
-
-Grammar per kind (quotes via shlex where tokenized; <content…> tails are verbatim):
-  /util <name> [arg …]                          args exactly as `gu <name>` takes them
-  /read_file <path> [path …]
-  /view_image <path> [what to look for…]
-  /write_file <path> <content…>
-  /edit_file <path> anchor="…" replacement="…"
-  /memory_read <name>
-  /memory_write <name> about="…" <content…>
+A command is one line, `/<kind> …`; `COMMAND_HELP` is the grammar. Parsing produces an ordinary
+action dict that rides the model action's exact path — schema, `validate_action`, then
+`route.dispatch_action` — at a turn boundary, WITHOUT costing a model turn
+(`feeds.run_user_command`). Loop-control kinds (child, wait, ask_user, finish, …) are
+deliberately NOT commands: they steer the model's run. Quotes follow shlex where a command is
+tokenized; a `<content…>` tail is verbatim.
 """
 
 from __future__ import annotations
 
 import re
 import shlex
+from typing import TYPE_CHECKING
 
 from . import retiredkinds
+
+if TYPE_CHECKING:
+    from rsched.permissions.grantpolicy import GrantPolicy
 
 
 class CommandError(ValueError):
@@ -49,6 +44,8 @@ COMMAND_HELP = (
     ("memory_write", '/memory_write <name> about="…" <content…>',
      "write a persistent memory note (`about` becomes its index line)"),
 )
+#: kind → its usage line, the one a malformed command is answered with.
+_USAGE = {kind: usage for kind, usage, _summary in COMMAND_HELP}
 
 
 def _split(tail: str, usage: str) -> list[str]:
@@ -62,19 +59,19 @@ def _split(tail: str, usage: str) -> list[str]:
 
 
 def _util(tail: str) -> dict:
-    tokens = _split(tail, "/util <name> [arg …]")
+    tokens = _split(tail, _USAGE["util"])
     return {"name": tokens[0], "args": tokens[1:]}
 
 
 def _read_file(tail: str) -> dict:
-    tokens = _split(tail, "/read_file <path> [path …]")
+    tokens = _split(tail, _USAGE["read_file"])
     return {"path": tokens[0]} if len(tokens) == 1 else {"paths": tokens}
 
 
 def _view_image(tail: str) -> dict:
     parts = tail.split(maxsplit=1)
     if not parts:
-        raise CommandError("usage: /view_image <path> [what to look for…]")
+        raise CommandError(f"usage: {_USAGE['view_image']}")
     out = {"path": parts[0]}
     if len(parts) > 1:
         out["prompt"] = parts[1]
@@ -84,12 +81,12 @@ def _view_image(tail: str) -> dict:
 def _write_file(tail: str) -> dict:
     parts = tail.split(maxsplit=1)
     if len(parts) < 2:
-        raise CommandError("usage: /write_file <path> <content…>")
+        raise CommandError(f"usage: {_USAGE['write_file']}")
     return {"path": parts[0], "content": parts[1]}
 
 
 def _edit_file(tail: str) -> dict:
-    usage = '/edit_file <path> anchor="…" replacement="…"'
+    usage = _USAGE["edit_file"]
     tokens = _split(tail, usage)
     pairs = dict(t.split("=", 1) for t in tokens[1:] if "=" in t)
     if "anchor" not in pairs or "replacement" not in pairs:
@@ -98,7 +95,7 @@ def _edit_file(tail: str) -> dict:
 
 
 def _memory_read(tail: str) -> dict:
-    tokens = _split(tail, "/memory_read <name>")
+    tokens = _split(tail, _USAGE["memory_read"])
     return {"name": tokens[0]}
 
 
@@ -106,7 +103,7 @@ _ABOUT = re.compile(r"""\babout=(?:"([^"]*)"|'([^']*)')\s*""")
 
 
 def _memory_write(tail: str) -> dict:
-    usage = '/memory_write <name> about="…" <content…>'
+    usage = _USAGE["memory_write"]
     parts = tail.split(maxsplit=1)
     if len(parts) < 2:
         raise CommandError(f"usage: {usage}")
@@ -142,7 +139,7 @@ def parse_command(text: str) -> dict:
     kind = head.strip().lower()
     parser = _PARSERS.get(kind)
     if parser is None:
-        known = ", ".join(f"/{k}" for k, _u, _s in COMMAND_HELP)
+        known = ", ".join(f"/{k}" for k in _USAGE)
         if kind in retiredkinds.RETIRED:
             # A command whose KIND was retired: say where the capability went, not merely
             # that the word is unknown. `/util` takes what the util itself takes.
@@ -158,7 +155,7 @@ def parse_command(text: str) -> dict:
     return {"say": f"user command: /{kind}", "kind": kind, **parser(tail.strip())}
 
 
-def command_catalog(policy, utils: list[dict]) -> dict:
+def command_catalog(policy: GrantPolicy | None, utils: list[dict]) -> dict:
     """The help/autocomplete payload: the command kinds this conversation's capability
     surface actually allows (the engine still enforces at execution) + the util catalog.
     """

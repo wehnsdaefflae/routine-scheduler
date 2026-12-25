@@ -2,15 +2,14 @@
 
 These WRITE THE SHARED LIBRARY, so each is a ladder of refusals with its own approval dial
 (`confirm` for utils, `rule_confirm` for rules — a rule revision lands on every holder at its
-next run). Every rung is its own teaching exit; the one rung they share, EDIT MODE's anchor
-patch, is one helper (`anchor_edit`, also used by `memory_write`'s edit mode) so a guard taught
-to one kind cannot be missing from another.
-
-There is deliberately no `remove_rule`: deleting a rule silently un-binds every holder with
-nothing to catch it, so a run reports it and the user deletes it.
+next run). Every rung is its own teaching exit; the one they share is EDIT MODE's anchor patch
+(`anchoredit.py`). There is deliberately no `remove_rule`: deleting a rule silently un-binds
+every holder with nothing to catch it, so a run reports it and the user deletes it.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from rsched.core.ids import is_slug
 from rsched.core.paths import resolve_rel
@@ -20,11 +19,21 @@ from rsched.engine.asks.replies import is_approval
 from rsched.engine.observations.truncation import truncate
 from rsched.execution import utils_stage
 from rsched.git import libgit
+from rsched.library import docs
+from rsched.library import rules as rules_mod
+from rsched.lint.documents import lint_rule_text
 from rsched.sandbox import sandbox
+from rsched.setup.library_impact import impact, impact_lines
 from rsched.utils import catalog, headercheck, library
 
+from .anchoredit import anchor_edit
 
-def recreate_denial(loop, action: dict) -> list[str]:
+if TYPE_CHECKING:
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+
+
+def recreate_denial(loop: EngineLoop, action: dict) -> list[str]:
     """The never-recreate rule, checked INSIDE the schema-retry cycle: a write_util for a
     slug the user deleted from the util library (per its git history) must not proceed
     silently. The unlock is the grant entity `recreate:<slug>` — allow-now opens it for THIS
@@ -36,7 +45,7 @@ def recreate_denial(loop, action: dict) -> list[str]:
     ctx = loop.ctx
     name = str(action.get("name") or "")
     if ctx.depth > 0 or not name or not is_slug(name):
-        return []   # subruns can't write utils at all — handle_write_util declines them
+        return []   # a child run cannot write utils at all — handle_write_util declines it
     home = ctx.server.libraries_home
     if library.exists(home, name) or not library.was_deleted(home, name):
         return []   # a revision, or a slug that never existed — no recreation involved
@@ -56,29 +65,11 @@ def recreate_denial(loop, action: dict) -> list[str]:
              f"summary.")]
 
 
-def anchor_edit(text: str, action: dict, *, current: str, verbatim_from: str,
-                 whole: str) -> tuple[str, str]:
-    """EDIT MODE's one rule for both library kinds: replace the action's verbatim `anchor` in
-    `text` — every occurrence with `all: true`. Returns `(patched, "")`, or `("", reason)`,
-    the teaching exit naming where to copy the anchor from.
-
-    An EMPTY anchor is refused before it is counted: "" occurs between every two characters.
+def handle_write_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:  # noqa: PLR0911 — gate ladder: every refusal is its own teaching exit
+    """Create or revise a GLOBAL UTIL: header gate, approval per the routine's `confirm` dial
+    (always asked when the revision widens the util's reach), then the selftest — the library
+    holds the text only on green.
     """
-    anchor = str(action.get("anchor") or "")
-    if not anchor:
-        return "", (f"pass either {whole} or a non-empty 'anchor' + 'replacement' (an "
-                    "in-place revision)")
-    count = text.count(anchor)
-    if count == 0:
-        return "", (f"anchor not found in {current} — copy it VERBATIM (whitespace included) "
-                    f"from {verbatim_from}")
-    if count > 1 and not action.get("all"):
-        return "", (f"anchor occurs {count}× in {current} — extend it until unique, or set "
-                    "all: true to replace every occurrence")
-    return text.replace(anchor, str(action.get("replacement") or "")), ""
-
-
-def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR0911 — gate ladder: every refusal is its own teaching exit
     ctx = loop.ctx
     name, raw_content = action["name"], action.get("content")
     if ctx.depth > 0:
@@ -94,7 +85,7 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     src_path = str(action.get("path") or "")
     edit_mode = raw_content is None and not src_path
     if edit_mode:
-        # Edit mode (D42-B): anchor-patch the EXISTING source engine-side, so a small fix
+        # Edit mode: anchor-patch the EXISTING source engine-side, so a small fix
         # never re-emits a big script through one reply. Same gate as a full rewrite.
         source = library.read_util(home, name)
         if source is None:
@@ -109,7 +100,7 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
         if problem:
             return {"kind": "write_util", "name": name, "edit_failed": True, "reason": problem}
     elif src_path:
-        # Content-from-file (F280): a file's EXACT bytes, read under the run's readable
+        # Content-from-file: a file's EXACT bytes, read under the run's readable
         # roots only; the SAME gate as inline content.
         try:
             content = resolve_rel(ctx.routine.dir, src_path,
@@ -158,7 +149,7 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
                     "answer": str(ask["answer"])[:200]}
         if str(ask["answer"]).strip().lower() == "approve this kind for the rest of this run":
             ctx.granted_now.add("approval:write_util")
-    # Selftest BEFORE the library holds the text (D161): tested under a throwaway slug,
+    # Selftest BEFORE the library holds the text: tested under a throwaway slug,
     # `utils/<name>` written only on green, so no `gu <name>` ever reaches an untested script.
     ok, output = utils_stage.write_selftested(
         home, name, content, policy=sandbox.base_policy(ctx.server),
@@ -172,19 +163,17 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     return {"kind": "write_util", "name": name, "created": creating, "selftest_ok": True}
 
 
-def _impact_note(ctx, kind: str, name: str, content: str | None) -> str:
+def _impact_note(ctx: RunContext, kind: str, name: str, content: str | None) -> str:
     """The blast radius, for the approval question. Advisory and best-effort — never a reason
     authoring fails.
     """
-    from rsched.setup.library_impact import impact, impact_lines
-
     try:
         return " " + " | ".join(impact_lines(impact(ctx.server, kind, name, content)))
     except (OSError, ValueError, AttributeError):
         return ""
 
 
-def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR0911 — gate ladder: every refusal is its own teaching exit
+def handle_write_rule(loop: EngineLoop, action: dict, poll_s: float) -> dict:  # noqa: PLR0911 — gate ladder: every refusal is its own teaching exit
     """Author or revise a GENERAL RULE in the shared library — the write_util shape, applied
     to prose instead of code, gated by the rule-authoring permission.
 
@@ -192,9 +181,6 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     is the library LINTER (run before the approval ask) instead of a selftest. DELETION is
     deliberately not an action — it would silently un-bind every holder; the user deletes it.
     """
-    from rsched.library import docs
-    from rsched.lint.documents import lint_rule_text
-
     ctx = loop.ctx
     name = action["name"]
     if ctx.depth > 0:
@@ -223,7 +209,7 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     else:
         content = str(raw_content)
     if existing is not None and content == existing:
-        # A no-op revision would commit a change to every holder (R3148).
+        # A no-op revision would commit a change to every holder.
         return {"kind": "write_rule", "name": name, "declined": True,
                 "reason": "this revision is identical to the rule already in the library — "
                           "nothing to change, and a commit here would reach every holder"}
@@ -256,13 +242,11 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
             "holders": holders}
 
 
-def _rule_holders(ctx, slug: str) -> list[str]:
+def _rule_holders(ctx: RunContext, slug: str) -> list[str]:
     """Every routine/conversation whose config binds this rule — who a revision reaches.
 
     Read straight off the config files, not the registry: a fact about the instance.
     """
-    from rsched.library import rules as rules_mod
-
     out: list[str] = []
     for home in (ctx.server.routines_home, ctx.server.conversations_home):
         if not home.is_dir():
@@ -274,7 +258,7 @@ def _rule_holders(ctx, slug: str) -> list[str]:
     return out
 
 
-def handle_remove_util(loop, action: dict, poll_s: float) -> dict:
+def handle_remove_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:
     """Delete a global util (curation) — the write_util counterpart, gated by the same
     util-authoring capability. Refuses while any sibling declares it on a `calls:` line;
     asks for approval unless write_util policy is 'never'; committed, so recoverable.

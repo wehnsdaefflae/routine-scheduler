@@ -3,7 +3,7 @@
 `read_gate` and `write_gate` are what every file handler asks. WHAT is sealed, and the words, are
 `rsched/sandbox/sealtable.py`'s; here a path is matched against that table in every routine dir
 the run can reach (`permissions/reach.py`), because a child's roots extend its parent's tree.
-The lexical checks on the path as written (`GrantPolicy.deny`, `engine/actions/actions.py`) are an
+The lexical checks on the path as written (`GrantPolicy.deny`, `engine/actions/validate.py`) are an
 early correction, which a traversal or an absolute path walks past; this is the seal itself.
 """
 

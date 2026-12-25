@@ -1,7 +1,7 @@
 """The token gate's TIER path. A browser holding the routine bearer renders the console's
 pages — they are reads, bar the few subtrees that token is refused even to read (settings,
 the folder picker, debug, search, a routine's secret names —
-`web/app.ROUTINE_TOKEN_DENIED_READS`) — and the first mutation fails. Before R94's marker
+`web/auth.ROUTINE_TOKEN_DENIED_READS`) — and the first mutation fails. Before R94's marker
 header that 403 became an unactionable toast with no way back to the token field: on a phone
 there is no devtools to clear localStorage by hand, so the browser stayed stranded until the
 operator cleared site data. The gate must re-open instead.
@@ -48,7 +48,7 @@ def test_routine_token_browser_regates_instead_of_stranding(ui, page):
 
     # a config-mutating call — not awaited, so a gate already opened by the boot stream ticket
     # (also a POST) cannot deadlock this evaluate on its pending promise
-    page.evaluate("""() => { import('/static/api.js').then(
+    page.evaluate("""() => { import('/static/data/api.js').then(
         (m) => m.api('/api/lanes', { method: 'POST', body: { name: 'L' } }).catch(() => {})); }""")
 
     gate = page.locator(".token-gate")

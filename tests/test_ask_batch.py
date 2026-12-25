@@ -6,8 +6,8 @@ import jsonschema
 import pytest
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks import batch
 from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
@@ -172,7 +172,7 @@ def test_a_batch_has_a_brief_and_an_observation_that_say_it_is_several():
     """`BRIEF_FIELD["ask_user"]` is `question`, which a batch does not carry — so every turn
     record, compaction digest and reminder match would have read an EMPTY brief.
     """
-    from rsched.engine.actions.actionschema import brief_value
+    from rsched.engine.actions.canon import brief_value
     from rsched.engine.observations.asks import ask_user
 
     action = {"say": "s", "kind": "ask_user",

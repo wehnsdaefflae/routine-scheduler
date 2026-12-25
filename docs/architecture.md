@@ -54,6 +54,19 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `web` | the HTTP API and console host, routers by area |
 | `cli` | the `rsched` command line |
 
+The console under `static/` has its own folders. `index.html`, `app.js` (the shell and route table),
+`sw.js`, the manifest and the icons stay at the root; a page's entry module is `page.js`. Only
+`app.js` and the page itself import from a page's folder (`tests/test_static_folders.py`).
+
+| Folder | Holds |
+|---|---|
+| `lib` | DOM, formatting, markdown and routing helpers |
+| `data` | the API client, live streams, tracing, push, and the stores several pages read |
+| `components/<concern>` | widgets more than one page uses, or the shell itself |
+| `views/<page>` | one page and the parts only it uses; `views/routine/settings` is the routine page's Settings tab |
+| `styles` | every stylesheet |
+| `a2ui`, `fonts` | the A2UI renderer; the self-hosted faces |
+
 ## How a run works (engine/)
 
 The turn loop (`engine/loop/loop.py`) is the heart — `EngineLoop.run` spells the turn order out in
@@ -104,7 +117,7 @@ class, `engine/asks/grammar.py` the action's grammar, `engine/asks/replies.py` w
 decision, `engine/asks/dialog.py` the records an ask-back left open and
 `engine/asks/closing.py` the class's reader — which of a run's own
 asks ride its finish,
-`engine/actions/admin_handlers.py` the two handlers that answer about the instance rather than to the
+`engine/actions/outbound.py` the two handlers that answer about the instance rather than to the
 user (`schedule_run`, `report`) beside their renderers `observations/routines.py` and `observations/reports.py`,
 `engine/finish/donothing.py` the `do_nothing` action (D186) — a run's first-class statement that
 nothing was due and why, whose `grounds_a_finish` predicate is also the one both the live loop
@@ -122,11 +135,12 @@ condition over a resource, a `BudgetLedger` over them, `allocate()` for child sl
 a conversation reply window, a subtask, and a subrun — `RunContext` holds the live meter, the ledger holds
 the limits (single-writer status.json preserved).
 - **One action per turn** is enforced: the model returns a single JSON object matching `ACTION_SCHEMA`;
-  `normalize_action` + `validate_action` (`engine/actions/actions.py`) repair grammar debris from weak/constrained
+  `normalize_action` + `validate_action` (`engine/actions/validate.py`) repair grammar debris from weak/constrained
   models — and, through `engine/actions/fieldshapes.py`, the lossless evidently-intended shapes (a numeric
   string for an integer, one id for an id list, `X.md` for memory note `X`, one reminder label in a
-  list) — and return precise per-kind errors. `actions.py` is the single source of truth for what a turn
-  may do — adapters, UI, and the CLI event renderer all key off it. A workflow's `tools:` allowlist AND
+  list) — and return precise per-kind errors. `validate.py` is the single source of truth for what a turn
+  may do — adapters, UI, and the CLI event renderer all key off it; the kind names themselves, and the
+  per-kind tables the layers below the engine read, are `core/actionkinds.py`. A workflow's `tools:` allowlist AND
   the routine's **capabilities** (`permissions/capabilities.py`) are enforced there too: allowed kinds = workflow tools
   ∩ (base ∪ enabled capabilities), plus path gates (runs/ needs the previous-runs depth; a run NEVER
   writes its own recipe — main.md / stages/ / **tuning.yaml** — unlocked only by the
@@ -160,7 +174,9 @@ the limits (single-writer status.json preserved).
   `util name=list args=["<name>"]`) → **state digest** (phase, `state/` and `artifacts/` — each capped at
   `digest.DIR_LIST_MAX` entries, newest first — stage modules, held rules, last result,
   the LEDGER's earlier entries, open/answered questions, inbox messages). Effect actions (`util`/`read_file`/`write_file`/
-  `edit_file`/`read_file`) run through `engine/actions/executor.py`; a `write_file`/`edit_file` may carry
+  `edit_file`/`read_file`) run through `engine/actions/executor.py`, the effect table — a `util`, `script` or
+  `shell` call is `utilcall.py`, `scriptcall.py` or `shellcall.py`, and `callend.py` names how one ended when it
+  did not simply exit; a `write_file`/`edit_file` may carry
   `then_script` — one of the routine's scripts, run the moment the change lands, both results in
   ONE observation (`engine/actions/thenscript.py`, SoL-Pi's Action Fusion: 1,089 of 3,459 writes in 160
   fleet runs were followed straight by a run of the file just changed, each a whole turn). The
@@ -310,7 +326,7 @@ the limits (single-writer status.json preserved).
   engine handed back). It is the composer's segmentation and not a second one, so the breakdown
   cannot disagree with what `join_sections` actually sends. Written to status.json as
   `prompt_segments`, served by `GET /api/runs/<id>` and drawn as the run rail's stacked `prompt`
-  bar (`static/components/promptsegbar.js`, lazily added so a run measured before D270 gains no
+  bar (`static/views/run/prompt-segbar.js`, lazily added so a run measured before D270 gains no
   caption); the Stats half of the order is not built. **A click on a segment opens its TEXT**
   (R3341, `readmodels/run_view/segment_text.py` behind `GET /api/runs/<id>/prompt-segment`), and the
   answer says which of three things it is holding: the two GROWN segments are REPLAYED from the
@@ -359,12 +375,12 @@ the limits (single-writer status.json preserved).
   the engine tracks the run's live position from its stage-module READS: a `read_file` of
   `stages/<name>.md` stamps `ctx.phase` (executor) → status.json (every turn) → the run tail's `state`
   event, which also fires on phase change (`/phasegraph` endpoints,
-  `static/components/phasegraph.js` — rendered in the run view's rail and the conversation artifact
+  `static/components/rail/phase-graph.js` — rendered in the run view's rail and the conversation artifact
   rail, current phase highlighted live). Each node is a LINK into the transcript at the turn the
   phase begins (`phase_stats.first_turn`), as each sub-run row links to the parent turn that
-  started the child (`subruntree.start_turn`) — one mechanism, `components/turnlink.js`: a turn box
+  started the child (`subruntree.start_turn`) — one mechanism, `components/transcript/turn-link.js`: a turn box
   carries `data-turn`, the address is `#/run/<id>?turn=N`, and landing opens the folds on the way
-  and flashes the box (`static/landing.js`). The transcript renderer chapters the say stream with
+  and flashes the box (`static/lib/landing.js`). The transcript renderer chapters the say stream with
   labeled phase dividers from the same per-event `phase` stamp, so a run reads as a story. `state/phase.json` stays recipe-private state (the digest
   shows it); it does NOT drive the diagram. Every `assistant_action` transcript event is stamped
   with the ACTIVE phase, so the rail is also an instrument panel: `run_view/phases.phase_stats` (served at
@@ -372,14 +388,14 @@ the limits (single-writer status.json preserved).
   transcript — dispatch time lands on the acting phase, completion time on the phase that produced
   the next action; a stage the run jumped over (zero recorded turns) renders as `skipped`, never a
   positional ✓. The sibling read-model
-  `fileactivity.py` (`/api/runs/<id>/files` → `components/fileactivity.js`) derives per-file
+  `fileactivity.py` (`/api/runs/<id>/files` → `components/rail/file-activity.js`) derives per-file
   read/write/edit counts from the same transcript's OBSERVATION events — so subruns and user slash
   commands count — feeding the rail's files card on the run view and the conversation.
 - **Consequence reminders hold an action BEFORE it runs** (`rsched/reminders/` +
   `engine/reminders/layer.py`, gated by the `reminders` capability). A run leaves itself a
   `(regex → consequence)` reminder on the same turn it notices an action had an unintended effect
   (`remind`, a no-turn side field like `note`); thereafter an action whose canonical string
-  (`actionschema.canon`) matches is HELD — not executed — and the caution is put in front of the
+  (`canon.canon`) matches is HELD — not executed — and the caution is put in front of the
   model, which decides again. Two stores by blast radius: the routine's own `state/reminders.json`
   (autonomous) and the library's `reminders/` (approval-gated; the union is deduped by regex with
   local winning). Every fire is tallied and labelled four ways (`remind_feedback`:
@@ -416,7 +432,7 @@ the limits (single-writer status.json preserved).
   rules-review's `rule_confirm` request, so the operator approves with evidence. Its limits are
   stated in the report rather than in a caveat: single-step, the world has moved on since the
   trace (which the optional baseline arm measures by re-deciding each point with the CURRENT
-  text), the comparison is `actionschema.canon` and so under-reports change, and `runs/` keeps
+  text), the comparison is `canon.canon` and so under-reports change, and `runs/` keeps
   30 runs per routine. Same pure/thin split, for the same reason — plus a second one here: the
   model call is an injected callable, so the logic is tested without model access.
 - **A curated rule surfaces itself at the moment it applies** (`rsched/library/assists.py` +
@@ -454,8 +470,8 @@ the limits (single-writer status.json preserved).
   the channel that already existed, rather than a new store needing a new reader in the prompt.
   It fires in `engine/finish/closeout.finish_run` after `result.md` and before the autocommit, so the
   line is committed with the run that learned it. `restart` shares that carrier and is the only
-  point fired from OUTSIDE a run (`engine/assists/restart_hook.py`, called from the app lifespan's
-  shutdown half beside F746's breadcrumb): the daemon is exiting, so there is no turn loop to
+  point fired from OUTSIDE a run (`engine/assists/restart_hook.py`, called from the shutdown half of
+  `web/lifespan.py`, which imports it when the app is built, beside F746's breadcrumb): the daemon is exiting, so there is no turn loop to
   ask and no turn left to reach — the site hands each live run's own directory to the same
   writer, and the line is read by whichever leg reads that file next, the automatic resume or
   the next scheduled run. A declaration reaches the live library through `rsched/library/seed_sync.py`,
@@ -497,7 +513,7 @@ the limits (single-writer status.json preserved).
   utils and therefore scripts."* He named the ACTION VOCABULARY, so the payload is built on the
   seam that already runs an authored action with no model turn — `feeds.run_user_command`'s
   path, which slash commands have used in production: schema validate → `validate_action` against
-  the run's workflow tools ∩ capabilities → `actionroute.dispatch_action`. Two consequences fall
+  the run's workflow tools ∩ capabilities → `route.dispatch_action`. Two consequences fall
   out for free. A hook can never do what the FIRING ROUTINE may not, because `validate_action` is
   the model's own gate; and it must never reach `executor.dispatch` directly, because that path
   skips D39's secret-exposure gate (the bug that once let a DECLINED secret reach a util a slash
@@ -727,9 +743,11 @@ never silently consent to a narrower set than configured (`scoped=False` Notion 
 `connections/store.py` — the
 daemon-owned connection store (one `connections.json` beside `config.yaml`, keyed
 `<provider>:<account>`, atomic 0600, metadata-only listing, single writer + a lock;
-`tokens_for_routine` maps a routine's bindings → env vars). `web/connections/oauth.py` — the flow:
+`tokens_for_routine` maps a routine's bindings → env vars). `web/connections/card.py` — what the
+Connections card shows and saves. `web/connections/oauth.py` — the flow (pending consents in
+`flows.py`):
 `authorize-start` (authed, mints PKCE + `state`) → the user consents → the PUBLIC `GET
-/oauth/callback` (mounted WITHOUT the bearer dep, like `api_hooks.hooks_router` — the unguessable
+/oauth/callback` (mounted WITHOUT the bearer dep, like the webhook ingest, `web/routines/webhooks.py` — the unguessable
 per-flow `state` is the CSRF guard) exchanges the code and writes the connection; the new
 `ServerConfig.public_url` (the external https base a browser reaches this instance at) builds
 the redirect_uri.
@@ -755,7 +773,7 @@ blocked-work condition when a login died, because one expiring claude-proxy toke
 routines at turn 0 inside two minutes. Without it that failure mode is visible as those runs
 failing, not as a warning beforehand.
 **Engine injection**:
-`executor.do_util` resolves the routine's bound connections to `{<PROVIDER>_ACCESS_TOKEN: token}`
+`utilcall.do_util` resolves the routine's bound connections to `{<PROVIDER>_ACCESS_TOKEN: token}`
 and passes them to `utils_run.run_util` as `extra_secrets`; `childenv.util_env` injects each ONLY if the
 util declares the var — so a token reaches a util iff the routine binds the connection AND the util
 declares the var (the `notion` util declares `NOTION_ACCESS_TOKEN`). See docs/oauth-connections.md.
@@ -768,7 +786,7 @@ a routine's OWN store (D103, operator decision 2026-08-26 — R497): `SFTP_USER`
 something different to every routine that has one, and one flat namespace forced them either
 to collide or to be spelled by convention. A scoped secret is owned by its routine —
 implicitly exposed to its runs, invisible to every other routine, and SHADOWING a central
-value of the same name (it rides `exec_env._extra_secrets`, which wins the `childenv.util_env`
+value of the same name (it rides `exec_env.extra_secrets`, which wins the `childenv.util_env`
 merge). The exposure gate therefore subtracts a routine's own names before deciding anything
 (`exposure._own_secrets`), and CAPABILITIES lists the two sets apart so a run never spends a
 turn requesting what it already holds. Both scopes stay under the declared-only rule. Write
@@ -805,7 +823,7 @@ connect (paramiko `RejectPolicy` — no TOFU in a headless run). Pieces:
   (SFTP) / `scan-host` · `pubkey` (the public half of the key a run presents, to install on
   the box) · `test`. Host keys pinned; a mismatch refuses.
 - **Engine injection** mirrors OAuth: `exec_env._machine_env(ctx)` (merged with `_connection_env`
-  in `_extra_secrets`) passes the two vars to `run_util` as `extra_secrets`, under the SAME
+  in `extra_secrets`) passes the two vars to `run_util` as `extra_secrets`, under the SAME
   declared-var gate — a key reaches a util iff the routine binds the machine AND the util declares
   the var. Bound machines are NAMED in the prompt's CAPABILITIES section (`capabilities_digest`),
   so the model knows its hardware without a discovery turn.
@@ -889,12 +907,12 @@ and the capabilities digest's catalog listing):
   console and `run-once` both render them), the directive's prose as a `user_injection` carrying
   `via: "oversight"` (which is what lets a reader tell a rung from the operator), the sub-run tree's
   `↑` for the `oversight` child mode, and the run rail's **oversight strip**
-  (`readmodels/run_view/ladder.py` → the run detail's `ladder` field → `components/ladderstrip.js`),
+  (`readmodels/run_view/ladder.py` → the run detail's `ladder` field → `views/run/ladder-strip.js`),
   a section added only for a run that HAS a rung.
 - **The attention block** (D289) takes the same path one layer above the narrative:
-  `readmodels/attention.py` → the run detail's `attention` field → `components/attention-block.js`,
+  `readmodels/attention.py` → the run detail's `attention` field → `components/decisions/attention-block.js`,
   mounted as the FIRST thing in the run page's transcript column; the same rows lead each routine
-  card (`last_run.attention`, `components/attention-compact.js`) and each open Decisions card's
+  card (`last_run.attention`, `components/decisions/attention-compact.js`) and each open Decisions card's
   context (`decisions/window.with_attention`, the asking run's rows minus the card's own ask). The
   seven classes are the operator's own list in his own order ((a) context to decide … (g) dead
   end), four DERIVED from what the engine already records and three MARKED by the run because
@@ -909,7 +927,7 @@ and the capabilities digest's catalog listing):
   belong to — `ladder` under **Limits & reach → Oversight** (config, so it saves through the
   page's one accept bar, and the section names `budgets.max_child_depth` when that already caps
   the depth being chosen), and the interval knobs under **Models → Rung intervals** beside
-  Deliberation, the other tuning key (`components/ladder-settings.js`). **A CONVERSATION switches
+  Deliberation, the other tuning key (`components/settings/ladder.js`). **A CONVERSATION switches
   it on from its capabilities panel** (D216 part d), through `ladderPanel` — the same two controls
   as one block, since a conversation saves on commit and has no accept bar to split them across.
   The engine never gated the ladder on being a routine (`ladder_settings` reads `ctx.routine`,
@@ -932,7 +950,7 @@ and the capabilities digest's catalog listing):
   overseer resolved to a model nobody chose for this routine judges with less context than the
   run it judges.
   **A blank picker says the default its own role resolves to** — the four roles do not share
-  one (`static/views/routine-config-models.js`, `blankLabel`): main falls back to the server's
+  one (`static/views/routine/settings/models.js`, `blankLabel`): main falls back to the server's
   system model, `tool_call` to the instance's `system_tool_call_model` when one is set and to the
   system model otherwise (D230), `supervisor` to this routine's `main` (following the main picker
   live, before any accept), and `uncensored` to the instance's `system_uncensored_model` — or, with
@@ -1105,14 +1123,14 @@ and the capabilities digest's catalog listing):
   deny-forever tombstones for any entity + secret exposure, written only by the web — and
   CLEARABLE from the subject's own surface either way, BOTH SIGNS: the routine page's
   *Declined access* draft and its *Secret exposure* dial, or a conversation's capabilities
-  panel through `web/conversations/api_conversation_grants.py`, which clears one named row per press —
+  panel through `web/conversations/grants.py`, which clears one named row per press —
   `declined` for the false rows (F783) and `grants` for the allow-forever true rows the
   conversation HOLDS (D216 rank 1), sign-locked so neither half can touch the other's rows;
   either clear lands the entity on undecided),
   `runs/<ts>/` (transcripts + status.json incl. usage/turns/elapsed_s + the finish `outcome` —
   `state` folds a partial finish into "finished", the outcome field keeps it distinguishable —
   the dashboard's sortable per-routine stats AND its run-history **heartbeat strip**
-  (`components/heartbeat.js`: last 15 runs per card/row via the cards' `recent_runs`, green ok /
+  (`views/routines/heartbeat.js`: last 15 runs per card/row via the cards' `recent_runs`, green ok /
   amber partial / red failed / grey aborted, height = tokens, click opens the run). status.json
   also carries `recipe_commit` (the recipe VERSION that produced the run: the last recipe-touching
   commit, stamped at run start by `recipe_versions.current_recipe_commit`, which first snapshots any
@@ -1145,7 +1163,7 @@ and the capabilities digest's catalog listing):
   payload rather than converged. Served by
   `GET /changes/{slug}/cost` (`web/fleet/api_changes.py`, beside that view's other per-routine
   read models) and read by the **Per-run cost** panel of a routine's development view
-  (#/changes/<slug>, `static/components/cost-panel.js`), which states the window beside the
+  (#/changes/<slug>, `static/views/changes/cost-panel.js`), which states the window beside the
   median rather than showing a figure whose span the reader cannot see.
   `POST /routines/{slug}/recipe/revert` is the one-click rollback (recipe files only — never
   `POST /routines/{slug}/recipe/revert` is the one-click rollback (recipe files only — never
@@ -1200,7 +1218,7 @@ and the capabilities digest's catalog listing):
   `converse` handles decomposition as inline prose.
   Children are killed at parent finish (never outlive it); exits fold usage into the parent. The
   recursive tree is visualized live in the run/conversation rail (`rsched/readmodels/run_view/subruntree.py` →
-  `static/components/subruntree.js`). `child_start`/`child_end` events carry `mode` (sequential/parallel)
+  `static/components/rail/subrun-tree.js`). `child_start`/`child_end` events carry `mode` (sequential/parallel)
   + the child's allotted budget — payload EXTENSIONS, not new event types. Children running at an interruption are dead on resume — boot marks each aborted
   (`history.orphaned_children` → a synthesized `child_end`) and tells the model; finished-child
   results ARE replayed (announcements reconstituted from `child_end` events).
@@ -1230,20 +1248,20 @@ and the capabilities digest's catalog listing):
   unit's default `KillMode=control-group` kills the cgroup). The wait it costs is bounded by the
   task's own 60-minute budget, and a background task uses deferred asks only, so it can never park
   on a user and the gap always comes. Structural, not a permission: a root conversation gets it at
-  setup and nothing else does; action = `detach`. Monitor/cancel via `web/conversations/api_background.py`
+  setup and nothing else does; action = `detach`. Monitor/cancel via `web/conversations/background.py`
   (`GET/POST …/background`, `…/background/{id}/cancel`); the rail renders the jobs. See
   docs/background-tasks.md.
 - **A SINGLE ACTION in the background (`background: true`, D118)** is the third and smallest unit,
   and the one that keeps the SAME context: not a child run and not a detached job, just one slow
-  step the run should not sit through. `engine/actions.BACKGROUNDABLE_KINDS` — `util`, `script`,
+  step the run should not sit through. `core/actionkinds.BACKGROUNDABLE_KINDS` — `util`, `script`,
   `shell`, `websearch`, `code_search`, `read_file`, `view_image`, `memory_read`, `read_rule`, each a read or
   a fetch whose only effect is its observation — may carry the flag.
-  `actionroute.dispatch_action` runs the kind's CALL-TIME GATE first and synchronously
+  `route.dispatch_action` runs the kind's CALL-TIME GATE first and synchronously
   (`_gate_for_background` → the D39 secret gate for `util`/`script`, which a thread cannot run
   because it files a blocking ask and a thread has no turn to block on — F633), then hands the
   action to `engine/background/calls.py`, which runs the ordinary dispatch path for that kind in a daemon
-  thread (`engine/background/calls.runner`: `executor.do_script` for `script`, `executor.dispatch` otherwise —
-  the same callable `actionroute._route` runs behind the gate in the foreground)
+  thread (`engine/background/calls.runner`: `scriptcall.do_script` for `script`, `executor.dispatch` otherwise —
+  the same callable `route._route` runs behind the gate in the foreground)
   and returns a *started* observation (a handle,
   the kind, a note) at once, so the turn ends and the conversation keeps its speaking turn. The
   real observation is appended at a later turn boundary by `background.collect`, beside
@@ -1272,8 +1290,8 @@ and the capabilities digest's catalog listing):
   `cancelled: true` rather than `abandoned`, so a reader can tell a deliberate drop from a run
   that ran out of turns. All these records are `observation` events carrying
   `background`/`handle`/`started_turn` — payload EXTENSIONS, no new event types. The console
-  turns all four endings into sentences in ONE module, `static/components/obs-background.js`
-  (plus the `cancelled` row state in `static/obs.css`), which is also where the `kill`
+  turns all four endings into sentences in ONE module, `static/components/transcript/obs-background.js`
+  (plus the `cancelled` row state in `static/styles/obs.css`), which is also where the `kill`
   confirmation chooses its namespace: `handle` when the action carried one, `n` otherwise — F723
   was that choice missing, rendering "sub-workflow #undefined terminated" for every cancel. Built on the ARCHIVAL shape, deliberately not on
   `DetachedManager`: a daemon-ticked multi-process unit would not start until the next tick, by
@@ -1298,7 +1316,7 @@ and the capabilities digest's catalog listing):
   The class's first READER is the finish: a run's own open closing asks ride its `finish` event as
   `closing_asks` (`engine/asks/closing.py` selects them — this run's qids only, nothing already
   answered, a pre-class record reading as `closing`) and the run page renders them on the finish
-  banner with their options as buttons (`static/components/closing-asks.js`), posting through the
+  banner with their options as buttons (`static/components/decisions/closing-asks.js`), posting through the
   ONE answer route. The surface follows the axis: a closing ask is read where the result is read,
   while the Decisions page carries what is actually holding work up. **An answer given there is
   REVISABLE** — the receipt keeps what was said and offers a *revise* button posting to the same
@@ -1391,9 +1409,9 @@ and the capabilities digest's catalog listing):
   view, a gate-verdict panel, which the protocol has no equivalent for) is DECLARED and
   schema-checked but still registered by no renderer, so a surface naming one of its three
   components is refused: that extension remains staged work, not a capability to build on.
-  **The console's own ask surfaces render through A2UI too** (D321): `components/answerform.js`
+  **The console's own ask surfaces render through A2UI too** (D321): `components/decisions/answer-form.js`
   — the ONE answer form every ask surface builds on — no longer builds DOM, it DECLARES its
-  controls as a surface (`components/answer-surface.js` composes the `createSurface` envelope in
+  controls as a surface (`components/decisions/answer-surface.js` composes the `createSurface` envelope in
   the browser, since every host already holds the record and a page of decisions must not fetch
   an envelope per card) and the protocol's renderer draws it. Its returned
   `{node, input, submit, setSettled}` contract is unchanged, so its six hosts were untouched;
@@ -1403,8 +1421,8 @@ and the capabilities digest's catalog listing):
   travels as data (`/sending`), so every control that could start a second answer is drawn
   disabled by one write rather than by a loop over buttons.
   The SETTLED RECEIPT and the CONFIG PROPOSAL render through it too (D321 step 2):
-  `components/settled-card.js` declares its body through `components/settled-surface.js`, and
-  `components/configproposal.js` its band through `components/proposal-surface.js`. Each surface
+  `views/decisions/settled-card.js` declares its body through `views/decisions/settled-surface.js`, and
+  `components/decisions/config-proposal.js` its band through `components/decisions/proposal-surface.js`. Each surface
   composes its OWN envelope and reuses the host catalog as vocabulary — `answerSurface()` is not
   extended, because a composer serving four surfaces becomes a switch over which one is asking.
   Both keep their external contract, so no host file was edited; both lend the nodes whose
@@ -1419,11 +1437,11 @@ and the capabilities digest's catalog listing):
   catalog has no conditional visibility on purpose: a `ChildList` expresses repetition, not
   "show this part".
   Of D321's five named surfaces, three needed no work of their own:
-  `components/closing-asks.js` and `static/views/conversations.js` render through A2UI
+  `components/decisions/closing-asks.js` and `static/views/conversations/page.js` render through A2UI
   TRANSITIVELY, by importing `answerForm` and `questionPanel` from the converted form. The point of adopting it is element types the console's cards do not
   have — a filterable chip picker instead of a row of buttons, a validated long-text field, the
   without-an-answer sentence in a modal — and the ANSWER still travels one route: every gesture
-  is an A2UI agent event the console card's HOST routes (`components/answer-surface.js` — the
+  is an A2UI agent event the console card's HOST routes (`components/decisions/answer-surface.js` — the
   surface posts nothing) to `POST /api/questions/{qid}/answer`, so `answerfile.write` remains the
   only writer of the inbox's answer shape. **One rendering per decision** (D325): a comparison
   rendering once folded under each card; now that the cards render through A2UI themselves it
@@ -1495,7 +1513,7 @@ and the capabilities digest's catalog listing):
   source nothing knows how to attribute shows up as a gap rather than as silence — the two lists
   above are windows on two of six sources, and F945's "one stream, one page" asks the page that
   carries them to read all of it. `GET /api/hook-activity` serves all three to the MESSAGES
-  page's hook-activity panel (`static/components/hook-activity.js`), which is where the panel
+  page's hook-activity panel (`static/views/messages/hook-activity.js`), which is where the panel
   lives since the ledger it sits above is itself the stream's majority; operator-only like the
   other fleet reads. The
   PENDING fold comes first and `due_before` orders what is left: over raw rows it would list
@@ -1578,12 +1596,12 @@ meet. A conversation's spine is its own **working plan**
 `state_digest`) — the emergent counterpart to a routine's compiled `stages/` + `phase.json`.
 - Runner: conversation replies draw from a **reserved interactive slot pool** (`INTERACTIVE_SLOTS`,
   3) — cron can't queue a chat reply and vice versa; `engine_cmd` targets `cfg.dir` (a path),
-  which `_routine_dir` accepts, and names the config + homes the child must resolve to (F394). Run resolution in `api_runs`/`web/questions` is home-aware.
+  which `_routine_dir` accepts, and names the config + homes the child must resolve to (F394). Run resolution in `web/runs/lookup.py`/`web/questions` is home-aware.
 - **Slash commands**: the user can run the SAME effect actions/utils the model can, from the chat
   input (`/util …`, `/read_file …`, … — autocomplete + a reference panel fed by
   `GET …/commands`). A command-flagged inbox message EXECUTES at the turn boundary via
   `feeds.run_user_command` — parse (`engine/actions/commands.py`) → the model action's exact
-  validate_action gates → the model's own routing table (`actionroute.dispatch_action`, so a
+  validate_action gates → the model's own routing table (`route.dispatch_action`, so a
   `/util` passes the D39 secret-exposure gate exactly as the model's call does) — costing NO
   model turn; the observation lands in the
   transcript (`user_injection {command}` + `observation {user_command}` payload extensions) and in
@@ -1596,7 +1614,7 @@ meet. A conversation's spine is its own **working plan**
   run with its OWN work (a scheduled routine fire, crash recovery mid-workflow) has no authored
   hand-back, so it always proceeds and a command there is injected context. Loop-control kinds are
   not commands.
-- **Branching** (`rsched/runs/branches.py` + `web/conversations/api_branches.py`, F325) — the `branch` MODE of the
+- **Branching** (`rsched/runs/branches.py` + `web/conversations/branches.py`, F325) — the `branch` MODE of the
   child-run contract (`engine/children/child.py`). `fork_conversation` copies a conversation at a chosen TURN
   into a new dir: the parent's routine.yaml config wholesale plus a `parent: {slug, turn, forked}`
   record, `main.md`/`instruction.md`/`tuning.yaml`, `state/` and `attachments/` (the files the
@@ -1653,9 +1671,9 @@ meet. A conversation's spine is its own **working plan**
   A copy rather than a diff, because the moment that matters is the one where the automation is
   wrong and a person can act on a copied file with no tool at all; what was live is copied aside
   as `pre-restore-…` first; the store keeps `artifact_snapshots.KEEP` snapshots per conversation and never
-  prunes a pre-restore copy. The directory is dotted, so `api_conversations`' artifact listing
+  prunes a pre-restore copy. The directory is dotted, so the conversation page's artifact listing
   never serves a snapshot as a deliverable.
-- **UNDO A RUN** (⤺ on the run page, `runs/undo.py` behind `web/runs/api_run_undo.py`) — the
+- **UNDO A RUN** (⤺ on the run page, `runs/undo.py` behind `web/runs/finished.py`) — the
   VERSIONED half of the same order, for a routine rather than a conversation: a routine's dir IS
   a git repo, so the material to undo is the run's own autocommit rather than a snapshot. Three
   bounds, each load-bearing. It reverts the run's deliverables and recipe and **never `state/`**
@@ -1672,7 +1690,7 @@ meet. A conversation's spine is its own **working plan**
   The GET half is what makes the control honest — the page asks what an undo WOULD do before
   offering the button, so a refusal arrives as a sentence a person can act on rather than a grey
   button.
-- **Refusal flag** (⚑, `web/conversations/api_refusal_flag.py`, operator decision 2026-10-01) — any reply of a
+- **Refusal flag** (⚑, `web/conversations/refusal_flag.py`, operator decision 2026-10-01) — any reply of a
   settled conversation can be REDONE on its uncensored model, which then carries the conversation.
   One POST, validated whole before its first write: the reply and everything after it go through
   the D69 truncation (`rewind.rewind_transcript(before_reply=(turn, ts))` — the cut lands just
@@ -1688,12 +1706,13 @@ meet. A conversation's spine is its own **working plan**
   that exhausted the chain) shares the previous reply's turn number. A GET on the same path is the
   warning gate's preview, so the browser never re-derives which message opened a reply. The one
   path on which the uncensored model answers and acts; since the 2026-10-16 takeover order the automatic path does too - a refused request is handed to the routine's uncensored model whole, with the exponential back-off (docs/endpoints.md).
-- Web: `web/conversations/api_conversations.py` (create/message are multipart — **attachments** land in
+- Web: `web/conversations/` — `create.py`, `messages.py`, `pages.py` and their siblings
+  (create/message are multipart — **attachments** land in
   `<conv>/attachments/` and ride the message text as an `[attached files]` block; vision util for
   images, `read_file`'s Markdown conversion for a PDF or an Office document). The same upload
-  path serves a ROUTINE: the run page's injection (`api_run_control`) and a routine-page queued
+  path serves a ROUTINE: the run page's injection (`web/runs/messages`) and a routine-page queued
   inbox message (`routines/messages`, D275) are multipart too, saved by the one saver
-  (`conversations_common._save_attachments`) into the ROUTINE dir's `attachments/` — the run's
+  (`web/files/attachments.save_attachments`) into the ROUTINE dir's `attachments/` — the run's
   own working dir, so the recorded rels resolve for `read_file`/`view_image` — and served back
   by `routines/files` `/attachment` (that dir and nothing else) for the Messages panel.
   **Artifacts**:
@@ -1703,21 +1722,21 @@ meet. A conversation's spine is its own **working plan**
   a run that committed a verified `reports/*.pdf`, with no way to register it) — are listed/served
   here and rendered in the chat's side panel (html sandboxed, md/img/pdf/csv/json
   inline); routines get the SAME panel on the run view (`routines/files` `/artifacts` + `/artifact`,
-  `components/artifacts.js` with `base: "routines"`), with the phase-graph card on top.
+  `components/files/artifacts.js` with `base: "routines"`), with the phase-graph card on top.
   A file fetched for the panel or the files card is a blob URL, and a blob URL carries the
   console's ORIGIN — so a new tab opens one as itself only when its type cannot carry script
   (raster image, audio, video, PDF, plain text, an untyped download) and frames everything else
-  in the same `allow-scripts` sandbox (`components/blobtab.js`): a page a routine wrote never
+  in the same `allow-scripts` sandbox (`components/files/blob-tab.js`): a page a routine wrote never
   runs with the operator token in reach.
-  The RAIL those cards sit in is one component too (`components/rail.js`, R341): the run view
+  The RAIL those cards sit in is one component too (`components/rail/rail.js`, R341): the run view
   and the conversation view render the same collapsible sections, remembered per browser —
   they were divergent copies, and only the conversation one could collapse (F296/R340).
-  WHICH sections the run rail has is `components/runrail.js` — artifacts, files, phases,
+  WHICH sections the run rail has is `views/run/rail.js` — artifacts, files, phases,
   children, goal, plus two added LAZILY only for a run that has one: `oversight`
-  (`components/ladderstrip.js`) and `jobs` (`components/runjob.js`, F646 — which of the
+  (`views/run/ladder-strip.js`) and `jobs` (`views/run/job.js`, F646 — which of the
   routine's jobs this run is working on, is owed, or checkpointed; docs/jobs.md).
-  UI: `static/views/conversations.js` + `components/chat.js` (work folded per reply,
-  `[new-topic]` first-line marker → warn + one-click fork) + `components/artifacts.js`.
+  UI: `static/views/conversations/page.js` + `views/conversations/chat.js` (work folded per reply,
+  `[new-topic]` first-line marker → warn + one-click fork) + `components/files/artifacts.js`.
   **Refer-to** (messenger reply analog, run view + chat): every rendered message carries a
   hover ↩ that primes the composer; the send prepends ONE leading quoted line
   (`> re <label>: <snippet>` — `transcript.js` `splitRef`/`referButton` own the convention)
@@ -1725,9 +1744,9 @@ meet. A conversation's spine is its own **working plan**
   renderers show it as a quote chip. Slash commands never take a reference (the `/<kind>`
   head must lead).
   **Row controls** (F217, run view + chat): beside that ↩, every transcript ROW carries ⧉ copy
-  and 🐞 report-as-bug (`components/row-tools.js`, which owns the one clipboard call site —
+  and 🐞 report-as-bug (`components/transcript/row-tools.js`, which owns the one clipboard call site —
   `copyBtn` moved there out of `chat.js`, since a transcript row cannot import from a module
-  that imports it). The ADDRESS comes from the mount: `views/run.js` passes `runId` (and `sub`
+  that imports it). The ADDRESS comes from the mount: `views/run/page.js` passes `runId` (and `sub`
   for a sub-run's own transcript), without which a row names only its routine and a turn number
   — ambiguous across runs, and a sub's turns read as the parent's. ⧉ copies what the row SAYS —
   its address (run, sub-run, turn, kind), the
@@ -1740,14 +1759,14 @@ meet. A conversation's spine is its own **working plan**
   routine on the mount (a conversation's work fold) means no inbox to reach, so the 🐞 is absent
   rather than broken.
   **A `view_image` row** (R3357) shows the FILE under the action and the ANSWER in the result
-  (`components/obs-image.js`): the path and its thumbnail ride the `.act` element, because which
+  (`components/transcript/obs-image.js`): the path and its thumbnail ride the `.act` element, because which
   file was opened is part of what was DONE — visible without expanding the fold, where F559's
   thumbnails used to sit, and reading `paths` as well as `path`, which rendered an empty brief
   for a batch. The result cell is bounded by what the engine records, and says WHICH path
   produced what it shows: the `vision` util's returned description IS the answer where that
   fallback ran (`via: "vision-util"` + `text`), while an image shown DIRECTLY to a multimodal
   model has its reading in the model's NEXT turn and nowhere in the observation — so the row
-  says so and points at that turn (`data-turn-link`, landed by `components/turnlink.js`) instead
+  says so and points at that turn (`data-turn-link`, landed by `components/transcript/turn-link.js`) instead
   of inventing prose nobody read off the image. That pointer rides the TURN, beside the rule-fire
   strip and NOT inside the result's `<details>`: a fold starts collapsed, so a line appended
   there is invisible until the reader expands it — the very defect F559 moved the thumbnails out
@@ -1830,7 +1849,7 @@ serves the NAMES — the central store's (already in every run's prompt, D46), t
 ones as one UNATTRIBUTED union (D103 keeps whose they are inside the daemon), the OAuth store's
 credential-bearing field names and the config's credential keys — and never a value: the response
 is identical on an instance holding real credentials and one holding placeholders
-(`web/system/api_credential_names.py`, deliberately NOT under `/api/settings`, which the routine token
+(`web/system/credentials.py`, deliberately NOT under `/api/settings`, which the routine token
 the export runs under is refused wholesale). A by-NAME scrub list cannot do everything a
 by-VALUE one did — it cannot recognise a central-store credential someone pasted into an
 unrelated file — so a redactor using it must say which sources it could still scan by value,
@@ -1857,7 +1876,7 @@ stated rather than papered over: since needles are whole stored values of at lea
 a caller who already knows a value in full can have its presence in a file confirmed; no prefix
 and no shorter fragment ever matches, and no caller-supplied bytes are screened at all
 (`redaction/needles.py` builds the needle set from each store's OWNING module, `redaction/filescreen.py` does
-the rooted bounded scan, `web/system/api_credential_screen.py` serves it). `library/seed_sync.py` tops the
+the rooted bounded scan, `web/system/credentials.py` serves it). `library/seed_sync.py` tops the
 library up from the seed at every boot. Everything in the library is user-EDITABLE from
 the Library tab, and DELETABLE except permission docs (the capability layer's conduct surface) and
 the `converse` workflow (every conversation is materialized from it BY SLUG, so losing it
@@ -1947,7 +1966,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   — it still described conduct as per-routine "traits" long after rules became one shared library
   doc. It was deleted with its content lifted here.
   **A run without a user in the loop QUEUES instead of creating** (F328, `rsched/messages/pending.py` +
-  `web/pending/api_pending.py`). The restriction to conversations was right — a scheduled run has nobody to
+  `web/pending/proposals.py`). The restriction to conversations was right — a scheduled run has nobody to
   design WITH — but its consequence was wrong: routine-improver reached a run holding a fully
   designed, user-approved routine plus the lane it belonged in and could not materialize either,
   so the design was hand-carried back to the operator to paste in (R353). The missing piece was
@@ -2079,7 +2098,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   distils a NEW one and **Update playbook** revises the bound one, both from the transcript via the
   `system_model` (`authoring/playbook_distill.py` — `PLAYBOOK_SCHEMA`, mirroring `authoring/decompose.py` and
   the same refuse-to-degrade discipline). `lint/documents.py` `lint_playbook_text` gates edits; the Library
-  tab has a Playbooks section (`web/library/api_playbooks.py`). Reaches existing instances at boot via
+  tab has a Playbooks section (`web/library/playbooks.py`). Reaches existing instances at boot via
   `seed_sync.sync_seed_library_docs` (subfolder-aware). See docs/playbooks.md.
 - **Utils** are self-contained PEP 723 scripts: a docstring header (`<name> — summary`, `usage:`,
   `calls:` (sibling utils exec'd via `gu` — drives transitive secret/net resolution), `tags:`,
@@ -2156,7 +2175,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   land (in the banner's own `role="status"`, never the error toast: a held accept is a state and
   not a failure, F761), and at run end a background drain replays it through the accept endpoint itself or
   EXPIRES it because one of its fields was decided elsewhere meanwhile (D178/F668,
-  `pending_accepts.py` + `web/held_accepts.py`).
+  `pending_accepts.py`, `web/routines/held_accepts.py` and the replay in `web/routines/drains.py`).
 - The daemon (`scheduler.py` + `runner.py`) fires cron through **`rsched/scheduling/firetimes.py`** — croniter
   underneath, and the ONE place a fire instant is computed: the fire table and
   the week view read it, so the strip draws what fires. It adds the rule croniter lacks (Vixie
@@ -2277,7 +2296,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   answer it. A row for an ANSWERED question whose record carried a `config_patch` also states
   whether the patch was applied (`config_patch_applied` — `rsched/messages/patchreceipt.py` owns the field
   names and the wording). That one fact has four readers and one writer: the Decisions page's
-  settled card, the rail's decisions badge (`static/components/header-badges.js`, through the
+  settled card, the rail's decisions badge (`static/components/chrome/header-badges.js`, through the
   page's own `unapplied` predicate — an answered patch that never landed is counted as waiting
   on him, D322), `config-optimizer` (which reads the API rather than the prompt), and the asking
   RUN, which gets it on its answer pair (`messages/questions.collect_deferred_answers`) and
@@ -2290,12 +2309,12 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   applies, but what the run reads names the one-click action that would. Deliberately not a
   verdict: APPLIED/NOT APPLIED judge an answer that exists and a pending patch is neither.
   **That control is rendered wherever the question is**, from one factory
-  (`static/components/configproposal.js`): the Decisions page's two card shapes, and the pinned
-  blocking-question panel (`components/answerform.js` `questionPanel` — the conversation above
+  (`static/components/decisions/config-proposal.js`): the Decisions page's two card shapes, and the pinned
+  blocking-question panel (`components/decisions/answer-form.js` `questionPanel` — the conversation above
   the composer, the run page). Which takes a LIVE question that describes itself: the smaller
   copy `protocol.handle_ask` publishes into `status.json` now carries
   `config_bridge.live_fields` (the patch, the resolved target, the home), because everything
-  rendered while a run BLOCKS is built from that copy — the panels through `web/streams`, and
+  rendered while a run BLOCKS is built from that copy — the panels through `web/live/streams.py`, and
   this read model's own live row, built from `active.question` with the durable pending record
   skipped by qid. Before F807/R3060 the patch rode only the durable record, so while the run
   waited NO surface could offer the apply — the operator read a blocking question in the
@@ -2339,7 +2358,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   daemon FIRES** — and it CANNOT live in a routine.yaml. CRUD is web-written via
   `web/fleet/api_lanes.py` and the Routines page's lane rows (D80: there is no standalone subpage —
   the rows carry run-now/pause/edit, the toolbar above the list creates lanes and holds
-  the instance default, and the editors are overlays in `static/components/lanemanage.js`), or
+  the instance default, and the editors are overlays in `static/views/routines/lane-manage.js`), or
   the `manage_lane` action from a root conversation — including the lane's own cron (R312), so
   lane scheduling needs no operator round-trip. **A routine belongs to AT MOST ONE lane and that
   is ENFORCED**; a lane carries no config and no store, so DELETING one returns its members to
@@ -2397,7 +2416,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     ships the lane's own fire times instead; the strip draws a scheduled lane as ONE labelled
     row whose members chain end-to-end at each lane fire (member order), each segment sized by
     that member's average runtime.
-    The strip's bars also DRAG (weekgrid-drag.js): onto a sibling bar to reorder the lane,
+    The strip's bars also DRAG (week-grid-drag.js): onto a sibling bar to reorder the lane,
     onto another lane's row to join it, onto the remove strip to leave it, and along their
     own row to re-time the schedule — the lane's cron on a scheduled-lane row, the
     routine's own otherwise, both through the same `schedule.friendly` PATCH the editors use
@@ -2464,7 +2483,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   check existed renders read-only with its reason and keeps only "dismiss the patch".
   **A THIRD surface is the INSTANCE's own config** (operator, 2026-10-19), named by the patch
   as `{"server": {...}}` and applied by `PATCH /api/settings/server`
-  (`web/settings/serverpatch.py`). Its vocabulary, `configflow.SERVER_PATCH_FIELDS`, is an
+  (`web/settings/server.py`). Its vocabulary, `configflow.SERVER_PATCH_FIELDS`, is an
   ALLOW-LIST rather than a model's field set: it names only fields with a validated runtime
   writer behind them (the sandbox mode and the other runtime knobs, and the single-name
   POINTERS into the catalogs), so the auth tokens, the bind address, the homes and the
@@ -2478,7 +2497,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   3 days unapplied (R2702).
   **A FOURTH surface is ONE ROW of the model catalog**, named by the patch as
   `{"model_row": {"name": <row>, …}}` and applied by
-  `PATCH /api/settings/models/<row>/row` (`web/settings/modelrow.py`). The third surface seals
+  `PATCH /api/settings/models/<row>/row` (`web/settings/models.py`). The third surface seals
   the catalogs because an entry carries credentials — true of an ENDPOINT (`api_key`,
   `key_env_file`, `key_var`) and of nothing on a MODEL, which is a pointer at an endpoint plus
   per-model attributes. So the seal is kept where that reason holds and lifted where it does
@@ -2496,7 +2515,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (`engine/asks/patchqueue.take`) judges the dial, QUEUES the request
   (`rsched/settings/autoapply.py`, the spool idiom of `pending.py`/`pending_edits.py`) and tells the
   asking run on that turn, so it never waits for an answer that is not coming; the WEB layer
-  drains the spool in a background loop of its own lifespan (`web/autoapply_drain.maintain`)
+  drains the spool in a background loop of its own lifespan (`web/routines/drains.py`)
   and applies through `routines/patch.apply_updates`, the one validated writer — so
   `daemon/` still imports nothing from `web/`. The dial is read AGAIN at that boundary from
   the routine's current config: a request queued while the dial permitted it does not apply
@@ -2610,7 +2629,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   the first dash, semicolon, colon, comma or sentence-ending full stop, never at the dot inside
   `main.md` — is a closed null wording, optionally scoped to nothing but files and recipe words
   (`none needed in main.md/stages/`, `no change to the recipe`). Approving
-  (`web/pending/api_recipe_revision.py`) does not write the recipe from out here: the proposal is prose,
+  (`web/pending/recipe_revision.py`) does not write the recipe from out here: the proposal is prose,
   the reasoning is in that run's transcript, so it ARMS the unlock that already exists
   (`runs/revise.py`) and resumes the proposing run with its recipe writable — the "grant the
   capability at that moment" half of the same constraint, through one unlock path rather than a
@@ -2626,7 +2645,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   — are written to a durable record in the proposing run's dir BEFORE the resume is asked for,
   the card stays on the Decisions page, and only a finish the LEG AUTHORED drops it. A card
   already RENDERED when the row leaves the store retires itself on the route's 404 (F986,
-  `components/recipe-card.js`): that status means the row is gone, so the click is not handed
+  `views/decisions/recipe-card.js`): that status means the row is gone, so the click is not handed
   back — the band reloads and the card goes, with a toast saying nothing was resumed. Every
   other failure (a 500, a dropped connection) leaves the row where it is, so it keeps the toast
   and the re-enabled buttons, which is F885's rule for the 409 read off the opposite status. A leg the
@@ -2635,7 +2654,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   says the edit was not made, and a plain second `apply it` re-sends the RECORDED text rather
   than reverting to lines he had replaced. `MAX_ARMS` legs per card is the bound that keeps
   that from becoming a loop, and the cap's refusal is the same predicate the card renders
-  (`revise_refusal`), so it is never discovered by clicking. That predicate reads the daemon's
+  (`recipe_revision.with_revise_state`), so it is never discovered by clicking. That predicate reads the daemon's
   own active map beside the run's status, because a terminal `status.json` is not yet a
   resumable run: the engine writes it before its process winds down and the reap drops the run
   only once that process exits, so a status-only reading left the whole tail enabled while
@@ -2647,7 +2666,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   EDITABLE before approval (F790, operator requirement 2026-10-27: *"we need an edit option for
   the proposed revisions to a routine's own recipe at the end of its run"*) — prose has no patch
   to adjust, so rewording the lines IS editing the proposal, and the reworded lines ride the
-  approval as a body (`Edited`, the optional-body shape of `api_pending.materialize`'s `Choice`),
+  approval as a body (`recipe_revision.Edited`),
   capped server-side at `MAX_LINES` because a cap the card enforces is not a cap, and an edit
   cleared to nothing is refused rather than falling back to wording the operator deleted. The
   instruction has a SECOND framing for that branch: a leg told his sentence is its own cannot see
@@ -2699,7 +2718,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     the check a judge model passes before it is switched. `judge-evals sample` re-asks a few
     cases unlabelled — how many objections a model would raise again.
 - **Event triggers fire through the same seam** (docs/triggers.md): the webhook route
-  (`web/api_hooks.py`, POST `/api/webhooks/<slug>/<token>` — the ONE unauthenticated API route:
+  (`web/routines/webhooks.py`, POST `/api/webhooks/<slug>/<token>` — the ONE unauthenticated API route:
   constant-time token compare, generic 404, 64 KiB cap, rate limit + spool cap, rejections logged,
   payload never echoed) only RECORDS events durably in the `.control/triggers/<slug>/` spool
   (request-file idiom, like restart.request); the scheduler-ticked **`TriggerManager`**
@@ -2713,7 +2732,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   credential and authorizes everything; the ROUTINE bearer (`routine_token:`, generated by
   `first_boot.ensure_config` when absent — an existing config gains it at the next daemon
   boot) authorizes read-only methods plus an explicit non-config allowlist
-  (`web/app.py ROUTINE_TOKEN_MUTATIONS`; empty today — the wild-usage survey found only
+  (`web/auth.ROUTINE_TOKEN_MUTATIONS`; empty today — the wild-usage survey found only
   reads plus the config writes this seal stops). The
   engine injects the routine token into util subprocesses as `RSCHED_API_TOKEN`, and the
   calling routine's slug as `RSCHED_ROUTINE` — both declared-only like every other injected
@@ -2728,7 +2747,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   them out of the Settings "needed secrets" list, and a key for any OTHER endpoint stays behind
   its own `secret:<NAME>` grant row. Before it, every LLM-calling util hardcoded a provider,
   so a routine configured for a local model still sent its prompt to a cloud one
-  (`engine/exec_env._extra_secrets`, overriding any secrets-store value for that reserved
+  (`engine/actions/exec_env.extra_secrets`, overriding any secrets-store value for that reserved
   name — UNCONDITIONALLY, because a guard written `if routine_token:` fails OPEN on a blank
   value and then hands the util whatever the central store holds under that name, which on this
   instance was byte-for-byte the primary console token; an empty routine token now reaches the
@@ -2749,7 +2768,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   stacks, and full-text search over every routine's transcripts and notes. `/api/desktops` is
   the agent-desktop fleet WITH each desktop's screen token — a keyboard on another routine's
   computer, which the broker itself keeps behind `DESKTOP_OPERATOR_TOKEN`, a secret no routine
-  is granted — and the two relayed screens are the operator's for the same reason. Every tier decision reads the path the ROUTER dispatches on (`app._route_path`), never `request.url.path`, which Starlette re-parses from the decoded
+  is granted — and the two relayed screens are the operator's for the same reason. Every tier decision reads the path the ROUTER dispatches on (`auth._route_path`), never `request.url.path`, which Starlette re-parses from the decoded
   path so that an encoded `?` or `#` in a segment ends it early. No HTTP route accepts a
   stream ticket at all: the console's two live streams — the global bus (`/api/events`) and a
   run's tail (`/api/runs/{id}/events`) — are WebSockets (`web/live/streams.py`), each admitted by ONE
@@ -2758,37 +2777,37 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   and the bus plus a tail per live view filled that pool by the fourth tab (F606).
   Being WebSockets also removed the only thing that had bounded their LOAD: a tail polls the
   I/O pool twice every `POLL_S` (0.4 s) for as long as it is open, and until 0.376.0 the
-  browser's connection ceiling plus `stream.js`'s three-tail ration capped how many could be
+  browser's connection ceiling plus the transcript tail's three-tail ration capped how many could be
   open at once. The server now carries that bound itself (`web/live/ioload.py`): a socket holds one
   of `MAX_LIVE_STREAMS` slots for its life, derived as `POOL_WORKERS - SLOW_IO_RESERVE` so the
   SSH and provider-probe callers — which hold a pool thread for SECONDS — always have threads a
   stream poll cannot be holding; past the ceiling a socket is closed 4429 (`CLOSE_BUSY`) and
-  `stream.js` backs off and catches up over REST. `GET /api/debug/threads` reports
+  `static/data/live-tail.js` backs off and catches up over REST. `GET /api/debug/threads` reports
   `streams.live / ceiling / refused` beside the pool itself.
   Cross-routine FILE reads (`/api/routines/{slug}/file`, `/api/runs/{id}/file`) are the same
   class and deliberately NOT denied yet: one routine was granted a sibling's transcripts on
   purpose, and that grant has to
   be re-expressed as an fs-read root before the door closes. What they reach stays inside the
   run homes, though: every web file read (and an artifact delete) proves containment on the file
-  as OPENED (`web/artifacts.open_within`, the kernel's `/proc/self/fd` name for the descriptor),
+  as OPENED (`web/files/containment.open_within`, the kernel's `/proc/self/fd` name for the descriptor),
   because a check made on a path before the open can be raced — a util swapping a directory of
   its own for a symlink between the two had the console read, for it, a file its jail forbids.
   **Every http response carries `Content-Security-Policy: object-src 'none'; frame-ancestors
-  'self'`** (`web/security_headers.py`, added outermost in `create_app` so the 401/403 refusals
+  'self'`** (`web/middleware.SecurityHeaders`, outside the routes and their auth so the 401/403 refusals
   carry it too; a WebSocket scope never reaches an http middleware, like the timing one). Two
   directives and no more, deliberately: a `blob:` document INHERITS the policy of the page that
   made it, and the console renders every artifact from a blob, so a `script-src` would stop the
   inline scripts of every HTML artifact a run writes — those are safe because the frame is
-  `sandbox="allow-scripts"` with an opaque origin (`components/blobtab.js`), not because a policy
+  `sandbox="allow-scripts"` with an opaque origin (`components/files/blob-tab.js`), not because a policy
   stops them running. `index.html` has one inline theme script and `el()` sets `style=` all over
   the frontend, so `default-src`/`style-src` need that script hashed and `'unsafe-inline'` first.
   The wider policy (hashed theme script, `style-src`, a `frame-src` naming the browser-view
   relay) waits on artifacts being served from their own route. `object-src` costs nothing: no
   viewer builds an `<embed>` or `<object>`, and a PDF renders in an `<iframe>`. `frame-ancestors
   'self'` costs nothing either: every frame the console builds is this origin or a blob of it,
-  which is exactly why the noVNC screens are RELAYED through `web/screens/screen_proxy.py`.
+  which is exactly why the noVNC screens are RELAYED through `web/screens/relay.py`.
 - **Search** (`rsched/readmodels/search/`, `web/fleet/api_search.py`, the console's
-  `components/searchbox.js`, focused by `/` or Ctrl-K): SQLite FTS5 over both homes' PROSE —
+  `components/chrome/search-box.js`, focused by `/` or Ctrl-K): SQLite FTS5 over both homes' PROSE —
   transcript say/note/finish/questions/answers/user messages (gz + subrun trees included),
   result.md, history/ archives, LEDGER.md and its `.ledger/` archive, `.memory/`, pending decision records, recipe
   files; NEVER config, state/, inbox, artifacts, `.util_outputs/`, `.doc_cache/`, or tool observations
@@ -2826,7 +2845,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   10 s, so the exit cannot wait for runs that last hours (F746). `rsched drain`
   (`cli/live_runs.py`) is the before-half the deployer runs — it pauses scheduling, waits for the
   in-flight runs and exits non-zero naming what is still running, so `&&` stops a deploy instead
-  of eating a run. The after-half is two things: the app lifespan's shutdown half writes the
+  of eating a run. The after-half is two things: the shutdown half of `web/lifespan.py` writes the
   deliberate-shutdown mark on ANY graceful SIGTERM (`restart.mark_graceful_exit`, leaving a more
   specific self-update reason alone), and the boot RE-OPENS a run that mark attributes to a
   restart (`daemon/reap/resume.py`) rather than closing it `aborted`. Capped at
@@ -2903,7 +2922,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   is no moment left in which to say it. Three carriers for the three kinds of door — a door
   outside the process (the run page's abort, a conversation's stop, a background task's cancel,
   `rsched abort`) writes `runs/<ts>/abort.json` `{actor, reason, ts, pid}` and then signals, all
-  of them through the one shared sequence (`web/api_run_control.abort_with_fallback`); a signal
+  of them through the one shared sequence (`web/runs/abort.abort_with_fallback`); a signal
   handler inside the engine records what it knows (`abortmark.record_signal`) before raising the
   flag, the only witness for a stop no door wrote (a `systemctl restart`, whose control-group
   SIGTERM reaches engine and daemon in the same instant); and a parent's kill of a child sets
@@ -2936,17 +2955,17 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   which for a cancel clicked as a long call ends is the NEXT call, one nobody asked to stop. A
   turn number the run has passed can never match again, so nothing has to clear the flag. The
   outcome is its own, never the deadline's: exit `CANCEL_EXIT` (125, positive so
-  `executor._note_if_killed` does not file a `util_killed` health event for a human act), the
+  `callend.note_if_killed` does not file a `util_killed` health event for a human act), the
   observation flag `cancelled`, and a note saying a person stopped this call deliberately — a
   run told "timed out" sensibly retries, and retrying the call somebody just stopped is the one
   behaviour the feature exists to prevent. Cancel outranks abort outranks timeout when more than
   one is true at a single look. A cancelled call is no more a util failure than an aborted one:
-  no reliability tick, no `usage` block, no repair route (`executor._ended_by_a_person`). The
+  no reliability tick, no `usage` block, no repair route (`callend.ended_by_a_person`). The
   intervention also leaves its own transcript record, `action_cancelled` (written by
   `loop._observe` off that flag), because an observation says what the RUN was told while an
   audit afterwards needs to see that somebody outside it reached in — a cancelled call and a
   call that failed fast are otherwise indistinguishable in a record of outcomes. The control is
-  the ✕ on the running action's row (`components/actiontime.js`, which is where the two facts it
+  the ✕ on the running action's row (`components/transcript/action-time.js`, which is where the two facts it
   needs already live: the view is live, and this call has not ended). It is offered only for
   `util` / `script` / `shell` — the kinds that run a jailed child the engine polls — and takes
   itself away the moment the observation lands, since its turn is then in the past and the
@@ -3027,9 +3046,9 @@ lock that a kill from elsewhere leaves is found by whoever next writes there, as
 
 ## Observing the daemon
 
-The web process records its own slowness (0.332.0): a timing middleware in `web/diagnostics/slowsample.py`
-counts requests in flight and keeps the last 50 that exceeded `SLOW_REQUEST_S` (2 s), each logged
-as a `slow request` WARNING, and `web/system/api_debug.py` serves `GET /api/debug/slow` (that ring) and
+The web process records its own slowness (0.332.0): a timing middleware in
+`web/diagnostics/slow_requests.py` counts requests in flight and keeps the last 50 that exceeded
+`SLOW_REQUEST_S` (2 s), each logged as a `slow request` WARNING, and `web/system/debug.py` serves `GET /api/debug/slow` (that ring) and
 `GET /api/debug/threads` (every Python thread's stack, the in-flight count, and the two
 thread pools) to the operator's primary token only. The two pools are reported together
 because confusing them costs a diagnosis: anyio's limiter (40 tokens, its own default) runs
@@ -3043,14 +3062,16 @@ they are WebSockets, which an http middleware does not see.
 
 Since F906 the slow row also says WHERE the seconds went, which the self-sample cannot: a stack
 sample names the frame a worker was in, and the question left open was how the WHOLE wait was
-spent. `web/diagnostics/reqphases.py` adds two pure-ASGI layers that bracket every other middleware —
+spent. `web/diagnostics/phases.py` adds two pure-ASGI layers around the CSP and gzip middlewares —
 `PhaseInner` added first (so it is innermost, stamping where the chain bottoms out) and
-`PhaseOuter` added last (so it is outermost, stamping the moment the ASGI server handed the
-scope over, and wrapping `send` so the first and last response bytes are stamped too). Their
+`PhaseOuter` added after them (it stamps the scope's arrival there, and wraps `send` to stamp the
+first and last response bytes). Their
 differences are three spans no single layer can measure: `pre_ms` (loop scheduling, the
 thread-pool handoff and every middleware above the application), `app_ms` (routing, dependencies
 and the handler body) and `send_ms` (serialization, compression and the write), with
-`first_byte_ms` separating a slow encode from a slow write. The row carries all four plus
+`first_byte_ms` separating a slow encode from a slow write. The timing middleware sits outside
+both and composes the row as the response starts, so a row has no `send_ms` and its `app_ms`
+runs to the first byte. It carries the spans it knows plus
 `dominant` — `pre`, `app` or `send` — because three numbers in a log line get averaged by a
 reader into whatever they already believed. Pure ASGI rather than `BaseHTTPMiddleware` for two
 reasons: only a raw `send` wrapper sees the response events at all, and a single layer cannot
@@ -3062,7 +3083,7 @@ request in flight) while its whole server-side pipeline measures about 30 ms war
 against the live stream, so the wait is in neither the fold nor the handler.
 
 Since F871 the daemon does not wait to be asked. When a request crosses the threshold and is
-STILL in flight, `web/diagnostics/slowsample.py` takes that same reading — `api_debug.thread_report`, both
+STILL in flight, `web/diagnostics/stall_watch.py` takes that same reading — `web/system/threadreport.py`, both
 pools and every stack — from its own OS thread and writes it under
 `<routines_home>/.control/slow-samples/`, with the existing durable `slow` row naming the file
 (`sample <name>` at the end of its `detail`, after the `in_flight` count both of its regex
@@ -3076,7 +3097,7 @@ plus, since F1049, further readings of a request that is STILL waiting at a late
 (`ESCALATE_S`, 8 s and 32 s): one reading at the 2 s floor described second two of waits this
 instance records at 32,990 ms and 44,300 ms, leaving 42 of those 44 seconds with no instrument
 on them, so a handler profile could not attribute them however deep it went. The cadence is
-`slowsnapshot.owed`, a pure function of how long the request has waited and the highest
+`stall_snapshot.owed`, a pure function of how long the request has waited and the highest
 threshold it was already read at, and a follow-up carries `follows: <the earlier file>` so two
 stacks of one request join into a span rather than reading as two unrelated stalls. The
 escalation is deliberately NOT gated by the cooldown — the first reading starts that clock and

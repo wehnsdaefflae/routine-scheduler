@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from rsched.engine.actions.actionschema import canon
+from rsched.engine.actions.canon import canon
 from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.budgets import turnwindow

@@ -20,7 +20,7 @@ from rsched.endpoints.media_types import (
     oversize_reason,
     read_media_b64,
 )
-from rsched.engine.actions.exec_env import _extra_secrets
+from rsched.engine.actions.exec_env import extra_secrets
 from rsched.engine.asks.exposure import declined_secrets, withheld_for_util
 from rsched.engine.loop.run_context import RunContext, resolve_action_path, work_dir
 from rsched.engine.observations.truncation import truncate
@@ -59,7 +59,7 @@ def vision_describe(ctx: RunContext, abspath: str, prompt: str) -> str:
     args = [abspath, "--prompt", prompt or VIEW_DEFAULT_PROMPT, "--json"]
     code, out, err = utils_run.run_util(
         home, VISION_UTIL, args, timeout=utils_run.UTIL_DEFAULT_TIMEOUT_S,
-        policy=sandbox.policy_for_ctx(ctx), extra_secrets=_extra_secrets(ctx),
+        policy=sandbox.policy_for_ctx(ctx), extra_secrets=extra_secrets(ctx),
         withhold_secrets=withheld_for_util(ctx, VISION_UTIL).names,
         cwd=work_dir(ctx), aborted=ctx.aborted)
     if code != 0:

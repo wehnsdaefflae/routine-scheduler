@@ -32,12 +32,12 @@ def test_every_face_is_pinned_by_its_sha256():
 def test_fonts_css_declares_only_bundled_faces_and_index_loads_it_first():
     """Every `@font-face` src is a file in static/fonts, and the stylesheet loads before base.css,
     whose --f-* tokens name these families."""
-    css = (STATIC / "fonts.css").read_text(encoding="utf-8")
+    css = (STATIC / "styles" / "fonts.css").read_text(encoding="utf-8")
     urls = re.findall(r"url\(\"?/static/fonts/([^\")]+)\"?\)", css)
     assert urls, "fonts.css declares no face"
     assert all((FONTS / u).is_file() for u in urls), urls
     index = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert index.index("/static/fonts.css") < index.index("/static/base.css")
+    assert index.index("/static/styles/fonts.css") < index.index("/static/styles/base.css")
 
 
 @pytest.fixture

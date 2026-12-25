@@ -10,7 +10,7 @@ import yaml
 
 from rsched.cli import main
 from rsched.cli.census import census
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 
 NOW = datetime.now(tz=UTC)
 

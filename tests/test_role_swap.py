@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from ctx_builders import make_ctx
 from helpers import transcript_events
-from rsched.engine.actions import actions, kindsurface, sidefields
+from rsched.engine.actions import kindsurface, sidefields, validate
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.models import roleswap
 
@@ -26,9 +26,9 @@ def test_the_field_is_declared_and_survives_normalisation_and_projection():
     silently does nothing. Three gates must each keep it.
     """
     assert ACTION_SCHEMA["properties"]["role_swap"]["enum"] == list(roleswap.POSITIONS)
-    assert "role_swap" in actions.SIDE_FIELDS
+    assert "role_swap" in validate.SIDE_FIELDS
 
-    kept = actions.normalize_action(
+    kept = validate.normalize_action(
         {"say": "x", "kind": "read_file", "path": "p", "role_swap": "cheap"})
     assert kept["role_swap"] == "cheap", "the normaliser dropped the side field"
 
@@ -46,7 +46,7 @@ def test_it_rides_a_kind_whose_own_fields_it_is_not():
                         ("finish", {"status": "ok", "summary": "done"}),
                         ("wait", {})):
         action = {"say": "x", "kind": kind, "role_swap": "cheap", **extra}
-        assert actions.validate_action(action) == [], f"{kind} rejected the side field"
+        assert validate.validate_action(action) == [], f"{kind} rejected the side field"
 
 
 # ---- 2. the check that costs no turn
@@ -54,7 +54,7 @@ def test_it_rides_a_kind_whose_own_fields_it_is_not():
 
 def test_a_value_that_is_not_a_position_is_corrected_not_executed():
     bad = {"say": "x", "kind": "wait", "role_swap": "cheeep"}
-    problems = actions.validate_action(bad)
+    problems = validate.validate_action(bad)
     assert problems, "a non-position was accepted"
     assert "cheap" in problems[0] and "strong" in problems[0], (
         "the correction must name the positions, or the retry spends another turn guessing")

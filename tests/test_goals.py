@@ -11,7 +11,7 @@ import json
 import pytest
 
 from helpers import server_for, transcript_events
-from rsched.engine.actions.actions import normalize_action
+from rsched.engine.actions.validate import normalize_action
 from rsched.engine.finish import verifier
 from rsched.engine.goals import goalops, goals, personwords
 from rsched.engine.loop.runtime import run_routine

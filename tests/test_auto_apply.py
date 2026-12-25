@@ -4,12 +4,15 @@ dial permits lands with no click.
 
 from __future__ import annotations
 
+import asyncio
+
+import pytest
 import yaml
 
 from helpers import server_for, transcript_events
 from rsched.engine.loop.runtime import run_routine
 from rsched.settings import autoapply
-from rsched.web import autoapply_drain
+from rsched.web.routines import drains
 from scripted_endpoint import finish
 
 TS = "20261021-090000"
@@ -120,7 +123,7 @@ def _app_for(d):
 def test_the_drain_applies_the_queued_patch_and_clears_the_spool(make_routine, scripted):
     d, _status, _ = _run_with(make_routine, scripted, OWN,
                               [_ask({"budgets": {"max_turns": 600}})])
-    rows = autoapply_drain.drain_all(_app_for(d))
+    rows = drains.drain_auto_applies(_app_for(d))
     assert rows and rows[0]["ok"], rows
     assert rows[0]["updated"] == ["budgets"]
     saved = yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))
@@ -138,7 +141,7 @@ def test_a_dial_turned_down_after_the_ask_stops_the_apply_and_files_the_card(
     raw["capabilities"]["config_confirm"] = "always"
     (d / "routine.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
 
-    rows = autoapply_drain.drain_all(_app_for(d))
+    rows = drains.drain_auto_applies(_app_for(d))
     assert rows and not rows[0]["ok"] and "always" in rows[0]["refused"], rows
     saved = yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))
     assert (saved.get("budgets") or {}).get("max_turns") != 600
@@ -157,3 +160,23 @@ def test_the_spool_has_a_cap_and_the_ask_falls_back_to_a_card(make_routine, scri
                                level="own_fields", qid="q-x", run_id="r", question="?")
     assert autoapply.queue(d.parent, "tuner", patch={"budgets": {"max_turns": 1}},
                            level="own_fields", qid="q-y", run_id="r", question="?") is None
+
+
+async def test_a_drain_pass_that_raises_does_not_end_the_loop(monkeypatch):
+    """Ended, the loop would leave every later edit queued for good."""
+    loop, enough, passes = asyncio.get_running_loop(), asyncio.Event(), []
+
+    def drain(app):
+        passes.append(app)
+        if len(passes) == 3:
+            loop.call_soon_threadsafe(enough.set)
+        raise OSError("the spool could not be listed")
+
+    monkeypatch.setattr(drains, "drain_auto_applies", drain)
+    monkeypatch.setattr(drains, "AUTO_APPLY_INTERVAL_S", 0)
+    task = asyncio.create_task(drains.maintain_auto_applies("app"))
+    await asyncio.wait_for(enough.wait(), timeout=5)
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

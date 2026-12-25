@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 _FIXTURE = """async (actions) => {
-  const {createTranscript} = await import('/static/components/transcript.js');
+  const {createTranscript} = await import('/static/components/transcript/transcript.js');
   const box = document.createElement('div'); box.id = 'render'; document.body.append(box);
   const t = createTranscript(box, {isLive: () => true});
   let turn = 0;

@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from rsched.engine.actions.actionschema import KINDS
+from rsched.core.actionkinds import KINDS
 from rsched.runs.transcript import EVENT_TYPES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,5 +40,5 @@ def test_prompt_anatomy_kind_count_matches_the_schema() -> None:
     assert match, "docs/prompt-anatomy.md no longer states the schema's kind count"
     assert int(match.group(1)) == len(KINDS), (
         f"docs/prompt-anatomy.md says the schema has {match.group(1)} kinds; "
-        f"actionschema.KINDS holds {len(KINDS)}"
+        f"actionkinds.KINDS holds {len(KINDS)}"
     )

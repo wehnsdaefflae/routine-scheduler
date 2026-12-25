@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from rsched.config import ServerConfig
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import scriptenv, scripts
 from rsched.permissions.capabilities import GATED_KINDS
@@ -160,7 +160,7 @@ def test_call_problems_refuse_undeclared_and_unknown_utils(tmp_path):
     assert "nosuch" in " ".join(scripts.call_problems(d, "ghost", home))
     assert scripts.call_problems(d, "gone", home) == []      # missing file: no crash
 
-    from rsched.engine.actions.executor import do_script
+    from rsched.engine.actions.scriptcall import do_script
 
     class _Ctx:
         depth = 0           # a top-level run
@@ -189,7 +189,7 @@ def test_misdeclared_engine_keys_in_pep723_block(tmp_path):
     assert scripts.misdeclared(d, "publish") == ["net", "secrets"]
     assert scripts.misdeclared(d, "gone") == []           # missing file: no crash
 
-    from rsched.engine.actions.executor import do_script
+    from rsched.engine.actions.scriptcall import do_script
 
     class _Ctx:
         depth = 0           # a top-level run

@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.787.0] — 2026-12-25
+
+### Changed
+
+- **The action handlers, the web layer, the seeds and the console's foundation are reworked**, one
+  module per responsibility; routes keep their paths.
+  - `engine/actions`: validation, routing and execution; `core/actionkinds` holds the action kinds.
+  - `web`: its root, and `conversations`, `settings`, `system`, `connections`, `control`, `live`,
+    `screens`, `diagnostics`, `files`, `runs`, `library` and `pending`.
+  - `library-seed` (texts and workflows) and `util-seed` (`gu` and nine utils), tested in pytest.
+  - `static`: files sit in folders by page and concern, so their `/static/…` addresses change;
+    `lib`, `data`, `components/ui` and `app.js` are reworked.
+- **A live library is not altered by the seed changes**: boot never overwrites an entry it has.
+- **Cancelling a background task still waiting to start withdraws it**, where it answered 404.
+- **Rewind and converse answer 404 on an unreadable `routine.yaml` before changing anything**; the
+  instance PATCH answers 400 to a blank address; the OpenAPI tags of some routes are renamed.
+- **Three loggers are renamed**: `rsched.engine.actions.actionroute` to `….actions.route`,
+  `rsched.web.diagnostics.reqphases` to `rsched.web`, `rsched.web.screens.screen_proxy` to
+  `rsched.web.screen_view`.
+- **Two seeds gain abilities**: `git` has `tag`, `fast-forward`, `branches`, `worktree`, `reword`
+  and `apply-commits`, and may read `~/.config/gh`; `pytest-run` has `--verify-import`.
+- **Seeded utils**: `gu lint` refuses every header the engine refuses, such as one without `fs:`;
+  `gu list` hides staged candidates; `gu remove` commits only its util; `remote status` reports
+  `queued`; `vision` sends a PDF address as a file.
+- **`config.example.yaml` names every server key beside its default**, and quotes `"off"`.
+
+### Fixed
+
+- **A git remote starting with a dash was read as an option** in two settings routes: the remote
+  test could run a command, and saving the source pushed to the old origin and reported success.
+- **Secrets**: `remote`'s new machine record keeps the private key out of its debug representation;
+  tests replacing the secrets loader could still read the live store; `instance-export` read a
+  store it could not list as empty, and quoted the line of a config it could not parse.
+- **`git sync`, with or without `--continue`, could commit conflict markers**; it refuses them.
+- **The daemon's shutdown imported a module for the first time**, which failed after a deploy had
+  replaced the files, so the restart hook was lost. Everything the exit needs is loaded at start.
+- **Cancelling a `remote` job on an exclusive machine left its payload running**.
+- **An action whose `kind` was a list or an object ended the run**; it costs one retry.
+- **A deliverable vanishing during the listing was a 500**; a fork's copying held up other requests;
+  a branch called its parent deleted when only the parent's config was unreadable.
+
 ## [0.786.0] — 2026-12-25
 
 ### Changed

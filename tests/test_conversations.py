@@ -171,7 +171,7 @@ def test_message_racing_a_finish_still_wakes_the_run(client, monkeypatch):
     """R108 residual (F268): the handler snapshots liveness BEFORE writing the message —
     a run that finishes inside that window used to get a 'mid-run' delivery nobody would
     ever drain. The post-write re-check must fall through to the terminal resume."""
-    import rsched.web.conversations.api_conversations as api_conv
+    import rsched.web.conversations.messages as conv_messages
 
     c, server = client
     slug = c.post("/api/conversations", data={"text": "long job"}).json()["slug"]
@@ -179,7 +179,7 @@ def test_message_racing_a_finish_still_wakes_the_run(client, monkeypatch):
     run_id = c.get(f"/api/conversations/{slug}").json()["run_id"]
     ts = run_id.split(":")[1]        # fake_fire left it "running"
 
-    real_save = api_conv._save_attachments
+    real_save = conv_messages.save_attachments
 
     async def finish_mid_window(conv_dir_, files):
         # the run finishes AFTER the handler's liveness snapshot, BEFORE the re-check
@@ -187,7 +187,7 @@ def test_message_racing_a_finish_still_wakes_the_run(client, monkeypatch):
                           {"run_id": run_id, "state": "finished", "turn": 5})
         return await real_save(conv_dir_, files)
 
-    monkeypatch.setattr(api_conv, "_save_attachments", finish_mid_window)
+    monkeypatch.setattr(conv_messages, "save_attachments", finish_mid_window)
     c.app.state.runner.calls.clear()
     r = c.post(f"/api/conversations/{slug}/message", data={"text": "one more thing"})
     assert r.status_code == 200, r.text
@@ -897,7 +897,7 @@ def test_cancel_background(client, monkeypatch):
 
 
 def test_background_run_resolves_on_runs_endpoint(client):
-    """The _run_dir search tuple includes background_home, so a detached run's transcript/tree
+    """find_run (web/runs/lookup) searches background_home, so a detached run's transcript/tree
     resolve on the generic /api/runs endpoints (what the rail's sub-run tree fetches)."""
     c, server = client
     slug = c.post("/api/conversations", data={"text": "t"}).json()["slug"]

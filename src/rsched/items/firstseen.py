@@ -21,7 +21,7 @@ from .records import ITEM_ID_RE
 FIRST_SEEN_FILE = "item-first-seen.json"
 
 #: The two row fields, named once: `web/fleet/api_items` serves them, `docs/items.md`
-#: specifies them and `static/components/item-age.js` renders them.
+#: specifies them and `static/views/messages/item-age.js` renders them.
 STAMP_FIELD = "first_seen"
 FLOOR_FIELD = "first_seen_or_earlier"
 

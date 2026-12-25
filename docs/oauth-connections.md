@@ -37,7 +37,8 @@ OAuth has two halves that live in different places, because a routine run is hea
   URL, the count is held against the provider's consent ceiling (Google's consent page hangs past
   50 scopes — observed 2026-11-08, undocumented), each connected account's GRANTED scopes are
   compared with the list as edited, and *save* writes `<PROVIDER>_OAUTH_SCOPES`
-  (`PUT /api/settings/oauth/{provider}/scopes`, judged by `connections/scopes.py`). Saving changes no
+  (`PUT /api/settings/oauth/{provider}/scopes` in `web/connections/card.py`,
+  judged by `connections/scopes.py`). Saving changes no
   token — *save & reconnect <account>* (or the row's *reconnect*) is what does. A scope is also
   useless until its API is ENABLED in the Google Cloud project (Docs answered `SERVICE_DISABLED`
   with its scope granted, 2026-11-10), so the editor links the project's console — read off the
@@ -57,14 +58,15 @@ OAuth has two halves that live in different places, because a routine run is hea
   injected as `GOOGLE_HEALTH_ACCESS_TOKEN`, so a routine binds both. The `google-api` util calls
   `health.googleapis.com` with it and every other host with `GOOGLE_ACCESS_TOKEN`. A failing util
   that serves several connections is routed to request one only when NONE of them is bound
-  (`exec_env._unbound_connection_request`): with Google bound, a Drive 403 is not a missing
+  (`exec_env.unbound_connection_request`): with Google bound, a Drive 403 is not a missing
   Health connection.
 - **`connections/store.py`** — the connection store: one `connections.json` next to `config.yaml`, keyed
   `"<provider>:<account>"`, written atomically at mode 0600 (modeled on the Secrets store). Values
   are write-only over the API (`list_connections` returns metadata only, never tokens). The
   daemon/web process is the single writer (a lock serializes the connect callback vs. the refresh
   worker). `tokens_for_routine` turns a routine's bindings into the env vars its utils receive.
-- **`web/connections/oauth.py`** — the flow. `authorize-start` (authed) mints a `state` + PKCE verifier
+- **`web/connections/oauth.py`** — the flow, its pending consents held in `flows.py`.
+  `authorize-start` (authed) mints a `state` + PKCE verifier
   and returns the provider authorize URL; the user consents in a new tab; the provider redirects to
   the **public `GET /oauth/callback`** (mounted without the bearer dependency, like the webhook
   route — the unguessable per-flow `state` is the CSRF guard), which exchanges the code and writes
@@ -91,7 +93,7 @@ OAuth has two halves that live in different places, because a routine run is hea
   under, so `daemon/tickguard.PassGuard` covers the whole pass instead: one
   `scheduler_tick_error` with `routine: (daemon)` naming the manager, filed once and cleared by
   the next pass that COMPLETES. The trigger, one-shot and lane-run managers carry the same guard.
-- **Engine injection** — `executor.do_util` resolves the routine's bound connections to
+- **Engine injection** — `utilcall.do_util` resolves the routine's bound connections to
   `{<PROVIDER>_ACCESS_TOKEN: token}` and passes them to `utils_run.run_util` as `extra_secrets`.
   `childenv.util_env` injects each **only if the util declares the var** in its `secrets:` line — the same
   declared-only rule store secrets obey, extended to these engine-provided tokens. So the token

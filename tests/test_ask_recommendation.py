@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks.grammar import ASK_RECOMMEND_FROM
 
 

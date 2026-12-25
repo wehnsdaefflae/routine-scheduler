@@ -5,7 +5,7 @@ import json
 import pytest
 
 from helpers import prompt_text, reminder, server_for, set_capabilities
-from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.grantpolicy import load_policy
 from rsched.reminders import curated

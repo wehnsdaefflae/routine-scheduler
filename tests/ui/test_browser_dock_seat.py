@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 DEAD_SCREEN = "http://127.0.0.1:1/vnc.html"
 
 #: What a live screen sends unprompted: RFB is server-first, and this banner is the one byte
-#: `components/screen.js:relayReachable` waits for before it mounts a frame.
+#: `components/screens/relay.js:relayReachable` waits for before it mounts a frame.
 RFB_BANNER = b"RFB 003.008\n"
 
 

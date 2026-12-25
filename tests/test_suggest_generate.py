@@ -116,7 +116,7 @@ def test_the_pattern_format_imports_only_kinds_a_run_can_emit():
     """The drafter copies the format's action-import line, and the lint passes an unknown name
     on it, so a retired kind there would be written into every generated pattern."""
     from rsched.authoring.draft import FORMAT_SPEC
-    from rsched.engine.actions.actionschema import KINDS
+    from rsched.core.actionkinds import KINDS
 
     line = FORMAT_SPEC.split("from routine.actions import ", 1)[1].split("\nfrom ", 1)[0]
     named = {name.strip() for name in line.split(",")}

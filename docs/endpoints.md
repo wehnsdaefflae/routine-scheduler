@@ -238,7 +238,7 @@ a model the upstream provider has published but not switched on for the account.
 own `fetchAvailableModels` for the same account carried the model only as `gemini-4-argon-disabled`
 with an empty quota — every enabled model there has a `remainingFraction` — and every call
 answered `404 Requested entity was not found`. The *test* result therefore carries a `hint`
-(`web/settings/failure_hints.py`, shown above the raw error): NOT FOUND from a proxy reads "listed,
+(`web/settings/endpoint_probe.py`, shown above the raw error): NOT FOUND from a proxy reads "listed,
 not enabled for this account yet", `unknown provider for model` reads "no signed-in account
 serves this id", and `auth_unavailable` reads "every account that could serve it is cooling
 down or out of quota". The raw error stays beneath it, and an error nobody has explained gets no

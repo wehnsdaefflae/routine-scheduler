@@ -86,7 +86,7 @@ def test_a_util_with_one_of_its_connections_bound_is_not_sent_to_ask_for_the_oth
     failed had a token; routing it to request a Health connection would be wrong advice."""
     from types import SimpleNamespace
 
-    from rsched.engine.actions.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import unbound_connection_request
     from rsched.utils import library
     from util_call_ctx import _ctx
 
@@ -95,8 +95,8 @@ def test_a_util_with_one_of_its_connections_bound_is_not_sent_to_ask_for_the_oth
     ctx = _ctx(tmp_path)
     ctx.routine = SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[], fs_write_roots=[],
                                   connections={"google": "personal"}, machines=[])
-    assert _unbound_connection_request(ctx, "gapi2") == ""
-    assert "connection:google" in _unbound_connection_request(_ctx(tmp_path), "gapi2")
+    assert unbound_connection_request(ctx, "gapi2") == ""
+    assert "connection:google" in unbound_connection_request(_ctx(tmp_path), "gapi2")
 
 
 def test_the_cloud_console_is_linked_for_the_project_the_client_belongs_to(client):

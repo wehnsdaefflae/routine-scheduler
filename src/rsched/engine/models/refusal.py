@@ -225,7 +225,7 @@ def _classify(ctx, reply: str) -> bool:
 
 def record_operator_flag(ctx, flag: dict) -> None:
     """Record a refusal the operator flagged on a conversation reply (web/conversations/
-    api_refusal_flag.py), as its re-sent message is delivered. The flag rode an inbox file, so
+    refusal_flag.py), as its re-sent message is delivered. The flag rode an inbox file, so
     only the event's own keys are taken from it.
     """
     turn = flag.get("turn")

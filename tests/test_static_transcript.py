@@ -5,7 +5,7 @@ from pathlib import Path
 
 from rsched.runs.transcript import EVENT_TYPES
 
-TRANSCRIPT_JS = (Path(__file__).resolve().parents[1] / "static" / "components"
+TRANSCRIPT_JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript"
                  / "transcript.js").read_text(encoding="utf-8")
 
 
