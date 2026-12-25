@@ -14,7 +14,7 @@ from rsched.engine.models import roleswap
 
 from .childfields import MODE_FIELD_SHARED
 from .finishfields import ATTENTION_FIELD
-from .schema import schema_background, schema_questions, schema_remind, schema_routine
+from .schema import properties
 
 READ_PATHS_MAX = 8
 
@@ -64,8 +64,8 @@ ACTION_SCHEMA: dict = {
         },
         # Consequence-reminder side fields: like `note`, they ride ANY kind at no turn cost;
         # projected out when the reminders capability is off (kindsurface).
-        "remind": schema_remind.REMIND_FIELD,
-        "remind_feedback": schema_remind.REMIND_FEEDBACK_FIELD,
+        "remind": properties.REMIND_FIELD,
+        "remind_feedback": properties.REMIND_FEEDBACK_FIELD,
         "role_swap": roleswap.ROLE_SWAP_FIELD,   # D185: the run swaps its own model (roleswap)
         "kind": {"type": "string", "enum": list(KINDS)},
         # util / write_util (how a run executes code)
@@ -95,7 +95,7 @@ ACTION_SCHEMA: dict = {
                            "wait: max seconds to block (default 600)",
         },
         # D118's flag, in its own module (this file is over the size bar).
-        "background": schema_background.BACKGROUND_FIELD,
+        "background": properties.BACKGROUND_FIELD,
         "command": {
             "type": "string",
             "description": "shell: the ONE command line to run, as a single string — it is "
@@ -225,7 +225,7 @@ ACTION_SCHEMA: dict = {
                            "Needs `target`. Use it to hand rows to their owner in one report, "
                            "and to add to a thread you already have open instead of opening "
                            "another. Each id folds into this report: it leaves triage now and "
-                           "settles when this one settles" + schema_questions.SUPERSEDES_ASK},
+                           "settles when this one settles" + properties.SUPERSEDES_ASK},
         "fire_at": {"type": "string",
                     "description": "schedule_run: when to fire ONCE — an absolute ISO-8601 UTC "
                                    "instant, or a relative offset like '+3d' / '+2h' / '+30m'"},
@@ -318,7 +318,7 @@ ACTION_SCHEMA: dict = {
                                   "falls back to the vision util) · create_routine: the "
                                   "clarified task instruction, decomposed into the new routine's "
                                   "stages (say WHAT it should do, not when it runs)"},
-        "questions": schema_questions.QUESTIONS_FIELD,   # D212: ask_user's batch
+        "questions": properties.QUESTIONS_FIELD,   # D212: ask_user's batch
         "evidence": {"type": ["string", "object", "array"],
                      "description": "goal check: what "
                                     "shows the goal is met — the observation or artefact, as "
@@ -334,7 +334,7 @@ ACTION_SCHEMA: dict = {
                                     "purpose · create_routine: the library workflow pattern the "
                                     "new routine is materialized from (default general-task)"},
         # create_routine's own fields (D198)
-        **schema_routine.ROUTINE_FIELDS,
+        **properties.ROUTINE_FIELDS,
         "label": {"type": "string",
                   "description": "child/detach: short name shown in the run tree"},
         "turns": {"type": "integer", "minimum": 1,
@@ -391,8 +391,8 @@ ACTION_SCHEMA: dict = {
                            'refused this turn. For the INSTANCE: {"server": {"decision_model": '
                            '"jev"}} — its own field list; the catalogs and auth fields are not.',
         },
-        "blocks_work": schema_questions.BLOCKS_WORK_FIELD,   # D212: the record's CLASS claim
-        "proof": schema_questions.PROOF_FIELD,               # D220: what shows it landed
+        "blocks_work": properties.BLOCKS_WORK_FIELD,   # D212: the record's CLASS claim
+        "proof": properties.PROOF_FIELD,               # D220: what shows it landed
         "request": {
             "type": "string",
             "description": "ask_user: OPTIONAL — a typed ACCESS REQUEST, one grant-entity id "

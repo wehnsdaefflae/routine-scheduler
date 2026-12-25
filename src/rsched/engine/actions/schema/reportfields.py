@@ -4,11 +4,12 @@
 finished, `supersedes` the rows it TAKES OVER (they stay live under this report), and `closes`
 says the reply itself is born settled. The contradictions refused here are the pairs that say
 opposite things about who holds the work next. A `closes` with nothing to complete is not one
-of them: it is accepted and corrected in `reports/disposal.py`. The wording is a surface runs read.
+of them: it is accepted and corrected where the disposal is built (`reports/disposal.py`).
 """
 
 from __future__ import annotations
 
+from rsched.engine.children.runtree import is_runtree
 from rsched.messages.reports.ledger import REPORT_ID_RE
 
 
@@ -16,23 +17,11 @@ def field_problems(obj: dict) -> list[str]:
     """Every problem with this report's disposal fields — one sentence each, in the voice the
     run already reads refusals in.
     """
-    problems: list[str] = []
-    # EVERY rule below is about a LEDGER ROW, and a run-tree message (`parent`,
-    # `child:<label>`) has none (F859). It is not refused: `runtree.send` delivers the hook and
-    # NAMES the disposal fields it ignored, so the run is not left believing a row disposed of.
-    from rsched.engine.children.runtree import (
-        is_runtree,  # local: runtree imports inbox, this does not
-    )
+    # Every rule below is about a LEDGER ROW, and a run-tree message (`parent`, `child:<label>`)
+    # has none. It is not refused: the delivery names the disposal fields it ignored.
     if is_runtree(obj.get("target") or ""):
         return []
-    # `closes` is a property OF a disposal (`answers` one exchange, `settles` several); with
-    # neither there is nothing to complete — and that shape is NOT refused here. It is accepted
-    # and CORRECTED where the disposal is built (`disposal.Disposal`): the field is
-    # dropped, the notice is filed owing no reply and settling no row, and the observation says
-    # so (`observations.reports`). The refusal that used to live here cost a turn per occurrence
-    # to teach a field nobody wanted — every measured sender meant "this notice needs no
-    # answer" — and the notice is still delivered as freight, since a closure is kept OUT of the
-    # run gate's inbox predicate (`scheduling/gates/builtin.py`) and marking one would hide it.
+    problems: list[str] = []
     # `answers` is ONE report id: the ledger matches ids, so free text would dispose of
     # nothing while the run believed the exchange answered.
     if ((answered := str(obj.get("answers") or "").strip())

@@ -23,11 +23,11 @@ def test_the_description_field_states_its_cap():
 def test_the_stated_caps_are_the_enforced_ones():
     """The numbers are interpolated, never retyped: a documented cap that drifts from the
     enforced one is the same defect with a different number."""
-    from rsched.engine.actions.schema import schema_remind
+    from rsched.engine.actions.schema import properties
 
-    assert f"{MAX_REGEX_CHARS} characters" in schema_remind.REMIND_FIELD[
+    assert f"{MAX_REGEX_CHARS} characters" in properties.REMIND_FIELD[
         "properties"]["regex"]["description"]
-    assert f"{MAX_DESCRIPTION_CHARS} characters" in schema_remind.REMIND_FIELD[
+    assert f"{MAX_DESCRIPTION_CHARS} characters" in properties.REMIND_FIELD[
         "properties"]["description"]["description"]
 
 

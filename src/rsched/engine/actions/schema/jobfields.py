@@ -1,7 +1,6 @@
 """The `job` action's GRAMMAR — the shape a job turn must have, nothing about the store.
 
-Kept beside `validate_action` like the other kinds' `field_problems`. Whether the job EXISTS,
-is open or is due is `engine/jobs/ops.py`'s to judge against the store.
+Whether the job EXISTS, is open or is due is the job handler's to judge against the store.
 """
 
 from __future__ import annotations
@@ -10,19 +9,19 @@ from datetime import date
 
 from rsched.core.ids import is_slug
 
-#: The `job` action's verbs (engine/jobs/ops.py) — the shared `verb` property's enum carries
-#: manage_lane's too, so the per-kind check is what holds a task turn to its own.
+#: The `job` action's verbs. The shared `verb` property's enum carries manage_lane's too, so
+#: this per-kind check is what holds a job turn to its own.
 JOB_VERBS = ("list", "create", "update", "open", "checkpoint", "delete")
 
 
 def field_problems(obj: dict) -> list[str]:
-    """The shape a `job` action must have — grammar only, so a malformed call is corrected
-    inside the schema-retry cycle and never costs a turn.
+    """Every problem with this job action's shape — judged with the schema, so a malformed
+    call is corrected inside the schema-retry cycle and never costs a turn.
     """
     verb = str(obj.get("verb") or "")
     if verb not in JOB_VERBS:
         return [f"kind=job requires 'verb' to be one of {list(JOB_VERBS)}"]
-    out = []
+    out: list[str] = []
     tid = str(obj.get("id") or "")
     if verb in ("create", "update", "checkpoint", "delete") and not tid:
         out.append(f"kind=job verb={verb} requires 'id' (the task's kebab-case id)")

@@ -543,7 +543,7 @@ same way (`engine/notes.clip_notice`). A RECORD already on disk is still refused
 check: the linter has no turn to save and no author to tell, and a caution stored past the cap
 would reach every routine that holds it.
 
-**Both caps are stated in the schema the run is sent** (F680): `engine/actions/schema/schema_remind.py` builds
+**Both caps are stated in the schema the run is sent** (F680): `engine/actions/schema/properties.py` builds
 the `remind` / `remind_feedback` field definitions and interpolates `MAX_REGEX_CHARS` and
 `MAX_DESCRIPTION_CHARS` into their own descriptions, so the number a run reads is the number that
 bounds it. Until 0.433.0 neither appeared there and the only way to learn a limit was to be

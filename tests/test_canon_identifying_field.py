@@ -5,7 +5,7 @@ one string, so a kind whose identifying field is empty renders as the bare kind 
 tuned to see what the turn ADDRESSED matches nothing. Two kinds hit it in the live fleet, both
 because their identity lives in a field `BRIEF_FIELD` does not name: a BATCHED `ask_user` carries
 `questions`, not `question` (`brief_value` already stands a batch in through
-`schema_questions.batch_brief`, and `canon` did not), and a `memory_read` SEARCH carries `args`,
+`properties.batch_brief`, and `canon` did not), and a `memory_read` SEARCH carries `args`,
 not `name`. Measured against the live reminder stores, four action-kind patterns could never fire
 on those turns: `^ask_user .*domain`, `^ask_user .*config_patch`, the global
 `^(ask_user|read_file path=stages/|finish)` and the global `^ask_user (?!.*options=)…`; a turn

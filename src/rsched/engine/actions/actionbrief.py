@@ -16,7 +16,7 @@ bare kind leaves a `^ask_user ` or `^memory_read ` pattern matching nothing at a
 from __future__ import annotations
 
 from . import writeform
-from .schema import schema_questions
+from .schema import properties
 
 # The one field that best identifies a turn of each kind — the one-line "briefs" used by
 # turn records, compaction digests, and transcript replay.
@@ -38,7 +38,7 @@ LIST_KINDS = ("read_file", "view_image")
 #: addressing a different thing. A `memory_read` reads a note by `name`, searches past runs by
 #: `args`, or searches INSIDE that note with both; `_identified` renders whichever are set, so
 #: the three addressings are three distinct strings. (A BATCHED `ask_user` needs no entry:
-#: `brief_value` stands its batch in through `schema_questions.batch_brief`, and `canon` reads
+#: `brief_value` stands its batch in through `properties.batch_brief`, and `canon` reads
 #: that below.)
 SEARCH_FIELD = {"memory_read": "args"}
 #: The kinds that write in more than one FORM, whose consequences differ completely: `content`
@@ -75,7 +75,7 @@ def brief_value(action: dict) -> str:
     """
     kind = str(action.get("kind") or "")
     if kind == "ask_user" and action.get("questions"):
-        return schema_questions.batch_brief(action["questions"])
+        return properties.batch_brief(action["questions"])
     return str(action.get(BRIEF_FIELD.get(kind, ""), "") or "")
 
 

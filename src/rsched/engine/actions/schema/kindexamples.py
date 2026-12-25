@@ -1,17 +1,15 @@
-"""One minimal VALID action per kind — what a weak model is SHOWN when its reply fails.
+"""One minimal VALID action per kind — what a model is SHOWN when its reply fails validation.
 
-Pure data with no imports, kept apart from the checker in `engine/actions/actions.py`. Weak models
-merge payload keys into the action object — file bodies, finish fields at top level — and an
-abstract error alone often does not correct them. A concrete shape does, which is why `completion`
-quotes the example for the kind the model was reaching for.
+Weak models merge payload keys into the action object (a file body, finish fields at top level),
+and an abstract error alone often does not correct them; the concrete shape of the kind they
+were reaching for does. Pure data: every example passes `actions.validate_action`.
 """
 
 from __future__ import annotations
 
-# kind → a minimal VALID action, shown when a reply fails validation (see module docstring).
 KIND_EXAMPLES: dict[str, dict] = {
     "util": {"say": "<why this util now>", "kind": "util", "name": "list"},
-    # the two SPELLINGS of a util call (engine/actions/kindaliases.py): the payload goes in `args`.
+    # the two SPELLINGS of a util call: the payload goes in `args`.
     "websearch": {"say": "<what you need to find out>", "kind": "websearch",
                   "args": ["<your 3 most distinctive terms>"]},
     "code_search": {"say": "<what you are looking for in the tree>", "kind": "code_search",

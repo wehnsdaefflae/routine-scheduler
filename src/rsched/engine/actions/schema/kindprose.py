@@ -1,35 +1,22 @@
-"""The harness contract's per-kind PROSE — what each action kind is FOR, and the conduct it
-carries. NOT what its fields mean: that is the schema's, and the schema travels with every
-request.
+"""The harness contract's per-kind PROSE — what each action kind is FOR and the conduct it
+carries: when to reach for it, when not to, what it costs, what the engine does around it.
 
-`engine/actions/kindsurface.py` decides WHICH kinds a run sees; this file is WHAT the run is told
-about each. A bullet's wording is prompt surface, pinned byte-for-byte by docs/prompt-anatomy.md
-§5.1 (tests/test_prompt_anatomy_example.py).
-
-## Why these bullets carry no field mechanics
-
-Field descriptions already reach the model on every turn through the schema (enforced on the
-wire, or dumped by `schemaindex.full` / `schemaindex.send_the_contract`), and
-`schemaindex.index` names each kind's fields from `actions.KIND_FIELDS`. A field recital here
-would be a third, unenforced copy — so the words the model reads about a FIELD are exactly the
-schema's.
-
-What a bullet owes: the kind's IDENTITY (`ACTION_SCHEMA["kind"]` is a bare enum) and CONDUCT,
-which no schema can hold — when to reach for the kind, when not to, what it costs, what the
-engine does around it. A field a run gets wrong is taught when it is wrong, by
-`schema_guard.retry_message` with `schemamemo.field_help`.
+Never what its FIELDS mean: field descriptions reach the model with every request through the
+schema, so a recital here would be a second, unenforced copy. `kindsurface` decides WHICH kinds
+a run sees; this is what it is told about each. A bullet's wording is prompt surface, quoted
+byte for byte by `docs/prompt-anatomy.md`.
 """
 
 from __future__ import annotations
 
 from rsched.engine.actions.actions import ASK_OPTIONS_MAX
 
-# The per-kind bullets, keyed by the kinds each covers (a family may share one). Same filter as
-# the schema: a run is told only about the channels it HAS. Every kind has a bullet but
-# `script`, glossed in CAPABILITIES beside the routine's own scripts.
-#
-# Three placeholders are substituted (not f-string interpolated — the prose contains braces
-# in code fragments): {util_confirm}, {ask_timeout_min} and {ask_options_max}.
+#: The per-kind bullets, keyed by the kinds each covers (a family may share one). Same filter as
+#: the schema: a run is told only about the channels it HAS. Every kind has a bullet but
+#: `script`, glossed in CAPABILITIES beside the routine's own scripts.
+#:
+#: Three placeholders are substituted, never f-string interpolated, because the prose contains
+#: braces in code fragments: {util_confirm}, {ask_timeout_min} and {ask_options_max}.
 KIND_PROSE: tuple[tuple[tuple[str, ...], str], ...] = (
     (("util",), """- util: run a global util.
 Utils are your primary tools — the CAPABILITIES section below lists what exists (name + \

@@ -7,7 +7,7 @@ import jsonschema
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
-from rsched.engine.actions.schema import schema_questions
+from rsched.engine.actions.schema import properties
 from rsched.engine.asks import batch
 from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
@@ -132,7 +132,7 @@ def test_the_field_description_states_the_all_or_nothing_rule_it_is_refused_by()
     description and the validator are read together here so they cannot drift apart again: what
     the refusal enforces, the text a caller sees has to say — and within the same character
     budget, since this text rides every turn of every run."""
-    text = schema_questions.PROOF_FIELD["description"]
+    text = properties.PROOF_FIELD["description"]
     partial = validate_action(_ask(question="Keep Tuesday?", options=["keep", "drop"],
                                    proof={"keep": PICKED["keep"]}))
     assert partial, "a partial proof map is refused — the premise of this pin"
