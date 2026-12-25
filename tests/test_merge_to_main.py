@@ -87,7 +87,9 @@ def test_a_version_declared_twice_or_never_is_refused():
 # ---- the re-gate rule is code, not judgement --------------------------------------------
 
 def test_a_prose_only_delta_owes_no_re_gate():
-    delta = merge_to_main.classify(["CHANGELOG.md", "docs/designs.md", "README.md"])
+    """Prose no test OPENS: the changelog, the readme, a narrative doc. A document the suite
+    reads as data is not in this class, which is what `PROSE_THE_SUITE_READS` names."""
+    delta = merge_to_main.classify(["CHANGELOG.md", "docs/architecture.md", "README.md"])
     assert delta.kind == "prose"
     assert "nothing" in delta.owes
 
@@ -296,14 +298,14 @@ def test_a_stamp_recording_no_commit_is_refused_with_the_remedy_named(tmp_path):
         merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
     gone = _covering(repo, "audit/cand")
     gone.pop("dirty")
-    with pytest.raises(merge_to_main.MergeRefused, match="unrecorded"):
+    with pytest.raises(merge_to_main.MergeRefused, match="records no dirty list"):
         merge_to_main.stamp_covers(repo, gone, "audit/cand", "111")
 
 
 def test_a_stamp_covering_the_branch_head_is_accepted(tmp_path):
     repo, _tree = _repo_with_worktree(tmp_path)
     out = merge_to_main.stamp_covers(repo, _covering(repo, "audit/cand"), "audit/cand", "111")
-    assert out["commits_since"] == "none" and out["owed_mode"] == "quality"
+    assert out["commits_since"] == "none" and out["owed_stages"] == []
 
 
 def test_prose_commits_after_the_gated_head_do_not_void_the_stamp(tmp_path):
@@ -455,19 +457,23 @@ def test_merge_itself_refuses_when_main_gained_source_this_candidate_never_gated
     assert _git(repo, "rev-parse", "main") == before, "main moved on a refused merge"
 
 
-def test_a_leaf_test_gain_is_answered_by_the_gate_that_ran_the_fast_stage(tmp_path, monkeypatch):
-    """What the help, CLAUDE.md and docs/testing.md promise: a leaf test module main gained owes
-    the quality stage plus those modules — and a whole release gate has run every one of them,
-    so it lands. Refusing it would leave the documented remedy unreachable."""
+def test_a_refusal_over_what_main_gained_names_a_remedy_the_caller_can_reach(tmp_path,
+                                                                            monkeypatch):
+    """A stamp describes ONE tree, and the stages it ran all ran before main gained anything —
+    so no stamp of this candidate answers for those files, whatever tier it is. The refusal has
+    to name the way through (rebase, re-gate, merge with that stamp) rather than a tiered answer
+    that would need a second stamp this script does not take."""
     repo, tree = _landable(tmp_path, monkeypatch)
     (repo / "tests").mkdir(exist_ok=True)
     (repo / "tests/test_new_leaf.py").write_text("def test_x():\n    assert True\n",
                                                  encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "--quiet", "-m", "main gained a leaf test module")
+    before = _git(repo, "rev-parse", "main")
     _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree)})
-    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
-    assert out["commit"] == out["origin"]
+    with pytest.raises(merge_to_main.MergeRefused, match="Rebase onto main, re-gate"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == before
 
 
 def test_a_retry_after_a_failed_push_lands_with_the_same_stamp(tmp_path, monkeypatch):

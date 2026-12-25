@@ -359,18 +359,18 @@ def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = Fa
     covered = stamp_covers(repo, verdict, branch, stamp)
     ahead = plan(repo, tree, branch)
     delta = classify(ahead["delta"]["files"])
-    # What MAIN gained under this candidate, answered by the stages this stamp ran rather than
-    # refused outright: prose owes nothing, leaf test modules are answered by a gate that ran
-    # the fast stage (which runs every test module there is), and anything reaching every test
-    # owes all three. Refusing a leaf-test gain that a full gate already answered is what made
-    # the documented remedy unreachable — M's own help, CLAUDE.md and docs/testing.md all say
-    # a leaf-test delta owes quality plus those modules, not a whole new release gate.
-    owed_for_gain = [s for s in OWED_STAGES[delta.kind] if s not in set(covered["stages_run"])]
-    if owed_for_gain:
+    # What MAIN gained under this candidate. The candidate's own stamp cannot answer it,
+    # however many stages it ran: those stages ran before the gained files existed. One stamp
+    # describes one tree, so the reachable remedy is to rebase, re-gate and merge with THAT
+    # stamp — the refusal says so, because the tiered answer the help describes (quality plus
+    # the gained modules) would need a second stamp this script does not yet take.
+    if delta.kind != "prose":
         raise MergeRefused(
             f"main gained {delta.kind} changes this candidate never gated ({len(delta.files)} "
-            f"files) and gate {stamp} ran {covered['stages_run']}: owed is {delta.owes} "
-            f"({owed_for_gain} never ran over the rebased tree)")
+            f"files): gate {stamp} ran {covered['stages_run']} over "
+            f"{covered['gated_commit'][:12]}, which predates them. "
+            f"Rebase onto main, re-gate, and merge with that stamp "
+            f"(owed otherwise: {delta.owes})")
     held = lease()
     try:
         git(tree, "rebase", "main")
