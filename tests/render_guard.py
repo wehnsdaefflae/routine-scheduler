@@ -11,16 +11,16 @@ from typing import Any
 import pytest
 
 from rsched.engine.actions import actionroute, executor
-from rsched.engine.observations import obs_floor
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations import floor
+from rsched.engine.observations.render import format_observation
 
 #: The production floor, for the tests that exercise it.
-REAL_DEFECT_TEXT = obs_floor.defect_text
+REAL_DEFECT_TEXT = floor.defect_text
 
 
 def _raise_defect(obs: dict, exc: Exception) -> str:
     raise AssertionError(f"the observation renderer raised on a {obs.get('kind')!r} result "
-                         f"(keys {sorted(obs)}): {obs_floor.describe(exc)}") from exc
+                         f"(keys {sorted(obs)}): {floor.describe(exc)}") from exc
 
 
 def _rendering(seam: Callable[..., Any]) -> Callable[..., Any]:
@@ -36,7 +36,7 @@ def _rendering(seam: Callable[..., Any]) -> Callable[..., Any]:
 @pytest.fixture(autouse=True, scope="session")
 def _every_observation_renders() -> Iterator[None]:
     patch = pytest.MonkeyPatch()
-    patch.setattr(obs_floor, "defect_text", _raise_defect)
+    patch.setattr(floor, "defect_text", _raise_defect)
     patch.setattr(executor, "dispatch", _rendering(executor.dispatch))
     patch.setattr(actionroute, "dispatch_action", _rendering(actionroute.dispatch_action))
     yield

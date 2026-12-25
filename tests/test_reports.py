@@ -15,7 +15,7 @@ from rsched.engine.actions.actions import ALWAYS_KINDS, ASK_OPTIONS_MAX, validat
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.actions.admin_handlers import handle_report
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.fleet import jobs
 from rsched.items.reports import REF_RE
 from rsched.messages.inbox import drain_messages

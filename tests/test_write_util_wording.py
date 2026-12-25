@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from rsched.core.paths import resolve_rel
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 
 
 def test_a_path_outside_the_readable_roots_is_named_not_reported_as_a_failed_selftest(tmp_path):

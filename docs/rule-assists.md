@@ -298,7 +298,7 @@ live instance, which the entry carry deliberately never touches.
 |---|---|---|---|
 | `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assists/assist_memory.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
 | `git-checkpoint` | pre-action | `uncheckpointed-repo-write` | the first edit into a git repo the ENGINE does not version — it commits its own working directory at run end, a granted project repo has no undo point unless the run makes one |
-| `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/observations/exitgate.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
+| `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/observations/outcome.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
 | `fix-the-cause` | boundary | `user-corrected` | a correction has just landed; "what standing preference does this imply" is answerable now and stale later |
 | `ask-policy` | observation | `capability-denied` | a call was just refused for a missing grant; the access request is the next step — never a reason to finish partial |
 | `ask-policy` | boundary | `asks-piling-up` | several decisions are waiting on the user, which is the shape the rule is about |
@@ -358,7 +358,7 @@ label had nowhere to go:
   (`readmodels/health_cautions.cautions`, `static/views/routine-health.js`), the same columns a
   reminder's row shows and reusing its classes.
 - **the `assist_hold` observation asks for the label** the way `reminder_hold` does
-  (`engine/observations/obs_hold.py`): the hold names the assist key to carry, the four labels and their
+  (`engine/observations/holds.py`): the hold names the assist key to carry, the four labels and their
   gloss, on the turn the run is re-deciding the action anyway.
 
 A label answers one hold, once (`loop.assist_owed`, rebuilt across a resume beside the hold

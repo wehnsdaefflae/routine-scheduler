@@ -66,7 +66,7 @@ def put_util(request: Request, name: str, body: UtilBody,
     impact-confirm token is the LIBRARY TAB's rule for every kind, so it stays where the other
     kinds enforce it and this module does not import its own caller.
     """
-    from rsched.engine.observations.observations import truncate
+    from rsched.engine.observations.truncation import truncate
     from rsched.execution import utils_stage
     from rsched.sandbox import sandbox
     from rsched.utils import library

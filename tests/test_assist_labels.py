@@ -112,7 +112,7 @@ def test_the_read_model_carries_the_four_labels_per_assist(tmp_path):
 def test_the_assist_hold_asks_for_the_label_the_way_a_reminder_hold_does():
     """The hold's wording is the only place the label can be asked for: it is the turn the run
     is re-deciding the action on, and `remind_feedback` rides any action at no turn cost."""
-    from rsched.engine.observations.obs_hold import assist_hold, reminder_hold
+    from rsched.engine.observations.holds import assist_hold, reminder_hold
 
     text = assist_hold({"action": "write_file path=/repo/x", "assists": [KEY],
                         "lines": ["[RULE git-checkpoint — a tree with uncommitted work] commit"]})
@@ -171,7 +171,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     import re
     from pathlib import Path
 
-    from rsched.engine.observations import obs_hold
+    from rsched.engine.observations import holds
 
     static = (Path(__file__).resolve().parents[1] / "static" / "components"
               / "obs-text.js").read_text(encoding="utf-8")
@@ -184,8 +184,8 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     by_kind = {("reminder" if "this caution" in c else "rule"): c for c in console}
     assert set(by_kind) == {"reminder", "rule"}, console
 
-    engine = [obs_hold._PROCEED, obs_hold._PROCEED_REMINDER]
-    for text, where in ([(t, "engine/observations/obs_hold") for t in engine]
+    engine = [holds._PROCEED, holds._PROCEED_REMINDER]
+    for text, where in ([(t, "engine/observations/holds") for t in engine]
                         + [(t, "static/obs-text.js") for t in console]):
         low = text.lower()
         assert "runs it" not in low, where
@@ -202,4 +202,4 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     # (what tests/ui/test_transcript_events.py asserts a person sees), and the engine says the
     # same thing to the run it is holding
     assert "holds every other or later action it matches" in by_kind["reminder"]
-    assert "holds every other or later action it matches" in obs_hold._PROCEED_REMINDER
+    assert "holds every other or later action it matches" in holds._PROCEED_REMINDER

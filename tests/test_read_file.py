@@ -14,7 +14,7 @@ import pytest
 
 from rsched.engine.files import editfile, fileops, readwindow
 from rsched.engine.loop.history import seen_paths
-from rsched.engine.observations.obs_files import format_files
+from rsched.engine.observations.files import read_file
 
 
 def _ctx(tmp_path):
@@ -56,8 +56,8 @@ def test_windowed_read_of_a_normal_file_is_unchanged(tmp_path):
     (tmp_path / "long.txt").write_text("x\n" * 700, encoding="utf-8")
     capped = fileops._read_one("long.txt", {"max_lines": 5000}, ctx)
     assert capped["end_line"] == 500 and capped["max_lines_capped"] == 5000
-    assert "max_lines 5000 was served as 500" in format_files(
-        {"kind": "read_file", **capped}, "read_file")
+    assert "max_lines 5000 was served as 500" in read_file(
+        {"kind": "read_file", **capped})
 
 
 def test_a_negative_start_line_reads_the_tail(tmp_path):
@@ -69,7 +69,7 @@ def test_a_negative_start_line_reads_the_tail(tmp_path):
     tail = fileops._read_one("days.jsonl", {"start_line": -3}, ctx)
     assert (tail["start_line"], tail["end_line"], tail["total_lines"]) == (48, 50, 50)
     assert tail["content"] == "row 48\nrow 49\nrow 50"
-    assert "lines 48-50 of 50" in format_files({"kind": "read_file", **tail}, "read_file")
+    assert "lines 48-50 of 50" in read_file({"kind": "read_file", **tail})
     # a tail longer than the file is the whole file; max_lines still bounds the window
     assert fileops._read_one("days.jsonl", {"start_line": -80}, ctx)["start_line"] == 1
     head = fileops._read_one("days.jsonl", {"start_line": -40, "max_lines": 2}, ctx)
@@ -125,7 +125,7 @@ def test_binary_file_is_refused_before_any_decode(tmp_path, monkeypatch):
     (tmp_path / "notes.bin").write_text("plain text\n", encoding="utf-8")
     batch = fileops.do_read_file({"paths": ["notes.bin", "clip.mkv"]}, ctx)["files"]
     assert "content" in batch[0] and batch[1]["error"].startswith("binary file")
-    rendered = format_files({"kind": "read_file", "files": batch}, "read_file")
+    rendered = read_file({"kind": "read_file", "files": batch})
     assert "--- clip.mkv FAILED: binary file" in rendered
 
 
@@ -150,15 +150,15 @@ def test_directory_reads_as_its_listing(tmp_path):
     page = fileops._read_one("Show S01", {"start_line": 3, "max_lines": 1}, ctx)
     assert page["content"] == f"dir  {'-':>12}  extras/" and page["end_line"] == 3
     # the observation names it a listing, single and batched — a file keeps "lines"
-    assert format_files({"kind": "read_file", **obs}, "read_file").startswith(
+    assert read_file({"kind": "read_file", **obs}).startswith(
         "OBSERVATION (read_file Show S01, directory listing, entries 1-4 of 4):")
-    assert "(directory listing, entries 1-4 of 4) ---" in format_files(
-        {"kind": "read_file", "files": [obs]}, "read_file")
+    assert "(directory listing, entries 1-4 of 4) ---" in read_file(
+        {"kind": "read_file", "files": [obs]})
     (tmp_path / "t.txt").write_text("one\n", encoding="utf-8")
     file_obs = fileops._read_one("t.txt", {}, ctx)
     assert "directory" not in file_obs
-    assert "(read_file t.txt, lines 1-1 of 1):" in format_files(
-        {"kind": "read_file", **file_obs}, "read_file")
+    assert "(read_file t.txt, lines 1-1 of 1):" in read_file(
+        {"kind": "read_file", **file_obs})
 
 
 def test_an_empty_directory_lists_nothing(tmp_path):
@@ -240,7 +240,7 @@ def test_a_line_longer_than_the_cap_is_read_to_its_end(tmp_path):
     envelope — used to be cut at 8,000 chars with a marker pointing at the NEXT line, so the
     rest of it was unreachable without `shell`. The marker now names `start_char`, and
     following it page by page yields the line whole, in order."""
-    from rsched.engine.observations.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
     line = "".join(f"{i:06d}," for i in range(4_300))          # ~30k chars, one line
     (tmp_path / "spill.out").write_text(f"head\n{line}\ntail\n", encoding="utf-8")
@@ -263,7 +263,7 @@ def test_a_part_way_read_says_where_it_entered(tmp_path):
     (tmp_path / "a.txt").write_text("abcdefghij\nsecond\n", encoding="utf-8")
     obs = fileops._read_one("a.txt", {"start_char": 4}, _ctx(tmp_path))
     assert obs["content"] == "efghij\nsecond"
-    assert "lines 1-2 of 2, line 1 from char 4" in format_files(obs, "read_file")
+    assert "lines 1-2 of 2, line 1 from char 4" in read_file(obs)
 
 
 def test_the_spill_marker_names_the_read_file_arguments_that_reach_the_rest():
@@ -271,7 +271,7 @@ def test_the_spill_marker_names_the_read_file_arguments_that_reach_the_rest():
     "from char 8000", an argument read_file never had. It now names the line and the char
     within it — counted the way read_file splits lines, where a lone carriage return (a
     progress bar) ends a line too."""
-    from rsched.engine.observations.observations import OBS_CAP_CHARS, resume_at, truncate
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS, resume_at, truncate
 
     text = "progress 10%\rprogress 100%\n" + "y" * (2 * OBS_CAP_CHARS)
     out, _ = truncate(text, keep="head")

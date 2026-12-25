@@ -11,7 +11,7 @@ parenthetical. Nothing is said for a non-zero exit or under `pipefail`.
 
 from __future__ import annotations
 
-#: The top-level separators this module reads, longest first so `||` is never read as `|`.
+#: The operators a command line is split at, longest first so `||` is never read as `|`.
 _OPERATORS = ("||", "&&", "|&", "|", ";", "&", "\n")
 
 

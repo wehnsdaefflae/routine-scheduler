@@ -12,7 +12,7 @@ from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.assists.assist_predicates import PREDICATES
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.observations import is_failure
+from rsched.engine.observations.outcome import is_failure
 from rsched.library import assists as lib
 from rsched.library.assists import normalize_assists
 from rsched.lint.documents import lint_rule_text

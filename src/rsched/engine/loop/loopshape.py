@@ -12,7 +12,7 @@ action individually valid:
   instead of reading the error. `shell` is exempt: distinct red commands are usually diagnosis.
 - a SAME RESULT — a large result (`SAME_MIN_CHARS`+) byte-identical to one the run was already
   shown and still holds in its context. The observation is MARKED (`same_as_turn`) before it is
-  recorded, and `engine/observations/samestub.py` renders the mark as one line, live and on replay
+  recorded, and `engine/observations/render.py` renders the mark as one line, live and on replay
   alike; the record keeps the full result. Only when the earlier copy is verbatim in the live
   message list: after a compaction archived it, the result is shown again in full.
 
@@ -85,7 +85,8 @@ def after(loop, action: dict, obs: dict) -> str:
     shape: Shape | None = getattr(loop, "shape", None)
     if shape is None or hold.is_hold(obs):
         return ""
-    from rsched.engine.observations.observations import format_observation, is_failure
+    from rsched.engine.observations.outcome import is_failure
+    from rsched.engine.observations.render import format_observation
 
     kind = str(action.get("kind") or "")
     call = _digest({k: v for k, v in action.items() if k not in _SIDE})

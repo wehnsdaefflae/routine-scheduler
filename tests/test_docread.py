@@ -17,7 +17,7 @@ from docread_builders import _ctx, _pdf
 from helpers import needs_uv, run_context, server_config
 from rsched.engine.files import docread, fileops
 from rsched.engine.loop.history import seen_paths
-from rsched.engine.observations.obs_files import format_files
+from rsched.engine.observations.files import read_file
 from rsched.execution import process, utils_run
 from rsched.redaction.captured_output import CapturedOutput
 from rsched.sandbox import sandbox
@@ -208,13 +208,13 @@ def test_the_observation_says_it_is_a_conversion(tmp_path, converter):
     _pdf(tmp_path / "report.pdf", ["Hello"])
     ctx = _ctx(tmp_path)
     obs = fileops._read_one("report.pdf", {"max_lines": 150}, ctx)
-    head = format_files({"kind": "read_file", **obs}, "read_file").splitlines()[0]
+    head = read_file({"kind": "read_file", **obs}).splitlines()[0]
     assert head == (
         "OBSERVATION (read_file report.pdf — converted from a PDF to Markdown (layout "
         "approximated), pages 1-3 of 3, this window pages 1-2; 1 page(s) have NO TEXT LAYER "
         "(scanned images, not transcribed): 2 — view_image sees them, the doc-read util's "
         "--ocr transcribes them; lines 1-150 of 300):")
-    batched = format_files({"kind": "read_file", "files": [obs]}, "read_file")
+    batched = read_file({"kind": "read_file", "files": [obs]})
     assert "--- report.pdf (converted from a PDF to Markdown (layout approximated), " in batched
     assert "; lines 1-150 of 300) ---" in batched
 

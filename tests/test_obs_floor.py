@@ -1,4 +1,4 @@
-"""The observation renderer's two floors (engine/observations/obs_floor.py) and the suite's render guard."""
+"""The observation renderer's two floors (engine/observations/floor.py) and the suite's render guard."""
 
 import pytest
 
@@ -9,8 +9,8 @@ from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.memory.memops import MEMORY_NOTE_ADVISED_LINES
-from rsched.engine.observations import obs_files, obs_floor, observations
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations import floor, render
+from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 
 TS = "20261011-120001"
@@ -24,25 +24,25 @@ IDENTITY = {"path": "state/x.md", "name": "x", "handle": "bg-1", "slug": "x", "n
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("extra", [{}, IDENTITY], ids=["bare", "identified"])
 def test_every_action_kind_words_an_error_result_and_shows_it(kind, extra):
-    """No kind may raise on an error result or render it as something else: before obs_floor,
+    """No kind may raise on an error result or render it as something else: before the floor,
     19 of the 33 kinds did one or the other (memory_write among them)."""
     text = format_observation({"kind": kind, "error": SENTINEL, **extra})
     assert SENTINEL in text
     assert text.startswith("OBSERVATION (")
 
 
-@pytest.mark.parametrize("kind", sorted(set(KINDS) - obs_floor.OWN_ERRORS))
+@pytest.mark.parametrize("kind", sorted(set(KINDS) - floor.OWN_ERRORS))
 def test_a_kind_without_error_wording_of_its_own_gets_the_generic_failure(kind):
     assert format_observation({"kind": kind, "path": "state/x.md", "error": SENTINEL}) == (
         f"OBSERVATION ({kind} state/x.md FAILED): {SENTINEL}")
 
 
-@pytest.mark.parametrize("kind", sorted(obs_floor.OWN_ERRORS))
+@pytest.mark.parametrize("kind", sorted(floor.OWN_ERRORS))
 def test_a_kind_listed_as_wording_its_own_errors_really_does(kind, monkeypatch):
     """The other direction: membership is a claim about the kind's renderer, so it is checked
     with the generic line switched OFF — a kind listed here whose renderer ignores `error` would
     otherwise be shown a success (or raise) and pass because the floor covered for it."""
-    monkeypatch.setattr(obs_floor, "failed", lambda obs, kind: None)
+    monkeypatch.setattr(floor, "failed", lambda obs, kind: None)
     for extra in ({}, IDENTITY):
         assert SENTINEL in format_observation({"kind": kind, "error": SENTINEL, **extra})
 
@@ -54,8 +54,8 @@ def test_the_own_errors_list_names_only_real_kinds():
     since the set may hold no name that is not one or the other."""
     from rsched.engine.actions.renamedkinds import RETIRED
 
-    assert set(KINDS) | set(RETIRED) >= obs_floor.OWN_ERRORS
-    assert obs_floor.OWN_ERRORS & set(RETIRED) == {"llm", "decide"}
+    assert set(KINDS) | set(RETIRED) >= floor.OWN_ERRORS
+    assert floor.OWN_ERRORS & set(RETIRED) == {"llm", "decide"}
 
 
 def test_the_generic_failure_names_what_the_action_was_about():
@@ -117,15 +117,8 @@ def test_the_incident_run_reads_its_refusal_and_resumes(make_routine, scripted):
 def broken_memory_read(monkeypatch):
     """The production floor back in place, and memory_read's renderer broken the way 0.410.0
     broke memory_write's — a success field read off a result that does not carry it."""
-    monkeypatch.setattr(obs_floor, "defect_text", render_guard.REAL_DEFECT_TEXT)
-    real = obs_files.format_files
-
-    def breaking(obs, kind):
-        if kind == "memory_read":
-            return f"{obs['lines']}"
-        return real(obs, kind)
-
-    monkeypatch.setattr(obs_files, "format_files", breaking)
+    monkeypatch.setattr(floor, "defect_text", render_guard.REAL_DEFECT_TEXT)
+    monkeypatch.setitem(render.RENDERERS, "memory_read", lambda obs: f"{obs['lines']}")
 
 
 OBS = {"kind": "memory_read", "name": "ui", "content": "the note", "media": [{"data": "QUJD"}]}
@@ -133,7 +126,7 @@ OBS = {"kind": "memory_read", "name": "ui", "content": "the note", "media": [{"d
 
 @pytest.mark.usefixtures("broken_memory_read")
 def test_a_raising_renderer_shows_the_raw_result_and_names_the_defect():
-    text, defect = observations.render_observation(OBS)
+    text, defect = render.render_observation(OBS)
     assert defect is not None
     assert defect.startswith("KeyError: 'lines' at ")
     assert "the engine could not word this result: KeyError: 'lines'" in text
@@ -154,23 +147,34 @@ def test_a_live_defect_is_recorded_once_and_a_replay_records_nothing(make_routin
     events, _ = read_events(run_dir / "transcript.jsonl")
     errors = [e for e in events if e["type"] == "error" and e["payload"]["where"] == "render"]
     assert len(errors) == 1 and errors[0]["payload"]["kind"] == "memory_read"
-    rows = health_events(d.parent, event=obs_floor.EVENT, routine="renderboom")
+    rows = health_events(d.parent, event=floor.EVENT, routine="renderboom")
     assert len(rows) == 1 and "KeyError: 'lines'" in rows[0]["detail"]
 
     replay_messages(events)                         # a resume: same words, nothing filed
-    assert len(health_events(d.parent, event=obs_floor.EVENT)) == 1
+    assert len(health_events(d.parent, event=floor.EVENT)) == 1
+
+
+@pytest.mark.parametrize("ride", [{"then_script_skipped": "the write did not land"},
+                                  {"then_script": {"kind": "script", "name": "p", "exit": 0}}])
+def test_a_defect_in_a_write_that_carried_a_script_is_named_too(monkeypatch, ride):
+    """The two halves are worded separately, and a defect in either must still reach the record
+    rather than stop at the text the run reads."""
+    monkeypatch.setattr(floor, "defect_text", render_guard.REAL_DEFECT_TEXT)
+    text, defect = render.render_observation({"kind": "write_file", "path": "a.md", **ride})
+    assert defect is not None and defect.startswith("KeyError: 'bytes' at ")
+    assert "the engine could not word this result" in text
 
 
 def test_the_event_is_an_incident_not_a_standing_condition():
     from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
-    assert obs_floor.EVENT not in REPEAT_COOLDOWN_HOURS
+    assert floor.EVENT not in REPEAT_COOLDOWN_HOURS
 
 
 # ---- the guard itself -----------------------------------------------------------------------
 
 
 def test_in_the_suite_a_renderer_defect_fails_instead_of_falling_back(monkeypatch):
-    monkeypatch.setattr(obs_files, "format_files", lambda obs, kind: obs["lines"])
+    monkeypatch.setitem(render.RENDERERS, "memory_read", lambda obs: obs["lines"])
     with pytest.raises(AssertionError, match="renderer raised on a 'memory_read' result"):
         format_observation({"kind": "memory_read", "name": "ui"})
 

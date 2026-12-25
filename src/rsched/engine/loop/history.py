@@ -15,8 +15,7 @@ import json
 from rsched.core.paths import resolve_rel
 from rsched.endpoints.usage import fold_usage
 from rsched.engine.context.compaction import turn_record
-from rsched.engine.observations import obstails
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation, tails_of
 
 from . import enginenote
 
@@ -82,10 +81,10 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
                 # the replay rebuilds TEXT-only messages, so the media is not re-attached:
                 # say so instead of replaying "attached below for you to see" over nothing
                 p = {k: v for k, v in p.items() if k != "media"} | {"media_replayed": True}
-            # …plus whatever RODE that message (engine/observations/obstails.py), recorded verbatim
+            # …plus whatever RODE that message (engine/observations/render.py), recorded verbatim
             # live
             messages.append({"role": "user",
-                             "content": format_observation(p) + obstails.of(p)})
+                             "content": format_observation(p) + tails_of(p)})
         elif kind_ev == "user_injection":
             if p.get("command"):
                 pending_command = str(p.get("text", ""))

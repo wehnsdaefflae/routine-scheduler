@@ -353,7 +353,7 @@ def test_a_backgroundable_refusal_renders_without_reading_a_result_field():
     """The regression the capacity refusal paid for on its first run, kept as a guard after the
     refusal itself was removed (F650 / D166 = unbounded).
     """
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     refusal = {"kind": "util", "background": True, "rejected": True,
                "reason": "REFUSED, nothing was started: a stand-in for any pre-dispatch "
@@ -661,7 +661,7 @@ def test_a_cancellation_renders_without_reading_the_sub_workflow_number():
     background cancellation carries a string handle and NO `n`. Rendering it there raises
     `KeyError: 'n'`, which kills the turn AND every later resume (a resume re-renders each
     stored observation) — the exact failure the capacity refusal paid for on its first run."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     text = format_observation({
         "kind": "kill", "handle": "bg2", "cancelled": True, "background_kind": "util",

@@ -113,7 +113,7 @@ export function observationText(o) {
   } else if ((o.kind === "util" || o.kind === "script") && (o.pending_secrets || o.declined_secrets)) {
     // The secret gate stopped the call before it ran — no exit code exists, and rendering one
     // read as "exit undefined". Names only for a PENDING request (the run's own ask); a
-    // declined one is counted, as the model is told (observations._secret_gate).
+    // declined one is counted, as the model is told (observations/commands._secret_gate).
     const declined = o.declined_secrets || [];
     text = `${o.name} NOT run — secret exposure `
       + (declined.length ? `declined for ${declined.length} secret${declined.length === 1 ? "" : "s"}`
@@ -208,7 +208,7 @@ export function observationText(o) {
       // D246: not "runs it". `hold.before_dispatch` returns at the FIRST source that matches
       // and each layer spends only its OWN ledger key, so a re-emit the reminder layer has
       // released can still be held by a general rule whose moment is the same action. The
-      // engine's own sentence (engine/obs_hold._PROCEED_REMINDER) says the same thing; this
+      // engine's own sentence (engine/observations/holds._PROCEED_REMINDER) says the same thing; this
       // is the transcript's copy of it and drifted into the stronger claim.
       + "\nEmitting the same action again is not held by this caution again (it holds every "
       + "other or later action it matches — per reply, in a conversation); a general rule whose "

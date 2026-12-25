@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from rsched.engine.background.background import Pending
 from rsched.engine.children import waitop
 from rsched.engine.children.subruns import SubrunManager
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 
 
 def _call(release: threading.Event, handle: str = "bg1") -> Pending:

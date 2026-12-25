@@ -16,7 +16,7 @@ from rsched.engine.actions.replyactions import (
     written_actions,
 )
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 

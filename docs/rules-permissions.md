@@ -235,7 +235,7 @@ decision — `secret:FAU_PASSWORD` and `secret:FAU_USER` declined on `freelance-
 came back on the Decisions page as blocked work on every library commit, proposing the revert, and
 blaming whichever commit had moved the library HEAD. Nothing there was unmet: since F756 a decline
 withholds the NAME and the call proceeds, and the run is told so at the call it makes
-(`engine/obs_secrets.withheld_declined`), which is the channel a run can act on. So the row states
+(`engine/observations/commands._withheld_secrets`), which is the channel a run can act on. So the row states
 the decision, leaves the boot note, and `clear_grant` retired with it — the kind was emitted at
 that one call site and nowhere else. A routine the operator deliberately keeps away from a
 credential now reads `ready`. An absent `fix` therefore means one thing, which is what makes

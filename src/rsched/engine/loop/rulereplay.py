@@ -21,7 +21,7 @@ The two arms are the whole method, and a one-armed result is not evidence:
 Where the candidate text actually lands, which is the fact this module is built on: rule prose
 is NOT part of the composed system prompt (`composer.system_sections` inlines none of it). A
 rule reaches a run only through the observation of its own `read_rule` action, and that
-observation's renderer interpolates `content` verbatim (`engine/obs_files`). So the swap is
+observation's renderer interpolates `content` verbatim (`observations.library`). So the swap is
 made in the archived EVENT rows before the replay, and the engine's own renderer puts the
 candidate text where the real text stood. A run that never read the rule before the turn being
 replayed is therefore `unknown`, not a pass: the candidate reached no byte of that prompt.

@@ -61,7 +61,7 @@ def _transcript(run_dir: Path) -> Path | None:
 def _text(ev: dict) -> tuple[str, str]:
     """(kind, searchable text) for one transcript event, or ("", "") when it is not indexed."""
     from rsched.engine.actions.actionschema import brief_value
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     etype, p = ev.get("type"), ev.get("payload")
     if not isinstance(p, dict):
@@ -168,7 +168,7 @@ def _hits(db: sqlite3.Connection, rows: list[tuple]) -> list[dict]:
 
 
 def render(obs: dict) -> str:
-    """The observation text for a search (`obs_files`, memory_read)."""
+    """The observation text for a search (`observations.memory`)."""
     terms = obs.get("search")
     if err := obs.get("error"):
         return f"OBSERVATION (memory_read search {terms!r} FAILED): {err}"

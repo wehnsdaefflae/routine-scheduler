@@ -19,7 +19,7 @@ from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.actions.schema import kindexamples
 from rsched.engine.files import editfile, fileops, mediaops
-from rsched.engine.observations import obs_files
+from rsched.engine.observations.files import view_image
 from rsched.execution import utils_run
 
 # --- action schema -----------------------------------------------------------
@@ -135,7 +135,7 @@ def test_failed_view_reads_as_a_failure_and_invites_nothing(tmp_path):
     whose head said "look at it now" and whose tail carried the failure."""
     obs = executor.do_view_image({"kind": "view_image", "path": "nope.png"},
                                  _ctx(tmp_path, _Endpoint(True)))
-    text = obs_files.format_files(obs, "view_image")
+    text = view_image(obs)
     assert "NOT SHOWN" in text and "describe nothing from it" in text
     assert "look at it now" not in text
 
@@ -391,7 +391,7 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
     continues in order. Operator AUDIT note / F204."""
     from types import SimpleNamespace
 
-    from rsched.engine.observations.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
     big = tmp_path / "big.txt"
     big.write_text("\n".join(f"line-{i:05d}-{'x' * 24}" for i in range(4000)))
@@ -541,7 +541,7 @@ def test_an_oversized_image_is_described_instead_of_sent_and_the_run_is_told_why
     # The measurement must reach the model through BOTH renderings, because which one it gets
     # depends on whether the vision util is installed — and in neither case may the run be left
     # with an unactionable "could not" when the actionable fact is a size it can reduce.
-    rendered = obs_files.format_files(obs, "view_image")
+    rendered = view_image(obs)
     assert "2001" in rendered, (
         "the file's measured size never reached the model, so the run cannot know to downscale "
         f"it: {rendered}")
@@ -553,7 +553,7 @@ def test_an_oversized_image_is_described_instead_of_sent_and_the_run_is_told_why
     described = {**obs, "files": [{**f, "error": None, "text": "DESCRIBED",
                                    "via": "vision-util"}]}
     described["files"][0].pop("error")
-    text_ok = obs_files.format_files(described, "view_image")
+    text_ok = view_image(described)
     assert "TOO LARGE to show you directly" in text_ok, text_ok
     assert "2001" in text_ok and "2000" in text_ok, text_ok
 
@@ -562,7 +562,7 @@ def test_an_oversized_image_is_described_instead_of_sent_and_the_run_is_told_why
     failed = {**obs, "files": [{"path": "huge.png", "via": "vision-util",
                                 "error": "the `vision` util is not installed",
                                 "oversize": f["oversize"]}]}
-    text_bad = obs_files.format_files(failed, "view_image")
+    text_bad = view_image(failed)
     assert "NOT SHOWN" in text_bad and "describe nothing from it" in text_bad, text_bad
     assert "2001" in text_bad, (
         "a file too large to send AND impossible to describe left the run with no measurement "

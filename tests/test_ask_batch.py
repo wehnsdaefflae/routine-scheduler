@@ -173,14 +173,14 @@ def test_a_batch_has_a_brief_and_an_observation_that_say_it_is_several():
     record, compaction digest and reminder match would have read an EMPTY brief.
     """
     from rsched.engine.actions.actionschema import brief_value
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations.asks import ask_user
 
     action = {"say": "s", "kind": "ask_user",
               "questions": [{"question": "Which folder?"}, {"question": "Which account?"}]}
     assert brief_value(action) == "Which folder? (+1 more)"
 
-    line = format_admin({"kind": "ask_user", "batch": "qb-20260708-070000-3", "mode": "deferred",
-                         "count": 3, "blocking": 1, "filed": []}, "ask_user")
+    line = ask_user({"kind": "ask_user", "batch": "qb-20260708-070000-3", "mode": "deferred",
+                         "count": 3, "blocking": 1, "filed": []})
     assert "3 questions filed as one batch" in line
     assert "1 marked blocking" in line
     assert "filed as deferred" not in line, "a batch is N records, not one"
@@ -216,14 +216,14 @@ def test_a_refused_question_is_not_counted_as_filed():
     "2 questions filed as one batch" when one was never asked. self-audit:20261112-233155
     lost an operator decision for 70 turns to exactly that reading.
     """
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations.asks import ask_user
 
     obs = {"kind": "ask_user", "batch": "qb-20260708-070000-3", "mode": "deferred",
            "count": 1, "blocking": 0, "filed": [],
            "refused": [{"question": "Which rules?", "error": "config_patch key(s) 'settings'"}],
            "refused_note": " 1 REFUSED, so it is on NO surface of his and nobody was asked — "
                            "re-file this turn: config_patch key(s) 'settings'"}
-    line = format_admin(obs, "ask_user")
+    line = ask_user(obs)
     assert "1 questions filed as one batch" in line
     assert "REFUSED" in line, "a refusal the run cannot see is a question nobody answers"
     assert "nobody was asked" in line

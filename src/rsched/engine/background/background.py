@@ -230,7 +230,7 @@ def collect(loop) -> None:
 
     At the boundary because the message list is only appended to between turns.
     """
-    from rsched.engine.observations.observations import live_observation
+    from rsched.engine.observations.render import live_observation
 
     # Book any cancelled call's late reading first, whether or not anything landed (F722).
     background_booking.record_sweep(loop, background_booking.sweep(loop))

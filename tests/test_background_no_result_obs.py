@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.observations import observations
+from rsched.engine.observations import render
 
 #: Exactly the keys `background.settle` writes for a call still running at run end.
 ABANDONED = {
@@ -27,7 +27,7 @@ CANCELLED = {
                          ids=["abandoned", "cancelled"])
 def test_a_background_end_with_no_result_renders_its_own_sentence(obs, word):
     """Red before the fix with `KeyError: 'name'`, for both payloads."""
-    text, defect = observations.render_observation(obs)
+    text, defect = render.render_observation(obs)
     assert defect is None, f"the renderer raised on a {word.lower()} background call: {defect}"
     assert word in text, text
     assert obs["handle"] in text, text
@@ -39,7 +39,7 @@ def test_the_started_wording_is_unchanged():
     """D118 phase 1's own branch keeps its words: the fix widened the condition, not the text."""
     started = {"kind": "script", "background": True, "handle": "bg1", "started_turn": 3,
                "started": True, "note": "the real observation arrives at a later boundary"}
-    text, defect = observations.render_observation(started)
+    text, defect = render.render_observation(started)
     assert defect is None
     assert "STARTED IN THE BACKGROUND as `bg1`" in text, text
 
@@ -49,6 +49,6 @@ def test_a_landed_background_result_still_renders_through_its_kind():
     kind's own fields and must still be worded by its kind's branch, exit code and all."""
     landed = {"kind": "script", "name": "gridworld", "exit": 0, "stdout": "ok",
               "background": True, "handle": "bg1", "started_turn": 544}
-    text, defect = observations.render_observation(landed)
+    text, defect = render.render_observation(landed)
     assert defect is None
     assert "gridworld" in text and "exit 0" in text, text

@@ -12,7 +12,7 @@ from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.execution import process
 from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
@@ -90,7 +90,7 @@ def test_command_runs_and_captures_both_streams(shell_ctx):
                    shell_ctx)
     assert obs["exit"] == 0
     assert (obs["stdout"].strip(), "oops" in obs["stderr"]) == ("2", True)
-    assert format_observation(obs).startswith(   # whose 0 it is: engine/observations/exitattr.py
+    assert format_observation(obs).startswith(   # whose 0 it is: engine/observations/exit_attribution.py
         "OBSERVATION (shell, exit 0 — the exit of `echo`, the last command, not of `wc`):")
 
 
@@ -214,7 +214,7 @@ def test_output_is_capped_per_stream_and_spilled_in_full(shell_ctx):
     """ONE capture envelope for all three callable kinds (`process.OUTPUT_CAP`, read through
     `captured_output.read_capped`), and the band between that and the (much smaller)
     observation cap is saved to `.util_outputs/` like a util's."""
-    from rsched.engine.observations.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS
     from rsched.execution.process import OUTPUT_CAP
 
     shell_ctx.turn = 7

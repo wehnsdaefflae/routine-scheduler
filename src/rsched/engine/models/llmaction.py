@@ -13,7 +13,7 @@ import json
 from rsched.config.base import supervisor_role
 from rsched.endpoints.base import EndpointError
 from rsched.engine.loop.run_context import RunContext
-from rsched.engine.observations.observations import truncate
+from rsched.engine.observations.truncation import truncate
 
 
 def do_list_models(ctx: RunContext) -> dict:

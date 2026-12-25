@@ -1,14 +1,14 @@
 """The shapes of a stuck run the identical-action streak cannot see (engine/loop/loopshape.py): a
 cycle of unchanged results, a string of DIFFERENT failing calls of one kind, and a large result
-the run was already shown — plus the `shell` exit attribution (engine/observations/exitattr.py)."""
+the run was already shown — plus the `shell` exit attribution (engine/observations/exit_attribution.py)."""
 
 from __future__ import annotations
 
 from helpers import health_events, server_for
 from rsched.engine.loop import wrongturn
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations import exitattr, samestub
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations import exit_attribution, render
+from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
@@ -93,8 +93,8 @@ def test_a_large_result_already_shown_is_not_shown_twice(make_routine, scripted)
 
 
 def test_only_a_marked_observation_is_stood_in_for():
-    assert samestub.render({"kind": "read_file", "same_as_turn": None}) == ""
-    assert samestub.render({"kind": "util", "same_as_turn": 4, "same_chars": 900}).startswith(
+    assert render.same_result_line({"kind": "read_file", "same_as_turn": None}) == ""
+    assert render.same_result_line({"kind": "util", "same_as_turn": 4, "same_chars": 900}).startswith(
         "OBSERVATION (util): the SAME result turn 4 returned — 900 characters")
 
 
@@ -103,21 +103,21 @@ def _shell(command: str, code: int = 0) -> dict:
 
 
 def test_exit_attribution_names_whose_status_it_is():
-    assert exitattr.note(_shell("pytest -q | tail -20")) == (
+    assert exit_attribution.note(_shell("pytest -q | tail -20")) == (
         " — the exit of `tail`, the pipe's last stage, not of `pytest`")
-    assert "`||` fallback follows `make`" in exitattr.note(_shell("make test || true"))
-    assert "not of `pytest`" in exitattr.note(_shell("pytest; echo done"))
-    assert "not of `pytest`" in exitattr.note(_shell("cd x && pytest | tail"))
-    assert "not of `wc`" in exitattr.note(_shell("ls | wc -l; echo oops >&2"))
-    assert "`sleep` ran in the background" in exitattr.note(_shell("sleep 9 & wait"))
+    assert "`||` fallback follows `make`" in exit_attribution.note(_shell("make test || true"))
+    assert "not of `pytest`" in exit_attribution.note(_shell("pytest; echo done"))
+    assert "not of `pytest`" in exit_attribution.note(_shell("cd x && pytest | tail"))
+    assert "not of `wc`" in exit_attribution.note(_shell("ls | wc -l; echo oops >&2"))
+    assert "`sleep` ran in the background" in exit_attribution.note(_shell("sleep 9 & wait"))
 
 
 def test_exit_attribution_stays_quiet_where_the_status_is_the_checks():
     for command in ("cd x && pytest -q", "pytest", "echo 'a|b;c'", "grep -c 'x || y' f",
                     "set -o pipefail; pytest | tail", "A=1 B=2 pytest", "cmd $(a | b)",
                     "pytest 2>&1", "make &>log", "a || b && c"):
-        assert exitattr.note(_shell(command)) == "", command
-    assert exitattr.note(_shell("pytest | tail", 1)) == ""   # a failure is a failure already
+        assert exit_attribution.note(_shell(command)) == "", command
+    assert exit_attribution.note(_shell("pytest | tail", 1)) == ""   # a failure is a failure already
 
 
 def test_the_shell_observation_carries_it():

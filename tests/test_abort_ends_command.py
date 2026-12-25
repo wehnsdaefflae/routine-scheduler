@@ -242,7 +242,7 @@ def test_an_aborted_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     util that is fine, no `[usage]`, and no reliability tick on the Stats tab.
     """
     from rsched.engine.actions.executor import do_util
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)

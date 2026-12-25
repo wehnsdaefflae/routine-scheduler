@@ -41,8 +41,8 @@ from rsched.engine.loop.loopconst import POLL_S
 from rsched.engine.loop.run_context import work_dir
 from rsched.engine.memory import notereads
 from rsched.engine.models.completion import next_action
-from rsched.engine.observations import obstails
-from rsched.engine.observations.observations import is_failure, live_observation
+from rsched.engine.observations.outcome import is_failure
+from rsched.engine.observations.render import live_observation, with_tails
 from rsched.engine.reminders import remind
 
 from . import recipeproposal, reviewnote, reviseleg
@@ -177,7 +177,7 @@ def _drive(loop, status: str, rec: dict) -> None:
                    "chain_stopped": CHAIN_REASON}
         _account(action, obs, read, rec)
         tails = remind.apply_ops(loop, action, poll_s=POLL_S)
-        ctx.transcript.event("observation", obstails.record(mediaops.without_bytes(obs), tails),
+        ctx.transcript.event("observation", with_tails(mediaops.without_bytes(obs), tails),
                              turn=ctx.turn, review_leg=True)
         loop.messages.append({"role": "user", "content": live_observation(obs, ctx) + tails})
     rec["stopped"] = "backstop"

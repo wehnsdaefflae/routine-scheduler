@@ -68,14 +68,14 @@ def test_a_held_action_is_not_counted_as_a_failure_by_the_rebuild():
     failed call. The live loop gates its tally on `donothing.grounds_a_finish`, so a rebuild
     that forgot the gate would count holds the live run never counted."""
     from rsched.engine.loop import resumedcounters
-    from rsched.engine.observations import exitgate
+    from rsched.engine.observations import outcome
 
     held = {"kind": "reminder_hold", "reminders": [{"id": "rem-1"}]}
     events = [{"type": "assistant_action", "turn": 3, "payload": util("nope")},
               {"type": "observation", "turn": 3, "payload": held}]
     assert resumedcounters.failures_from(None, events) == {}
     # and the live seam agrees about what a failure is
-    assert exitgate.failure_tally_key(None, util("nope"), held) == ""
+    assert outcome.failure_tally_key(None, util("nope"), held) == ""
 
 
 def test_the_rebuilt_tally_counts_each_call_by_the_live_key():

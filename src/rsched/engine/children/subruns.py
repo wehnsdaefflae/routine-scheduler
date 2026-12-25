@@ -13,7 +13,7 @@ from __future__ import annotations
 import threading
 import time
 
-from rsched.engine.observations.observations import truncate
+from rsched.engine.observations.truncation import truncate
 from rsched.runs import handback
 
 from . import child, subsalvage

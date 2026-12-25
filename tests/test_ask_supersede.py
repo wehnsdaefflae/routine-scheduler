@@ -13,7 +13,7 @@ from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.asks.interact import handle_ask
 from rsched.engine.budgets.budgets_config import Budgets
 from rsched.engine.loop.run_context import RunContext
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.messages import withdraw
 from rsched.runs.transcript import Transcript
 from servers import authed_client, make_test_server

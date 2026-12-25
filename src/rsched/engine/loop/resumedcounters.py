@@ -10,7 +10,7 @@ The counter twins of `engine/loop/guardscope.py`'s ledgers:
 
 **The transcript is the record**, with no payload extension:
 
-* a failure is `exitgate.failure_tally_key(ctx, action, obs)` over a paired `assistant_action` +
+* a failure is `outcome.failure_tally_key(ctx, action, obs)` over a paired `assistant_action` +
   `observation` of the same TURN; an observation with no action before it is skipped.
 * `_schema_off` is read back from the `error` event that recorded the decision.
 
@@ -28,11 +28,11 @@ _SCHEMA_OFF_MARK = "disabled for the rest of the"
 def failures_from(ctx, events: list[dict]) -> dict[str, int]:
     """`{failure key: how many times it failed}` over the events of one guard scope.
 
-    `ctx` lets `exitgate.failure_tally_key` read a callee's declared informational exits; with
+    `ctx` lets `outcome.failure_tally_key` read a callee's declared informational exits; with
     None a declared code counts, as an unreadable source does in the live tally.
     """
     from rsched.engine.finish.donothing import grounds_a_finish
-    from rsched.engine.observations.exitgate import failure_tally_key
+    from rsched.engine.observations.outcome import failure_tally_key
 
     out: dict[str, int] = {}
     pending: dict[object, dict] = {}

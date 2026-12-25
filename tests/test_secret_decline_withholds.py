@@ -104,7 +104,7 @@ def test_what_the_model_reads_enumerates_no_declined_name(make_routine, scripted
     the model actually reads — carries a COUNT and the repair route, never the names the user
     just protected.
     """
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     calls: list = []
     _mailish(monkeypatch, calls)

@@ -25,7 +25,8 @@ from rsched.engine.children import child, runtree
 from rsched.engine.files import mediaops
 from rsched.engine.finish import reviseleg
 from rsched.engine.models import refusal
-from rsched.engine.observations.observations import format_observation, live_observation, truncate
+from rsched.engine.observations.render import format_observation, live_observation
+from rsched.engine.observations.truncation import truncate
 from rsched.engine.reminders import hookmirror
 from rsched.messages import channels, inbox, questions
 from rsched.messages.reports import ledger
@@ -147,7 +148,7 @@ def command_message(text: str, obs: dict, ctx=None) -> str:
     """One rendering for a slash command AND its result — the single message the live path
     appends, and the single message a replay must rebuild from the injection + observation
     pair it was recorded as. Only the live path passes `ctx`: a renderer defect is recorded
-    once, when it happens, never again on each replay (obs_floor).
+    once, when it happens, never again on each replay (`observations.floor`).
     """
     return ("USER COMMAND (the user executed this action directly):\n"
             f"{text}\n{render_command_result(obs, ctx)}")

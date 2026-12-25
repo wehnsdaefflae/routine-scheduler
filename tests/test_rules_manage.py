@@ -11,7 +11,7 @@ import yaml
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.memory.memops import do_read_rule
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.library import rules as rules_mod
 from rsched.permissions.capabilities import GATED_KINDS
 

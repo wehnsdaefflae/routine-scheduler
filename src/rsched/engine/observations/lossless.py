@@ -1,19 +1,10 @@
 """LOSSLESS re-encodings of command output — each one a transform AND its exact inverse.
 
 A compressor that may lose data cannot be trusted with an agent's evidence, so every encoding
-here comes with the function that undoes it; the caller keeps a candidate only when
-`decode(encode(x)) == x` BYTE FOR BYTE (JSON: value for value). A shape the encoder does not
-recognise returns None and the output goes through as it was.
-
-What each one removes is repetition a reader does not need twice, in a layout a model reads as
-easily as the original:
-
-- `grep`   — `path:line:text` search hits, every path written ONCE as a heading over its
-             hits (ripgrep's --heading layout).
-- `paths`  — one-path-per-line listings (find, globs): every folder written once over the
-             names inside it.
-- `json`   — minified with the stdlib, with every array of same-keyed flat objects written as
-             one `{"$table": {"cols": […], "rows": […]}}` — column names once, not once per row.
+here comes with the function that undoes it, and `compress` returns a candidate only when
+`decode(encode(x)) == x` BYTE FOR BYTE (JSON: value for value). A shape no encoder recognises
+returns None and the output goes through as it was.
+What an encoding removes is repetition, in a layout a model reads as easily as the original.
 """
 
 from __future__ import annotations
@@ -21,8 +12,11 @@ from __future__ import annotations
 import json
 import re
 
+#: One `path:line:text` hit (`-` for a context line's second separator).
 GREP_LINE = re.compile(r"^(?P<path>[^\s:][^:\n]*?):(?P<line>\d+)(?P<sep>[:-])(?P<rest>.*)$")
+#: Marks a heading: the path or folder the lines below it belong to.
 HEAD = "== "
+#: Marks a line kept as printed.
 RAW = "~ "
 
 
@@ -30,6 +24,9 @@ RAW = "~ "
 
 
 def encode_grep(text: str) -> str | None:
+    """`path:line:text` hits, every path written ONCE as a heading over its hits; None when most
+    lines are not hits.
+    """
     lines = text.split("\n")
     hits = [GREP_LINE.match(ln) for ln in lines]
     matched = sum(1 for h in hits if h)
@@ -50,6 +47,7 @@ def encode_grep(text: str) -> str | None:
 
 
 def decode_grep(text: str) -> str:
+    """The inverse of `encode_grep`."""
     out: list[str] = []
     current = None
     for line in text.split("\n"):
@@ -70,6 +68,9 @@ def decode_grep(text: str) -> str:
 
 
 def encode_paths(text: str) -> str | None:
+    """A one-path-per-line listing, every folder written once over the names inside it; None
+    when most lines are not paths.
+    """
     lines = text.split("\n")
     body = [ln for ln in lines if ln]
     if len(body) < 10 or any(" " in ln.strip("/") and "/" not in ln for ln in body):
@@ -93,6 +94,7 @@ def encode_paths(text: str) -> str | None:
 
 
 def decode_paths(text: str) -> str:
+    """The inverse of `encode_paths`."""
     out: list[str] = []
     current = None
     for line in text.split("\n"):
@@ -110,6 +112,7 @@ def decode_paths(text: str) -> str:
 
 # ------------------------------------------------------------------------------ json
 
+#: The key an array of same-keyed objects is written under.
 TABLE = "$table"
 
 
@@ -140,8 +143,9 @@ def _untabulate(value: object) -> object:
 
 
 def encode_json(text: str) -> tuple[str, bool] | None:
-    """(encoded, tabulated) — minified, then tabulated when a uniform array is present and the
-    payload does not already use the table key (which would make the encoding ambiguous).
+    """(encoded, tabulated) — minified, and every array of same-keyed flat objects written as one
+    `{"$table": {"cols": […], "rows": […]}}` when that is shorter and the payload does not
+    already use the table key, which would make the encoding ambiguous.
     """
     try:
         value = json.loads(text)
@@ -157,10 +161,12 @@ def encode_json(text: str) -> tuple[str, bool] | None:
 
 
 def decode_json(text: str, tabulated: bool) -> object:
+    """The value `encode_json` was given."""
     value = json.loads(text)
     return _untabulate(value) if tabulated else value
 
 
+#: Encoding kind -> the line above the encoded text that tells the model how to read it.
 LABELS = {
     "grep": ("[search hits grouped by file: each `== path` heading is followed by that "
              "file's `line:text` hits; `~ ` marks a line kept as printed; nothing removed]"),
@@ -170,3 +176,49 @@ LABELS = {
     "json-table": ('[minified JSON; each {"$table": {cols, rows}} is an array of objects '
                    "with those keys, one row per object; nothing removed]"),
 }
+
+
+# ------------------------------------------------------------------------------ verified
+
+
+def _verified_json(text: str) -> object:
+    """`text` parsed for an exact comparison: numbers keep their spelling, because Python
+    equality conflates true/1/1.0 and rounds decimals; duplicate keys and NaN/Infinity raise.
+    """
+    def object_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    def reject_constant(_):
+        raise ValueError("non-standard JSON number")
+
+    return json.loads(text, object_pairs_hook=object_pairs,
+                      parse_int=lambda value: ("number", value),
+                      parse_float=lambda value: ("number", value),
+                      parse_constant=reject_constant)
+
+
+def compress(text: str) -> tuple[str, str] | None:
+    """`(kind, encoded)` for the first encoding that recognises this output, `kind` naming its
+    entry in `LABELS`; None when none does. Raises ValueError when the encoding does not decode
+    back to exactly `text`: the inverse is the proof, so a wrong candidate is never returned.
+    """
+    if (found := encode_json(text)) is not None:
+        encoded, tabulated = found
+        _verified_json(encoded)   # the text the model reads must itself be unambiguous JSON
+        back = json.dumps(decode_json(encoded, tabulated), ensure_ascii=False)
+        if _verified_json(back) != _verified_json(text):
+            raise ValueError("JSON encoding changed content")
+        return ("json-table" if tabulated else "json"), encoded
+    for kind, encode, decode in (("grep", encode_grep, decode_grep),
+                                 ("paths", encode_paths, decode_paths)):
+        candidate = encode(text)
+        if candidate is not None:
+            if decode(candidate) != text:
+                raise ValueError(f"{kind} encoding is not exact")
+            return kind, candidate
+    return None

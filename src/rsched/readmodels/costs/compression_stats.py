@@ -25,7 +25,7 @@ from rsched.config import ServerConfig
 from rsched.fleet.incarnations import resolver
 from rsched.runs.usage_stream import usage_runs
 
-# the outcome vocabulary of engine.output_compression (metrics["status"])
+# the outcome vocabulary of engine.observations.capture (metrics["status"])
 STATUSES = ("applied", "unchanged", "fallback", "skipped")
 # outcomes where the compressor actually RAN — the ones that cost the run its time
 ATTEMPTED = ("applied", "unchanged", "fallback")

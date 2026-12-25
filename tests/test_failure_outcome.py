@@ -7,7 +7,7 @@ import yaml
 
 from helpers import prompt_text, server_for
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.exitgate import declared_informational, failure_tally_key
+from rsched.engine.observations.outcome import declared_informational, failure_tally_key
 from rsched.reminders import assist_stats
 from scripted_endpoint import finish
 

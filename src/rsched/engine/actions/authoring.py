@@ -16,7 +16,7 @@ from rsched.core.ids import is_slug
 from rsched.core.paths import resolve_rel
 from rsched.engine.asks.askback import still_pending
 from rsched.engine.asks.interact import handle_ask, is_approval
-from rsched.engine.observations.observations import truncate
+from rsched.engine.observations.truncation import truncate
 from rsched.execution import utils_stage
 from rsched.git import libgit
 from rsched.sandbox import sandbox

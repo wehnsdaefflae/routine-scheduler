@@ -9,7 +9,7 @@ from helpers import run_context
 from rsched.engine.children import child, subruns
 from rsched.engine.loop import control
 from rsched.engine.loop.run_context import RunContext
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.runs import abortmark, handback
 
 

@@ -17,7 +17,7 @@ from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import Decision, DecisionAnswer
 from rsched.engine.actions.exec_env import _extra_secrets
 from rsched.engine.asks import rootcheck
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.machines import privilege
 from rsched.permissions import rootmodes
 from rsched.secrets import store as secrets

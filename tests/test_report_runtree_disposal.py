@@ -8,7 +8,7 @@ from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.children import runtree
-from rsched.engine.observations.obs_admin import format_admin
+from rsched.engine.observations.reports import report
 from runtree_builders import TS, _child_ctx, _loop
 
 RUNTREE_TARGETS = ("parent", "child:ragapi-standup")
@@ -76,7 +76,7 @@ def test_the_observation_names_the_ledger_fields_it_ignored(make_routine, tmp_pa
 
     obs = runtree.send(loop, target="parent", title="answering", detail="why",
                        disposal={"answers": "R123", "settles": ["R1", "R2"]})
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is True              # the hook went out: nothing was refused
     assert "R123" in line and "R1" in line, line  # the rows it thought it was disposing of
@@ -94,7 +94,7 @@ def test_a_closes_alone_is_not_worth_an_apology(make_routine, tmp_path):
 
     obs = runtree.send(loop, target="parent", title="answering", detail="why",
                        disposal={"closes": True})
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is True
     assert "R" not in line.replace("HOOK", "").replace("OBSERVATION", "") or "hk-" in line, line
@@ -110,7 +110,7 @@ def test_a_hook_with_no_disposal_keeps_the_wording_it_had(make_routine, tmp_path
     loop, _parent, _child = _parent_loop(make_routine, tmp_path, "rtdisp3")
 
     obs = runtree.send(loop, target="parent", title="brief is wrong", detail="why")
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is True
     assert obs["hook"] in line and "parent" in line, line

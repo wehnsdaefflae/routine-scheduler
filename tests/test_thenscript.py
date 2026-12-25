@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+
 from helpers import prompt_text, reminder, seed_local_reminders, server_for
+from rsched.endpoints.base import Completion
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import schema_for_kinds
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.observations import format_observation, is_failure
+from rsched.engine.observations.outcome import is_failure
+from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 from script_builders import SCRIPT
 from scripted_endpoint import finish
@@ -125,3 +129,19 @@ def test_a_reminder_on_the_script_holds_the_whole_fused_action(make_routine, scr
     assert calls == [("probe", [])], "held once, then the identical action ran both parts"
     assert status == "ok"
     assert "which did not run either" in prompt_text(ep)
+
+
+def test_a_reply_stopped_by_a_failing_script_names_the_unrun_actions_once(make_routine, scripted,
+                                                                          monkeypatch):
+    """The notes that ride the whole action follow its script; the change does not repeat them."""
+    write = _write_then(["probe"])
+    after = {"say": "Then list.", "kind": "read_file", "path": "main.md"}
+    _, ep, status, events, calls = _run(
+        make_routine, scripted, monkeypatch,
+        [Completion(text=json.dumps(write), parsed=after, usage={"in": 1, "out": 1}), finish()],
+        result=(1, "", "Traceback: boom"))
+    seen = ep.calls[1]["messages"][-1]["content"]
+    assert len(calls) == 1 and status == "ok"
+    assert _observations(events)[0]["not_executed"]
+    assert seen.count("[NOT EXECUTED") == 1
+    assert seen.index("OBSERVATION (script probe, exit 1)") < seen.index("[NOT EXECUTED")

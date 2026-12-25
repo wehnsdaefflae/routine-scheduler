@@ -9,7 +9,7 @@ from rsched.engine.actions import executor
 from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.memory import notemeta
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.engine.prompt.composer import state_digest
 
 

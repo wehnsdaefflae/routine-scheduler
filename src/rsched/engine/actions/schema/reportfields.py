@@ -29,10 +29,10 @@ def field_problems(obj: dict) -> list[str]:
     # neither there is nothing to complete — and that shape is NOT refused here. It is accepted
     # and CORRECTED where the disposal is built (`disposal.Disposal`): the field is
     # dropped, the notice is filed owing no reply and settling no row, and the observation says
-    # so (`obs_admin`). The refusal that used to live here cost a turn per occurrence to teach
-    # a field nobody wanted — every measured sender meant "this notice needs no answer" — and
-    # the notice is still delivered as freight, since a closure is kept OUT of the run gate's
-    # inbox predicate (`scheduling/gates/builtin.py`) and marking one would hide it.
+    # so (`observations.reports`). The refusal that used to live here cost a turn per occurrence
+    # to teach a field nobody wanted — every measured sender meant "this notice needs no
+    # answer" — and the notice is still delivered as freight, since a closure is kept OUT of the
+    # run gate's inbox predicate (`scheduling/gates/builtin.py`) and marking one would hide it.
     # `answers` is ONE report id: the ledger matches ids, so free text would dispose of
     # nothing while the run believed the exchange answered.
     if ((answered := str(obj.get("answers") or "").strip())

@@ -27,8 +27,8 @@ from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.engine.memory.memops import do_memory_read, do_memory_write, do_read_rule
 from rsched.engine.models.llmaction import do_list_models
-from rsched.engine.observations.observations import truncate
-from rsched.engine.observations.output_compression import command_output
+from rsched.engine.observations.capture import command_output
+from rsched.engine.observations.truncation import truncate
 from rsched.execution import process, utils_run
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes as _jail_notes

@@ -252,7 +252,7 @@ def _ranges(pages: list[int], limit: int = 12) -> str:
 
 
 def clause(c: dict) -> str:
-    """The conversion as the observation head says it (obs_files)."""
+    """The conversion as the observation head says it (`observations.files`)."""
     out = f"converted from {FORMATS[c['from']]} to Markdown (layout approximated)"
     if "pages" not in c:
         return out

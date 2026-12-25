@@ -1,7 +1,8 @@
 """`schedule_run` and `report` — the two handlers that address something OUTSIDE this run.
 
 A run reaching another routine's future (a one-shot fire) or another owner's queue (a
-report); `interact.py` is the ASK protocol. They sit beside their renderer, `obs_admin`.
+report); `interact.py` is the ASK protocol. Their renderers are `observations.routines` and
+`observations.reports`.
 
 Neither asks the user anything, and neither writes config. `schedule_run` writes the daemon's
 request spool; `report` appends one row to the single append-only ledger. Both are best-effort

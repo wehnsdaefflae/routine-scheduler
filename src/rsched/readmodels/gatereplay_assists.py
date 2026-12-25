@@ -4,7 +4,7 @@ would have fired in an archived run, beside which did.
 The predicates are asked through their own code (`assist_predicates.PREDICATES`) over a replay
 situation rebuilt from the transcript up to each moment, exactly as `engine/assists/assist.py` would
 ask them live: once per guard scope, at most one pre-finish deferral, the user-replies watermark
-seeded at the first boundary, the failure tally through `exitgate.failure_tally_key` before the
+seeded at the first boundary, the failure tally through `outcome.failure_tally_key` before the
 observation moment. A predicate whose answer depends on the WORLD as it stood then — a working
 tree, the report store, the notes files — cannot be replayed from a transcript and is reported
 `replayed: false` with the reason, never guessed.
@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 from rsched.engine.assists.assist_predicates import PREDICATES, Situation
 from rsched.engine.loop.history import replay_messages
-from rsched.engine.observations.exitgate import failure_tally_key
+from rsched.engine.observations.outcome import failure_tally_key
 from rsched.messages import channels
 
 #: name -> why the transcript cannot answer it. Every predicate is in this table or replayed;

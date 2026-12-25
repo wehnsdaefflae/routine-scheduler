@@ -53,7 +53,7 @@ def find(name: str, path: Path, terms: str) -> dict:
 
 
 def render(obs: dict) -> str:
-    """The observation text for an in-note search (`engine/observations/obs_files.py`)."""
+    """The observation text for an in-note search (`observations.memory`)."""
     name, terms = obs.get("name"), obs.get("grep")
     if err := obs.get("error"):
         return f"OBSERVATION (memory_read {name}.md search {terms!r} FAILED): {err}"

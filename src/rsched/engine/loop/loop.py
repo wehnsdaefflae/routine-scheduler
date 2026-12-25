@@ -31,9 +31,8 @@ from rsched.engine.files import mediaops
 from rsched.engine.finish import donothing, finishstands, loopend
 from rsched.engine.finish.loopend import SCHEMA_STORM_TURNS
 from rsched.engine.models.completion import MAX_SCHEMA_ATTEMPTS, next_action
-from rsched.engine.observations import obstails
-from rsched.engine.observations.exitgate import failure_tally_key
-from rsched.engine.observations.observations import live_observation
+from rsched.engine.observations.outcome import failure_tally_key
+from rsched.engine.observations.render import live_observation, with_tails
 from rsched.engine.oversight.ladder import at_boundary as _ladder_at_boundary
 from rsched.engine.prompt import tails
 from rsched.engine.reminders import remind
@@ -298,12 +297,12 @@ class EngineLoop:
         held = hold.after_dispatch(self, action, obs)   # held? and what entered (provenance)
         if donothing.grounds_a_finish(obs):
             donothing.record_grounding(self, action, obs)   # the count AND its kinds (D243)
-            # F711: a DECLARED informational exit never counts (engine/observations/exitgate.py)
+            # F711: a DECLARED informational exit never counts (engine/observations/outcome.py)
             if key := failure_tally_key(ctx, action, obs):
                 self.failures[key] = self.failures.get(key, 0) + 1
         fired = assist.at_observation(self, action, obs)
         tails = self._tails(action, obs, fired, held=held, streak=streak)
-        ctx.transcript.event("observation", obstails.record(assist.recorded(
+        ctx.transcript.event("observation", with_tails(assist.recorded(
             self, mediaops.without_bytes(obs), fired), tails), turn=ctx.turn)
         if obs.get("cancelled"):
             # A person stopped ONE call (F586). Recorded as its own event: in outcomes alone a

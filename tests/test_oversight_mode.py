@@ -42,7 +42,7 @@ def test_one_exit_has_one_headline_whichever_path_reports_it():
     — #1 'x'`.
     """
     from rsched.engine.loop.control import child_finished_message
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     for mode in child.MODE_NOUN:
         shared = child.finished_headline(mode=mode, n=2, label="w", status="ok", turns=5)

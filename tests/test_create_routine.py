@@ -102,7 +102,7 @@ def test_the_model_reads_the_lists_its_draft_tells_it_to_offer(tmp_path):
     the design checks are what the clarification must cover — so the RENDERED observation, the
     text the model actually reads, has to carry them. They rode only the observation dict, and
     the model was told to offer options it could not see."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -276,7 +276,7 @@ def test_create_routine_rejects_duplicate_slug(tmp_path):
 def test_draft_observation_never_reads_as_created(tmp_path):
     """0.222.0 (R476/R477/R478): the D92 preview obs fell through to the created-copy,
     telling the agent to announce a routine that did not exist."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     obs = create_routine.handle_create_routine(ctx, dict(ACTION))
@@ -292,7 +292,7 @@ def test_draft_observation_never_reads_as_created(tmp_path):
 def test_created_observation_names_rescan_cadence(tmp_path):
     """R477: 'shortly' was vague — the created obs now carries and renders the actual
     registry-rescan cadence."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))

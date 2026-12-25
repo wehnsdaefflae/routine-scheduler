@@ -82,7 +82,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # …and the third: an approved recipe-revision card's NARROW leg (engine/finish/reviseleg.py)
         "is resumed for a RECIPE REVISION only",
         "OBSERVATION (finish REJECTED)",
-        # the renderer's floors (engine/observations/obs_floor.py): an error result every kind words, and a
+        # the renderer's floors (engine/observations/floor.py): an error result every kind words, and a
         # renderer that raises costs the run a line, never the run
         "NOT written): ",
         "the engine could not word this result",
@@ -95,7 +95,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # back on — a finish that stands has no observation for the operator's words to ride
         "the user replied to the approval this finish asked for WITHOUT deciding",
         # write_util doc-standard rejections carry their own head, never the selftest one
-        # (R93, observations.format_observation)
+        # (R93, render.format_observation)
         "docstring HEADER violations",
         # the terminal acknowledgment (kindsurface report bullet + ACTION_SCHEMA `closes`):
         # a reply that completes an exchange ends the thread settled instead of ratcheting
@@ -151,16 +151,16 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "ONCE-GRANT SPENT",
         "(one action only)",
         # A blocking ask answered with "ask back": the user's own words ARE the observation
-        # (obs_admin) — it fell through to the plain deferred line, and the model never saw them
+        # (observations/asks.py) — it fell through to the plain deferred line, and the model never saw them
         "the user replied WITHOUT deciding",
-        # …on ANY blocking decision, in ONE wording (obs_admin.dialog_reply): the approvals and
+        # …on ANY blocking decision, in ONE wording (asks.dialog_reply): the approvals and
         # the secret gate dropped the words and said "approval requested", and a re-submission
         # never replaced the record it answered. The shared promise, the request's way forward
         # and the curated reminder's (the one that rides a note, not an observation head)
         "the re-submission replaces the open record",
         "its question answering them",
         "carry the same `remind` op again",
-        # A kill that has not landed yet must not read as a termination (obs_children)
+        # A kill that has not landed yet must not read as a termination (observations/children.py)
         "still winding down",
         # SHARED STORES: the harness contract of a run whose write roots include a shared store
         # names each store, who else shares it and its collision contract

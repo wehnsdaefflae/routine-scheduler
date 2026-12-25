@@ -54,11 +54,11 @@ def run(loop, action: dict, script: dict, ctx) -> dict:
     call-time secret gate.
 
     The script's observation rides the change's under `FIELD`; a skipped one leaves `SKIPPED`
-    instead. Rendering and `is_failure` read both (engine/observations/observations.py).
+    instead. Rendering and `is_failure` read both (engine/observations/render.py).
     """
     from rsched.engine.asks import secretgate
     from rsched.engine.loop.loopconst import POLL_S
-    from rsched.engine.observations.observations import is_failure
+    from rsched.engine.observations.outcome import is_failure
 
     from . import executor
 

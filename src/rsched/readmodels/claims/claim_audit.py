@@ -47,7 +47,7 @@ import re
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.engine.observations.observations import is_failure
+from rsched.engine.observations.outcome import is_failure
 from rsched.redaction.marker import REDACT_MIN_CHARS, redaction
 from rsched.runs.transcript import read_events
 

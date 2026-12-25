@@ -166,7 +166,7 @@ def test_a_cancelled_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     resumed run off to repair a util that is fine, no `[usage]`, and no reliability tick on the
     Stats tab — a call a person stopped says nothing about the util.
     """
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     run_dir = tmp_path / "run"
     run_dir.mkdir()

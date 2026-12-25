@@ -143,7 +143,7 @@ def test_unbinding_a_scope_reads_as_a_widening():
 def test_the_withholding_is_said_out_loud_in_the_observation():
     """Never a silent withholding: from inside the util a withheld verb-bound secret arrives
     exactly as an unprovisioned one, so the observation names it and the verb that ran."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     text = format_observation({"kind": "util", "name": "remoteish", "args": ["exec", "m"],
                                "exit": 0, "stdout": "ok", "stderr": "",

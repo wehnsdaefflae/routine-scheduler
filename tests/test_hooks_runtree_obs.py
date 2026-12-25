@@ -7,7 +7,7 @@ from __future__ import annotations
 from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine.children import runtree
-from rsched.engine.observations.obs_admin import format_admin
+from rsched.engine.observations.reports import report
 from runtree_builders import TS, _child_ctx, _loop, _sub
 
 
@@ -22,7 +22,7 @@ def test_a_delivered_hook_to_the_parent_is_not_reported_as_a_failed_report(make_
     child.server = parent.server
 
     obs = runtree.send(_loop(child), target="parent", title="brief is wrong", detail="why")
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is True
     assert line is not None
@@ -45,7 +45,7 @@ def test_a_delivered_hook_to_a_child_names_the_child_it_reached(make_routine, tm
     loop = _loop(parent, subs=[_sub(1, "D202", child)])
 
     obs = runtree.send(loop, target="child:D202", title="stop", detail="rebase first")
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is True
     assert line is not None
@@ -65,7 +65,7 @@ def test_a_refused_hook_says_why_instead_of_blaming_the_log(make_routine, tmp_pa
     ctx.server.routines_home = tmp_path
 
     obs = runtree.send(_loop(ctx), target="child:nosuch", title="t", detail="d")
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is False
     assert obs["refused"]
@@ -92,7 +92,7 @@ def test_a_genuine_write_failure_still_says_nothing_was_delivered(make_routine, 
 
     monkeypatch.setattr("rsched.messages.inbox.file_message", _boom)
     obs = runtree.send(_loop(child), target="parent", title="t", detail="d")
-    line = format_admin(obs, "report")
+    line = report(obs)
 
     assert obs["delivered"] is False
     assert not obs.get("refused")

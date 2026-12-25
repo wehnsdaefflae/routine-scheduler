@@ -11,7 +11,7 @@ from helpers import run_context, server_for, transcript_events
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.finish.ledgerentry import entry
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.engine.prompt import digesttail
 from rsched.runs import ledger
 from scripted_endpoint import finish, write_file

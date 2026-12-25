@@ -1,7 +1,7 @@
 # Output compression
 
 Large command output is re-encoded LOSSLESSLY before the model reads it (`engine/observations/lossless.py`,
-applied at the one seam `engine/output_compression.command_output`). Every encoding is a
+applied at the one seam `engine/observations/capture.command_output`). Every encoding is a
 transform plus its exact inverse; a candidate is kept only when the inverse gives back the
 captured output — byte for byte for text, value for value for JSON — and the result is smaller:
 

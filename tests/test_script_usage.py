@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from rsched.config import ServerConfig
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.execution import scripts
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish

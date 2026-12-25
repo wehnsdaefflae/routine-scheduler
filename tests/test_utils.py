@@ -262,7 +262,7 @@ def test_catalog_counts_the_forms_it_elides_and_search_shows_them(tmp_path):
 
 def test_failed_util_observation_teaches_usage(tmp_path):
 
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     obs = {"kind": "util", "name": "demo", "args": [], "exit": 2,
            "stdout": "", "stderr": "usage error",
            "usage": "usage: gu demo TARGET [--json]",
@@ -274,7 +274,7 @@ def test_failed_util_observation_teaches_usage(tmp_path):
 def test_util_show_returns_source(tmp_path):
     """`util show <name>` is write_util's read counterpart — repair needs the source."""
     from rsched.engine.actions.executor import do_util
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "demo", '"""demo — demo.\n\nusage: gu demo\n"""\nX = 1\n')

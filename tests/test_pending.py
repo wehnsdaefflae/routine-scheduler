@@ -256,7 +256,7 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
     and name nothing it did not do — so the render is checked for the NULL target that made
     those lines, not for one wording of them.
     """
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations.routines import create_routine, manage_lane
     from rsched.fleet.lanes import create as create_lane
 
     lane = create_lane(server.routines_home, name="Professional · Daily",
@@ -265,7 +265,7 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
     created = _create(sched_ctx, {
         "target": "fau-comms-steward", "name": "FAU comms steward",
         "prompt": "Watch the comms inbox.", "workflow": "general-task"})
-    line = format_admin(created, "create_routine")
+    line = create_routine(created)
     assert "QUEUED" in line and "NOTHING CHANGED" in line
     assert "fau-comms-steward" in line and "general-task" in line
     assert "created routine" not in line          # the false success it used to render
@@ -276,7 +276,7 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
         ({"verb": "delete", "target": lane["id"]}, ("delete", "Professional · Daily")),
     ):
         obs = handle_manage_lane(sched_ctx, action)
-        line = format_admin(obs, "manage_lane")
+        line = manage_lane(obs)
         assert obs["queued"] is True
         assert "QUEUED" in line and "NOTHING CHANGED" in line
         assert "None" not in line and "0 member(s)" not in line
@@ -297,8 +297,8 @@ def test_a_queued_proposal_naming_an_unknown_lane_says_so(server, sched_ctx):
     """A proposal is filed without validating the target (the review is the gate), so the ack
     must say the target is UNKNOWN and that review will fail — naming an id the store does not
     hold as if it were a real chain is how `None` read as a real one."""
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations.routines import manage_lane
 
     obs = handle_manage_lane(sched_ctx, {"verb": "delete", "target": "lane-nope"})
-    line = format_admin(obs, "manage_lane")
+    line = manage_lane(obs)
     assert "unknown" in line and "'lane-nope'" in line and "will fail review" in line

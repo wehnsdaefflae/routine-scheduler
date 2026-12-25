@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import deque
 from typing import TYPE_CHECKING
 
-from rsched.engine.observations.observations import OBS_CAP_CHARS
+from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

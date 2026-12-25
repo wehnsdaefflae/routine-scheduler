@@ -21,7 +21,7 @@ from rsched.endpoints.media_types import (
     read_media_b64,
 )
 from rsched.engine.loop.run_context import RunContext, resolve_action_path, work_dir
-from rsched.engine.observations.observations import truncate
+from rsched.engine.observations.truncation import truncate
 from rsched.execution import utils_run
 from rsched.permissions.rundepth import read_gate as _runs_read_gate
 from rsched.sandbox import sandbox

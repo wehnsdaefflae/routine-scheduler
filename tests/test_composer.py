@@ -1,5 +1,5 @@
 """System prompt assembly + state digest (composer.py), the CAPABILITIES section
-(capabilities.py), observation formatting (observations.py), and compaction / on-disk
+(capabilities.py), observation formatting (observations/render.py), and compaction / on-disk
 history / transcript replay (history.py)."""
 import json
 import os
@@ -8,7 +8,8 @@ from gate_loops import _gate_loop
 from helpers import run_context, server_config
 from rsched.engine.context.compaction import estimate_input_tokens, maybe_compact, turn_record
 from rsched.engine.loop.run_context import RunContext
-from rsched.engine.observations.observations import format_observation, truncate
+from rsched.engine.observations.render import format_observation
+from rsched.engine.observations.truncation import truncate
 from rsched.engine.prompt.composer import build_system_prompt, state_digest
 from rsched.engine.prompt.harness import harness_contract
 

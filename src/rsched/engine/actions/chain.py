@@ -27,7 +27,7 @@ unexecuted.
 from __future__ import annotations
 
 from rsched.engine.loop import hold, loopnudge
-from rsched.engine.observations import observations
+from rsched.engine.observations import outcome
 
 from .actions import ALWAYS_KINDS
 from .replyactions import unexecuted_row
@@ -116,9 +116,7 @@ def grant_retry_credit(loop, obs: dict) -> bool:
     else the run does spends it. A run cannot buy turns by calling a util wrongly on purpose —
     the worst case is one free turn per refusal, which is the tax the ruling removes.
     """
-    from rsched.engine.observations import exitgate
-
-    if not exitgate.is_usage_refusal(loop.ctx, obs):
+    if not outcome.is_usage_refusal(loop.ctx, obs):
         return False
     loop.ctx.retry_credit = 1
     return True
@@ -149,8 +147,8 @@ def stop_fields(loop, obs: dict) -> dict:
     action without `loop._observe` having to ask a second question.
     """
     # The credit is a FIELD of this observation as well as state, so the run is TOLD the retry
-    # is free (observations.py). An engine that quietly declines to charge changes nothing the
-    # run can act on: it would still spend the turn it believes it has already lost.
+    # is free (`observations.commands`). An engine that quietly declines to charge changes
+    # nothing the run can act on: it would still spend the turn it believes it has already lost.
     free = {"retry_free": True} if grant_retry_credit(loop, obs) else {}
     if loop.unexecuted:
         return {**free, "not_executed": [unexecuted_row(a) for a in loop.unexecuted],
@@ -176,7 +174,7 @@ def _stop_reason(loop, obs: dict) -> str | None:
     if hold.is_hold(obs):
         return ("the action above was HELD for your decision, so it has not run yet — "
                 "nothing written after it could run either")
-    if observations.is_failure(obs):
+    if outcome.is_failure(obs):
         return ("the action above FAILED, and a chain stops at its first failure (`&&`) — "
                 "every action after it was written for a world where it had succeeded")
     if obs.get("cancelled"):

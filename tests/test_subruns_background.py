@@ -10,7 +10,7 @@ from helpers import server_for, set_capabilities
 from rsched.engine.background import background_status
 from rsched.engine.background.background import Pending
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations import obs_children
+from rsched.engine.observations.children import children
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
@@ -67,14 +67,14 @@ def test_the_observation_does_not_claim_nothing_was_started():
     obs = {"kind": "children", "count": 0, "rows": [],
            "background": [{"handle": "bg1", "kind": "script", "brief": "script: seedbox-drain",
                            "started_turn": 4, "state": "running", "stoppable": True}]}
-    text = obs_children.format_children(obs, "children")
+    text = children(obs)
     assert "none was started" not in text, text
     assert "bg1" in text and "seedbox-drain" in text, text
 
 
 def test_the_observation_still_says_nothing_was_started_when_nothing_was():
     obs = {"kind": "children", "count": 0, "rows": [], "background": []}
-    text = obs_children.format_children(obs, "children")
+    text = children(obs)
     assert "none was started" in text, text
 
 

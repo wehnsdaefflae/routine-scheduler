@@ -6,7 +6,7 @@ from helpers import run_context, server_config
 from rsched.engine.actions import executor
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.memory.memops import MEMORY_NOTE_ADVISED_LINES
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 
 
 def _ctx(make_routine, tmp_path):

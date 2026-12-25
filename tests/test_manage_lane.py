@@ -236,7 +236,7 @@ def test_manage_lane_list_names_its_members(tmp_path):
     """F424/R1142: the listing answers WHICH routines are in a lane, in fire order — a count
     answers "how big" and nothing else does. A lane's members are its whole semantics, so a
     run reasoning about one is guessing until it is told them."""
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations import routines
 
     server = _server(tmp_path, members=("weight-coach", "tv-tracker"))
     ctx = _ctx(server, home="conversations_home")
@@ -244,7 +244,7 @@ def test_manage_lane_list_names_its_members(tmp_path):
         ctx, {"kind": "manage_lane", "verb": "create", "name": "Professional · Daily",
               "members": ["weight-coach", "tv-tracker"], "cron": "0 6 * * *"})
     obs = manage_lane.handle_manage_lane(ctx, {"kind": "manage_lane", "verb": "list"})
-    line = format_admin(obs, "manage_lane")
+    line = routines.manage_lane(obs)
     assert "'Professional · Daily'" in line
     assert "weight-coach → tv-tracker" in line     # fire order, not a count
     assert "cron '0 6 * * *'" in line

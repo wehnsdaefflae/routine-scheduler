@@ -164,7 +164,7 @@ Long form: `docs/contracts.md` § Core contracts.
   deliberately no `remove_rule`. One hold seam: reminders, rules, provenance (`engine/loop/hold.py`);
   every once-only guard counts per GUARD SCOPE and is rebuilt on resume (`engine/loop/guardscope.py`)
 - Captured util/script output is REDACTED of injected secrets; a renderer that raises costs one
-  line, not the run (`engine/observations/obs_floor.py`); a `background: true` call passes its gates on the
+  line, not the run (`engine/observations/floor.py`); a `background: true` call passes its gates on the
   starting turn; truncated util output is spilled to `.util_outputs/`
 - **The prompt surface is documented** in `docs/prompt-anatomy.md`; the engine contract is held to
   a SHRINK-ONLY budget (`tests/test_prompt_budget.py`)

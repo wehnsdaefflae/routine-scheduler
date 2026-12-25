@@ -39,8 +39,8 @@ RENAMED_AWAY = frozenset({"task", "spawn", "subtask", "subruns"})
 #: expiry marker either. The ONE thing that must stay true: no entry here may decide what a
 #: live action does, so each names the reader rather than the module's whole surface.
 RENDERS_RECORDS: dict[str, str] = {
-    "engine/observations/obs_retired.py": "the renderer for recorded observations of retired kinds",
-    "engine/observations/obs_floor.py": "OWN_ERRORS: whose renderer words an `error` result — floor 1 runs "
+    "engine/observations/retired.py": "the renderer for recorded observations of retired kinds",
+    "engine/observations/floor.py": "OWN_ERRORS: whose renderer words an `error` result — floor 1 runs "
                            "BEFORE the per-kind chain, so a recorded error of a retired kind "
                            "would otherwise be re-worded by the generic wording on a replay",
     "engine/children/subsalvage.py": "a dead child's usage, summed from its RECORDED observations",

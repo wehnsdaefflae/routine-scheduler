@@ -220,7 +220,7 @@ def test_a_dialog_reply_reaches_the_model_in_the_users_own_words():
     Their words are the whole point of the reply, and the observation fell through to the
     plain deferred line — "question filed as deferred … Continue." — so the model never saw
     them and carried on as if nobody had answered."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     text = format_observation({"kind": "ask_user", "qid": "q-20260708-070000-3",
                                "mode": "blocking", "dialog": True,
@@ -445,7 +445,7 @@ def test_secret_decline_observation_names_no_secrets(make_routine, scripted, mon
     own surfaces). The names are legitimately listed in every run's CAPABILITIES since
     0.119.0, so this is not secrecy — a refusal must simply never read as a consolation
     listing of exactly what the user just declined."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     from rsched.secrets import store as secrets_mod
 
     ran = []
@@ -477,7 +477,7 @@ def test_secret_decline_after_ask_stays_generic(make_routine, scripted, monkeypa
     """R17, the just-declined path: the user answers the exposure request with a deny —
     the refusing observation must not hand the names back either; it carries the count
     plus the shared decision phrase (deny_forever's 'never request it again')."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     from rsched.secrets import store as secrets_mod
 
     monkeypatch.setattr(utils_run, "run_util",

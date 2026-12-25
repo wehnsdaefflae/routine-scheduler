@@ -9,7 +9,7 @@ from helpers import server_for
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.memory import notereads, runsearch
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 

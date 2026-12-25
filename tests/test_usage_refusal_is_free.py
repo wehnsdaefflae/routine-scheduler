@@ -5,8 +5,8 @@ from __future__ import annotations
 from helpers import server_for
 from rsched.engine.actions.chain import grant_retry_credit, spend_retry_credit
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.exitgate import is_usage_refusal
-from rsched.engine.observations.observations import render_observation
+from rsched.engine.observations.outcome import is_usage_refusal
+from rsched.engine.observations.render import render_observation
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 

@@ -4,7 +4,8 @@ from helpers import run_context, server_config
 from rsched.engine.actions import executor
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.files.readwindow import MAX_LINES
-from rsched.engine.observations.observations import OBS_CAP_CHARS, format_observation
+from rsched.engine.observations.render import format_observation
+from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
 
 def _ctx(make_routine, tmp_path):

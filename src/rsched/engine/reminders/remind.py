@@ -103,7 +103,7 @@ def hold(loop, action: dict, rendered: str) -> dict | None:  # noqa: ARG001 — 
     for hit in hits:
         hold_seam.mark_held(loop, SOURCE, hold_seam.reminder_key(hit.id, rendered))
     _count_fires(loop, hits)
-    # the tally rides the observation (obs_hold renders `store.looks_too_broad` from it)
+    # the tally rides the observation (`observations.holds` renders `store.looks_too_broad` from it)
     live = {h.id: h for h in loop.reminders}
     return {"kind": "reminder_hold", "action": rendered,
             "reminders": [{"id": h.id, "scope": h.scope, "description": h.description,
@@ -149,7 +149,7 @@ def at_observation(loop, action: dict, obs: dict) -> str:
     """
     if not loop.reminders:
         return ""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     result = format_observation(obs)
     prose = str(action.get("say") or "")
@@ -175,7 +175,8 @@ def _turn_moments(loop, action: dict, obs: dict) -> list[tuple[str, str]]:
     finish never reaches an observation); `question` is an `ask_user`; `answer` is a user reply
     that arrived with this turn; `error` is an observation reporting a failure.
     """
-    from rsched.engine.observations.observations import format_observation, is_failure
+    from rsched.engine.observations.outcome import is_failure
+    from rsched.engine.observations.render import format_observation
 
     text = format_observation(obs)
     out: list[tuple[str, str]] = []
@@ -444,7 +445,7 @@ def _approve_global(loop, verb: str, target: Reminder, op: dict, poll_s: float) 
     """
     from rsched.engine.asks.askback import still_pending
     from rsched.engine.asks.interact import handle_ask, is_approval
-    from rsched.engine.observations.obs_admin import dialog_reply
+    from rsched.engine.observations.asks import dialog_reply
 
     ctx = loop.ctx
     if ctx.depth > 0:

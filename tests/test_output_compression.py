@@ -7,9 +7,8 @@ import pytest
 from rsched.config import load_routine
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.loop.history import replay_messages
-from rsched.engine.observations import output_compression as compression
-from rsched.engine.observations import outputs
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations import capture, outputs
+from rsched.engine.observations.render import format_observation
 from util_output_ctx import _ctx
 
 DATA = json.dumps([{"id": i, "status": "ok", "service": "scheduler"} for i in range(150)])
@@ -23,8 +22,8 @@ def ctx(make_routine):
 def _baseline(ctx, monkeypatch, text: str, err: str) -> dict:
     """The observation with no encoding applied — the existing capped output and pointer."""
     with monkeypatch.context() as m:
-        m.setattr(compression, "_compress", lambda *_: None)
-        obs = compression.command_output(ctx, "sample", text, err, 0)
+        m.setattr(capture.lossless, "compress", lambda *_: None)
+        obs = capture.command_output(ctx, "sample", text, err, 0)
     return {k: v for k, v in obs.items() if k != "compression"}
 
 
@@ -50,16 +49,16 @@ def test_rejects_unverified_json_without_changing_baseline(ctx, monkeypatch, ori
     # Padding makes each synthetic JSON eligible without obscuring the changed value.
     original = original + " " * 2500
     baseline = _baseline(ctx, monkeypatch, original, "warning")
-    monkeypatch.setattr(compression.lossless, "encode_json", lambda *_: (candidate, False))
-    obs = compression.command_output(ctx, "sample", original, "warning", 0)
+    monkeypatch.setattr(capture.lossless, "encode_json", lambda *_: (candidate, False))
+    obs = capture.command_output(ctx, "sample", original, "warning", 0)
     assert obs["compression"]["status"] == "fallback"
     assert {k: v for k, v in obs.items() if k != "compression"} == baseline
 
 
 def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
-    monkeypatch.setattr(compression, "_compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
     obs = {"kind": "util", "name": "sample", "exit": 0,
-           **compression.command_output(ctx, "sample", DATA, "unchanged stderr", 0)}
+           **capture.command_output(ctx, "sample", DATA, "unchanged stderr", 0)}
     assert obs["compression"]["status"] == "applied"
     assert obs["stderr"] == "unchanged stderr"
     original = ctx.routine.dir / obs["full_output"]["stdout"]
@@ -71,7 +70,7 @@ def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
     ctx.run_ts = original_ts
     outputs._prune(ctx.routine.dir / outputs.OUTPUTS_DIR)
     assert original.read_text() == DATA
-    monkeypatch.setattr(compression, "_compress", lambda *_: pytest.fail("recompressed"))
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: pytest.fail("recompressed"))
     recovered = dispatch({"kind": "read_file", "path": str(original)}, ctx)
     assert DATA in format_observation(recovered)
     messages, _, _ = replay_messages([{"type": "observation", "payload": obs}])
@@ -81,30 +80,30 @@ def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
 @pytest.mark.parametrize("result", [DATA, "x" * 9_000],
                          ids=["unchanged-result", "larger-result"])
 def test_unusable_or_larger_result_falls_back(ctx, monkeypatch, result):
-    monkeypatch.setattr(compression, "_compress", lambda *_: ("json", result))
-    obs = compression.command_output(ctx, "sample", DATA, "", 0)
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", result))
+    obs = capture.command_output(ctx, "sample", DATA, "", 0)
     assert obs["compression"]["status"] in {"fallback", "unchanged"}
-    assert obs["stdout"] == compression.truncate(DATA, keep="head")[0]
+    assert obs["stdout"] == capture.truncate(DATA, keep="head")[0]
 
 
 @pytest.mark.parametrize("error", [ImportError("missing"), RuntimeError("secret text")])
 def test_a_failed_compressor_is_visible_without_leaking(ctx, monkeypatch, error):
     def fail(*_):
         raise error
-    monkeypatch.setattr(compression, "_compress", fail)
-    obs = compression.command_output(ctx, "sample", DATA, "", 0)
+    monkeypatch.setattr(capture.lossless, "compress", fail)
+    obs = capture.command_output(ctx, "sample", DATA, "", 0)
     assert obs["compression"]["status"] == "fallback"
     assert "secret text" not in json.dumps(obs)
 
 
 def test_original_save_failure_never_replaces_output(ctx, monkeypatch):
-    monkeypatch.setattr(compression, "_compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
     def fail(*_):
         raise OSError("no disk space")
-    monkeypatch.setattr(compression, "atomic_write", fail)
-    obs = compression.command_output(ctx, "sample", DATA, "", 0)
+    monkeypatch.setattr(capture, "atomic_write", fail)
+    obs = capture.command_output(ctx, "sample", DATA, "", 0)
     assert obs["compression"]["status"] == "fallback"
-    assert obs["stdout"] == compression.truncate(DATA, keep="head")[0]
+    assert obs["stdout"] == capture.truncate(DATA, keep="head")[0]
 
 
 # The shape the native crusher silently truncated to `max_items_after_crush`
@@ -122,7 +121,7 @@ def test_json_is_encoded_losslessly(ctx, text):
     preview must decode back to the ORIGINAL value, the middle included.
     """
     from rsched.engine.observations import lossless
-    obs = compression.command_output(ctx, "sample", text, "", 0)
+    obs = capture.command_output(ctx, "sample", text, "", 0)
     assert obs["compression"]["status"] == "applied"
     assert "minified JSON" in obs["stdout"] and "nothing removed" in obs["stdout"]
     encoded = obs["stdout"].split("\n", 1)[1]
@@ -135,24 +134,24 @@ def test_minified_json_keeps_the_verification_gate(ctx, monkeypatch):
     """Minification is faithful by construction, so the verifier is now an assertion
     rather than a safety net — it must still refuse a candidate that is not.
     """
-    monkeypatch.setattr(compression.lossless, "encode_json",
+    monkeypatch.setattr(capture.lossless, "encode_json",
                         lambda *_: ('{"value": 1.0}', False))
-    obs = compression.command_output(ctx, "sample", '{"value": 1}' + " " * 2500, "", 0)
+    obs = capture.command_output(ctx, "sample", '{"value": 1}' + " " * 2500, "", 0)
     assert obs["compression"]["status"] == "fallback"
 
 
 @pytest.mark.parametrize(("text", "code"), [(DATA, 1), ("short", 0)],
                          ids=["nonzero-exit", "under-the-size-floor"])
 def test_ineligible_output_is_never_compressed(ctx, monkeypatch, text, code):
-    monkeypatch.setattr(compression, "_compress", lambda *_: pytest.fail("must bypass"))
-    compression.command_output(ctx, "sample", text, "exact", code)
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: pytest.fail("must bypass"))
+    capture.command_output(ctx, "sample", text, "exact", code)
 
 
 def test_prose_is_never_re_encoded(ctx):
     prose = "ordinary prose " * 300
-    obs = compression.command_output(ctx, "sample", prose, "", 0)
+    obs = capture.command_output(ctx, "sample", prose, "", 0)
     assert obs["compression"]["status"] == "skipped"
-    assert obs["stdout"] == compression.truncate(prose, keep="head")[0]
+    assert obs["stdout"] == capture.truncate(prose, keep="head")[0]
 
 
 def test_every_outcome_is_tallied_on_the_run(ctx, monkeypatch):
@@ -160,14 +159,14 @@ def test_every_outcome_is_tallied_on_the_run(ctx, monkeypatch):
     per-routine roll-up. A saving counts for an APPLIED preview only; the time counts for
     every outcome, because a rejected compression cost the run exactly what a kept one did.
     """
-    monkeypatch.setattr(compression, "_compress",
+    monkeypatch.setattr(capture.lossless, "compress",
                         lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
-    applied = compression.command_output(ctx, "sample", DATA, "", 0)
+    applied = capture.command_output(ctx, "sample", DATA, "", 0)
     assert applied["compression"]["status"] == "applied"
     monkeypatch.undo()
-    monkeypatch.setattr(compression.lossless, "encode_json", lambda *_: ('["cut"]', False))
-    assert compression.command_output(ctx, "sample", DATA, "", 0)["compression"]["status"] == "fallback"
-    compression.command_output(ctx, "sample", "short", "", 0)              # ineligible
+    monkeypatch.setattr(capture.lossless, "encode_json", lambda *_: ('["cut"]', False))
+    assert capture.command_output(ctx, "sample", DATA, "", 0)["compression"]["status"] == "fallback"
+    capture.command_output(ctx, "sample", "short", "", 0)              # ineligible
     tally = ctx.compression_stats
     assert tally["applied"] == 1
     assert tally["fallback"] == 1
@@ -189,9 +188,9 @@ def test_log_shaped_output_keeps_the_capped_head_and_its_pointer(ctx):
     pointer still carries the rest.
     """
     logs = "\n".join(f"INFO heartbeat healthy worker {i % 3}" for i in range(500))
-    obs = compression.command_output(ctx, "logs", logs, "", 0)
+    obs = capture.command_output(ctx, "logs", logs, "", 0)
     assert obs["compression"]["status"] == "skipped"
-    assert obs["stdout"] == compression.truncate(logs, keep="head")[0]
+    assert obs["stdout"] == capture.truncate(logs, keep="head")[0]
 
 
 GREP = "\n".join(f"src/rsched/{f}.py:{n}:    value = compute({n})"
@@ -200,7 +199,7 @@ GREP = "\n".join(f"src/rsched/{f}.py:{n}:    value = compute({n})"
 
 def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
     from rsched.engine.observations import lossless
-    obs = compression.command_output(ctx, "code-search", GREP, "", 0)
+    obs = capture.command_output(ctx, "code-search", GREP, "", 0)
     assert obs["compression"]["status"] == "applied" and obs["compression"]["kind"] == "grep"
     body = obs["stdout"].split("\n", 1)[1]
     assert body.count("src/rsched/alpha.py") == 1
@@ -226,9 +225,9 @@ def test_a_second_original_under_the_same_turn_keeps_the_first(ctx, monkeypatch)
     """Same turn number, same command name — a slash command right after the model's own
     call — must not overwrite the original the earlier pointer names."""
     minify = json.dumps(json.loads(DATA), separators=(",", ":"))
-    monkeypatch.setattr(compression, "_compress", lambda *_: ("json", minify))
-    first = compression.command_output(ctx, "sample", DATA, "", 0)["full_output"]["stdout"]
-    second = compression.command_output(ctx, "sample", DATA + " ", "", 0)["full_output"]["stdout"]
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", minify))
+    first = capture.command_output(ctx, "sample", DATA, "", 0)["full_output"]["stdout"]
+    second = capture.command_output(ctx, "sample", DATA + " ", "", 0)["full_output"]["stdout"]
     assert first != second and second.endswith("t7-sample-2.out")
     assert (ctx.routine.dir / first).read_text() == DATA
 
@@ -241,8 +240,8 @@ def test_child_original_is_engine_owned(ctx, monkeypatch):
     ctx.routine = ctx.routine.model_copy(update={"dir": ctx.run_dir})
     ctx.depth = 1
     ctx.grants = GrantPolicy()
-    monkeypatch.setattr(compression, "_compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
-    obs = compression.command_output(ctx, "sample", DATA, "", 0)
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    obs = capture.command_output(ctx, "sample", DATA, "", 0)
     path = obs["full_output"]["stdout"]
     result = dispatch({"kind": "write_file", "path": path, "content": "forged"}, ctx)
     assert "engine-owned" in result["error"]

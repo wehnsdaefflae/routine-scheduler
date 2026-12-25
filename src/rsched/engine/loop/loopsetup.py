@@ -9,7 +9,7 @@ from rsched.engine.actions import chain
 from rsched.engine.asks import grantoverlay
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.finish import reviseleg
-from rsched.engine.observations import obs_admin
+from rsched.engine.observations import routines
 from rsched.permissions.grantpolicy import load_policy
 from rsched.runs import runkind
 
@@ -149,7 +149,7 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,  # no
     # (root conversation) and queuing a proposal (F328). Never a child: its proposal traces to
     # nothing.
     if loop.allowed_tools is not None and ctx.depth == 0:
-        loop.allowed_tools |= set(obs_admin.QUEUEABLE_KINDS)
+        loop.allowed_tools |= set(routines.QUEUEABLE_KINDS)
     # LAST of the kind decisions: a narrow revise leg holds the recipe edit kinds and nothing
     # the widenings above added (engine/finish/reviseleg.py).
     reviseleg.configure(loop, narrow=narrow)

@@ -16,7 +16,7 @@ The layer boundary this module keeps:
   the definitions to replay; output is a plain report. It opens nothing, so it is importable
   from the suite, which may not read the live instance's homes (`tests/production_guard`).
 - it REPLAYS the engines rather than restating them. The match target of an action is
-  `actionschema.canon`, of an observation `observations.format_observation`; a pattern is tested
+  `actionschema.canon`, of an observation `render.format_observation`; a pattern is tested
   through `reminders.matching`; a declared output's path is matched with
   `exitchecks.matches_path` and read from the same per-observation parse the run's own file
   record uses (`readmodels/fileactivity.touched`). A second implementation of any of those would
@@ -46,7 +46,8 @@ from dataclasses import dataclass
 from rsched.engine.actions import writeform
 from rsched.engine.actions.actionschema import canon
 from rsched.engine.finish import exitchecks
-from rsched.engine.observations.observations import format_observation, is_failure
+from rsched.engine.observations.outcome import is_failure
+from rsched.engine.observations.render import format_observation
 from rsched.reminders import store
 from rsched.runs import fileactivity
 

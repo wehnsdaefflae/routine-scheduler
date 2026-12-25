@@ -10,7 +10,7 @@ from __future__ import annotations
 from rsched.core.paths import expand
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
-from rsched.engine.observations.output_compression import command_output
+from rsched.engine.observations.capture import command_output
 from rsched.execution import shellrun
 from rsched.redaction import commandscreen
 from rsched.sandbox import sandbox

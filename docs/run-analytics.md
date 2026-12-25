@@ -583,7 +583,7 @@ into the run's usage record:
   "called with wrong syntax" signal (a util not using argparse may exit 1 for
   everything; then its usage errors count as plain errors). Since D340 this is also the
   one outcome that costs the run NO TURN: the refusal hands back the usage block, so the
-  corrected call lands on the same turn index (`engine/exitgate.is_usage_refusal`). The
+  corrected call lands on the same turn index (`engine/observations/outcome.is_usage_refusal`). The
   count is unchanged — the tax it measured is what the credit removes.
 - **missing** — called by a name that isn't in the library.
 - **denied** — a permission refusal (reserved util switched off, or the util kind

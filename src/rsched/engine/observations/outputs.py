@@ -1,17 +1,10 @@
 """The command-output spill store — `.util_outputs/`, the engine's copy of output too large
 for the observation that carried it (`util`, `script`, `shell`, and any other kind that spills).
 
-Output is captured up to `process.OUTPUT_CAP` and cut to `OBS_CAP_CHARS` for the observation;
-the transcript records only the truncated text, and re-running is no recovery for anything
-non-deterministic, paid or time-bound. This store keeps exactly the band between the two caps
-and NOTHING else — an output the observation carried whole is already in the transcript.
-
-Reads are ordinary `read_file`. Writes are engine-only (`fileops._write_gate`), like `runs/`: a
-run must not rewrite its own evidence. The dir is gitignored on first use via
-`paths.ensure_gitignored` (the autocommit is `git add -A` and util output can carry tokens). An
-applied lossless compression (output_compression.py) keeps its original stdout under `runs/`
-instead, out of this cache's pruning. Retention is KEEP_RUNS run dirs, pruned on write — a
-backstop, never a promise.
+The transcript records only the cut text, and re-running recovers nothing that is
+non-deterministic, paid or time-bound; an output the observation carried whole is not stored twice.
+A run reads the store with `read_file` and never writes it: it must not rewrite its own evidence.
+Retention is the newest `KEEP_RUNS` runs, pruned on write — a backstop, never a promise.
 """
 
 from __future__ import annotations
@@ -70,8 +63,8 @@ def spill(ctx: RunContext, name: str, out: str, err: str, *,
     Returns the pointer the observation renders — {stdout, stdout_chars, stderr,
     stderr_chars} with relative paths — or None when nothing was written.
 
-    Never raises: a failed spill must not fail the turn (the truncated observation still
-    carries the head and tail).
+    Never raises: the truncated observation still stands on its own, so a failed spill must not
+    fail the turn.
     """
     if not (out_truncated or err_truncated):
         return None
@@ -79,8 +72,8 @@ def spill(ctx: RunContext, name: str, out: str, err: str, *,
     try:
         base = ctx.routine.dir / OUTPUTS_DIR
         rel_dir = f"{OUTPUTS_DIR}/{_run_key(ctx)}"
-        # git add -A would otherwise commit every spilled output into the routine's repo (and
-        # a git sync push it), permanently, with whatever secrets a util printed
+        # the autocommit is `git add -A`: unignored, every spilled output would be committed
+        # (and pushed) for good, with whatever secrets a util printed
         ensure_gitignored(ctx.routine.dir, OUTPUTS_DIR,
                           "spilled util output (engine-owned, pruned)")
         (ctx.routine.dir / rel_dir).mkdir(parents=True, exist_ok=True)
@@ -97,15 +90,14 @@ def spill(ctx: RunContext, name: str, out: str, err: str, *,
                 pointer[f"{key}_capture_truncated"] = True
         _prune(base)
     except (OSError, ValueError, AttributeError):
-        # best-effort, like the note channel: a degenerate path raises before the OS is
-        # even reached, and either way the turn must survive it
+        # a degenerate path raises before the OS is even reached; what was saved so far stands
         return pointer or None
     return pointer or None
 
 
 def pointer_line(pointer: dict) -> str:
-    """The observation's `[full output]` line — the pointer at the moment of need, which
-    is why the store needs no index: a run never has to guess a filename.
+    """Where the full output is, in words — said in the observation that needs it, so the store
+    has no index and a run never guesses a filename.
     """
     saved = [
         (f"the incomplete capture envelope ({pointer[k + '_chars']} chars) "
@@ -113,28 +105,17 @@ def pointer_line(pointer: dict) -> str:
          if pointer.get(k + "_capture_truncated")
          else f"the complete {pointer[k + '_chars']}-char {k} at `{pointer[k]}`")
         for k in ("stdout", "stderr") if pointer.get(k)]
-    # Not "the elided middle": stdout keeps its HEAD (observations.truncate), stderr loses its
+    # Not "the elided middle": stdout keeps its HEAD (truncation.truncate), stderr loses its
     # middle, and an applied compression loses nothing.
     return (" and ".join(saved).capitalize()
             + " — read_file it (start_line/max_lines page it) for what the preview leaves "
               "out, instead of re-running the util.")
 
 
-#: The kinds whose own body already renders the pointer (`observations._run_body`).
-_SPILLS_IN_ITS_BODY = frozenset({"util", "script", "shell"})
-
-
-def observation_tail(obs: dict) -> str:
-    """The `[full output]` tail for a kind whose body does NOT render it itself (D246).
-
-    `util`, `script` and `shell` emit it inside their shared body and are excluded, so nothing
-    doubles; every OTHER kind that spills gets the pointer at the one place a rendered
-    observation is assembled, rather than per-kind wiring a new renderer could miss.
-    """
+def pointer_note(obs: dict) -> str:
+    """The `[full output]` line of an observation whose output was spilled, "" for any other."""
     pointer = obs.get("full_output")
-    if not pointer or obs.get("kind") in _SPILLS_IN_ITS_BODY:
-        return ""
-    return "\n[full output] " + pointer_line(pointer)
+    return "\n[full output] " + pointer_line(pointer) if pointer else ""
 
 
 def digest(routine_dir: Path, limit: int = 8) -> str:

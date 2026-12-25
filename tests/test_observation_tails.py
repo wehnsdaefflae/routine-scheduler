@@ -52,10 +52,10 @@ def test_two_tails_replay_in_the_order_they_rode_the_message():
     """One recorded string, so the order is preserved by construction rather than by a
     second mechanism that could disagree with `_tails`.
     """
-    from rsched.engine.observations import obstails
+    from rsched.engine.observations.render import with_tails
 
     tails = "\n[REMINDERS: added rem-1]\n[BUDGET LEFT: 3 of 60 turns]"
-    payload = obstails.record(_wrote(), tails)
+    payload = with_tails(_wrote(), tails)
     content = _user(replay_messages([{"type": "observation", "payload": payload}])[0])[0]
 
     assert content.endswith(tails)
@@ -64,10 +64,10 @@ def test_two_tails_replay_in_the_order_they_rode_the_message():
 
 def test_an_observation_that_carried_no_tail_replays_exactly_as_before():
     """The shape every other reader already knows: no key, no trailing newline, no change."""
-    from rsched.engine.observations import obstails
+    from rsched.engine.observations.render import tails_of, with_tails
 
     payload = _wrote()
-    assert obstails.record(payload, "") == payload
-    assert obstails.of(payload) == ""
+    assert with_tails(payload, "") == payload
+    assert tails_of(payload) == ""
     plain = _user(replay_messages([{"type": "observation", "payload": payload}])[0])[0]
     assert not plain.endswith("\n")

@@ -419,7 +419,7 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
     # R93: the RENDERED observation reports a header violation AS a header violation —
     # naming each problem — never as the generic "selftest FAILED" (which sent authors
     # debugging their test logic instead of adding a header line)
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
     rendered = format_observation(wu["payload"])
     assert "docstring HEADER violations" in rendered
     assert "FOO_API_KEY" in rendered and "tags" in rendered

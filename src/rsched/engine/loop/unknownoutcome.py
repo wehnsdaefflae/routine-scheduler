@@ -61,7 +61,7 @@ def note(action_kind: str) -> str:
 
 
 def format_unknown(obs: dict, kind: str) -> str | None:
-    """This kind's wording for `observations._observation_body`'s chain; None for any other."""
+    """This kind's wording for `observations.render`; None for any other."""
     if kind != KIND:
         return None
     return note(str(obs.get("action_kind") or "?"))

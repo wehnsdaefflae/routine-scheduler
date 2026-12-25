@@ -194,7 +194,8 @@ def send(loop, *, target: str, title: str, detail: str, disposal: dict | None = 
                           title=title, delivered=delivered)
     note = ("delivered at that run's next turn boundary; it is a hook, not an item, so "
             "it has no R id and nothing is owed to the ledger")
-    # The warning rides the EXISTING note, which `obs_admin` renders verbatim — no new key.
+    # The warning rides the EXISTING note, which `observations.reports` renders
+    # verbatim — no new key.
     if warning := ignored_disposal(disposal):
         note = f"{note}. {warning}"
     return {"kind": "report", "target": target, "runtree": True, "delivered": delivered,

@@ -141,8 +141,8 @@ entry for what you are about to touch.
   actions taking turns with UNCHANGED results) and `varied_failures` (3 DIFFERENT failing calls of
   one kind, `shell` exempt) — each a warning tail plus a row, never an ended run; and it stands in
   for a ≥512-char result already verbatim in context (`same_as_turn`, rendered by
-  `engine/observations/samestub.py` live and on replay; the record keeps the full result). A `shell` exit 0
-  whose command line hides whose status it is says so in the head (`engine/observations/exitattr.py`).
+  `engine/observations/render.py` live and on replay; the record keeps the full result). A `shell` exit 0
+  whose command line hides whose status it is says so in the head (`engine/observations/exit_attribution.py`).
   **Retry, failover and prompt-window policy read what a failed call DECLARED** —
   the provider's error enum (`endpoints/errorsignal.py`, R3108), never English sentences in its
   body; the phrase lists are gone. A finish emitted while an undrained user message waits is deferred so the message
@@ -348,7 +348,7 @@ entry for what you are about to touch.
   with a second hardcoded list, and never stricter than the accept. Teach the RENDERERS about
   the queue, not only
   the handlers — one shared branch checked before any kind's success wording
-  (`obs_admin.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
+  (`routines.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
   payload (R1200/R1183). The two handlers live in `engine/actions/admin_handlers.py` beside that
   renderer; `interact.py` is the ASK protocol alone. `create_routine` carries what the
   clarification settled beside the task, each in the user's own words and never folded into the
@@ -525,7 +525,7 @@ entry for what you are about to touch.
   way IN, so older records keep what they hold. A slash command (`/util …`) goes through the same
   `dispatch_action` seam as a model action, so the D39 secret gate holds for both, and a handler
   that raises becomes an error observation instead of ending the run. So does a RENDERER
-  (`engine/observations/obs_floor.py`): an `error` result is worded for every kind by default, and a renderer
+  (`engine/observations/floor.py`): an `error` result is worded for every kind by default, and a renderer
   that raises costs the run one line — the raw result plus the defect, filed as
   `observation_render_failed` — because a resume re-renders every stored observation, and a
   renderer's KeyError was a run no resume could recover. **A `background: true` call

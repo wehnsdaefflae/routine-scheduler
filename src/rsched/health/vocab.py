@@ -305,7 +305,7 @@ EVENTS: dict[str, Event] = {
         fields=("carrier", "fields", "turn", "model")),
     "observation_render_failed": Event(
         "A renderer RAISED on a live turn and the run read the raw result rather than ending "
-        "(`engine/observations/obs_floor`) — an engine defect; detail names kind, exception "
+        "(`engine/observations/floor`) — an engine defect; detail names kind, exception "
         "and frame."),
     "util_killed": Event(
         "A child command the engine ran — a util, a routine `script` or a `shell` command — "

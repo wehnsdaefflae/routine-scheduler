@@ -240,7 +240,7 @@ ignore = [
 "src/rsched/library/taskcontract.py" = ["S608"]  # generation-prompt text contains SQL-like words; this file builds prompts and regexes, never SQL
 
 [tool.ruff.lint.mccabe]
-max-complexity = 22  # ratchet: current worst (state_digest, do_util, handle_manage_lane, format_observation — the engine loop came down to 15); lower as refactors land
+max-complexity = 22  # ratchet: current worst (state_digest, do_util, handle_manage_lane — the engine loop came down to 15); lower as refactors land
 
 [tool.ruff.lint.pylint]
 max-args = 10        # ratchet to current worst; lower over time

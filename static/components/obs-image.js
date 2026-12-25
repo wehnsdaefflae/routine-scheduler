@@ -19,7 +19,7 @@
 // nothing here is a second implementation of it).
 //
 // POINT 2 IS BOUNDED BY WHAT THE ENGINE RECORDS, and this module does not pretend otherwise.
-// Two paths produce genuinely different answers (engine/obs_files.format_files, the per-file
+// Two paths produce genuinely different answers (engine/observations/files.view_image, the per-file
 // flags it writes):
 //
 //   • the VISION-UTIL path (`via: "vision-util"`, with `text`) — this run's model cannot see

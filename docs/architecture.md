@@ -87,7 +87,7 @@ config change), `engine/finish/loopend.py` how a run ENDS (the engine-authored v
 close-out every ending shares — result.md, autocommit, health event, final status) with
 `engine/finish/finishstands.py` the one line between the loop and `engine/finish/finishgate.py`'s guards —
 a gate that RAISES files `finish_gate_failed` and the run finishes on its own authored summary,
-because that summary is the only part of a run that survives it (F658), `engine/observations/obs_floor.py`
+because that summary is the only part of a run that survives it (F658), `engine/observations/floor.py`
 the renderer's two floors — an error result every action kind words, and a renderer that RAISES
 files `observation_render_failed` while the run reads the raw result instead of ending (a resume
 re-renders every stored observation, so a raise there was a run no resume could recover), and
@@ -99,7 +99,7 @@ class, `engine/asks/askfields.py` the action's grammar, `engine/asks/askprose.py
 newline repaired at intake and `engine/asks/closingasks.py` the class's reader — which of a run's own
 asks ride its finish,
 `engine/actions/admin_handlers.py` the two handlers that answer about the instance rather than to the
-user (`schedule_run`, `report`) beside their renderer `obs_admin`,
+user (`schedule_run`, `report`) beside their renderers `observations/routines.py` and `observations/reports.py`,
 `engine/finish/donothing.py` the `do_nothing` action (D186) — a run's first-class statement that
 nothing was due and why, whose `grounds_a_finish` predicate is also the one both the live loop
 and `boot`'s resume rebuild ask before counting an observation towards the fabrication guard, and `engine/models/overflow.py` the
@@ -143,7 +143,7 @@ the limits (single-writer status.json preserved).
   A disallowed/switched-off call is corrected inside the schema-retry cycle with an error naming the
   covering permission, and never becomes a turn.
 - **The system prompt is composed once at boot** (`engine/prompt/composer.py`; the CAPABILITIES
-  section in `engine/prompt/capabilities.py`, observation rendering in `engine/observations/observations.py`):
+  section in `engine/prompt/capabilities.py`, observation rendering in `engine/observations/render.py`):
   harness contract → action schema
   + example → workflow body (the routine's own `main.md`, with its `## Done when` — the general rules it
   holds are named in the state digest, their prose NEVER inlined; a SUBRUN inserts its INSTRUCTION brief
@@ -1326,7 +1326,7 @@ and the capabilities digest's catalog listing):
   blocking decision that decides nothing — on ANY of them: a plain question, a util, rule or
   curated-reminder approval, an access request, the secret-exposure request. It ends the wait
   at once (a plain non-settling reply is held instead, D38) and reaches the run on the
-  observation of the action that asked, in one wording (`obs_admin.dialog_reply`): the
+  observation of the action that asked, in one wording (`asks.dialog_reply`): the
   operator's words, and the instruction to answer them and re-submit that action. Nothing is
   written, granted or run on it. The record stays open, and the re-submission SUPERSEDES it as
   the next decision filed for the same SUBJECT (`interact.handle_ask`; `loop.dialog_qids` keyed
@@ -2081,7 +2081,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   arms the provenance hold on the run's next outbound action, `rsched/utils/ingests.py`),
   `informational-exits: 2` (optional — a documented non-zero exit that is an ANSWER, not a failure:
   the declared codes stop counting toward the repeat-failure detector that fires `fix-the-cause`,
-  every other non-zero still counts. `engine/observations/exitgate.py`, F711; a routine's own `scripts/` helper
+  every other non-zero still counts. `engine/observations/outcome.py`, F711; a routine's own `scripts/` helper
   declares it the same way) — the docstring is the ONLY machine-read surface;
   comment-form declarations above it are invisible), and a `--selftest` the engine runs before
   saving. `write_util` is gated twice: `headercheck.header_problems` rejects a missing `tags:`/`net:`

@@ -19,7 +19,7 @@ import pytest
 from helpers import bare_routine
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.admin_handlers import handle_report
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.messages.inbox import drain_messages
 from rsched.messages.reports.delivery import message_text
 from rsched.messages.reports.disposal import Disposal

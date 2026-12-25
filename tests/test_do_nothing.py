@@ -66,7 +66,7 @@ def test_do_nothing_takes_no_other_fields():
 def test_the_observation_reflects_the_reasoning_back():
     """The run must be able to READ what it just recorded — an observation that said nothing
     would make the kind indistinguishable from a no-op."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     text = format_observation({"kind": "do_nothing", "reasoning": "no new mail since Friday"})
     assert "do_nothing" in text

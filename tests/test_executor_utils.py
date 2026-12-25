@@ -87,7 +87,7 @@ def test_output_too_large_for_the_observation_is_spilled_not_lost(util_ctx):
     """The transcript records the TRUNCATED observation, so without the spill store the
     band between the capture cap (1 MB) and the observation cap has no survivor — and
     re-running is not the same data for a fetch, a paid call, or a mailbox read."""
-    from rsched.engine.observations.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
     util_ctx.turn = 4
     obs = dispatch({"kind": "util", "name": "flooder", "args": []}, util_ctx)
@@ -153,7 +153,7 @@ def test_util_miss_names_a_matching_routine_local_script(util_ctx):
     # F330/R367: `util name=X` where X is a routine-local script must point at the script
     # action instead of dead-ending on the global catalog — the reporter was told scripts/
     # is the place for private helpers, then had no path from this miss to running one.
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     sdir = util_ctx.routine.dir / "scripts"
     sdir.mkdir()
@@ -176,7 +176,7 @@ def test_util_miss_names_a_matching_routine_local_script(util_ctx):
 def test_util_search_ranks_by_keyword_and_keeps_the_catalog_floor(util_ctx):
     """D52 Phase 3: `util name=search` is a discovery verb — keyword-rank the live catalog,
     return only close matches, and ALWAYS name the always-on floor so a miss hides nothing."""
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     obs = dispatch({"kind": "util", "name": "search", "args": ["arguments"]}, util_ctx)
     assert obs["name"] == "search" and obs["query"] == "arguments"

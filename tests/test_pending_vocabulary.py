@@ -197,20 +197,20 @@ def test_the_refusal_reaches_the_model_as_prose_naming_the_field(server, sched_c
     """The refusal is only useful if the FILING RUN reads it. F328's own lesson was that
     teaching the handlers and not the renderers makes an observation lie, so the rendered line
     — the model's whole view of this turn — is asserted, not just the dict."""
-    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.engine.observations.routines import create_routine, manage_lane
 
     obs = handle_manage_lane(sched_ctx, {"verb": "create", "name": "Nightly",
                                          "members": ["routine-improver"], "cron": "nightly"})
-    line = format_admin(obs, "manage_lane")
+    line = manage_lane(obs)
     assert line.startswith("OBSERVATION (manage_lane REJECTED)")
     assert "cron:" in line and "nightly" in line
     # and it must not read as a filed proposal: `queued` is False, so the shared queued
-    # branch (obs_admin.QUEUEABLE_KINDS) must not claim an id that does not exist
+    # branch (routines.QUEUEABLE_KINDS) must not claim an id that does not exist
     assert "QUEUED as proposal" not in line
 
     bad_slug = _create(sched_ctx, {"target": "Not A Slug", "name": "N", "prompt": "p",
                                    "workflow": "general-task"})
-    routine_line = format_admin(bad_slug, "create_routine")
+    routine_line = create_routine(bad_slug)
     assert routine_line.startswith("OBSERVATION (create_routine REJECTED)")
     assert "slug:" in routine_line
 

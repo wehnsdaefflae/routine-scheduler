@@ -18,7 +18,7 @@ import json
 import time
 from pathlib import Path
 
-from rsched.engine.observations.observations import truncate
+from rsched.engine.observations.truncation import truncate
 
 STATE = "orphaned-by-resume"
 

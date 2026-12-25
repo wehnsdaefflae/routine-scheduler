@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine.observations.observations import is_failure
+from rsched.engine.observations.outcome import is_failure
 
 #: The verbs the messaging utils name a send by (`mail send`, `usenet post`, `android push`).
 SEND_VERBS = frozenset({"send", "post", "push"})

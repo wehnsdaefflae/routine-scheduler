@@ -2,7 +2,7 @@
 retired `llm` and `decide` as kinds — a model is reached through a util capability now — so the
 action's own contract left this repo with its handler. Two things did not: the CAPABILITIES line
 naming this run's DECISION models (`engine/prompt/decisioncatalog.py`), gated on `util` rather than on
-a kind, and the rendering of a RECORDED `decide` observation (`engine/observations/obs_retired.py`), which a
+a kind, and the rendering of a RECORDED `decide` observation (`engine/observations/retired.py`), which a
 resumed leg, past-run search and the console still need for the life of the instance."""
 
 from __future__ import annotations
@@ -11,9 +11,10 @@ import yaml
 
 from helpers import server_for
 from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
+from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.observations.obs_retired import format_retired
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations import retired
+from rsched.engine.observations.render import format_observation
 from scripted_endpoint import finish, write_file
 
 TS = "20261007-120000"
@@ -72,10 +73,10 @@ def test_an_instance_with_no_decision_model_says_nothing_about_them(make_routine
 # --- 2. a RECORDED decide observation still reads the way it did live ----------------------
 
 def test_a_recorded_observation_reads_as_numbers():
-    """The exact words the deleted handler's renderer produced, byte for byte. `engine/observations/samestub.py`'s
+    """The exact words the deleted handler's renderer produced, byte for byte. `engine/observations/render.py`'s
     contract is that a replay says what the live turn said, so this wording is pinned rather than
     merely non-empty — a transcript that renders differently after an upgrade reads as another run."""
-    text = format_retired({"kind": "decide", "model": "vl8b",
+    text = retired.decide({"kind": "decide", "model": "vl8b",
                            "files": [{"path": "a.png", "as": "image"}],
                            "answers": [
         {"name": "is_bug", "type": "yes_no", "probability": 0.962,
@@ -84,7 +85,7 @@ def test_a_recorded_observation_reads_as_numbers():
          "probabilities": {"payments": 0.78, "frontend": 0.22}},
         {"name": "urgency", "type": "score", "score": 1.99, "confidence": 0.99,
          "probabilities": {"later": 0.0, "this week": 0.01, "now": 0.99}},
-        {"name": "nsfw", "type": "yes_no", "refused": True, "probabilities": {}}]}, "decide")
+        {"name": "nsfw", "type": "yes_no", "refused": True, "probabilities": {}}]})
     assert text == (
         "OBSERVATION (decide · vl8b over 1 image):\n"
         "- is_bug: P(yes) = 0.962\n"
@@ -105,6 +106,6 @@ def test_a_recorded_failure_reads_as_the_failure_it_was():
 
 
 def test_a_live_kind_is_not_touched_by_the_retired_renderer():
-    """It must return None for everything else, or it would swallow the chain behind it."""
-    assert format_retired({"kind": "util", "error": "x"}, "util") is None
-    assert format_retired({"kind": "list_models"}, "list_models") is None
+    """It claims the retired kinds and nothing else, or it would shadow a live kind's renderer."""
+    assert set(retired.RENDERERS) == {"llm", "decide"}
+    assert not set(retired.RENDERERS) & set(KINDS)

@@ -9,7 +9,7 @@ import pytest
 from disposal_loops import _deliver, _loop
 from helpers import bare_routine, seed_reports
 from rsched.engine.actions.admin_handlers import handle_report
-from rsched.engine.observations.observations import format_observation
+from rsched.engine.observations.render import format_observation
 from rsched.messages.reports.ledger import read_reports, reports_path
 from rsched.messages.reports.threads import OPEN_THREAD_CAP, disposable, owner_of
 from rsched.readmodels.items import items

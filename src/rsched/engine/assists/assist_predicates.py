@@ -67,10 +67,10 @@ def _repeated_failure(s: Situation) -> bool:
 
     fix-the-cause's moment: the SECOND failure of the same call is where a run either changes
     route or starts engineering around a wall. `loop.failures` is tallied through the same
-    `exitgate.failure_tally_key` seam this asks, so the two can never disagree about whether a
+    `outcome.failure_tally_key` seam this asks, so the two can never disagree about whether a
     call failed (a DECLARED informational exit is not a failure on either side).
     """
-    from rsched.engine.observations.exitgate import failure_tally_key
+    from rsched.engine.observations.outcome import failure_tally_key
 
     if s.obs is None or s.action is None:
         return False

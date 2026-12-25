@@ -90,7 +90,7 @@ def _lib(tmp_path, utils=()):
 def _rendered(obs: dict) -> str:
     """One refusal observation as the model sees it — through BOTH paths that render one."""
     from rsched.engine.loop.history import replay_messages
-    from rsched.engine.observations.observations import format_observation
+    from rsched.engine.observations.render import format_observation
 
     direct = format_observation(obs)
     messages, _last_turn, _records = replay_messages(
