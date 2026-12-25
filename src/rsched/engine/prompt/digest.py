@@ -121,11 +121,17 @@ def _stage_modules(routine_dir: Path) -> str:
 
 
 def _artifacts(routine_dir: Path) -> str:
-    """Deliverables so far, so a reply extends what it already made instead of rebuilding it."""
+    """Deliverables so far, so a reply extends what it already made instead of rebuilding it.
+
+    The line is UNCONDITIONAL: a run that has never written a file is exactly the one that
+    does not know the surface exists, so an empty or absent directory still names it (D351).
+    """
     art_dir = routine_dir / "artifacts"
     arts = dir_listing(art_dir) if art_dir.is_dir() else ""
     if not arts:
-        return ""
+        return ("artifacts/ is empty — it is the primary surface for deliverable files "
+                "(the user sees them rendered in the side panel): write a deliverable to "
+                "artifacts/<name>, never hand over a bare path elsewhere.")
     return ("artifacts/ delivered so far, newest first (the user sees these rendered in "
             "the side panel; re-writing a filename UPDATES that artifact in place — "
             "extend what is there instead of making report-2.md): " + arts)

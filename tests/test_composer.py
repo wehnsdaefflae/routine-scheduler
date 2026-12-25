@@ -133,15 +133,24 @@ def test_state_digest_inlines_the_working_plan(make_routine):
 
 def test_state_digest_lists_delivered_artifacts(make_routine):
     """A conversation accumulates artifacts/ across replies and the UI renders them; without
-    this the run had no idea what it had already delivered and rebuilt or duplicated it.
+    this the run had no idea what it had already delivered and rebuilt or duplicated it. The
+    line is unconditional (D351): a run that never wrote a file is the one that must be told
+    the surface exists, so an absent or empty directory still names artifacts/ as where a
+    deliverable goes — berlin-flat-hunt handed over bare prose paths believing it had no
+    artifact surface at all.
     """
     d = make_routine(slug="artdig")
-    assert "artifacts/" not in state_digest(d, [], [])          # no dir → no section
+    bare = state_digest(d, [], [])
+    assert "artifacts/ is empty" in bare                        # no dir → still named
+    assert "write a deliverable to" in bare
     (d / "artifacts").mkdir()
+    empty = state_digest(d, [], [])
+    assert "artifacts/ is empty" in empty                       # empty dir → same telling
     (d / "artifacts" / "report.md").write_text("# findings", encoding="utf-8")
     digest = state_digest(d, [], [])
     assert "artifacts/ delivered so far" in digest and "report.md" in digest
     assert "UPDATES that artifact in place" in digest
+    assert "artifacts/ is empty" not in digest
 
 
 def test_state_digest_caps_directory_listings(make_routine):
