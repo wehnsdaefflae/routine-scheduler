@@ -14,7 +14,8 @@ anything else; an id alone is the failure this exists to prevent.
 
 from __future__ import annotations
 
-from rsched.readmodels.attention import MARKED
+#: The attention classes nothing the engine records can show, so the only ones a run may mark.
+MARKED = ("c", "f", "g")
 
 #: At most this many marks per finish — the block is a lead, never a second summary.
 MAX_MARKS = 8

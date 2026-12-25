@@ -12,7 +12,7 @@ import logging
 
 from rsched.config import ServerConfig
 from rsched.daemon.events import EventBus
-from rsched.readmodels import util_stats
+from rsched.readmodels.stats import util_calls
 
 log = logging.getLogger("rsched.util_stats_watch")
 
@@ -32,7 +32,7 @@ async def _write(server: ServerConfig) -> None:
     the rest of the process's life.
     """
     try:
-        await asyncio.to_thread(util_stats.write_util_stats_snapshot, server)
+        await asyncio.to_thread(util_calls.write_util_stats_snapshot, server)
     except Exception as exc:
         log.warning("util-stats snapshot pass failed: %s", exc, exc_info=True)
 

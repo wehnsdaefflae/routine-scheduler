@@ -1,6 +1,5 @@
-"""D289's one-pass fold: `attention_for_runs` reads the health stream ONCE for N runs and
-returns exactly what `classify_run` returns per run — the gap `attention.py`'s own docstring
-promised was closed, measured here rather than asserted.
+"""`attention_for_runs` reads the health stream once for N runs, returns exactly what
+`classify_run` returns per run, and is recomputed when anything a row came from changes.
 """
 
 from __future__ import annotations
@@ -62,7 +61,9 @@ def test_the_folded_rows_are_the_same_rows_classify_run_returns(tmp_path):
                        {"run_id": "other:20261101-100000", "event": "noise"}])
 
     folded = attention.attention_for_runs(tmp_path, [d])[str(d)]
-    direct = attention.classify_run(d, home=tmp_path)
+    direct = attention.classify_run(
+        d, [{"run_id": "r1:20261101-100000", "event": "stall", "detail": "waited"},
+            {"run_id": "r1:20261101-100000", "event": "stall", "detail": "again"}])
 
     assert folded == direct
     assert [r["class"] for r in folded] == ["b", "d", "e"], "his order, (a)…(g)"
@@ -103,3 +104,29 @@ def test_every_run_asked_for_gets_a_key_even_with_no_status(tmp_path):
     rows = attention.attention_for_runs(tmp_path, [good, missing])
     assert set(rows) == {str(good), str(missing)}
     assert rows[str(missing)] == []
+
+
+def test_an_answered_ask_leaves_the_fold_though_the_status_never_changed(tmp_path):
+    """The fold is kept until its sources change, and an ask settles after its run has written
+    its last status: the pending directory is a source, or the card asks again for ever."""
+    d = _run(tmp_path, "r1", "20261101-100000", {"outcome": "ok"})
+    pending = tmp_path / "r1" / "questions" / "pending"
+    pending.mkdir(parents=True)
+    ask = pending / "q-20261101-100000-4.json"
+    ask.write_text(json.dumps({"qid": ask.stem, "question": "which?", "options": ["a"]}),
+                   encoding="utf-8")
+    assert [r["class"] for r in attention.attention_for_runs(tmp_path, [d])[str(d)]] == ["a"]
+
+    ask.unlink()
+
+    assert attention.attention_for_runs(tmp_path, [d])[str(d)] == []
+
+
+def test_a_partial_finishs_summary_is_served_once_it_is_written(tmp_path):
+    d = _run(tmp_path, "r1", "20261101-100000", {"outcome": "partial"})
+    assert attention.attention_for_runs(tmp_path, [d])[str(d)][0]["detail"] == ""
+
+    (d / "result.md").write_text("the portal refused the login", encoding="utf-8")
+
+    [row] = attention.attention_for_runs(tmp_path, [d])[str(d)]
+    assert row["detail"] == "the portal refused the login"

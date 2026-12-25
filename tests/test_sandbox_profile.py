@@ -7,7 +7,7 @@ already declares rather than from a flag someone has to remember to set.
 """
 
 from helpers import stats_server, write_usage_stream
-from rsched.readmodels.util_stats import util_stats
+from rsched.readmodels.stats.util_calls import util_stats
 from rsched.sandbox import sandboxprofile
 from rsched.utils import calltree
 

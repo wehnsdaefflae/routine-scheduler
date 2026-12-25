@@ -110,7 +110,7 @@ def test_a_name_that_cannot_be_a_util_is_not_attributed_to_one():
     FIELD SHIFT: values slide into the wrong keys, so `name` ends up holding prose, a
     timeout number, a run id or a path. Attributing the rejection to that string invents a
     util: it is written to status.json, carried by the DURABLE workflow-usage stream, and
-    rendered as a row on the Stats tab (readmodels/util_stats builds rows from
+    rendered as a row on the Stats tab (readmodels/stats/util_calls builds rows from
     `set(catalog) | set(merged)`), where it never expires.
     """
     permitted = GrantPolicy()

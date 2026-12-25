@@ -15,7 +15,7 @@ from helpers import tmp_server
 from rsched.core import memo
 from rsched.core.paths import read_jsonl
 from rsched.health.stream import HEALTH_EVENTS_FILE
-from rsched.readmodels import scheduleparity
+from rsched.readmodels import one_shots
 from rsched.scheduling import schedule_once, scheduleproj
 
 WINDOW_START = -1.0
@@ -68,12 +68,12 @@ def _arm_stream_only(server, slug: str, *, hook_id: str, hours: float = 2.0) -> 
 def _rows(server) -> list[dict]:
     path = Path(server.routines_home) / ".control" / HEALTH_EVENTS_FILE
     return [r for r in read_jsonl(path)
-            if r.get("event") == scheduleparity.DIVERGED_EVENT]
+            if r.get("event") == one_shots.DIVERGED_EVENT]
 
 
 def _served(server, slugs) -> dict[str, list[str]]:
     start, end = _window()
-    return scheduleparity.week_one_shots(server, slugs, start, end)
+    return one_shots.week_one_shots(server, slugs, start, end)
 
 
 # ---- the verdict is pure, and both directions are a shortfall -----------------------------
@@ -82,7 +82,7 @@ def test_the_comparison_names_each_side_by_slug_and_request_id():
     spool = {"alpha": {"so-1": "x", "so-2": "y"}, "beta": {"so-3": "z"}}
     stream = {"alpha": {"so-2": "y"}, "beta": {"so-3": "z", "so-4": "w"}}
 
-    only_spool, only_stream = scheduleparity.compare(spool, stream)
+    only_spool, only_stream = one_shots.compare(spool, stream)
 
     assert only_spool == ["alpha/so-1"]
     assert only_stream == ["beta/so-4"]
@@ -91,13 +91,13 @@ def test_the_comparison_names_each_side_by_slug_and_request_id():
 def test_two_agreeing_readings_are_no_divergence():
     rows = {"alpha": {"so-1": "x"}}
 
-    assert scheduleparity.compare(rows, dict(rows)) == ([], [])
+    assert one_shots.compare(rows, dict(rows)) == ([], [])
 
 
 def test_the_same_request_at_a_different_instant_is_not_a_divergence():
     """The identity is the REQUEST, not the instant: a spool record re-read after a clock skew
     is the same armed one-shot, and the switch this check stages is about which rows exist."""
-    only_spool, only_stream = scheduleparity.compare({"alpha": {"so-1": "09:00"}},
+    only_spool, only_stream = one_shots.compare({"alpha": {"so-1": "09:00"}},
                                                      {"alpha": {"so-1": "09:01"}})
 
     assert (only_spool, only_stream) == ([], [])
@@ -145,6 +145,7 @@ def test_a_pending_stream_row_the_spool_lost_is_served_and_is_filed(server):
     assert len(rows) == 1, rows
     assert rows[0]["only_in_stream"] == 1 and rows[0]["only_in_spool"] == 0
     assert "alpha/so-stale" in rows[0]["detail"]
+    assert "will not fire" in rows[0]["detail"], "the event must not claim the strip is right"
 
 
 def test_a_fired_one_shot_is_no_divergence_at_all(server):
@@ -180,8 +181,8 @@ def test_the_streams_instant_is_the_one_served_when_both_stores_hold_the_row(ser
                                "created": datetime.now(UTC).isoformat()}, "alpha")
     memo.reset()
     start, end = _window()
-    stream_instant = scheduleparity.stream_fires(server, start, end)["alpha"][req_id]
-    spool_instant = scheduleparity.spool_fires(server.routines_home, "alpha", start, end)[req_id]
+    stream_instant = one_shots.stream_fires(server, start, end)["alpha"][req_id]
+    spool_instant = one_shots.spool_fires(server.routines_home, "alpha", start, end)[req_id]
 
     served = _served(server, ["alpha"])
 
@@ -201,7 +202,7 @@ def test_a_fold_that_cannot_be_read_degrades_to_the_spool_and_not_to_an_empty_st
     def boom(*_a, **_k):
         raise RuntimeError("the stream is unreadable")
 
-    monkeypatch.setattr(scheduleparity, "stream_fires", boom)
+    monkeypatch.setattr(one_shots, "stream_fires", boom)
     served = _served(server, ["alpha", "beta"])
 
     assert len(served["alpha"]) == 1 and len(served["beta"]) == 1
@@ -237,7 +238,7 @@ def test_a_broken_comparison_never_changes_the_answer(server, monkeypatch):
     def boom(*_a, **_k):
         raise RuntimeError("the fold is broken")
 
-    monkeypatch.setattr(scheduleparity, "stream_fires", boom)
+    monkeypatch.setattr(one_shots, "stream_fires", boom)
     served = _served(server, ["alpha"])
 
     assert len(served["alpha"]) == 1

@@ -59,15 +59,13 @@ Messages page's hook-activity panel, soonest first, each with its target routine
 reason and who armed it. One past its instant is shown as `overdue` rather than dropped: it is a
 request the daemon has not consumed yet.
 
-The week strip's per-routine `one_shots` still come from the spool — and the two readings are
-now COMPARED on every strip read (`rsched/readmodels/scheduleparity.py`). It is report-only: the
-spool's own instants are what is served, the stream's fold is read beside them, and a
-disagreement files `hook_stream_diverged` naming each request as `<slug>/<request id>` (the one
-identity both stores share). Both directions are a shortfall with different repairs — the spool
-ahead means an arming row never landed, so after the switch the strip would lose a real fire;
-the stream ahead means a terminal row never landed, so the strip would draw a fire that cannot
-happen. Switching the strip's read to the fold is the D152 campaign's remaining step, staged
-behind a week of this check reading clean.
+The week strip's per-routine `one_shots` are served from the stream's fold, with the spool as a
+floor under it (`rsched/readmodels/one_shots.py`): a request only the spool holds is drawn anyway.
+The two readings are compared on every strip read, and a disagreement files
+`hook_stream_diverged` naming each request as `<slug>/<request id>` (the one identity both stores
+share). The spool ahead means an arming row never landed; the stream ahead means a terminal row
+never landed, so the strip draws a fire that will not happen. An unreadable stream degrades to the
+spool's own answer.
 
 ```jsonc
 // req-<id>.json  (atomic write, mirrors triggers.write_event)

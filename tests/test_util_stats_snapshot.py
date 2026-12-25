@@ -20,7 +20,7 @@ def _patch_windows(monkeypatch, quiet: float = 0.02, cap: float = 0.3) -> None:
 
 def _count_computes(monkeypatch, calls: list, *, boom: bool = False) -> None:
     """Stand in for the real snapshot write — the point here is WHEN it is called."""
-    from rsched.readmodels import util_stats as util_stats_mod
+    from rsched.readmodels.stats import util_calls
 
     def fake(server) -> dict:
         calls.append(threading.get_ident())
@@ -28,7 +28,7 @@ def _count_computes(monkeypatch, calls: list, *, boom: bool = False) -> None:
             raise OSError("the state dir went away")
         return {"utils": []}
 
-    monkeypatch.setattr(util_stats_mod, "write_util_stats_snapshot", fake)
+    monkeypatch.setattr(util_calls, "write_util_stats_snapshot", fake)
 
 
 async def _listen(bus: EventBus, server=None) -> asyncio.Task:

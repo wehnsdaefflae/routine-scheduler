@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from rsched.readmodels.token_pace import MIN_ELAPSED_FRAC, fleet_pace, pace
+from rsched.readmodels.stats.token_pace import MIN_ELAPSED_FRAC, fleet_pace, pace
 
 #: Two months of spend, as `spend.monthly_spend` shapes it.
 SERIES = {

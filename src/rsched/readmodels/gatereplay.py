@@ -1,42 +1,12 @@
-"""OFFLINE REPLAY of the engine's deterministic gates over an archived transcript — what each
-gate WOULD have done, computed without a single model call.
+"""What the engine's deterministic gates WOULD have done over an archived run, with no model call:
+the reminder patterns and the stages' exit checks (`gatereplay_assists` has the rule assists).
 
-A harness change (a reminder regex curated in the library, a stage's `outputs:` declaration, a
-rule's relevance trigger) is deployed blind: the only evidence it was an improvement arrives one
-run at a time, on live runs, as holds that should not have fired and refutations nobody wanted.
-A transcript already holds everything a DETERMINISTIC gate needs — the action it would have
-matched, the observation that came back, the files the run wrote — so the same decision can be
-recomputed over the runs that already happened. That makes the archive a regression suite: change
-a pattern, replay it over a few hundred stored turns, and read the holds it gains and loses
-before any run pays for them.
+PURE: parsed event rows and definitions in, a plain report out. It asks the engine's own code
+for every match target, pattern test and path match, so the replay cannot drift from the live
+gate. What the archive cannot answer is `unknown`, which refutes nothing.
 
-The layer boundary this module keeps:
-
-- it is PURE. Input is a transcript's parsed event rows (`engine/transcript.read_events`) plus
-  the definitions to replay; output is a plain report. It opens nothing, so it is importable
-  from the suite, which may not read the live instance's homes (`tests/production_guard`).
-- it REPLAYS the engines rather than restating them. The match target of an action is
-  `actionschema.canon`, of an observation `observations.render.format_observation`; a pattern is
-  tested through `reminders.matching`; a declared output's path is matched with
-  `exitchecks.matches_path` and read from the same per-observation parse the run's own file
-  record uses (`readmodels/fileactivity.touched`). A second implementation of any of those would
-  make the replay agree with yesterday's engine and nothing else.
-
-Where the archive genuinely cannot answer, the verdict is `unknown` and says why — the one rule
-the engine's own sensors inherit from the run gate (`engine/exitchecks`): a check may refute a
-claim only when it KNOWS the output is missing. A `state` or `script` check reads the filesystem
-as it is NOW, which says nothing about the tree the archived run finished against, so an offline
-replay of one is not a pass and not a refutation.
-
-Two approximations are deliberate, because the alternative is replaying the whole run loop:
-
-- the HOLD BUDGET. Live, a reminder holds every action it matches, and only the re-emit of the
-  held action runs (`engine/loop/hold.py`). Here a match is `would_hold` unless the same reminder
-  already held that action string and it has not recurred since — the re-emit it lets through
-  (`already_held`). The archived run chose its re-emits under the policy it ran on.
-- `turn:answer`. Live, the moment fires when the run's user-reply counter moved; here it fires on
-  the turn whose observation follows a stored `answer` or `user_injection` event, which is where
-  that counter moved.
+One approximation: a reminder's hold. Live, only the re-emit of a held action runs; here a match
+`would_hold` unless the same reminder's previous match on that same action did.
 """
 
 from __future__ import annotations
@@ -48,17 +18,14 @@ from rsched.engine.actions.actionschema import canon
 from rsched.engine.finish import exitchecks
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation
+from rsched.messages import channels
 from rsched.reminders import store
 from rsched.runs import fileactivity
 
-#: A gate's verdict on one archived run. `unknown` is a first-class answer, not a failure: it is
-#: what the archive cannot settle, and it refutes nothing (see the module docstring).
+#: An exit check's verdict on one archived run.
 PASSED = "passed"
 REFUTED = "refuted"
 UNKNOWN = "unknown"
-
-#: The transcript events that mean a user reply reached the run — what `turn:answer` watches.
-REPLY_EVENTS = ("answer", "user_injection")
 
 #: The file ops a `written_this_run` check counts, in `fileactivity.touched`'s vocabulary.
 WRITE_OPS = ("writes", "edits")
@@ -66,9 +33,8 @@ WRITE_OPS = ("writes", "edits")
 
 @dataclass(frozen=True)
 class Turn:
-    """One archived turn as a replay needs it: the action, the observation it got, and the two
-    facts about WHEN it happened that no payload carries (was a reply waiting, was it the
-    opening turn).
+    """One archived turn: the action, the observation it got (empty when the transcript holds
+    none), and whether a person had spoken since the turn before.
     """
 
     index: int
@@ -78,8 +44,23 @@ class Turn:
 
     @property
     def first(self) -> bool:
-        """Was this the opening turn of the run? (`turn:first`'s own test)"""
+        """Was this the run's opening turn, by `turn:first`'s own test?"""
         return self.index <= 1
+
+
+def user_spoke(event: dict) -> bool:
+    """Is this event the person speaking to the run, as the live run counts it
+    (`ctx.user_replies`)? An answer and a typed command are, and a delivered message is when its
+    channel is the user's; an engine note, recorded as the same event, never is.
+    """
+    if event.get("type") == "answer":
+        return True
+    if event.get("type") != "user_injection":
+        return False
+    payload = event.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    return bool(payload.get("command")) or (
+        payload.get("source") != "engine" and channels.user_authored(str(payload.get("via") or "")))
 
 
 def turns(events: list[dict]) -> list[Turn]:
@@ -104,14 +85,13 @@ def turns(events: list[dict]) -> list[Turn]:
         etype = str(ev.get("type") or "")
         payload = ev.get("payload")
         payload = payload if isinstance(payload, dict) else {}
-        if etype in REPLY_EVENTS:
+        if user_spoke(ev):
             reply = True
         elif etype == "assistant_action":
             flush({})
             turn = ev.get("turn")
             index = int(turn) if isinstance(turn, int) else index + 1
-            # with its MARKS restored (D342), so a replayed turn renders the string the live
-            # turn rendered and a pattern tuned on one cannot miss the other
+            # with its marks restored, so a replayed turn renders the string the live one did
             action, arrived, reply = writeform.restored(ev), reply, False
         elif etype == "observation":
             flush(payload)
@@ -122,10 +102,8 @@ def turns(events: list[dict]) -> list[Turn]:
 def targets(turn: Turn) -> list[tuple[str, str]]:
     """`(trigger kind, match target)` for every reminder kind this turn offered a target to.
 
-    The kinds and their targets are `reminders.store.KINDS` as `engine/reminders/layer.py` builds
-    them: the canonical action string before the action runs, the rendered observation after it, the
-    turn's own prose, and the special moments as `turn:<moment>` plus that text. A finish
-    produces no ordinary observation, so it offers its action string and `turn:finish` only.
+    The kinds and targets are built as `engine/reminders/layer.py` builds them. A finish gets no
+    ordinary observation, so it offers its action string and `turn:finish` only.
     """
     action = turn.action
     out: list[tuple[str, str]] = [("action", canon(action))]
@@ -155,10 +133,8 @@ def moments(turn: Turn) -> list[str]:
 
 def replay_reminders(rows: list[Turn], reminders: list[store.Reminder]) -> list[dict]:
     """What each reminder would have done over these turns — one row per reminder, whether it
-    fired or not, because a pattern that fires NOWHERE is the finding a curator came for.
-
-    A reminder that matched several kinds on one turn is one fire, as the engine renders it one
-    line however many of its targets matched.
+    fired or not: a pattern that fires nowhere is a finding. Several kinds matched on one turn
+    are one fire, as the engine renders them on one line.
     """
     fires: dict[str, list[dict]] = {r.id: [] for r in reminders}
     holds: dict[str, int] = dict.fromkeys(fires, 0)
@@ -189,10 +165,8 @@ def replay_reminders(rows: list[Turn], reminders: list[store.Reminder]) -> list[
 
 
 def written(rows: list[Turn]) -> list[str]:
-    """Every path a file ACTION of these turns wrote or edited successfully.
-
-    The run's own file record (`readmodels/fileactivity`) reads an observation exactly this way,
-    so a path this misses is a path the live check missed too.
+    """Every path a file action of these turns wrote or edited successfully, read as the run's
+    own file record reads it (`runs.fileactivity`).
     """
     out: list[str] = []
     for turn in rows:
@@ -204,12 +178,10 @@ def written(rows: list[Turn]) -> list[str]:
 
 def replay_exit_checks(rows: list[Turn], checks: list[dict]) -> list[dict]:
     """What each declared exit check would have answered over this run — one row per check, in
-    declaration order, carrying the verdict, the evidence and the declaration it came from.
+    declaration order, with the verdict, the evidence and the declaration.
 
-    Only `written_this_run` is decidable from an archive: it reads the transcript's own account
-    of what the run wrote, which is exactly what is stored. `state` and `script` read the
-    filesystem as it is now, so they come back `unknown` — the engine's rule that a check which
-    cannot know refutes nothing, applied to a run that finished long ago.
+    Only `written_this_run` is decidable from an archive. `state` and `script` read the
+    filesystem as it is NOW, which says nothing about the tree the run finished against.
     """
     paths = written(rows)
     out: list[dict] = []
@@ -232,11 +204,8 @@ def replay_exit_checks(rows: list[Turn], checks: list[dict]) -> list[dict]:
 
 
 def _written_verdict(check: dict, paths: list[str]) -> dict:
-    """One `written_this_run` declaration against the paths this run wrote.
-
-    A declaration naming no path is what the live check calls satisfied (it can refute nothing),
-    and the path match is the engine's own tail match, so `state/a.json` is never satisfied by a
-    write to `state/a.json.bak`.
+    """One `written_this_run` declaration against the paths this run wrote. One naming no path
+    is satisfied, as it is live: it can refute nothing.
     """
     want = str(check.get("path") or "")
     if not want:
@@ -250,29 +219,8 @@ def _written_verdict(check: dict, paths: list[str]) -> dict:
 
 def replay(events: list[dict], *, reminders: list[store.Reminder] | None = None,
            checks: list[dict] | None = None) -> dict:
-    """The whole report for one archived transcript: `{turns, reminders, exit_checks}`.
-
-    A dict, not prose, because the caller that matters is a diff — the same report before and
-    after a pattern changes is the regression result.
-    """
+    """The report for one archived transcript: `{turns, reminders, exit_checks}`."""
     rows = turns(events)
     return {"turns": len(rows),
             "reminders": replay_reminders(rows, list(reminders or [])),
             "exit_checks": replay_exit_checks(rows, list(checks or []))}
-
-
-def summary(report: dict) -> list[str]:
-    """The report as lines a person reads — one per reminder, one per check, and nothing else.
-
-    Kept beside the report rather than in the caller: every caller wants the same lines, and a
-    second renderer would be the one that drifts.
-    """
-    lines: list[str] = [f"{report.get('turns', 0)} turns replayed"]
-    lines += [f"reminder {row['id']} ({row['kind']}): {row['fire_count']} fires, "
-              f"{row['hold_count']} would have held"
-              for row in report.get("reminders") or []]
-    for row in report.get("exit_checks") or []:
-        where = row.get("stage") or row["declaration"].get("path") or ""
-        lines.append(f"check {row['check']}{f' [{where}]' if where else ''}: "
-                     f"{row['verdict']} — {row['evidence']}")
-    return lines

@@ -18,9 +18,9 @@ from fastapi import APIRouter, Query, Request
 from rsched.health.reads import DEFAULT_LIMIT, MAX_LIMIT, blocked_fleet, recent_events
 from rsched.health.stream import DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS
 from rsched.readmodels.costs import regressions
+from rsched.readmodels.health.conditions import checker
 from rsched.readmodels.health.operator_blocks import annotate
 from rsched.readmodels.health.wrong_turns import fold as fold_wrong_turns
-from rsched.readmodels.operator_conditions import checker
 
 router = APIRouter(tags=["health"])
 
@@ -50,8 +50,9 @@ def blocked(request: Request,
     carries: a pause that ate eight fires of one routine is one thing to go and fix, while
     `incident_total` keeps counting occurrences for the panel. The judgement is SERVED for the same
     reason `vocabulary` is — one place decides it, and the console renders what it was not
-    compiled with. A row counts only while its condition still HOLDS (`operator_conditions`):
-    one known to be over is `resolved`, keeps its place on the panel and leaves the badge.
+    compiled with. A row counts only while its condition still HOLDS
+    (`readmodels/health/conditions`): one known to be over is `resolved`, keeps its place on
+    the panel and leaves the badge.
     """
     return annotate(blocked_fleet(request.app.state.server, days=days),
                     still_holds=checker(request.app.state))

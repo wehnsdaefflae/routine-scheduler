@@ -14,6 +14,7 @@ from rsched.config import load_routine
 from rsched.core.paths import read_json
 from rsched.engine.finish import accounting
 from rsched.engine.goals import obligations
+from rsched.items.records import LIVE
 from rsched.runs import finishline
 
 from .items import index
@@ -87,7 +88,7 @@ def unowned(home: Path, today: date) -> list[dict]:
     """
     found = []
     for it in index.build(home / "self-audit", home)["items"]:
-        if it["type"] != "report" or it["status"] not in ("open", "in_progress"):
+        if it["type"] != "report" or it["status"] not in LIVE:
             continue
         days = _days_since(it["origin"]["ts"], today)
         owner = str(it.get("to") or "")

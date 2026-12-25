@@ -8,8 +8,8 @@ from helpers import tmp_server
 from rsched.core import memo
 from rsched.health.reads import blocked_fleet
 from rsched.health.vocab import STANDING_EVENTS
+from rsched.readmodels.health.conditions import checker
 from rsched.readmodels.health.operator_blocks import RESOLVED, annotate
-from rsched.readmodels.operator_conditions import checker
 
 
 def _write(server, rows):

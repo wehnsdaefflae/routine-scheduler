@@ -1,34 +1,10 @@
-"""Recompute the two expensive read models off the request, after the events that move them.
+"""Recompute the two expensive read models off the request: the Decisions catalog every open tab
+polls, and the fleet-wide fold of what each change did.
 
-Both are memoized on their sources (`readmodels/memo`), so a request pays only a fingerprint
-check while nothing moved — and the WHOLE recompute when something did. Timed cold against
-the live store:
-
-- `measures.changes.effects.changes` — 4.4 s. A fleet-wide fold over every run's signals,
-  invalidated whenever any run lands in the usage stream; `/api/changes/{slug}/summary` (the
-  production routine page's one development line) computes all of it to report one routine, so
-  the first routine page opened after a run finished took 4.3 s for a 131-byte answer.
-- `decisions/catalog.open_decisions` — 1.1 s. The Decisions catalog every open tab polls every 3 s
-  (`static/questions-store.js`), invalidated by every question, answer and run change.
-
-So the daemon pays both, in a thread, right after the events that invalidate them, and the
-request finds them warm. The request path still computes on a miss — this only moves the usual
-miss off it, so a model that is never warmed (a run started outside the daemon publishes no
-event) is merely slower, never stale.
-
-Shaped like `daemon/watches/util_stats_snapshot`, whose lessons it inherits: off the loop, one pass
-at a time (the loop awaits its own pass), a burst coalesced, never fatal. The debounce is shorter
-than that one's because a person is waiting on these.
-
-THE BOOT PASS IS ORDERED, because the first version made the restart burst worse. Every memo is
-empty in a new process, so a boot pass is right — but the first one ran at once, beside the
-scheduler's boot scans and every reconnecting console tab, and `/api/questions`
-took 25-29 s in that window (16-18 s at the previous restart): the tabs' requests waited on a
-Decisions compute starved by the fleet-wide fold beside it, which spawns a `git` per change. So
-the boot pass waits for the scheduler's own boot (`Scheduler.booted`, at most
-`BOOT_WAIT_MAX_S`), warms the Decisions catalog first — every open tab is waiting on it — and
-leaves the fold until `BOOT_SETTLE_S` later, when the reconnect burst is over. Every pass
-computes Decisions before the fold for the same reason.
+Both are memoized on their sources, so the daemon pays the recompute in a thread right after the
+events that invalidate them. The request path still computes on a miss: a model never warmed is
+slower, never stale. Decisions always come first, because a person is waiting on them, and at
+boot the fold waits until the scheduler's boot and the reconnecting tabs are done.
 """
 
 from __future__ import annotations
@@ -36,6 +12,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from typing import Any
+
+from rsched.config import ServerConfig
 
 log = logging.getLogger("rsched.web")
 
@@ -49,7 +28,6 @@ BOOT_WAIT_MAX_S = 120.0
 #: How long after the boot pass the fleet-wide fold is first computed — past the reconnect burst.
 BOOT_SETTLE_S = 60.0
 
-
 #: The events that move them: a run's (its status, its usage row, its questions) and a
 #: question's own (`question_asked`/`question_answered`). Never `llm_*`, which every model call
 #: of every live run publishes several times a second.
@@ -60,7 +38,7 @@ def _moves_a_read_model(event: object) -> bool:
     return isinstance(event, dict) and str(event.get("event") or "").startswith(_PREFIXES)
 
 
-def warm(server, *, decisions: bool = True, effects: bool = True) -> None:
+def warm(server: ServerConfig, *, decisions: bool = True, effects: bool = True) -> None:
     """One pass, Decisions first: recompute what moved, in the caller's thread. A model that
     raises is skipped — the request path will compute it itself, and report what it raises there.
     """
@@ -80,10 +58,10 @@ def warm(server, *, decisions: bool = True, effects: bool = True) -> None:
             log.warning("read-model warm: %s raised: %s", name, exc, exc_info=True)
 
 
-async def bus_listener(server, bus, ready: asyncio.Event | None = None) -> None:
-    """The ordered boot pass (module docstring), then one pass per burst of run or question
-    events, for the daemon's lifetime (started in `web/appwiring.py`'s lifespan with the
-    scheduler's `booted` as `ready`).
+async def bus_listener(server: ServerConfig, bus: Any,
+                       ready: asyncio.Event | None = None) -> None:
+    """The boot pass once `ready` (the scheduler's `booted`) is set, then one pass per burst of
+    run or question events, for the daemon's lifetime.
     """
     loop = asyncio.get_running_loop()
     with bus.subscribe() as q:

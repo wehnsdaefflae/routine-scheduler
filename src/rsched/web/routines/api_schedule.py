@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from rsched.config.timezone import server_tz
 from rsched.fleet import lanes
-from rsched.readmodels import scheduleparity
+from rsched.readmodels.one_shots import week_one_shots
 from rsched.runs import registry
 from rsched.scheduling import firetimes, schedule_once, scheduleproj
 
@@ -45,7 +45,7 @@ def schedule_week(request: Request, days: int = 7) -> dict:
     `one_shots` come from the HOOK STREAM's fold (D152's last step, the "replace" half of
     *wrap first, replace last*), with the spool filling anything the fold cannot see and the
     disagreement filed: no reading here can lose an armed one-shot
-    (`readmodels/scheduleparity.py`). What FIRES is still the spool — the daemon consumes the
+    (`readmodels/one_shots.py`). What FIRES is still the spool — the daemon consumes the
     request file, and that consumption is what makes a one-shot non-repeating.
     """
     days = max(1, min(days, 14))
@@ -57,9 +57,8 @@ def schedule_week(request: Request, days: int = 7) -> dict:
     enabled = [info.cfg for info in registry.scan(server).values() if info.cfg.enabled]
     # The hook stream's fold is the reading served here (D152's read switch), with the spool
     # as a floor under it: a request the fold cannot see is served anyway and the divergence
-    # filed, so this route cannot lose a one-shot (readmodels/scheduleparity.py).
-    one_shot_rows = scheduleparity.week_one_shots(server, [cfg.slug for cfg in enabled],
-                                                  start, end)
+    # filed, so this route cannot lose a one-shot (readmodels/one_shots.py).
+    one_shot_rows = week_one_shots(server, [cfg.slug for cfg in enabled], start, end)
     routines = []
     for cfg in enabled:
         fires = [] if cfg.slug in suppressed else _cron_fires(cfg.cron, cfg.tz, start, end)

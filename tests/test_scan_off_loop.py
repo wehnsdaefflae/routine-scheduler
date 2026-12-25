@@ -9,7 +9,7 @@ from pathlib import Path
 
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
-from rsched.readmodels import readmodel_warm
+from rsched.readmodels import warmer
 from rsched.runs import registry
 from rsched.web.files import servable
 from run_builders import FakeRunner, mk_run
@@ -104,9 +104,9 @@ def test_the_run_detail_route_reads_the_memoized_config(api_client, make_routine
 
 
 def _fast(monkeypatch, *, settle: float = 0.3) -> None:
-    monkeypatch.setattr(readmodel_warm, "_QUIET_S", 0.02)
-    monkeypatch.setattr(readmodel_warm, "_MAX_COALESCE_S", 0.3)
-    monkeypatch.setattr(readmodel_warm, "BOOT_SETTLE_S", settle)
+    monkeypatch.setattr(warmer, "_QUIET_S", 0.02)
+    monkeypatch.setattr(warmer, "_MAX_COALESCE_S", 0.3)
+    monkeypatch.setattr(warmer, "BOOT_SETTLE_S", settle)
 
 
 def _record_steps(monkeypatch, *, boom: bool = False) -> list[str]:
@@ -137,7 +137,7 @@ def _record_steps(monkeypatch, *, boom: bool = False) -> list[str]:
 async def _listen(bus: EventBus, ready: asyncio.Event | None = None) -> asyncio.Task:
     from types import SimpleNamespace
 
-    task = asyncio.create_task(readmodel_warm.bus_listener(
+    task = asyncio.create_task(warmer.bus_listener(
         SimpleNamespace(routines_home=Path("/nonexistent")), bus, ready))
     await asyncio.sleep(0.05)
     return task
@@ -172,7 +172,7 @@ async def test_the_boot_pass_waits_for_the_scheduler_and_warms_decisions_first(m
 
 async def test_a_boot_that_never_finishes_does_not_hold_the_warmer_forever(monkeypatch):
     _fast(monkeypatch, settle=0.05)
-    monkeypatch.setattr(readmodel_warm, "BOOT_WAIT_MAX_S", 0.1)
+    monkeypatch.setattr(warmer, "BOOT_WAIT_MAX_S", 0.1)
     steps = _record_steps(monkeypatch)
     task = await _listen(EventBus(), asyncio.Event())            # never set
     try:
@@ -249,7 +249,7 @@ def test_an_app_without_the_scheduler_starts_no_warmer(tmp_path, monkeypatch):
     async def record(server, bus):
         started.append(server)
 
-    monkeypatch.setattr(readmodel_warm, "bus_listener", record)
+    monkeypatch.setattr(warmer, "bus_listener", record)
     with authed_client(make_test_server(tmp_path)) as c:
         assert c.get("/api/status").status_code == 200
     assert started == []

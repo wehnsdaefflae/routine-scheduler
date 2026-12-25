@@ -114,8 +114,8 @@ def staleness(now: datetime | None = None, roots: list[Path] | None = None, *,
     """The instance's backup state — the one judgement every surface reads.
 
     Every tier is judged and the worst reported, naming the others; explicit `roots` are judged as
-    ONE tier. A stale tier's detail also says what its last attempt cost, read from the attempts
-    file of `routines_home`.
+    ONE tier. Of several tiers, a stale one's detail also says what its last attempt cost, read
+    from the attempts file of `routines_home`; a caller that names no home does not get that.
     """
     if roots is not None:
         return _judge(now, roots)

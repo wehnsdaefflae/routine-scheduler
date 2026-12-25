@@ -111,7 +111,7 @@ class Scheduler:
         # stack an attempt per tick on the loop's executor, and a running task always has an owner.
         self._off_tick_tasks: dict[str, asyncio.Task[None]] = {}
         self.started = now_iso()   # process birth — a restart is visible as a changed value
-        self.booted = asyncio.Event()   # set once `_boot` is done (`readmodel_warm` waits)
+        self.booted = asyncio.Event()   # set once `_boot` is done (`readmodels/warmer` waits)
 
     def rescan(self) -> None:
         self.catalog = registry.scan(self.server)

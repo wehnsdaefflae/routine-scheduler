@@ -1,5 +1,5 @@
 """Offline replay of the deterministic gates over an archived transcript
-(`engine/gatereplay`) — every transcript here is BUILT by the test, since the replay takes
+(`readmodels/gatereplay`) — every transcript here is BUILT by the test, since the replay takes
 parsed event rows and the suite may never reach for a real run directory
 (`tests/production_guard`), which is the reason the logic lives in `src/` with only a thin
 caller reading a home.
@@ -69,6 +69,20 @@ def test_a_user_reply_marks_the_turn_it_arrived_on():
     assert [r.user_reply for r in rows] == [False, True]
     assert "answer" in gatereplay.moments(rows[1])
     assert "answer" not in gatereplay.moments(rows[0])
+
+
+def test_only_the_person_speaking_is_a_user_reply():
+    """The live run counts a reply by its channel; an engine note and a machine's delivery are
+    recorded as the same event, and a `turn:answer` reminder must not fire on them."""
+    def after(payload: dict) -> bool:
+        [row] = gatereplay.turns([{"type": "user_injection", "payload": payload},
+                                  _action(1, {"kind": "read_file", "path": "a.md"})])
+        return row.user_reply
+
+    assert after({"text": "look here", "via": "conversation"})
+    assert after({"text": "/util list", "command": True})
+    assert not after({"text": "85% of the budget is spent", "source": "engine"})
+    assert not after({"text": "the child is done", "via": "hook"})
 
 
 # ---- the match targets, as the live layer builds them ---------------------------------------
@@ -284,7 +298,7 @@ def test_every_declared_kind_of_the_live_engine_gets_a_verdict():
 # ---- the whole report -----------------------------------------------------------------------
 
 
-def test_the_report_carries_the_turn_count_both_gates_and_renders_as_lines():
+def test_the_report_carries_the_turn_count_and_both_gates():
     events = [*_pushing_run(),
               _action(4, {"kind": "write_file", "path": "state/signal.json"}),
               _write_obs("state/signal.json")]
@@ -296,10 +310,6 @@ def test_the_report_carries_the_turn_count_both_gates_and_renders_as_lines():
     assert report["reminders"][0]["hold_count"] == 2
     assert report["exit_checks"][0]["verdict"] == gatereplay.PASSED
     assert report["exit_checks"][0]["stage"] == "publish"
-    lines = gatereplay.summary(report)
-    assert lines[0] == "4 turns replayed"
-    assert any("reminder r7" in line and "2 would have held" in line for line in lines)
-    assert any("check written_this_run [publish]: passed" in line for line in lines)
 
 
 def test_an_empty_archive_replays_to_an_empty_report():

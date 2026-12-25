@@ -1,25 +1,13 @@
-"""The four-folder MESSAGES read model (D74 phase 1 — operator order 2026-08-05).
+"""One routine's messages, folded from the stores that hold them into its page's four folders:
 
-Every text in this system is for or from an individual routine (or both). This read model
-folds the EXISTING stores into the four folders the operator ordered for each routine's
-page — a READ MODEL: nothing here writes a message.
+    inbox     what waits for its next run: `inbox/msg-*.json`, editable while it waits
+    read      what its runs consumed: `runs/<ts>/consumed/msg-*.json`
+    outbox    the reports it addressed to another routine that no run has taken yet; a retracted
+              one leaves the folder, being neither waiting nor consumed
+    received  those the recipient has consumed
 
-    inbox     — waiting for THIS routine's next run: `<routine>/inbox/msg-*.json`
-                (user-filed, engine-filed, or a delivered report — the inbox file IS the
-                delivery vehicle). User-creatable/editable/deletable while it waits.
-    outbox    — reports THIS routine addressed to another that the recipient has NOT yet
-                consumed: ledger order rows with `target` and no `delivered` stamp. A
-                retracted row (`ledger.retract_report`) leaves the folder — it is neither
-                waiting nor consumed; the Messages page still lists it, status `dropped`.
-    read      — already consumed by THIS routine: `runs/<ts>/consumed/msg-*.json`,
-                newest first. Read-only — history, not a work queue.
-    received  — reports THIS routine addressed to another that the recipient HAS
-                consumed: ledger rows with a `delivered` stamp. Read-only.
-
-`answer-*` files (question answers) stay OFF this surface on purpose: they belong to the
-Decisions page's record, and rendering them as messages would fork that vocabulary.
-The write half lives in `web/routines/api_messages.py`; the decision record for what is and is not
-writable per folder is docs/messages.md.
+`answer-*` files stay out: a question's answer belongs to the Decisions page's record.
+docs/messages.md says what may be written per folder; nothing here writes.
 """
 
 from __future__ import annotations
@@ -32,7 +20,8 @@ from rsched.core.stamps import instant
 from rsched.messages.inbox import optional_freight
 from rsched.messages.reports.ledger import read_reports, reports_path
 
-READ_CAP = 50            # the read folder is history — cap it, newest first
+#: The most rows of the read folder served, newest first: it is history.
+READ_CAP = 50
 _UNDATED = datetime.min.replace(tzinfo=UTC)
 
 
@@ -42,20 +31,15 @@ def _msg_row(path: Path, *, folder: str, editable: bool, run_ts: str = "") -> di
     return {"folder": folder, "file": path.name, "ts": str(rec.get("ts") or ""),
             "text": str(rec.get("text") or ""),
             "from": str(rec.get("from") or rec.get("source") or rec.get("via") or "user"),
-            # The optional keys of the `msg-*` shape, in the one spelling its owner defines
-            # (`messages/inbox.optional_freight`). Attachments (D275) are rels under the routine
-            # dir, rendered through `/routines/{slug}/attachment`, and are carried on a
-            # CONSUMED row too: the message moves into `runs/<ts>/consumed/` while the files
-            # never move, so history shows what a run was actually given.
+            # Attachments ride a consumed row too: the message moves, its files never do.
             **optional_freight(rec),
             **({"run_ts": run_ts} if run_ts else {}),
             "editable": editable}
 
 
 def _newest_first(rows: list[dict]) -> list[dict]:
-    """Newest first by the moment each message names. A filename is no clock: the KEYED ones
-    (`msg-rep-<id>`, `msg-bg-<task>`) sort after every timestamped `msg-<ts>-…` as text, so a
-    report delivery or a background result sat at the top of the folder however old it was.
+    """Newest first by the moment each message names. A filename is no clock: the keyed ones
+    (`msg-rep-<id>`, `msg-bg-<task>`) sort after every timestamped one, however old.
     """
     return sorted(rows, key=lambda r: instant(r["ts"]) or _UNDATED, reverse=True)
 
@@ -65,8 +49,7 @@ def _report_row(row: dict, *, folder: str) -> dict:
             "to": str(row.get("target") or ""), "title": str(row.get("title") or ""),
             "text": str(row.get("detail") or ""),
             **({"delivered": row["delivered"]} if row.get("delivered") else {}),
-            # The thread moved: a later report took this row over, so the folder shows where
-            # to read it rather than leaving it looking like an unanswered hand-off.
+            # a later report took this row over: say where to read the thread now
             **({"superseded": row["superseded"]} if row.get("superseded") else {}),
             "editable": False}
 

@@ -1,4 +1,4 @@
-"""WHICH BAND a hook-stream recipient falls into (`hooks/hookwho.band`), and the banded fold the
+"""WHICH BAND a hook-stream recipient falls into (`readmodels/hook_recipients.band`), and the banded fold the
 Messages page's panel renders from it — the operator's *"super confusing as a simple list"*
 (2026-12-23), where the fold was 75 rows ordered by weight alone: two queues a PERSON drains, 32
 routines the fleet still holds and 41 recipients it no longer has (1,391 rows nothing will ever
@@ -10,7 +10,7 @@ from helpers import tmp_server
 from rsched.core import memo
 from rsched.hooks import mirror
 from rsched.messages.reports import ledger
-from rsched.readmodels import hook_activity, hookwho
+from rsched.readmodels import hook_activity, hook_recipients
 from servers import authed_client, make_test_server
 
 
@@ -26,13 +26,13 @@ def test_the_two_human_queues_are_their_own_band():
     """Triage and the operator name work for a PERSON, so they are never folded in with the
     routines: they are the only rows on this panel somebody has to act on.
     """
-    assert hookwho.band(hookwho.TRIAGE, {"alpha"}) == hookwho.QUEUE_BAND
-    assert hookwho.band(hookwho.OPERATOR, {"alpha"}) == hookwho.QUEUE_BAND
+    assert hook_recipients.band(hook_recipients.TRIAGE, {"alpha"}) == hook_recipients.QUEUE_BAND
+    assert hook_recipients.band(hook_recipients.OPERATOR, {"alpha"}) == hook_recipients.QUEUE_BAND
 
 
 def test_a_recipient_the_fleet_no_longer_holds_is_gone():
-    assert hookwho.band("ghost", {"alpha"}) == hookwho.GONE_BAND
-    assert hookwho.band("alpha", {"alpha"}) == hookwho.LIVE_BAND
+    assert hook_recipients.band("ghost", {"alpha"}) == hook_recipients.GONE_BAND
+    assert hook_recipients.band("alpha", {"alpha"}) == hook_recipients.LIVE_BAND
 
 
 def test_without_a_fleet_nothing_is_judged_gone():
@@ -40,8 +40,8 @@ def test_without_a_fleet_nothing_is_judged_gone():
     fleet is — never that the fleet is empty — so every non-queue recipient reads `live` rather
     than the whole panel declaring itself dead.
     """
-    assert hookwho.band("ghost", set()) == hookwho.LIVE_BAND
-    assert hookwho.band("ghost") == hookwho.LIVE_BAND
+    assert hook_recipients.band("ghost", set()) == hook_recipients.LIVE_BAND
+    assert hook_recipients.band("ghost") == hook_recipients.LIVE_BAND
 
 
 # ---- the fold that serves it --------------------------------------------------------------
@@ -57,9 +57,9 @@ def test_the_fold_bands_every_recipient_and_counts_each_band(tmp_path):
     whole = hook_activity.whole_stream(server, {"alpha"})
     rows = {row["recipient"]: row for row in whole["rows"]}
 
-    assert rows["triage"]["band"] == hookwho.QUEUE_BAND
-    assert rows["alpha"]["band"] == hookwho.LIVE_BAND
-    assert rows["ghost"]["band"] == hookwho.GONE_BAND
+    assert rows["triage"]["band"] == hook_recipients.QUEUE_BAND
+    assert rows["alpha"]["band"] == hook_recipients.LIVE_BAND
+    assert rows["ghost"]["band"] == hook_recipients.GONE_BAND
     assert whole["bands"] == {"queue": {"recipients": 1, "rows": 1},
                               "live": {"recipients": 1, "rows": 1},
                               "gone": {"recipients": 1, "rows": 1}}
@@ -77,9 +77,9 @@ def test_a_fleet_change_is_not_served_from_the_streams_memo(tmp_path):
     _inject(server)
     memo.reset()
 
-    assert hook_activity.whole_stream(server, {"alpha"})["rows"][0]["band"] == hookwho.LIVE_BAND
+    assert hook_activity.whole_stream(server, {"alpha"})["rows"][0]["band"] == hook_recipients.LIVE_BAND
     # the same unchanged stream, read against a fleet that no longer holds alpha
-    assert hook_activity.whole_stream(server, {"beta"})["rows"][0]["band"] == hookwho.GONE_BAND
+    assert hook_activity.whole_stream(server, {"beta"})["rows"][0]["band"] == hook_recipients.GONE_BAND
 
 
 def test_the_route_serves_the_bands(tmp_path, make_routine):

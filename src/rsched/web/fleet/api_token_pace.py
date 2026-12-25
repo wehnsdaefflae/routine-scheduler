@@ -6,7 +6,7 @@ the window it runs on*, which is what the operator asked to be able to anticipat
 window is spent by every routine at once, so only a sum over all of them can say it.
 
 The per-routine reading rides the card payload (`api_routines._card` → `token_pace`); both come
-from `readmodels/token_pace.py`, which names no ceiling — see its docstring for why.
+from `readmodels/stats/token_pace.py`, which names no ceiling — see its docstring for why.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from rsched.readmodels.stats.spend import monthly_spend
-from rsched.readmodels.token_pace import fleet_pace
+from rsched.readmodels.stats.token_pace import fleet_pace
 from rsched.web.routines.routines_common import _state
 
 router = APIRouter(tags=["routines"])

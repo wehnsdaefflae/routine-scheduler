@@ -4,7 +4,6 @@
  "rsched.config.routine -> rsched.permissions.fsroots",
  "rsched.config.routine -> rsched.scheduling.triggers",
  "rsched.config.rungate -> rsched.scheduling.gates.checks",
- "rsched.engine.actions.finishfields -> rsched.readmodels.attention",
  "rsched.lint.workflows -> rsched.engine.actions.actions",
  "rsched.messages.pendingvocab -> rsched.runs.registry",
  "rsched.permissions.availability -> rsched.engine.actions.actionschema",

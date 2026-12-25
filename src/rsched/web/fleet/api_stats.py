@@ -15,7 +15,7 @@ from rsched.readmodels.costs.compression import compression_stats
 from rsched.readmodels.stats.recipe_size import recipe_sizes
 from rsched.readmodels.stats.spend import monthly_spend
 from rsched.readmodels.stats.usage import aggregate
-from rsched.readmodels.util_stats import util_stats
+from rsched.readmodels.stats.util_calls import util_stats
 
 router = APIRouter(tags=["stats"])
 

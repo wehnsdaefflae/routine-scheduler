@@ -9,7 +9,7 @@
 // It names NO ceiling, deliberately: per-routine token budgets are unset (-1 = unlimited) and the
 // window that actually binds belongs to the model gateway, which owns the subscription logins.
 // A rate and a destination let the reader compare with whatever ceiling they hold; a invented
-// percentage would not (readmodels/token_pace.py says the same from the server's side).
+// percentage would not (readmodels/stats/token_pace.py says the same from the server's side).
 
 import { api } from "/static/api.js";
 import { fmtNum } from "/static/format.js";

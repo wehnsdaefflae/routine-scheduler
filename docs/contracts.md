@@ -620,7 +620,7 @@ by a test, by the engine, or by a past incident.
   test reaches nobody, the daemon files the same window into the health stream —
   `migration_due_soon` / `migration_expired`, rendered on the blocked-work surface
   (`daemon/watches/migration_deadlines`, F702). Every STANDING row there is asked whether it still holds
-  (`web/operator_conditions`), so one that ended leaves the table at once instead of standing
+  (`readmodels/health/conditions`), so one that ended leaves the table at once instead of standing
   out its week.
 - **Documentation is swept, not patched.** On any change, revise ALL affected doc surfaces
   (CLAUDE.md, `docs/`, `static/views/help.js`, README, docstrings) — not the one you were

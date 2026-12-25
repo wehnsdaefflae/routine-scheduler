@@ -18,7 +18,7 @@ from rsched.engine.loop.control import request_abort
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import process, scripts, shellrun
-from rsched.readmodels import util_stats
+from rsched.readmodels.stats import util_calls
 from rsched.runs.transcript import Transcript, read_events
 from rsched.sandbox import sandbox
 from rsched.utils import library
@@ -266,6 +266,6 @@ def test_the_stats_backfill_skips_an_aborted_call_too(tmp_path):
                                      "aborted": True})
     transcript.event("observation", {"kind": "util", "name": "slowpoke", "exit": 0})
     transcript.close()
-    counts = util_stats._scan_transcript(path)["slowpoke"]["counts"]
+    counts = util_calls._scan_transcript(path)["slowpoke"]["counts"]
     assert counts["ok"] == 1
     assert counts["error"] == 0

@@ -1,28 +1,12 @@
-"""Per-util execution statistics for the Stats tab — the answers to "exists since when,
-last revised when, how often executed / successful / mis-called / permission-blocked,
-first and last executed when" for every global util.
+"""Per-util execution statistics: since when a util exists, when it was last revised, how often it
+ran, succeeded, was mis-called or was refused, and what its isolation profile costs.
 
-Three sources, no database (stat-fingerprint memos in the registry.py idiom):
+Joined from the library's git history (created, revised), the usage stream (the outcome counts
+each run recorded) and retained transcripts, scanned only for the runs whose usage record carries
+no counts. A transcript shows executions alone, so refusals are counted from the stream only. A
+call its run's abort ended is counted nowhere: it says nothing about the util.
 
-- **Library git history** (one `git log --name-only -- utils` walk, memoized on the
-  library repo's reflog — every commit and every pull appends to it): created = the oldest
-  commit touching `utils/<name>/`, last revised = the newest.
-- **The workflow-usage stream** (durable — survives run retention): records carry a
-  per-run `utils` outcome breakdown from RunContext.util_stats. A record that HAS the
-  `utils` key marks its run as counted at the source; such runs are never re-derived
-  from transcripts.
-- **Retained transcripts** (backfill for pre-stream history): runs the stream has not
-  counted are scanned for util observations — every transcript in the run tree, nested
-  children and gzip included, memoized per file behind an (inode, mtime, size)
-  fingerprint, so each terminal transcript is parsed once per process. Backfill sees
-  executions only; rejected/denied calls never became observations pre-stream, so those
-  counts honestly start at the stream's adoption.
-
-Outcome vocabulary (RunContext.count_util): ok / error (non-zero exit) / usage_error
-(exit 2 — argparse's bad-arguments convention, the "called with wrong syntax" signal) /
-missing (no such util) / denied (permission refusal) / rejected (malformed action). A call its
-run's abort ended (`aborted` on the observation) is not counted — live or backfilled — since it
-says nothing about the util.
+The Stats tab computes this live; `write_util_stats_snapshot` persists it for routines.
 """
 
 from __future__ import annotations
@@ -40,33 +24,29 @@ from rsched.core.paths import atomic_write_json
 from rsched.git import libgit
 from rsched.library import reads
 from rsched.runs.transcript import read_events
+from rsched.runs.usage_stream import usage_runs
 from rsched.sandbox import sandboxprofile
 from rsched.utils import calltree
 from rsched.utils.header import USAGE_ERROR_EXIT
 
 log = logging.getLogger("rsched.util_stats")
 
+#: What a call can come to, as `RunContext.count_util` records it: `usage_error` is a call with
+#: bad arguments, `missing` one of no such util, `denied` a permission refusal and `rejected` a
+#: malformed action.
 OUTCOMES = ("ok", "error", "usage_error", "missing", "denied", "rejected")
 _EXECUTED = ("ok", "error", "usage_error")   # outcomes where the util actually ran
 _PSEUDO = ("list", "show")                   # catalog discovery, not execution
 
-# A stat-validated memo (see rsched/runs/registry.py): re-decided from the filesystem on every
-# lookup, so the disk stays the source of truth, and terminal transcripts never change, so
-# each is parsed exactly once per process. Its own dict rather than `memo.memoized`, whose
-# bound is sized for read models and would be flooded by one entry per transcript. Each
-# backfill pass prunes it to the transcripts that pass read, so it holds the runs the
-# stream has not counted yet — never every transcript the process has ever seen.
+#: transcript -> (its fingerprint, its counts). Its own table, because one entry per transcript
+#: would flood `memo.memoized`'s bound; each backfill prunes it to the transcripts it read.
 _transcript_memo: dict[str, tuple[tuple, dict]] = {}
 
 
 def _git_dates(home: Path) -> dict[str, dict]:
     """Map util name → {created, revised} (ISO committer dates) for every util that ever
-    lived in the library repo, from ONE `git log` walk over utils/. Empty when the
-    library has no git history.
-
-    Memoized on the repo's reflog, like the recipe log and the recipe baseline: every commit
-    and every pull appends to `.git/logs/HEAD`, so a stat says whether HEAD moved without
-    the `git rev-parse` per call that asking git would cost.
+    lived in the library repo; empty without git history. Memoized on the reflog, which every
+    commit and pull appends to.
     """
     return memo.memoized(f"util-dates:{home}", [home / ".git" / "logs" / "HEAD"],
                          lambda: _read_git_dates(home))
@@ -105,17 +85,11 @@ def _merge(dst: dict, name: str, counts: dict, first: str = "", last: str = "") 
 
 
 def _stream_utils(server: ServerConfig) -> tuple[dict, set[str], int]:
-    """(per-util aggregate, counted root run ids, counted run count) from the durable
-    stream. A run whose record carries the `utils` key was counted at the source — its root
-    run id (`slug:ts`) marks the whole run dir (subruns included: their records carry the
-    key from the same engine version) as covered for the transcript backfill.
+    """(per-util aggregate, counted root run ids, counted run count) from the usage stream. A
+    root id marks its whole run dir, children included, as needing no backfill.
 
-    Read per RUN (`usage_runs`), never per leg: a resumed leg reseeds the run's util counts
-    from the leg before it, so each leg's record carries the run's CUMULATIVE histogram, and
-    summing the legs counted a ten-reply conversation's ten calls as 55.
+    Read per RUN, never per leg: a resumed leg's record carries the run's cumulative counts.
     """
-    from rsched.runs.usage_stream import usage_runs
-
     agg: dict[str, dict] = {}
     covered: set[str] = set()
     counted = 0
@@ -174,9 +148,9 @@ def _scan_transcript(path: Path) -> dict:
 
 
 def _backfill(server: ServerConfig, covered: set[str]) -> tuple[dict, int]:
-    """Scan retained transcripts of runs the stream has NOT counted (pre-stream
-    history) — both homes, every level of each run tree (`memo.run_tree`: a child's
-    children nest under its own `sub/`). Returns (per-util aggregate, scanned run count).
+    """(per-util aggregate, scanned run count) from the retained transcripts of the runs the
+    stream has NOT counted, in both homes and at every level of each run tree. One unreadable
+    transcript or home is skipped, never allowed to zero the rest.
     """
     agg: dict[str, dict] = {}
     scanned = 0
@@ -201,16 +175,13 @@ def _backfill(server: ServerConfig, covered: set[str]) -> tuple[dict, int]:
                         read.add(str(t))
                         try:
                             cells = _scan_transcript(t)
-                        except Exception:  # ONE corrupt transcript must not raise out of
-                            # util_stats() and zero the whole snapshot — skip it, keep the rest
+                        except Exception:
                             log.warning("util_stats: skipping unreadable transcript %s", t,
                                         exc_info=True)
                             continue
                         for name, cell in cells.items():
                             _merge(agg, name, cell["counts"], cell["first"], cell["last"])
-        except Exception:  # a whole home we cannot even ENUMERATE (perms, races, a
-            # conversations_home surprise) must not raise out of util_stats() and zero the
-            # snapshot — skip that home, keep whatever the other home contributed
+        except Exception:
             log.warning("util_stats: skipping unreadable home %s", home, exc_info=True)
             continue
     # counted by the stream since, or taken by retention. `list()` snapshots the keys in one
@@ -221,10 +192,9 @@ def _backfill(server: ServerConfig, covered: set[str]) -> tuple[dict, int]:
 
 
 def util_stats(server: ServerConfig) -> dict:
-    """The Stats tab's per-util table: one row per library util (plus rows for counted
-    names no longer in the library), honest about unknowns — a util with no git history
-    has no created/revised date, one never seen executing has zero counts and no
-    first/last timestamps.
+    """The per-util table, most executed first: a row per library util and per counted name no
+    longer in the library. What is unknown is None: the dates of a util with no git history, the
+    timestamps of one never seen executing.
     """
     home = server.libraries_home
     catalog = {u["name"]: u for u in reads.utils(home)}
@@ -255,12 +225,8 @@ def util_stats(server: ServerConfig) -> dict:
             **counts,
             "first_executed": cell["first"] or None,
             "last_executed": cell["last"] or None,
-            # D170 phase 2: the isolation profile this util's calls would select (None =
-            # the Landlock jail, which is 95% of the stream). Beside the util's own call
-            # counts on purpose — the selected set's COST is the product of the two, and
-            # that product is the only thing the operator's "a few calls per run" can be
-            # checked against. A name no longer in the library gets None: its header is
-            # gone, so there is nothing to derive and no call left to select.
+            # None = the Landlock jail, and so is a name the library no longer holds: with its
+            # header gone there is nothing to derive a profile from
             "isolation_profile": (
                 sandboxprofile.profile_for_needs(calltree.util_needs(home, name))
                 if name in catalog else None),
@@ -270,24 +236,15 @@ def util_stats(server: ServerConfig) -> dict:
             **_isolation_cost(rows, server.vm_isolation)}
 
 
-#: Phase 1's measured per-call figures for the micro-VM path, in the units the arithmetic
-#: below reports: the ADDED latency over the Landlock jail (453.9 ms vs 61.8 ms median) and
-#: the peak host RSS one concurrent call held. Named constants rather than inline numbers
-#: because they are a MEASUREMENT with a date — re-measure them, do not adjust them to taste
-#: (the phase-1 measurement report, kept with the item).
+#: What one call in a micro-VM costs over the Landlock jail: added median latency, and the peak
+#: host memory it holds. MEASURED: re-measure them, never adjust them.
 _VM_ADDED_MS = 392
 _VM_HELD_MB = 179
 
 
 def _isolation_cost(rows: list[dict], mode: str = "off") -> dict:
-    """What selecting the untrusted-input profile would COST, from the rows' own counts.
-
-    The ruling that authorized phase 2 bounds the design by a RATE ("affordable for a few
-    calls per run and not for all of them"), so what matters is calls PER RUN, not a share
-    of all calls — a share says nothing about what one run waits for. The denominator is
-    the reading's own `stream_records` + `backfill_runs`, which the caller already reports
-    beside this; the division belongs where both are in hand rather than being duplicated
-    here with one of them out of reach.
+    """What selecting the untrusted-input profile costs, from the rows' own counts. The reader
+    divides `calls` by the run counts served beside it: the design is bounded by calls per run.
     """
     selected = [r for r in rows if r.get("isolation_profile")]
     calls = sum(r["executed"] for r in selected)
@@ -296,48 +253,28 @@ def _isolation_cost(rows: list[dict], mode: str = "off") -> dict:
                           "calls": calls,
                           "added_ms_per_call": _VM_ADDED_MS,
                           "held_mb_per_call": _VM_HELD_MB,
-                          # The selected set is a plan; THIS is what those calls actually get
-                          # on this host under the configured mode. A reading that showed the
-                          # set alone would read identically whether the escalation was in
-                          # force or silently falling back to the jail.
+                          # what those calls actually get on this host under the configured
+                          # mode: the selected set alone would hide a fall back to the jail
                           "effective": sandboxprofile.effective(
                               sandboxprofile.UNTRUSTED_INPUT, mode=mode)}}
 
 
 def snapshot_path() -> Path:
-    """Canonical on-disk location of the util-stats snapshot — the SINGLE persisted copy of
-    the `util_stats` computation that both the Stats tab and any routine (through the
-    `util-stats` global util) read, so the two never diverge.
-
-    Lives under XDG_STATE_HOME (default ~/.local/state) on purpose: a Landlock-jailed util
-    subprocess can read ~/.local/state (sandbox.HOME_RW) but NOT the routines_home/.control
-    daemon-state area, so a routine's `util-stats` call could never reach a snapshot kept
-    under .control/. This same resolution is mirrored by the `util-stats` util.
+    """Where the snapshot lives: under XDG_STATE_HOME, which a jailed util can read and
+    `.control/` is not. Its reader, the `util-stats` global util, resolves the same path itself.
     """
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
     return Path(base) / "routine-scheduler" / "util-stats.json"
 
 
 def write_util_stats_snapshot(server: ServerConfig) -> dict:
-    """Compute `util_stats(server)` once and persist it (atomic replace) to
-    `snapshot_path()`, stamped with a `generated` ISO timestamp. Returns the snapshot dict.
-
-    ONE caller: `daemon/watches/util_stats_snapshot.py`, debounced on run events, in a thread.
-    It used to be every engine at its own run end, which made each run in the fleet pay for a git
-    walk, a parse of the whole usage stream and a scan of every un-counted transcript —
-    to produce a file no engine reads.
-
-    Best-effort on the WRITE — an I/O error is swallowed so a caller for whom this is only
-    telemetry can never be broken by it — but the computed data is always returned.
+    """Persist `util_stats(server)` with a `generated` stamp, and return it. Never raises: a
+    failed computation still writes a snapshot, marked with its `error`, because an absent file
+    says less, and a failed write is only logged.
     """
     try:
         data = {"generated": now_iso(), **util_stats(server)}
     except Exception:
-        # util_stats() must NEVER prevent the snapshot from existing: it is evaluated
-        # before the write guard below, so any raise here (e.g. a home that cannot be
-        # enumerated) would otherwise propagate into the best-effort run-finish hook and
-        # yield NO file at all, silently, forever. A degraded snapshot (dir + file created,
-        # marked with the error) is strictly more observable than an absent one.
         log.warning("util_stats() failed; writing a degraded snapshot", exc_info=True)
         data = {"generated": now_iso(), "utils": [], "stream_records": 0,
                 "backfill_runs": 0, "error": "util_stats computation failed"}
@@ -345,9 +282,5 @@ def write_util_stats_snapshot(server: ServerConfig) -> dict:
     try:
         atomic_write_json(path, data)
     except OSError as exc:
-        # Silent-by-design (telemetry must never break a finished run) — but a PERSISTENT
-        # write failure, e.g. an unwritable state dir (a root-owned ~/.local blocks the
-        # mkdir of ~/.local/state), otherwise leaves the Stats tab and the util-review
-        # routine permanently empty with NO clue. Leave a breadcrumb so it is diagnosable.
         log.warning("util-stats snapshot write to %s failed: %s", path, exc)
     return data

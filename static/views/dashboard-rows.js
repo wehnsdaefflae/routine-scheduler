@@ -37,7 +37,7 @@ function spendLine(spend, tokenPace) {
   // "when do I run out" are different questions, and the line above only answered the first.
   // No ceiling is named: per-routine token budgets are unset (-1), and the window that really
   // binds belongs to the model gateway. A projection is shown only once the month is far
-  // enough along to mean anything (readmodels/token_pace.MIN_ELAPSED_FRAC).
+  // enough along to mean anything (readmodels/stats/token_pace.MIN_ELAPSED_FRAC).
   const pace = tokenPace?.tokens
     ? `${fmtNum(tokenPace.tokens)} tok`
       + (tokenPace.projected_tokens

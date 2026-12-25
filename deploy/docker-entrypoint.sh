@@ -38,7 +38,7 @@ done
 # util-stats root:root one). Only the offenders are touched, so this stays cheap on a warm
 # cache.
 find /home/mark/.cache/uv ! -user mark -exec chown mark:mark {} + 2>/dev/null || true
-# NOTE ~/.local/state above: the util-stats snapshot (util_stats.snapshot_path(), the Stats
+# NOTE ~/.local/state above: the util-stats snapshot (util_calls.snapshot_path(), the Stats
 # tab + `util-stats` util's single source of truth) is written to ~/.local/state/routine-
 # scheduler/. That dir is NOT a bind mount, so Docker created ONLY the sibling bind parent
 # ~/.local/share as root — leaving ~/.local and ~/.local/state root-owned, so the uid-1000

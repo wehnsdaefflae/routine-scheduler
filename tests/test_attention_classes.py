@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.readmodels.attention import CLASSES, DERIVED, MARKED, classify_run
+from rsched.readmodels.attention import (
+    CLASSES,
+    DERIVED,
+    MARKED,
+    attention_for_runs,
+    classify_run,
+)
 
 
 def _run(tmp_path: Path, *, slug: str = "a-routine", ts: str = "20261114-120000",
@@ -144,6 +150,11 @@ def _health(tmp_path: Path, *rows: dict) -> Path:
     return tmp_path
 
 
+def _with_stream(home: Path, run_dir: Path) -> list[dict]:
+    """The run's rows with the health stream read, as every surface reads them."""
+    return attention_for_runs(home, [run_dir])[str(run_dir)]
+
+
 def test_a_health_event_this_run_filed_is_class_b_with_its_detail(tmp_path):
     d = _run(tmp_path)
     _health(tmp_path,
@@ -152,7 +163,7 @@ def test_a_health_event_this_run_filed_is_class_b_with_its_detail(tmp_path):
              "detail": "turns exhausted at 60 of 60"},
             {"ts": "2026-11-14T12:02:00+00:00", "event": "run_failed",
              "routine": "other", "run_id": "other:20261114-120000", "detail": "not this run"})
-    rows = [r for r in classify_run(d, home=tmp_path) if r["class"] == "b"]
+    rows = [r for r in _with_stream(tmp_path, d) if r["class"] == "b"]
     assert [r["text"] for r in rows] == ["budget_exhausted"]
     assert "60 of 60" in rows[0]["detail"]
 
@@ -170,7 +181,7 @@ def test_the_same_event_twice_in_one_run_is_one_row_with_a_count(tmp_path):
               for i in range(5)],
             {"event": "run_partial", "routine": "a-routine",
              "run_id": "a-routine:20261114-120000", "detail": "one of these"})
-    rows = [r for r in classify_run(d, home=tmp_path) if r["class"] == "b"]
+    rows = [r for r in _with_stream(tmp_path, d) if r["class"] == "b"]
     assert sorted(r["text"] for r in rows) == ["cost_trend_up", "run_partial"]
     by = {r["text"]: r for r in rows}
     assert by["cost_trend_up"]["occurrences"] == 5
@@ -195,7 +206,7 @@ def test_a_malformed_stream_line_is_skipped_not_fatal(tmp_path):
         "{not json\n" + json.dumps({"event": "run_partial", "routine": "a-routine",
                                     "run_id": "a-routine:20261114-120000",
                                     "detail": "real"}) + "\n", encoding="utf-8")
-    assert [r["text"] for r in classify_run(d, home=tmp_path) if r["class"] == "b"] == [
+    assert [r["text"] for r in _with_stream(tmp_path, d) if r["class"] == "b"] == [
         "run_partial"]
 
 

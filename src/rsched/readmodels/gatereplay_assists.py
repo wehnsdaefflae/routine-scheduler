@@ -1,16 +1,11 @@
-"""The rule-ASSIST half of the offline gate replay (D266): which of a routine's rule assists
-would have fired in an archived run, beside which did.
+"""Which of a routine's rule assists WOULD have fired in an archived run, beside which did.
 
-The predicates are asked through their own code (`predicates.PREDICATES`) over a replay
-situation rebuilt from the transcript up to each moment, exactly as `engine/assists/assist.py` would
-ask them live: once per guard scope, at most one pre-finish deferral, the user-replies watermark
-seeded at the first boundary, the failure tally through `outcome.failure_tally_key` before the
-observation moment. A predicate whose answer depends on the WORLD as it stood then — a working
-tree, the report store, the notes files — cannot be replayed from a transcript and is reported
-`replayed: false` with the reason, never guessed.
+Each predicate is asked through its own code (`predicates.PREDICATES`) over a situation rebuilt
+from the transcript up to that moment, under the live layer's limits (`engine/assists/assist.py`):
+one fire per assist, at most one pre-finish deferral. A predicate whose answer depends on the
+world as it stood then is reported `replayed: false` with the reason, never guessed.
 
-Pure: events, assists and a context for the callee lookup in; rows out. Reading homes is the
-CLI's (`cli/gate_replay.py`).
+Pure, like `gatereplay`: events, assists and a context for the callee lookup in; rows out.
 """
 
 from __future__ import annotations
@@ -21,10 +16,10 @@ from rsched.engine.assists.predicates import PREDICATES, Situation
 from rsched.engine.assists.state import AssistState
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.observations.outcome import failure_tally_key
-from rsched.messages import channels
 
-#: name -> why the transcript cannot answer it. Every predicate is in this table or replayed;
-#: see REPLAYED for the other half.
+from .gatereplay import user_spoke
+
+#: name -> why the transcript cannot answer it.
 NOT_REPLAYED: dict[str, str] = {
     "uncheckpointed-repo-write": "asks git about a working tree as it stood then",
     "unclosed-delivered-report": "reads the report store as it stood then",
@@ -35,8 +30,7 @@ NOT_REPLAYED: dict[str, str] = {
     "work-cut-by-daemon-exit": "a daemon exit leaves no event of its own",
 }
 
-#: The predicates the transcript CAN answer. With NOT_REPLAYED it covers the registry exactly,
-#: so a new predicate is classified the day it is added (`tests/test_gatereplay_assists.py`).
+#: The predicates the transcript CAN answer. With NOT_REPLAYED it covers the registry exactly.
 REPLAYED = frozenset({"repeated-failure", "capability-denied", "user-corrected",
                       "asks-piling-up", "rendered-output-unseen", "child-fell-short"})
 
@@ -47,7 +41,7 @@ PARTIAL: dict[str, str] = {
                          "only a refusal that came back as the observation replays",
 }
 
-#: The moment each live entry point asks at, in `engine/assists/assist.py`'s own words.
+#: The moment each live entry point asks at, as an assist names it.
 BOUNDARY, OBSERVATION = "boundary", "observation"
 PRE_FINISH, CHILD_EXIT = "pre-finish", "child-exit"
 
@@ -108,17 +102,6 @@ class _Replay:
         self.finish_deferred = set(self.would) != before
 
 
-def _user_spoke(payload: dict) -> bool:
-    """Did this injection count as the person speaking (`ctx.user_replies`)? A typed command
-    does; a delivered message does when its channel is the user's; an ENGINE NOTE, recorded as
-    the same event with `source: engine`, never does.
-    """
-    if payload.get("command"):
-        return True
-    return payload.get("source") != "engine" and channels.user_authored(
-        str(payload.get("via") or ""))
-
-
 def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
     """One row per assist: `would` (the turn it would have fired at, or None), `did` (the
     record names it fired), `replayed` and, when not, `why`.
@@ -129,8 +112,8 @@ def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
         etype, payload = ev.get("type"), ev.get("payload") or {}
         if etype == "user_injection" and payload.get("replay") is False:
             state.loop.assists.user_replies = None   # a resumed leg's framing: a new arrival edge
-        elif etype == "answer" or (etype == "user_injection" and _user_spoke(payload)):
-            state.ctx.user_replies += 1     # a blocking answer IS the user's next message
+        elif user_spoke(ev):
+            state.ctx.user_replies += 1
         elif etype == "question" and payload.get("mode") == "deferred":
             state.ctx.asks_deferred += 1
         elif etype == "assistant_action":

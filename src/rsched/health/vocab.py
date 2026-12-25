@@ -409,7 +409,7 @@ EVENTS: dict[str, Event] = {
     "hook_stream_diverged": Event(
         "The two readings of which one-shot fires next disagree: the request spool, which the "
         "daemon FIRES from, against the hook stream's fold, which the console SERVES "
-        "(`readmodels/scheduleparity`). `only_in_spool` counts armed requests the fold cannot "
+        "(`readmodels/one_shots`). `only_in_spool` counts armed requests the fold cannot "
         "see, `only_in_stream` pending rows the spool no longer holds; detail names each as "
         "`<slug>/<request id>`. routine and run_id empty. What fires is unaffected. Cooled "
         "down because the check runs on a polled surface.",

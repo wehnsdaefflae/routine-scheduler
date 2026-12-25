@@ -14,7 +14,7 @@ from rsched.core.paths import append_jsonl
 from rsched.daemon.watches import backup, cadence
 from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.readmodels import backup_state
-from rsched.readmodels.operator_conditions import checker
+from rsched.readmodels.health.conditions import checker
 from servers import authed_client, make_test_server
 
 

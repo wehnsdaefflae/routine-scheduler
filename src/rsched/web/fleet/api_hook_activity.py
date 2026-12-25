@@ -46,8 +46,9 @@ def hook_activity(
     carries `undelivered` with the sentence that says so: the stream is the only record of that
     failure anywhere, because a run-tree hook gets no `R<n>`.
 
-    `whole_stream`: every row of the stream folded by WHOM it concerns (`hooks/hookwho`) —
-    per recipient the row count, the per-source breakdown and the newest stamp, ordered by
+    `whole_stream`: every row of the stream folded by WHOM it concerns
+    (`readmodels/hook_recipients`) — per recipient the row count, the per-source
+    breakdown and the newest stamp, ordered by
     weight, with `queue` true for the two groups that name work for a person (triage and the
     operator). It carries `covered` beside `total` so a reader can see that the fold really did
     account for the whole file: unlike the two lists above it is NOT windowed, because "what is

@@ -338,7 +338,7 @@ assist or a challenge — the fleet's challenged claims went from 0.03 a run to 
 `measures/changes/keys.py` reads each run's behaviour key (recipe, config, model, `model_id`,
 effort, deliberation, a rule's text) and `measures/changes/effects.py` finds the
 CHANGES (a fleet-wide fold, recomputed by the daemon in a thread after every burst of run
-events — `readmodels/readmodel_warm.py` — so a routine page's development line finds it warm instead
+events — `readmodels/warmer.py` — so a routine page's development line finds it warm instead
 of paying for it): boundaries between consecutive runs whose keys differ. The up to five runs before and
 after, each side only runs of one key, are judged signal by signal, each dimension
 `better`/`worse`/`mixed`/`same`, and the change gets one verdict — `improved`, `regressed`,
@@ -599,7 +599,7 @@ ended (`aborted` on the observation, exit 130): stopping the run says nothing ab
 so neither the engine nor the transcript backfill counts it. Subrun records carry their
 own counts; parents never fold them in (the read-model sums records at every depth).
 
-`rsched/readmodels/util_stats.py` joins three sources into the Stats tab table:
+`rsched/readmodels/stats/util_calls.py` joins three sources into the Stats tab table:
 
 1. **Library git history** (one `git log` walk, memoized on the library repo's reflog, which
    every commit and pull appends to): created = oldest commit touching `utils/<name>/`,
@@ -613,7 +613,7 @@ own counts; parents never fold them in (the read-model sums records at every dep
    start at the stream's adoption.
 
 The Stats tab computes that table live per request. The PERSISTED copy
-(`util_stats.snapshot_path()`, under `XDG_STATE_HOME` so a Landlock-jailed util can read it —
+(`util_calls.snapshot_path()`, under `XDG_STATE_HOME` so a Landlock-jailed util can read it —
 the `util-stats` global util is its only reader) is written by exactly one process: the
 daemon's `daemon/watches/util_stats_snapshot.py`, a bus subscriber that recomputes once per burst of
 `run_*` events, in a thread, debounced (5 s of quiet, capped at 60 s). Every engine used to
@@ -973,7 +973,7 @@ health stream for that window held exactly one event, about an unrelated oversiz
 ## Token pace — anticipating the budget, not reporting the bill
 
 The monthly spend reading above says what a routine HAS spent. That never answers *when do we run
-out*, which is what the operator asked the Routines page for, so `readmodels/token_pace.py` adds
+out*, which is what the operator asked the Routines page for, so `readmodels/stats/token_pace.py` adds
 two readings over the same series (one parse, already made for the spend line):
 
 * **per routine**, on its card beside the spend line — tokens this month, and this month's rate
@@ -1043,7 +1043,7 @@ naming what only the operator can do, for `backup_stale` (a host unit did not co
 made up — D237), `oneshot_skipped` (consumed unfired), `lane_chain_member_skipped` (a lane
 names a member that is not a routine in any home) and `answer_undelivered` (an answer of his no
 run will read). A row counts only WHILE ITS CONDITION STILL HOLDS (2026-11-09,
-`readmodels/operator_conditions.py`): the pause is still on, the backup watch still reads it stale (its
+`readmodels/health/conditions.py`): the pause is still on, the backup watch still reads it stale (its
 KEPT verdict, `BackupWatch.current` — the request never reads the backup share itself), the
 answer still has no reader, the lane still names the missing slug. One known to be over is
 `resolved` — kept on the panel with a line saying what is true now, off the badge — because on

@@ -1489,7 +1489,7 @@ and the capabilities digest's catalog listing):
   (`engine/channels.user_authored` deciding person from machine) and a run-tree row's
   `disposition: open` read as "not delivered — the write failed", which is the only record of
   that failure anywhere. A THIRD reading answers for the stream as a whole: `whole_stream` folds
-  EVERY row by whom it concerns (`hooks/hookwho`), per recipient the row count, the per-source
+  EVERY row by whom it concerns (`readmodels/hook_recipients`), per recipient the row count, the per-source
   breakdown and the newest stamp, with `covered` reported beside the stream's `total` so a
   source nothing knows how to attribute shows up as a gap rather than as silence — the two lists
   above are windows on two of six sources, and F945's "one stream, one page" asks the page that
@@ -1503,7 +1503,7 @@ and the capabilities digest's catalog listing):
   a one-shot the daemon has not consumed yet.
   The REPLACE for this source is DONE, which ends the campaign's *wrap first, replace last* for
   the schedule hooks: the dashboard week strip (`/api/schedule/week`) answered "what fires next"
-  per routine from the spool, and now reads `next_fires` instead. `rsched/readmodels/scheduleparity.py`
+  per routine from the spool, and now reads `next_fires` instead. `rsched/readmodels/one_shots.py`
   holds both readings and the switch: the stream decides, and the spool is a FLOOR under it —
   a request the spool holds and the fold cannot see is served anyway and filed, so no reading of
   that route can lose an armed fire. The comparison is by REQUEST ID, the identity both stores
@@ -1546,10 +1546,10 @@ and the capabilities digest's catalog listing):
   at the executor + validation seams; a denied call never becomes a turn, so it is counted where
   it is raised; a call the run's abort ended is not counted at all; subrun records carry their
   OWN counts, never folded into the parent), and
-  `asks_deferred` (deferred-question churn). `util_stats.py` joins the stream with the library's
+  `asks_deferred` (deferred-question churn). `readmodels/stats/util_calls.py` joins the stream with the library's
   git history (created/revised per util) and a stat-memoized transcript backfill for pre-stream
   runs — the Stats tab's "Global utils" table, computed live per request. Its PERSISTED snapshot
-  (`util_stats.snapshot_path()`, read only by the `util-stats` util) has ONE writer: the daemon's
+  (`util_calls.snapshot_path()`, read only by the `util-stats` util) has ONE writer: the daemon's
   `daemon/watches/util_stats_snapshot.py`, debounced on `run_*` bus events, in a thread. Every engine used to
   write it at its own run end, paying all three source reads per run for a file no engine reads. The referral AUDIT (`ctx.referrals`: turns + llm
   calls the uncensored
@@ -2217,7 +2217,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   scans run in a thread (boot and every `registry_rescan_s`), because a COLD scan pays those
   resolutions — 3.3 s for the routines home at boot on 2026-11-21 — and on the event loop it
   held every request and every fire behind it. Every other derived view lives in
-  **`rsched/readmodels/`** (stats, run_health, util_stats, fileactivity, claims —
+  **`rsched/readmodels/`** (stats, run_health, fileactivity, claims —
   one run's EXECUTION CLAIMS: each effect its own `say`/`note` prose asserts, judged against the
   recorded invocation and its outcome as `supported`, `unsupported` (only where these records
   cover the channel in full) or `uncovered` (a channel an effect can also take outside the
@@ -2243,7 +2243,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   fires under a pause, a one-shot consumed unfired, a lane naming a member that is not a
   routine, an answer no run will read — and serves
   `operator_total`, the rail's blocked badge, F796; a row counts there only while its condition
-  still holds, `web/operator_conditions` — which reads the backup's from `daemon/watches/backup`'s
+  still holds, `readmodels/health/conditions` — which reads the backup's from `daemon/watches/backup`'s
   kept verdict, never from the share) — a read-model is a pure
   derivation, deletable state, never a writer. The Decisions read model (`readmodels/decisions/catalog.py` — what `/api/questions`, the
   badge, the tab-open notifier and Web Push all read) is memoized per home on the same fingerprint

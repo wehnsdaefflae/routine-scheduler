@@ -11,7 +11,7 @@ import pytest
 
 import production_guard as guard
 from rsched.core.paths import expand
-from rsched.readmodels.util_stats import snapshot_path, write_util_stats_snapshot
+from rsched.readmodels.stats.util_calls import snapshot_path, write_util_stats_snapshot
 
 #: The REAL snapshot, resolved the way the production code does but with the environment the
 #: host actually has — read at import, before `_hermetic_home` redirects the variable.
@@ -31,7 +31,7 @@ def test_the_state_home_is_hermetic_in_a_child_too(tmp_path):
     """
     child = subprocess.run(
         [sys.executable, "-c",
-         "from rsched.readmodels.util_stats import snapshot_path; print(snapshot_path())"],
+         "from rsched.readmodels.stats.util_calls import snapshot_path; print(snapshot_path())"],
         capture_output=True, text=True, timeout=60, check=True)
     assert tmp_path in Path(child.stdout.strip()).parents
 

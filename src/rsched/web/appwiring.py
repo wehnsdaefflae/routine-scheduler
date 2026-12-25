@@ -94,10 +94,10 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
             _observe(task, "scheduler")
             # the two read models a cold miss made slow (4.4 s, 1.1 s), recomputed in a thread
             # after the events that move them, and once after the scheduler's boot (ordered:
-            # readmodels/readmodel_warm.py)
-            from rsched.readmodels import readmodel_warm
+            # readmodels/warmer.py)
+            from rsched.readmodels import warmer
 
-            warm_task = asyncio.create_task(readmodel_warm.bus_listener(
+            warm_task = asyncio.create_task(warmer.bus_listener(
                 server, bus, ready=app.state.scheduler.booted))
             _observe(warm_task, "read-model warm")
         # Web Push sender: idles until a browser subscribes, then pushes new decisions
