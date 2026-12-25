@@ -24,7 +24,7 @@ request" — deliberately, because the backlog is a producer's view and the summ
 reader's.
 
 Items are a READ MODEL: five files on disk are merged into one shape on demand
-(`rsched/readmodels/items/items.py` for the four maintenance sources, `rsched/items/reports.py`
+(`rsched/readmodels/items/index.py` for the four maintenance sources, `rsched/items/reports.py`
 for an `R<n>`'s own shape and derived status, `rsched/readmodels/items/summaries.py` for the fifth).
 The report half sits apart because it answers a different question: a finding's status is READ
 from what self-audit wrote, a report's is DERIVED from the event rows the engine stamped. Both
@@ -129,7 +129,7 @@ scratch from the routine's first runs (keyed by run id, arbitrary payloads), whi
   wrote: a routine slug, or `operator` for an item only the operator can move. `""` when the
   row names none, which the counts show as `unassigned` — never inferred from the status or the
   prose. A REPORT's owner is its `to`, or self-audit's triage when it has none, so it carries no
-  field of its own (`item_counts.owner_of` is the one reader of both).
+  field of its own (`facets.owner_of` is the one reader of both).
 - Type extras: **`severity`** (findings), **`options[]`** + **`resolution`** (decisions),
   **`to`** + **`delivered{ts,run_id}`** + **`answers`** + **`settles[]`** + **`closes`** +
   **`answered_by`** + **`superseded{ts,by,to}`** + **`supersedes[]`**
@@ -174,7 +174,7 @@ Precedence, in order — the first rule that applies wins:
    the same overlay the Decisions page uses. A newer report re-raising the decision is the
    authority on it being open again.
 3. **Dropped from the report, with a record** → the RECORDED status, except `addressed` when
-   a changelog row linked to it is newer than its departure (`readmodels/item_rows.recorded_item`).
+   a changelog row linked to it is newer than its departure (`readmodels/items/rows.recorded_item`).
 4. **Archive-only with at least one linked changelog row** → `addressed`. The item has
    dropped out of the current report and a recorded code change names it.
 5. Otherwise → `unknown`.
@@ -183,11 +183,11 @@ Precedence, in order — the first rule that applies wins:
 and only on a measurement: a change contract naming the item in its `items`
 (`rsched/changecontracts.py`, D262) whose targeted signature read, after the change, either
 REGRESSED or — a friction or health signature — still present with no movement
-(`readmodels/items/item_recurrence.py`). The report's `addressed` said the fix shipped; the contract,
+(`readmodels/items/recurrence.py`). The report's `addressed` said the fix shipped; the contract,
 written by the fix's own proposer before the evidence, says whether it held. A contract still
 `underexposed`, and a signature that never occurred on either side, change nothing. The card says
 what came back, after which change, on which routine. A `recurred` item counts as live work
-(`item_counts.LIVE`) and is in the page's default filter.
+(`facets.OUTSTANDING`) and is in the page's default filter.
 
 A status value outside the vocabulary is a data error and reads as `unknown`; the read model
 does not translate synonyms.
@@ -391,7 +391,7 @@ nothing checks that what was deferred INTO it actually shipped — the deferral 
 prose. The deferred piece becomes an open item nowhere and is simply gone. That is not
 hypothetical: D98's stopping-conditions panel was deferred into F324 on 2026-08-21, F324 closed
 `addressed` on 2026-08-26 naming R339/R340/R341/F336 as delivered, and the panel was never built.
-`readmodels/items/orphans.py` reads the ledger for deferral phrasings naming a carrier and flags any
+`readmodels/items/lost_work.py` reads the ledger for deferral phrasings naming a carrier and flags any
 whose carrier is CLOSED and whose closure evidence — the carrier's own `detail` plus the
 changelog rows whose `items` name it — never mentions the deferring ids. (Prose mentions are
 deliberately not evidence: the deferring sentence names both the source and the carrier, so
@@ -412,7 +412,7 @@ run ever can. Retracted rows are excluded — retraction unlinks the message on 
 message still sitting in the inbox is the normal waiting state, not this.
 
 **A live row a SETTLED report's prose claimed to dispose of.** The third loss mechanism
-(`readmodels/items/prose_closures.py`, F793), and the one where the row looks attended to: some report
+(in the same module, F793), and the one where the row looks attended to: some report
 said in its own words that it closed the row, while its `answers`/`settles`/`supersedes` named
 none of it. R2886 is the specimen — it opened "Closing R2313. Both halves disposed of", carried
 `answers: "R2743"` + `closes: true` + no `settles`, and R2313 stayed the oldest live row on the
@@ -437,7 +437,7 @@ where it threw on a field deferrals have and it does not.
 
 Both the banner and this page's `unroutable` count answer one question — can anything ever drain
 this row? — so since F768 they answer it with ONE predicate: the fleet as `registry.scan` keys it
-(`web/api_items._fleet`), handed to `find_undelivered` as `installed` and reported per row as
+(`web/api_items._fleet`), handed to `lost_work.undelivered` as `installed` and reported per row as
 `target_installed`. The banner used to probe `<home>/<target>/routine.yaml` by hand instead, which
 keys the fleet by DIRECTORY NAME while `scan` keys it by the slug inside each file: wherever those
 differ — a reported problem rather than a refusal — the banner could call a row deliverable while
@@ -486,7 +486,7 @@ items[]              the matching items, newest origin first (`total` = matches 
                      reflink turns it on): counting one would put this page 14 apart from
                      self-audit's own vitals line over the same ledger.
 counts{type,status,  totals across the UNFILTERED set, for the filter chips
-       active}       (`readmodels/items/item_counts.py`). `active` cross-tabulates the other two
+       active}       (`readmodels/items/facets.py`). `active` cross-tabulates the other two
                      into five parts that never overlap: `worklist` (non-summary, non-folded
                      items open or in_progress, minus those in transit) + `unread`
                      (summaries still open) + `folded` (rows another report took over) +
@@ -504,7 +504,7 @@ counts{type,status,  totals across the UNFILTERED set, for the filter chips
                      work somebody filed, and only a person can re-route or retract it. The
                      two fleet facts are the CALLER's (`api_items._fleet`, off one
                      `registry.scan`) — `readers` the routines that will run, `installed`
-                     every routine the home holds whatever its state; `item_counts` reads no
+                     every routine the home holds whatever its state; `facets` reads no
                      disk, and without either set nothing is judged by it. The headline is the
                      one place summing them LIES: a worklist and a feed in one figure can
                      never fall to zero by working the backlog, so a steady backlog reads as

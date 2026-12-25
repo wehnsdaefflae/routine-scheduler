@@ -57,7 +57,7 @@ SANCTIONED_WRITERS: dict[str, str] = {
 #: An expression naming a FILE inside an inbox: `… / "inbox" / f"answer-{qid}.json"`,
 #: `inbox / f"{msg_id}.json"`, `inbox_dir / f"msg-rep-{id}.json"`. The directory alone
 #: (`… / "inbox"`, the receiver every scanner globs) is deliberately not a hit: this check is
-#: about the files written into it, and `ledger.py` and `readmodels/items/orphans.py` build that
+#: about the files written into it, and `ledger.py` and `readmodels/items/lost_work.py` build that
 #: directory to ask whether a delivery is still queued.
 _INBOX_FILE = re.compile(r"""(?:["']inbox["']|\binbox\w*)\s*/\s*f?["'][^"']+["']""")
 

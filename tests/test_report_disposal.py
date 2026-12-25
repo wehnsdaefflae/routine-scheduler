@@ -12,7 +12,7 @@ from rsched.engine.actions.admin_handlers import handle_report
 from rsched.engine.observations.render import format_observation
 from rsched.messages.reports.ledger import read_reports, reports_path
 from rsched.messages.reports.threads import OPEN_THREAD_CAP, disposable, owner_of
-from rsched.readmodels.items import items
+from rsched.readmodels.items import index
 
 
 def _rows(home: Path) -> list[dict]:
@@ -22,7 +22,7 @@ def _rows(home: Path) -> list[dict]:
 def _status(home: Path) -> dict[str, str]:
     audit = home / "self-audit"
     audit.mkdir(parents=True, exist_ok=True)
-    return {i["id"]: i["status"] for i in items._build(audit, home)["items"]}
+    return {i["id"]: i["status"] for i in index._build(audit, home)["items"]}
 
 
 @pytest.fixture

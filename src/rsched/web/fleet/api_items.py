@@ -24,8 +24,8 @@ from rsched.core import memo
 from rsched.items import firstseen
 from rsched.items.records import SELF_AUDIT_SLUG, read_header
 from rsched.messages.audit_feedback import answered_decisions, queued_messages
-from rsched.readmodels.items import item_counts, item_purpose, summaries
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import changelog as audit_changelog
+from rsched.readmodels.items import facets, index, summaries
 from rsched.runs import registry
 
 from .api_audit import audit_dir
@@ -48,7 +48,7 @@ def _report_header(routines_home: Path) -> dict | None:
 @router.get("/items/orphans")
 def orphans(request: Request) -> list[dict]:
     """The four ways work leaves the ledger without becoming an open item anywhere
-    (readmodels/items/orphans.py, readmodels/items/prose_closures.py). All are invisible to every
+    (readmodels/items/lost_work.py). All are invisible to every
     filter on the Messages page, so the page banners them above the list; all are surfaced rather
     than gated — a human judges.
 
@@ -61,29 +61,28 @@ def orphans(request: Request) -> list[dict]:
     the one party who already believes the row is closed; this is its second reader, so a row
     stranded by a prose-only closure is visible to someone after that turn has passed.
     `kind: "unrecorded-order"` — a docs/designs.md entry (a decided order) that no finding or
-    decision row quotes, so no count or filter can see the work (readmodels/items/design_orders.py).
+    decision row quotes, so no count or filter can see the work.
 
     The banner is judged against the SAME fleet fact as the `unroutable` count on this page
     (`_fleet`, i.e. `registry.scan`'s keys): one predicate, so the two cannot say opposite
     things about one row (F768).
     """
-    from rsched.readmodels.items import design_orders, prose_closures
-    from rsched.readmodels.items import orphans as orphans_model
+    from rsched.readmodels.items import lost_work
 
     server = request.app.state.server
     home = server.routines_home
     _, installed = _fleet(request)
-    ledger = (items_model.build(audit_dir(request), home)["items"]
+    ledger = (index.build(audit_dir(request), home)["items"]
               if audit_dir(request).is_dir() else [])
-    return (orphans_model.load(audit_dir(request))
-            + orphans_model.load_undelivered(home, installed)
-            + list(prose_closures.load(home))
-            + design_orders.unrecorded(server.source_repo, ledger))
+    return (lost_work.load_deferrals(audit_dir(request))
+            + lost_work.load_undelivered(home, installed)
+            + list(lost_work.load_prose_closures(home))
+            + lost_work.unrecorded_orders(server.source_repo, ledger))
 
 
 @router.post("/items/orphans/{report_id}/discard")
 def discard_orphan(request: Request, report_id: str) -> dict:
-    """Discard an "addressed, never delivered" orphan (readmodels/orphans.find_undelivered): a
+    """Discard an "addressed, never delivered" orphan (readmodels/items/lost_work.undelivered): a
     row with a target but no inbox message, which no run can ever drain. Appends a `retracted`
     event so it reads `dropped` and leaves the banner + backlog. 404 unknown id, 409 when the
     row is not an undelivered orphan (delivered, already retracted, unaddressed, or its delivery
@@ -121,7 +120,7 @@ def items(request: Request,
     self-audit's own vitals line over the same ledger. Hidden from BROWSING, never from
     LOOKING SOMETHING UP.
 
-    `owner` filters to who must act next (`item_counts.owner_of`) — the parts `counts.active`
+    `owner` filters to who must act next (`facets.owner_of`) — the parts `counts.active`
     splits the worklist into, so a chip and its filter always agree.
 
     `purpose` is the other axis the operator asked for: `issue` for what a routine
@@ -137,32 +136,32 @@ def items(request: Request,
     # `exists: False` branch as well: an instance without self-audit has no findings, but its
     # routines still have things to tell you.
     summary_rows = summaries.build(server)
-    # What each row is FOR, stamped before anything filters or counts (`item_purpose.annotate`
+    # What each row is FOR, stamped before anything filters or counts (`facets.stamp_purpose`
     # says why it happens here and not in the memoized merge). A summary's purpose is empty by
     # design, and the key still has to exist: a filter reading an absent key and a count reading
     # one must not disagree about the same row.
-    item_purpose.annotate(summary_rows)
+    facets.stamp_purpose(summary_rows)
     if not exists:
-        only = items_model.filter_items(summary_rows, type_=type_, status=status,
-                                        routine=routine, target=target, owner=owner,
-                                        search=search, folded=folded, purpose=purpose)
+        only = facets.filter_items(summary_rows, type_=type_, status=status,
+                                   routine=routine, target=target, owner=owner,
+                                   search=search, folded=folded, purpose=purpose)
         # No maintenance record, so nothing to stamp (F753): a summary's own origin IS its run
         # and is never rewritten, so it reads exactly, and the store stays unwritten here.
         page = only[:max(1, limit)]
         firstseen.annotate(page, firstseen.read_first_seen(server.routines_home))
         return {"exists": False, "routine": SELF_AUDIT_SLUG,
                 "items": page, "total": len(only),
-                "counts": item_counts.counts(summary_rows), "report": None, "last_run": None,
+                "counts": facets.counts(summary_rows), "report": None, "last_run": None,
                 "queued": [], "answered_decisions": []}
 
-    merged = items_model.build(routine_dir, server.routines_home)
+    merged = index.build(routine_dir, server.routines_home)
     all_items = summary_rows + merged["items"]
     # The merge's rows are the memo's own deep copies (`memo.memoized`, share=False), which is
     # what lets this stamp them in place — the same ground `firstseen.annotate` stands on.
-    item_purpose.annotate(merged["items"])
-    shown = items_model.filter_items(all_items, type_=type_, status=status,
-                                     routine=routine, target=target, owner=owner,
-                                     search=search, folded=folded, purpose=purpose)
+    facets.stamp_purpose(merged["items"])
+    shown = facets.filter_items(all_items, type_=type_, status=status,
+                                routine=routine, target=target, owner=owner,
+                                search=search, folded=folded, purpose=purpose)
     report = _report_header(server.routines_home)
     runs = registry.run_index(routine_dir, SELF_AUDIT_SLUG)
     last_run = None
@@ -174,7 +173,7 @@ def items(request: Request,
     changelog_path = routine_dir / "audit" / "changelog.jsonl"
     changelog = memo.memoized_shared(
         f"changelog:{changelog_path}", [changelog_path],
-        lambda: items_model.read_changelog(changelog_path))
+        lambda: audit_changelog.read(changelog_path))
     readers, installed = _fleet(request)
     # The ORIGIN STAMP (F753, firstseen.py). This handler is the one place that holds the whole
     # merged id set, so it is the store's only writer: `stamp` adds an id it has never seen and
@@ -193,7 +192,7 @@ def items(request: Request,
             # is IN TRANSIT rather than stuck. `installed` is every routine the home holds, so
             # a report addressed to a DELETED one is counted apart as unroutable instead of
             # sitting on a worklist nobody can drain (F738).
-            "counts": item_counts.counts(all_items, readers=readers, installed=installed),
+            "counts": facets.counts(all_items, readers=readers, installed=installed),
             "changelog": _light_changelog(list(reversed(changelog))[:60]),
             "report": report, "last_run": last_run,
             "queued": queued_messages(routine_dir),
@@ -273,5 +272,5 @@ def mark_all_summaries_read(request: Request) -> dict:
     is one click per routine).
     """
     server = request.app.state.server
-    return {"ok": True, "marked": summaries.mark_all_read(server.routines_home, server)}
+    return {"ok": True, "marked": summaries.mark_all_read(server)}
 

@@ -28,7 +28,7 @@ from rsched.messages.reports.ledger import (
 )
 from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.readmodels.items import items
+from rsched.readmodels.items import changelog, index, rows
 
 # -- schema gate ---------------------------------------------------------------------------
 
@@ -135,7 +135,7 @@ def test_an_answer_is_stored_as_the_canonical_id(tmp_path):
     handle_report(loop, {"title": "the reply", "answers": " r1 "})
     assert _rows(home)[1]["answers"] == "R1"
     audit = bare_routine(home, "self-audit")
-    built = {i["id"]: i for i in items._build(audit, home)["items"]}
+    built = {i["id"]: i for i in index._build(audit, home)["items"]}
     assert built["R1"]["answered_by"] == "R2"
     assert "R1" in built["R2"]["refs"]
 
@@ -406,7 +406,7 @@ def test_a_retracted_answer_settles_nothing(tmp_path):
 
 
 def _items(home: Path, audit_dir: Path) -> dict:
-    return {i["id"]: i for i in items._build(audit_dir, home)["items"]}
+    return {i["id"]: i for i in index._build(audit_dir, home)["items"]}
 
 
 def test_items_shows_a_report_and_its_lifecycle(tmp_path):
@@ -542,8 +542,8 @@ def test_report_ids_stay_out_of_historical_changelog_prose():
     """`R` is its own namespace beside `F`/`D`, and the historical changelog prose scan must
     not match it — report ids postdate every archived row.
     """
-    assert items.TYPE_BY_PREFIX["R"] == "report"
-    assert items.ID_RE.findall("R7 and F3") == ["F3"]
+    assert rows.TYPE_BY_PREFIX["R"] == "report"
+    assert changelog.PROSE_ID_RE.findall("R7 and F3") == ["F3"]
     assert set(REF_RE.findall("R7 and F3")) == {"R7", "F3"}
 
 
@@ -560,7 +560,7 @@ def test_observation_renders_the_filed_id(tmp_path):
 
 
 def test_a_targeted_report_always_writes_its_inbox_delivery(tmp_path):
-    """The invariant readmodels/orphans.find_undelivered depends on: the ONLY code producer of a
+    """The invariant readmodels/items/lost_work.undelivered depends on: the ONLY code producer of a
     report row (file_report, via the report action) writes the target's inbox `msg-rep-<id>.json`
     in the SAME call whenever the target resolves — so an addressed report can never be an orphan
     at the source — and an UNKNOWN target files NOTHING at all (no ledger row, never a half-written
@@ -591,7 +591,7 @@ def test_discard_undelivered_report_clears_an_orphan(tmp_path):
     event, so the row reads `dropped` and leaves the banner + backlog; it REFUSES a report whose
     delivery is still waiting (retract's job) and an unknown id."""
     from rsched.messages.reports.ledger import discard_undelivered_report
-    from rsched.readmodels.items.orphans import find_undelivered
+    from rsched.readmodels.items.lost_work import undelivered
 
     loop, home = _loop(tmp_path, slug="self-audit")
     bare_routine(home, "routine-improver")
@@ -599,12 +599,12 @@ def test_discard_undelivered_report_clears_an_orphan(tmp_path):
     # an orphan: a targeted row with NO inbox delivery, exactly as an operator batch leaves it
     seed_reports(home, [{"id": "R1", "ts": "2026-09-04T10:00:00+02:00", "routine": "operator",
                          "target": "routine-improver", "title": "batch-appended orphan"}])
-    assert [o["id"] for o in find_undelivered(_rows(home), home)] == ["R1"]
+    assert [o["id"] for o in undelivered(_rows(home), home)] == ["R1"]
 
     row = discard_undelivered_report(home, "R1")
     assert row["id"] == "R1"
     assert _items(home, home / "self-audit")["R1"]["status"] == "dropped"
-    assert find_undelivered(_rows(home), home) == []            # gone from the banner
+    assert undelivered(_rows(home), home) == []            # gone from the banner
 
     # refuses a normally-delivered report whose message still waits — that is retract's job
     handle_report(loop, {"target": "routine-improver", "title": "waiting normally"})

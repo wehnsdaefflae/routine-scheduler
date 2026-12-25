@@ -1,8 +1,8 @@
 """F768: the two surfaces that ask "can anything ever drain this row?" use ONE predicate."""
 from __future__ import annotations
 
-from rsched.readmodels.items import item_counts
-from rsched.readmodels.items.orphans import find_undelivered
+from rsched.readmodels.items import facets
+from rsched.readmodels.items.lost_work import undelivered
 
 
 def _report_item(row: dict) -> dict:
@@ -27,11 +27,11 @@ def test_the_banner_and_the_unroutable_count_agree_on_every_row(tmp_path):
         {"id": "R21", "target": "radar", "routine": "operator", "title": "to the slug",
          "ts": "2026-10-25T11:00:00+02:00"},
     ]
-    found = {o["id"]: o for o in find_undelivered(rows, tmp_path, installed)}
+    found = {o["id"]: o for o in undelivered(rows, tmp_path, installed)}
     assert set(found) == {"R20", "R21"}        # neither has an inbox message
 
     for row in rows:
-        stranded = item_counts.unroutable(_report_item(row), installed)
+        stranded = facets.unroutable(_report_item(row), installed)
         # the banner's wording turns on this field: False prints "which is not a routine on
         # this instance", True prints "whose inbox holds no message for it"
         assert found[row["id"]]["target_installed"] is not stranded, row["id"]
@@ -51,10 +51,10 @@ def test_an_archived_routine_is_stranded_on_both_surfaces(tmp_path):
     row = {"id": "R2629", "target": "grants-radar", "routine": "steward-hub-maintainer",
            "title": "addressed to an archived routine", "ts": "2026-10-19T09:00:00+02:00"}
 
-    found = find_undelivered([row], tmp_path, {"self-audit"})
+    found = undelivered([row], tmp_path, {"self-audit"})
     assert [o["id"] for o in found] == ["R2629"]
     assert found[0]["target_installed"] is False
-    assert item_counts.unroutable(_report_item(row), {"self-audit"}) is True
+    assert facets.unroutable(_report_item(row), {"self-audit"}) is True
 
 
 def test_without_fleet_knowledge_nothing_is_called_stranded(tmp_path):
@@ -65,7 +65,7 @@ def test_without_fleet_knowledge_nothing_is_called_stranded(tmp_path):
     row = {"id": "R30", "target": "radar", "routine": "operator", "title": "no fleet given",
            "ts": "2026-10-25T12:00:00+02:00"}
 
-    found = find_undelivered([row], tmp_path, ())
+    found = undelivered([row], tmp_path, ())
     assert [o["id"] for o in found] == ["R30"]
     assert found[0]["target_installed"] is True
-    assert item_counts.unroutable(_report_item(row), ()) is False
+    assert facets.unroutable(_report_item(row), ()) is False

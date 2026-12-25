@@ -16,7 +16,7 @@ from rsched.engine.finish import accounting
 from rsched.engine.goals import obligations
 from rsched.runs import finishline
 
-from .items import items
+from .items import index
 
 #: How long a report may wait without an owner before it becomes the operator's decision.
 UNOWNED_DAYS = 7
@@ -86,7 +86,7 @@ def unowned(home: Path, today: date) -> list[dict]:
     no run — as an `unowned-report` card's fields, `suggest` naming who might take it.
     """
     found = []
-    for it in items.build(home / "self-audit", home)["items"]:
+    for it in index.build(home / "self-audit", home)["items"]:
         if it["type"] != "report" or it["status"] not in ("open", "in_progress"):
             continue
         days = _days_since(it["origin"]["ts"], today)

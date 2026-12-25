@@ -4,11 +4,11 @@
 // run yet. As one figure it can never reach zero by working the backlog, so a steady worklist
 // reads as a growing one. And the worklist itself only falls when its OWNER acts: on 2026-10-18
 // it read 100 with one item the operator could move, so the chips say whom it is waiting on.
-// The numbers are the server's (`item_counts.counts`); nothing here re-derives them.
+// The numbers are the server's (`items.facets.counts`); nothing here re-derives them.
 
 import { el, tagChip } from "/static/util.js";
 
-//: The live statuses `item_counts.LIVE` counts: a `recurred` item is a closed one that came back.
+//: The live statuses `items.facets.OUTSTANDING` counts: a `recurred` item is a closed one that came back.
 export const ACTIVE = "open,in_progress,recurred";
 
 // `operator` is the one owner that is a person, and on this page that person is the reader.

@@ -71,9 +71,9 @@ def test_the_bulk_sweep_marks_every_shown_row(tmp_path, make_routine):
     server = tmp_server(tmp_path)
     for slug in ("a", "b", "c"):
         _run(make_routine(slug=slug), "20260905-080000", summary=f"{slug} says hi")
-    assert summaries.mark_all_read(server.routines_home, server) == 3
+    assert summaries.mark_all_read(server) == 3
     assert {r["status"] for r in summaries.build(server)} == {"settled"}
-    assert summaries.mark_all_read(server.routines_home, server) == 0     # idempotent
+    assert summaries.mark_all_read(server) == 0     # idempotent
 
 
 def test_the_api_serves_summaries_beside_the_maintenance_items(api_client, make_routine):

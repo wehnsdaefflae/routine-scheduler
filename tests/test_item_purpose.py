@@ -1,4 +1,4 @@
-"""What a maintenance row is FOR (`readmodels/items/item_purpose.py`): something RAISED about this
+"""What a maintenance row is FOR (`readmodels/items/facets.py`): something RAISED about this
 instance, or a move in an EXCHANGE between routines — the operator's *"we need to separate
 internal issues from intra routine communication"* (2026-12-23), measured that day as 1,716 of
 3,837 served `R` rows being replies, all under one `reports` chip. These guards are the one rule
@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from helpers import seed_report, seed_reports
 from rsched.core import memo
-from rsched.readmodels.items import item_counts, item_purpose
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import facets
 
 
 def _report(report_id: str, **extra: object) -> dict:
@@ -23,13 +22,13 @@ def test_a_reply_is_an_exchange_whichever_face_it_carries():
     """The three faces of a reply, all of them meaning "this row exists because another did":
     the one-to-one `answers`, the many-rows `settles`, and the terminal `closes`.
     """
-    assert item_purpose.of_report(_report("R1", answers="R0")) == item_purpose.EXCHANGE
-    assert item_purpose.of_report(_report("R2", settles=["R0", "R9"])) == item_purpose.EXCHANGE
-    assert item_purpose.of_report(_report("R3", closes=True)) == item_purpose.EXCHANGE
+    assert facets.purpose_of(_report("R1", answers="R0")) == facets.EXCHANGE
+    assert facets.purpose_of(_report("R2", settles=["R0", "R9"])) == facets.EXCHANGE
+    assert facets.purpose_of(_report("R3", closes=True)) == facets.EXCHANGE
 
 
 def test_a_report_that_raises_something_is_an_issue():
-    assert item_purpose.of_report(_report("R4")) == item_purpose.ISSUE
+    assert facets.purpose_of(_report("R4")) == facets.ISSUE
 
 
 def test_taking_earlier_rows_over_is_not_talk():
@@ -39,7 +38,7 @@ def test_taking_earlier_rows_over_is_not_talk():
     live specimen, and reading it as communication would hide an unbuilt item behind a chip
     for finished traffic.
     """
-    assert item_purpose.of_report(_report("R4308", supersedes=["R4307"])) == item_purpose.ISSUE
+    assert facets.purpose_of(_report("R4308", supersedes=["R4307"])) == facets.ISSUE
 
 
 def test_findings_and_decisions_are_issues_and_a_summary_is_neither():
@@ -47,10 +46,10 @@ def test_findings_and_decisions_are_issues_and_a_summary_is_neither():
     run's finish summary is not a maintenance item at all: giving it either name would put a
     number on the page that answers no question.
     """
-    assert item_purpose.of_item({"type": "finding"}) == item_purpose.ISSUE
-    assert item_purpose.of_item({"type": "decision"}) == item_purpose.ISSUE
-    assert item_purpose.of_item({"type": "summary"}) == item_purpose.NONE
-    assert item_purpose.NONE == ""
+    assert facets.purpose_of({"type": "finding"}) == facets.ISSUE
+    assert facets.purpose_of({"type": "decision"}) == facets.ISSUE
+    assert facets.purpose_of({"type": "summary"}) == facets.NO_PURPOSE
+    assert facets.NO_PURPOSE == ""
 
 
 def test_the_purpose_survives_the_row_being_settled():
@@ -59,7 +58,7 @@ def test_the_purpose_survives_the_row_being_settled():
     as the backlog was worked, which is the failure the `active` chip already exists to avoid.
     """
     answered = _report("R5", status="settled", answered_by="R6")
-    assert item_purpose.of_report(answered) == item_purpose.ISSUE
+    assert facets.purpose_of(answered) == facets.ISSUE
 
 
 ROWS = [
@@ -75,7 +74,7 @@ ROWS = [
 
 def test_annotate_stamps_every_row_before_anything_filters_or_counts():
     rows = [dict(r) for r in ROWS]
-    item_purpose.annotate(rows)
+    facets.stamp_purpose(rows)
     assert [r["purpose"] for r in rows] == ["issue", "", "issue", "exchange", "exchange"]
 
 
@@ -84,11 +83,11 @@ def test_the_filter_and_the_count_agree_about_the_same_rows():
     it yields. A purpose query matches no summary, the way an `owner` query matches none.
     """
     rows = [dict(r) for r in ROWS]
-    item_purpose.annotate(rows)
-    counts = item_counts.counts(rows)["purpose"]
+    facets.stamp_purpose(rows)
+    counts = facets.counts(rows)["purpose"]
     assert counts == {"issue": 2, "exchange": 2}
     for purpose, number in counts.items():
-        assert len(items_model.filter_items(rows, purpose=purpose)) == number
+        assert len(facets.filter_items(rows, purpose=purpose)) == number
     # the summary is in neither, so the two numbers do not sum to the row total
     assert sum(counts.values()) == len(rows) - 1
 

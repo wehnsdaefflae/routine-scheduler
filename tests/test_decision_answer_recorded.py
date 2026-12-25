@@ -8,7 +8,7 @@ from pathlib import Path
 
 from helpers import seed_report
 from rsched.core import memo
-from rsched.readmodels.items import items
+from rsched.readmodels.items import index
 
 ANSWER_TEXT = ("Two meanings, recorded: the engine refuses for calls IT chose to make and "
                "withholds for calls the RUN chose — ship F756 and write that distinction "
@@ -39,7 +39,7 @@ def _audit(tmp_path: Path, *, decisions: list[dict], answered: dict,
 
 
 def _item(rdir: Path, item_id: str) -> dict:
-    built = items._build(rdir, rdir.parent)
+    built = index._build(rdir, rdir.parent)
     return next(i for i in built["items"] if i["id"] == item_id)
 
 

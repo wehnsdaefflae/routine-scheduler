@@ -142,7 +142,7 @@ def band(recipient: str, installed: Collection[str] = ()) -> str:
     """Which band a recipient belongs to, for a reader scanning the fold.
 
     `installed` is the CALLER's knowledge of the fleet — every routine the home holds, whatever
-    its state, exactly as `item_counts.unroutable` takes it. Without it nothing can be judged
+    its state, exactly as `items/facets.unroutable` takes it. Without it nothing can be judged
     gone, so every recipient that is not a queue reads `live`: an empty fleet means the caller
     has not said what the fleet is, never that the fleet is empty. A SWITCHED-OFF routine is
     live here on purpose — it exists, the operator can switch it back on, and its rows are

@@ -66,7 +66,7 @@ def offer(info, *, bound_playbook: str | None) -> dict:
     """
     # The same policy the Messages page applies, over the runs this caller already holds: it
     # is handed ONE conversation's entry and reads other fields of those runs anyway, so there
-    # is nothing to defer here — only the rule to share (readmodels/summaries).
+    # is nothing to defer here — only the rule to share (readmodels/items/summaries).
     run = first_with_summary(getattr(info, "runs", None) or [])
     turns = int(getattr(run, "turn", 0) or 0) if run is not None else 0
     finished = bool(run is not None and (getattr(run, "summary", "") or "").strip())

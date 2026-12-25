@@ -1,4 +1,4 @@
-"""The Messages page's headline number, decomposed (`readmodels/items/item_counts.py`): who the
+"""The Messages page's headline number, decomposed (`readmodels/items/facets.py`): who the
 worklist is waiting on, and which addressed reports are still in transit to a routine that has
 not run yet. On 2026-10-18 the page read 100 with one item the operator could act on, and
 nothing on it said so.
@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from helpers import seed_report, seed_reports
 from rsched.core import memo
-from rsched.readmodels.items import item_counts
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import facets
 
 
 def _item(item_id: str, type_: str, status: str = "in_progress", **extra: object) -> dict:
@@ -31,7 +30,7 @@ ROWS = [
 
 
 def test_the_worklist_is_split_by_who_must_act_next():
-    active = item_counts.counts(ROWS, readers={"grants-radar", "scheduler-builder"})["active"]
+    active = facets.counts(ROWS, readers={"grants-radar", "scheduler-builder"})["active"]
     assert active["by_owner"] == {"scheduler-builder": 2, "operator": 1, "self-audit": 1,
                                   "switched-off": 1, "triage": 1, "unassigned": 1}
     # the split is OF the worklist: its parts sum to it, and nothing else is in it
@@ -41,21 +40,21 @@ def test_the_worklist_is_split_by_who_must_act_next():
 def test_an_owner_is_never_guessed():
     """A finding or decision with no `owner` in its report.json row is shown as unknown —
     not read off its status (an open decision is not necessarily the operator's) or its prose."""
-    assert item_counts.owner_of(_item("D9", "decision", "open")) == item_counts.UNASSIGNED
-    assert item_counts.owner_of(_item("R9", "report", "open")) == item_counts.TRIAGE
-    assert item_counts.owner_of(_item("R8", "report", "open", to="hub")) == "hub"
+    assert facets.owner_of(_item("D9", "decision", "open")) == facets.UNASSIGNED
+    assert facets.owner_of(_item("R9", "report", "open")) == facets.TRIAGE
+    assert facets.owner_of(_item("R8", "report", "open", to="hub")) == "hub"
 
 
 def test_a_report_is_in_transit_only_when_a_routine_that_runs_will_drain_it():
     """An addressed, undrained report can only be acted on after its target's next scheduled
     run, so it is counted apart. One aimed at a routine that starts no run gets no delivery at
     all, and counting it as "in transit" would hide a stuck row — it stays on the worklist."""
-    active = item_counts.counts(ROWS, readers={"grants-radar", "scheduler-builder"})["active"]
+    active = facets.counts(ROWS, readers={"grants-radar", "scheduler-builder"})["active"]
     assert active["in_transit"] == 1                            # R2 only
     assert "grants-radar" not in active["by_owner"]
     assert active["by_owner"]["switched-off"] == 1              # R4 stays visible
     # without readers nothing is in transit — the caller that knows the fleet supplies them
-    assert item_counts.counts(ROWS)["active"]["in_transit"] == 0
+    assert facets.counts(ROWS)["active"]["in_transit"] == 0
 
 
 def test_a_report_to_a_routine_that_no_longer_exists_is_unroutable_not_worklist():
@@ -66,20 +65,20 @@ def test_a_report_to_a_routine_that_no_longer_exists_is_unroutable_not_worklist(
     work somebody once filed, and only a person can decide to re-route or retract it.
     """
     installed = {"grants-radar", "scheduler-builder", "switched-off", "self-audit"}
-    active = item_counts.counts(ROWS, readers={"grants-radar", "scheduler-builder"},
+    active = facets.counts(ROWS, readers={"grants-radar", "scheduler-builder"},
                                 installed=installed)["active"]
     assert active["unroutable"] == 0                     # every target above is installed
 
     rows = [*ROWS, _item("R5", "report", "open", to="deleted-radar")]
-    active = item_counts.counts(rows, readers={"grants-radar", "scheduler-builder"},
+    active = facets.counts(rows, readers={"grants-radar", "scheduler-builder"},
                                 installed=installed)["active"]
     assert active["unroutable"] == 1                     # R5 only
     assert "deleted-radar" not in active["by_owner"]     # off the worklist it cannot leave
     assert active["by_owner"]["switched-off"] == 1       # a target that EXISTS stays on it
     # the row is still findable by the owner it names — named apart, never hidden
-    assert [i["id"] for i in items_model.filter_items(rows, owner="deleted-radar")] == ["R5"]
+    assert [i["id"] for i in facets.filter_items(rows, owner="deleted-radar")] == ["R5"]
     # without `installed` the caller has not said what the fleet is, so nothing is judged
-    assert item_counts.counts(rows, readers={"grants-radar"})["active"]["unroutable"] == 0
+    assert facets.counts(rows, readers={"grants-radar"})["active"]["unroutable"] == 0
 
 
 def test_api_items_counts_a_report_to_a_deleted_routine_as_unroutable(api_client, make_routine):
@@ -121,7 +120,7 @@ def test_the_active_cross_tab_splits_the_worklist_from_the_unread_feed():
     merged = [*ROWS,
               {"type": "summary", "status": "open"},      # unread
               {"type": "summary", "status": "settled"}]   # read
-    counted = item_counts.counts(merged, readers={"grants-radar"})
+    counted = facets.counts(merged, readers={"grants-radar"})
     assert counted["active"]["unread"] == 1
     assert counted["active"]["in_transit"] == 1                 # R2, on its way to the radar
     assert counted["active"]["worklist"] == sum(
@@ -143,25 +142,25 @@ def test_a_folded_row_is_counted_and_listed_apart_from_the_worklist():
              "addressed": [], "superseded": {}},
             {"id": "R2", "type": "report", "status": "open", "title": "folded in", "detail": "",
              "addressed": [], "superseded": {"by": "R1", "to": "owner", "ts": "x"}}]
-    counted = item_counts.counts(rows)
+    counted = facets.counts(rows)
     assert counted["active"] == {"worklist": 1, "unread": 0, "folded": 1, "unroutable": 0,
                                  "in_transit": 0, "by_owner": {"triage": 1}}
 
     # off the list by default…
-    assert [i["id"] for i in items_model.filter_items(rows)] == ["R1"]
+    assert [i["id"] for i in facets.filter_items(rows)] == ["R1"]
     # …reachable when asked for by name, or by the chip
-    assert [i["id"] for i in items_model.filter_items(rows, folded=True)] == ["R1", "R2"]
-    assert [i["id"] for i in items_model.filter_items(rows, search="folded in")] == ["R2"]
+    assert [i["id"] for i in facets.filter_items(rows, folded=True)] == ["R1", "R2"]
+    assert [i["id"] for i in facets.filter_items(rows, search="folded in")] == ["R2"]
 
 
 def test_filter_items_by_owner():
-    assert [i["id"] for i in items_model.filter_items(ROWS, owner="operator")] == ["D1"]
-    assert [i["id"] for i in items_model.filter_items(ROWS, owner="triage")] == ["R1"]
-    assert {i["id"] for i in items_model.filter_items(ROWS, owner="scheduler-builder")} \
+    assert [i["id"] for i in facets.filter_items(ROWS, owner="operator")] == ["D1"]
+    assert [i["id"] for i in facets.filter_items(ROWS, owner="triage")] == ["R1"]
+    assert {i["id"] for i in facets.filter_items(ROWS, owner="scheduler-builder")} \
         == {"F1", "R3", "F3"}
     summary = {"id": "s:1", "type": "summary", "status": "open", "title": "", "detail": "",
                "addressed": [], "origin": {"routine": "x"}}
-    assert items_model.filter_items([summary], owner="unassigned") == []   # a summary has none
+    assert facets.filter_items([summary], owner="unassigned") == []   # a summary has none
 
 
 def test_api_items_carries_the_owner_split_and_filters_by_it(api_client, make_routine):

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from rsched.daemon.watches.item_records import ItemRecordWatch
 from rsched.items import records
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import index
 
 
 def _home(tmp_path: Path) -> tuple[Path, Path]:
@@ -29,7 +29,7 @@ def _report(routine_dir: Path, findings: list[dict], decisions: list[dict] | Non
 
 
 def _items(routine_dir: Path, home: Path) -> dict[str, dict]:
-    return {i["id"]: i for i in items_model._build(routine_dir, home)["items"]}
+    return {i["id"]: i for i in index._build(routine_dir, home)["items"]}
 
 
 def test_a_row_dropped_while_live_stays_live_in_the_index(tmp_path):
@@ -102,7 +102,7 @@ def test_the_watch_observes_on_change_and_files_the_live_loss(tmp_path, monkeypa
 
 def test_the_records_store_invalidates_the_index_memo(tmp_path):
     home, rd = _home(tmp_path)
-    assert records.records_path(home) in items_model.source_paths(rd, home)
+    assert records.records_path(home) in index.source_paths(rd, home)
 
 
 def test_a_record_with_no_status_falls_back_to_the_changelog(tmp_path):
@@ -117,3 +117,16 @@ def test_a_record_with_no_status_falls_back_to_the_changelog(tmp_path):
     got = _items(rd, home)
     assert got["F125"]["status"] == "addressed"
     assert got["F126"]["status"] == "unknown", "no status and no changelog row: honestly unknown"
+
+
+def test_a_release_whose_stamp_names_no_zone_still_addresses_a_row_it_shipped_after(tmp_path):
+    """A stamp with no offset is the host's local time, as every other reader takes it; ignored,
+    the row would stay live for good although a later release names it."""
+    home, rd = _home(tmp_path)
+    records.observe(home, _report(rd, [{"id": "F1", "status": "in_progress"}]),
+                    at="2026-11-01T00:00:00+00:00")
+    records.observe(home, _report(rd, [{"id": "F3", "status": "open"}]),
+                    at="2026-11-02T00:00:00+00:00")
+    row = {"ts": "2026-11-05T00:00:00", "commit": "c1", "summary": "x", "items": ["F1"]}
+    (rd / "audit" / "changelog.jsonl").write_text(json.dumps(row))
+    assert _items(rd, home)["F1"]["status"] == "addressed"

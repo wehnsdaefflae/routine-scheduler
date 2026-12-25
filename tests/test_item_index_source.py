@@ -7,7 +7,7 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.items import records
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import index, lost_work
 
 
 def _home(tmp_path: Path) -> tuple[Path, Path]:
@@ -35,7 +35,7 @@ def test_the_index_serves_the_current_rows_with_the_report_file_gone(tmp_path):
     assert not (rd / "audit" / "report.json").exists()      # never written in this fixture
     memo.reset()
 
-    served = {i["id"]: i for i in items_model.build(rd, home)["items"]}
+    served = {i["id"]: i for i in index.build(rd, home)["items"]}
     assert served["F2"]["title"] == "a finding"
     assert served["F2"]["severity"] == "problem"
     assert served["D2"]["options"] == ["a", "b"]
@@ -48,7 +48,6 @@ def test_the_deferral_orphans_come_from_the_stream_with_the_file_gone(tmp_path):
     list below it did not show — and a banner built from a half-written rewrite describes work
     that never left the ledger.
     """
-    from rsched.readmodels.items import orphans
 
     home, rd = _home(tmp_path)
     # The shape `find` looks for: a row that DEFERS to a carrier, and a carrier that CLOSED
@@ -61,7 +60,7 @@ def test_the_deferral_orphans_come_from_the_stream_with_the_file_gone(tmp_path):
     (rd / "audit" / "changelog.jsonl").write_text("", encoding="utf-8")
     assert not (rd / "audit" / "report.json").exists()      # never written in this fixture
     memo.reset()
-    assert [o["carrier"] for o in orphans.load(rd)] == ["F900"]
+    assert [o["carrier"] for o in lost_work.load_deferrals(rd)] == ["F900"]
 
 
 def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path):
@@ -106,7 +105,6 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
     long as the file agreed with the stream, which is exactly how this divergence went unseen.
     """
     from rsched.readmodels.decisions.ledger import _read_decisions
-    from rsched.readmodels.items import orphans
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
@@ -132,7 +130,7 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
     monkeypatch.setattr(Path, "read_text", spy)
     memo.reset()
     assert [d["qid"] for d in _read_decisions(rd)] == ["audit:D7"]
-    assert orphans.load(rd) == []        # F99 is the FILE's row, so no orphan is banner-ed
+    assert lost_work.load_deferrals(rd) == []        # F99 is the FILE's row, so no orphan is banner-ed
     assert not [p for p in opened if p.endswith("audit/report.json")], opened
 
 
@@ -153,7 +151,7 @@ def test_the_index_never_opens_the_report_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "read_text", spy)
     memo.reset()
-    assert "F4" in {i["id"] for i in items_model.build(rd, home)["items"]}
+    assert "F4" in {i["id"] for i in index.build(rd, home)["items"]}
     assert not [p for p in opened if p.endswith("audit/report.json")], opened
 
 
@@ -171,4 +169,4 @@ def test_a_row_only_the_report_file_holds_is_not_served(tmp_path):
                              "detail": "d"}])), encoding="utf-8")
     memo.reset()
 
-    assert {i["id"] for i in items_model.build(rd, home)["items"]} == {"F5"}
+    assert {i["id"] for i in index.build(rd, home)["items"]} == {"F5"}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from helpers import seed_report
-from rsched.readmodels.items import orphans
+from rsched.readmodels.items import lost_work
 
 # --- the real rows, trimmed to what the check reads -----------------------------------------
 
@@ -35,7 +35,7 @@ CLOSE_ROW = {
 
 
 def test_it_finds_the_panel_that_f324_closed_without():
-    got = orphans.find([F324, F336], [DEFER_ROW, CLOSE_ROW])
+    got = lost_work.deferrals([F324, F336], [DEFER_ROW, CLOSE_ROW])
     assert len(got) == 1
     row = got[0]
     assert row["carrier"] == "F324" and row["carrier_status"] == "addressed"
@@ -49,21 +49,21 @@ def test_it_finds_the_panel_that_f324_closed_without():
 def test_f336_reads_as_delivered_because_the_closure_names_it():
     """The distinction the ledger could not draw by eye: F336 was deferred into F324 the same
     way, and F324's closure names it."""
-    got = orphans.find([F324, F336], [DEFER_ROW, CLOSE_ROW])
+    got = lost_work.deferrals([F324, F336], [DEFER_ROW, CLOSE_ROW])
     assert all("F336" not in o["source_ids"] for o in got)
     assert all(o["source"] != "finding F336" for o in got)
 
 
 def test_an_open_carrier_is_not_an_orphan():
     """The deferral is still tracked BY the carrier — that is the system working."""
-    assert orphans.find([{**F324, "status": "in_progress"}, F336],
-                        [DEFER_ROW, CLOSE_ROW]) == []
+    assert lost_work.deferrals([{**F324, "status": "in_progress"}, F336],
+                               [DEFER_ROW, CLOSE_ROW]) == []
 
 
 def test_a_missing_carrier_is_not_flagged():
     """An id the report no longer carries (archived out) cannot be judged either way, and
     guessing would make every old row noise."""
-    assert orphans.find([F336], [DEFER_ROW]) == []
+    assert lost_work.deferrals([F336], [DEFER_ROW]) == []
 
 
 def test_a_carrier_that_names_the_source_in_its_own_detail_counts_as_delivered():
@@ -71,14 +71,14 @@ def test_a_carrier_that_names_the_source_in_its_own_detail_counts_as_delivered()
                "detail": "shipped it, including the F401 piece deferred here"}
     row = {"ts": "t", "commit": "abc", "items": ["F401"],
            "summary": "the panel is deferred to F400"}
-    assert orphans.find([carrier], [row]) == []
+    assert lost_work.deferrals([carrier], [row]) == []
 
 
 def test_an_item_never_flags_itself():
     """A closure note that names its own id ("F324 … deferred to F324") is a wording artefact,
     not a deferral."""
     f = {"id": "F500", "status": "addressed", "detail": "the rest is deferred to F500 later"}
-    assert orphans.find([f], []) == []
+    assert lost_work.deferrals([f], []) == []
 
 
 def test_every_documented_phrasing_is_detected():
@@ -93,19 +93,19 @@ def test_every_documented_phrasing_is_detected():
                      "the panel carried into F900",
                      "the panel moves to F900"):
         row = {"ts": "t", "commit": "c", "items": ["F901"], "summary": phrasing}
-        assert orphans.find([carrier], [row]), f"missed: {phrasing!r}"
+        assert lost_work.deferrals([carrier], [row]), f"missed: {phrasing!r}"
 
 
 def test_load_reads_the_audit_dir_and_survives_a_missing_one(tmp_path):
     import json
 
-    assert orphans.load(tmp_path) == []            # no audit dir at all
+    assert lost_work.load_deferrals(tmp_path) == []            # no audit dir at all
     audit = tmp_path / "audit"
     audit.mkdir()
     seed_report(audit.parent, {"findings": [F324, F336]})
     (audit / "changelog.jsonl").write_text(
         json.dumps(DEFER_ROW) + "\n" + json.dumps(CLOSE_ROW) + "\n", encoding="utf-8")
-    got = orphans.load(tmp_path)
+    got = lost_work.load_deferrals(tmp_path)
     assert [o["carrier"] for o in got] == ["F324"]
 
 
@@ -134,8 +134,6 @@ def test_an_addressed_report_with_no_message_in_the_inbox_is_surfaced(tmp_path):
     batch written straight to the stream — has a target and no message, so the target can never
     drain it and it counts as open forever. Twelve rows from the 2026-08-29 migration are that.
     """
-    from rsched.readmodels.items.orphans import find_undelivered
-
     for slug in ("radar", "improver"):
         (tmp_path / slug / "inbox").mkdir(parents=True)
         (tmp_path / slug / "routine.yaml").write_text(f"slug: {slug}\n", encoding="utf-8")
@@ -158,7 +156,7 @@ def test_an_addressed_report_with_no_message_in_the_inbox_is_surfaced(tmp_path):
     ]
     # `installed` is the fleet as `registry.scan` keys it — the same fact the `unroutable`
     # count on this page judges on, shared since F768 so the two cannot disagree on a row.
-    found = find_undelivered(rows, tmp_path, {"radar", "improver"})
+    found = lost_work.undelivered(rows, tmp_path, {"radar", "improver"})
     assert [o["id"] for o in found] == ["R3", "R2"]          # newest first
     assert found[0]["target_installed"] is False and found[1]["target_installed"] is True
     assert all(o["kind"] == "undelivered" for o in found)
@@ -170,8 +168,6 @@ def test_an_undelivered_closure_is_not_a_lost_report(tmp_path):
     (R1152-R1156, 2026-09-04) lacks an inbox file like any batch-appended row, but being
     settled is its whole point: there is nothing for the target to act on, so it is NOT lost
     work and must not sit in the 'addressed, never delivered' banner."""
-    from rsched.readmodels.items.orphans import find_undelivered
-
     (tmp_path / "radar" / "inbox").mkdir(parents=True)
     (tmp_path / "radar" / "routine.yaml").write_text("slug: radar\n", encoding="utf-8")
     rows = [
@@ -180,5 +176,15 @@ def test_an_undelivered_closure_is_not_a_lost_report(tmp_path):
         {"id": "R11", "target": "radar", "routine": "operator",
          "ts": "2026-09-04T11:00:00+02:00", "title": "a real undelivered work order"},
     ]
-    found = find_undelivered(rows, tmp_path)
+    found = lost_work.undelivered(rows, tmp_path)
     assert [o["id"] for o in found] == ["R11"]        # the closure excluded, the work order kept
+
+
+def test_deferrals_are_listed_newest_first_by_instant_not_by_the_text_of_the_stamp():
+    carrier = {"id": "F900", "status": "addressed", "detail": "shipped something else"}
+    earlier = {"ts": "2026-10-25T02:30:00+02:00", "commit": "a", "items": ["F1"],
+               "summary": "deferred to F900"}
+    later = {"ts": "2026-10-25T02:10:00+01:00", "commit": "b", "items": ["F2"],
+             "summary": "deferred to F900"}
+    assert [o["source_ids"] for o in lost_work.deferrals([carrier], [earlier, later])] \
+        == [["F2"], ["F1"]]

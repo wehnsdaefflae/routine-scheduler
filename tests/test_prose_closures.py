@@ -3,7 +3,9 @@ lost from this ledger.
 """
 from __future__ import annotations
 
-from helpers import seed_reports
+from helpers import hook_of_row, seed_reports
+from rsched.hooks import store as hookstore
+from rsched.readmodels.items.lost_work import load_prose_closures, prose_closures
 
 # The R2886 / R2313 pair, as `ledger.read_reports` folds it (D177: the ROW keeps the detail
 # whole, so the prose a settled report claimed with is still on disk).
@@ -24,9 +26,7 @@ CLAIMANT = {"id": "R2886", "ts": "2026-10-24T03:03:10+02:00",
 def test_a_settled_reports_prose_claim_on_a_still_live_row_is_flagged():
     """The whole finding, in one row of evidence: R2886 reads settled (`closes: true`), its
     opening words say it closed R2313, its fields name only R2743 — and R2313 is live."""
-    from rsched.readmodels.items.prose_closures import find
-
-    found = find([CLAIMED, CLAIMANT])
+    found = prose_closures([CLAIMED, CLAIMANT])
     assert len(found) == 1, found
     flag = found[0]
     assert flag["kind"] == "prose-closure"
@@ -45,31 +45,25 @@ def test_the_claim_is_quoted_from_the_text_that_was_judged():
     `undisposed_claims` reads — so the banner never shows a reader prose the check did not
     judge, and never hides the prose it did.
     """
-    from rsched.readmodels.items.prose_closures import find
-
     in_detail = {**CLAIMANT, "title": "A note on the research queue"}
-    assert find([CLAIMED, in_detail])[0]["claim"].startswith("Closing R2313.")
+    assert prose_closures([CLAIMED, in_detail])[0]["claim"].startswith("Closing R2313.")
     in_title = {**CLAIMANT, "title": "Closing R2313 — both halves disposed of",
                 "detail": "Argued at length below, with the evidence from R2743."}
-    assert find([CLAIMED, in_title])[0]["claim"] == "Closing R2313 — both halves disposed of"
+    assert prose_closures([CLAIMED, in_title])[0]["claim"] == "Closing R2313 — both halves disposed of"
 
 
 def test_a_claim_the_fields_actually_carry_is_not_flagged():
     """The accurate closure must stay silent, or the surface fires on every well-written one
     and is ignored within a week. `settles` disposes of the row; the prose is then true.
     """
-    from rsched.readmodels.items.prose_closures import find
-
     honest = {**CLAIMANT, "settles": ["R2313"]}
-    assert find([CLAIMED, honest]) == []
+    assert prose_closures([CLAIMED, honest]) == []
 
 
 def test_a_report_whose_prose_names_no_row_is_not_flagged():
-    from rsched.readmodels.items.prose_closures import find
-
     quiet = {**CLAIMANT, "title": "The gate skips the browser stage",
              "detail": "Evidence: the run log. No reply needed."}
-    assert find([CLAIMED, quiet]) == []
+    assert prose_closures([CLAIMED, quiet]) == []
 
 
 def test_a_claim_by_a_report_that_is_itself_still_open_is_not_flagged():
@@ -77,20 +71,16 @@ def test_a_claim_by_a_report_that_is_itself_still_open_is_not_flagged():
     filing warning is in front of the author who can still add the field, and the pair is being
     worked. This surface exists for the case where that has stopped being true.
     """
-    from rsched.readmodels.items.prose_closures import find
-
     open_claimant = {k: v for k, v in CLAIMANT.items() if k not in ("closes", "answers")}
-    assert find([CLAIMED, open_claimant]) == []
+    assert prose_closures([CLAIMED, open_claimant]) == []
 
 
 def test_a_retracted_claim_is_not_flagged():
-    """Retraction unlinks a report on purpose — the same exclusion `orphans.find_undelivered`
+    """Retraction unlinks a report on purpose — the same exclusion `lost_work.undelivered`
     makes. A withdrawn claim claims nothing, and its row is left to the ordinary backlog.
     """
-    from rsched.readmodels.items.prose_closures import find
-
     withdrawn = {**CLAIMANT, "retracted": {"ts": "2026-10-24T04:00:00+02:00"}}
-    assert find([CLAIMED, withdrawn]) == []
+    assert prose_closures([CLAIMED, withdrawn]) == []
 
 
 def test_liveness_is_the_ledgers_own_reading():
@@ -99,42 +89,44 @@ def test_liveness_is_the_ledgers_own_reading():
     backlog counts it settled — two surfaces disagreeing about whether work is live is the
     defect this family of checks exists to end.
     """
-    from rsched.readmodels.items.prose_closures import find
-
     settled_by_someone_else = {"id": "R3100", "ts": "2026-10-26T10:00:00+02:00",
                                "routine": "self-audit", "target": "routine-improver",
                                "title": "Disposing of the stragglers", "detail": "Done.",
                                "settles": ["R2313"], "closes": True}
-    assert find([CLAIMED, CLAIMANT, settled_by_someone_else]) == []
+    assert prose_closures([CLAIMED, CLAIMANT, settled_by_someone_else]) == []
 
 
 def test_a_claim_on_a_row_the_ledger_does_not_have_is_not_flagged():
     """A citation of an id no row carries (a typo, a trimmed file) has nothing to strand:
     `still_owed` only answers for rows the ledger holds.
     """
-    from rsched.readmodels.items.prose_closures import find
-
-    assert find([{**CLAIMANT, "title": "Closing R9999", "detail": "Closing R9999."}]) == []
+    assert prose_closures([{**CLAIMANT, "title": "Closing R9999", "detail": "Closing R9999."}]) == []
 
 
 def test_each_pair_is_named_once_and_the_newest_claim_comes_first():
-    from rsched.readmodels.items.prose_closures import find
-
     second = {"id": "R2400", "ts": "2026-10-09T10:00:00+02:00", "routine": "self-audit",
               "target": "routine-improver", "title": "a second live row", "detail": "x"}
     later = {"id": "R2990", "ts": "2026-10-27T10:00:00+02:00", "routine": "self-audit",
              "target": "routine-improver", "closes": True, "answers": "R2500",
              "title": "Closing R2400 and R2400 again", "detail": "Closing R2400."}
-    found = find([CLAIMED, CLAIMANT, second, later])
+    found = prose_closures([CLAIMED, CLAIMANT, second, later])
     assert [(f["claimed_by"], f["id"]) for f in found] == [("R2990", "R2400"), ("R2886", "R2313")]
 
 
 def test_load_reads_the_live_stream_and_survives_a_missing_one(tmp_path):
-    from rsched.readmodels.items.prose_closures import load
-
-    assert load(tmp_path) == []                            # no .control at all
+    assert load_prose_closures(tmp_path) == []                            # no .control at all
     seed_reports(tmp_path, [CLAIMED, CLAIMANT])
-    assert [o["id"] for o in load(tmp_path)] == ["R2313"]
+    assert [o["id"] for o in load_prose_closures(tmp_path)] == ["R2313"]
+
+
+def test_a_claim_on_the_stream_shows_even_when_its_ledger_projection_was_not_written(tmp_path):
+    """The rows are read from the hook stream, so the stream vouches for the memo: watching only
+    the projection file would serve the banner from before an append whose projection failed.
+    """
+    seed_reports(tmp_path, [CLAIMED])
+    assert load_prose_closures(tmp_path) == []
+    hookstore.write(tmp_path, hook_of_row(CLAIMANT))
+    assert [o["id"] for o in load_prose_closures(tmp_path)] == ["R2313"]
 
 
 def test_the_api_surfaces_it(api_client, make_routine):

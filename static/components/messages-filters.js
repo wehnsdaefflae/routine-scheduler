@@ -13,7 +13,7 @@
 // REPLIES between routines (`answers` / `settles` / `closes`) and 2,121 raised something about
 // the instance. Browsing "reports" meant browsing both, with the finished machine-to-machine
 // traffic outnumbering the problems in any recent window. The two chips here are that split,
-// server-counted (`readmodels/item_purpose`) like every other number on this bar.
+// server-counted (`readmodels/items/facets.py`) like every other number on this bar.
 //
 // Nothing here re-derives a count: a chip that computes its own number from the page it is
 // filtering counts what is left after filtering, which is the one thing a filter chip may
@@ -26,7 +26,7 @@ import { ACTIVE, backlogChips } from "/static/components/backlog-chips.js";
 const TYPES = [["summary", "summaries"], ["finding", "findings"], ["decision", "decisions"],
                ["report", "reports"]];
 
-//: The PURPOSES (`readmodels/item_purpose.PURPOSES`), each with the words a reader needs: the
+//: The PURPOSES (`readmodels/items/facets.py`), each with the words a reader needs: the
 //: name alone would make "issue" and "exchange" two more unexplained chips beside the types.
 const PURPOSES = [
   ["issue", "issues", "what a routine RAISED about this instance — a defect, a decision to "

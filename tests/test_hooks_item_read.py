@@ -13,7 +13,7 @@ from rsched.core import memo
 from rsched.hooks import store as hookstore
 from rsched.items import records
 from rsched.items.records import SOURCE, entry_hook, rebuild
-from rsched.readmodels.items import items as items_model
+from rsched.readmodels.items import index
 
 LIVE = Path("/home/mark/routines")
 
@@ -138,13 +138,13 @@ def test_the_item_index_builds_from_the_stream(tmp_path):
     records.records_path(home).unlink()
     memo.reset()
 
-    served = {i["id"]: i for i in items_model.build(rd, home)["items"]}
+    served = {i["id"]: i for i in index.build(rd, home)["items"]}
     assert served["F5"]["title"] == "stream only"
     assert served["F5"]["status"] == "open"
 
     _observe(home, {"id": "F5", "status": "open", "title": "stream only", "detail": "d"},
              {"id": "F6", "status": "open", "title": "also", "detail": "d"})
-    after = {i["id"] for i in items_model.build(rd, home)["items"]}
+    after = {i["id"] for i in index.build(rd, home)["items"]}
     assert after == {"F5", "F6"}, "the index memo follows the stream"
 
 
@@ -155,8 +155,8 @@ def test_the_index_memo_vouches_for_the_stream_it_reads(tmp_path):
     pre-append index.
     """
     home, rd = _home(tmp_path)
-    assert hookstore.hooks_path(home) in items_model.source_paths(rd, home)
-    assert records.records_path(home) in items_model.source_paths(rd, home)
+    assert hookstore.hooks_path(home) in index.source_paths(rd, home)
+    assert records.records_path(home) in index.source_paths(rd, home)
 
 
 def test_the_report_header_comes_from_the_stream(tmp_path):
