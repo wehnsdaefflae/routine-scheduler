@@ -895,7 +895,7 @@ and the capabilities digest's catalog listing):
   `readmodels/attention.py` → the run detail's `attention` field → `components/attention-block.js`,
   mounted as the FIRST thing in the run page's transcript column; the same rows lead each routine
   card (`last_run.attention`, `components/attention-compact.js`) and each open Decisions card's
-  context (`decisions_window.with_attention`, the asking run's rows minus the card's own ask). The
+  context (`decisions/window.with_attention`, the asking run's rows minus the card's own ask). The
   seven classes are the operator's own list in his own order ((a) context to decide … (g) dead
   end), four DERIVED from what the engine already records and three MARKED by the run because
   nothing records them — the finish's `attention` field (`engine/actions/finishfields.py`), which refuses
@@ -1133,7 +1133,7 @@ and the capabilities digest's catalog listing):
   `scope` carries host · routine · unattributable — a host-wide condition degraded everything
   that ran on 2026-09-27/28 and filed three findings naming three routines for one problem with
   the box, so a `host` row now carries no `routine` at all and says what it is about.
-  **Per-run cost** (`readmodels/costs/cost_profile.py`, D163) is the reading none of those give: what
+  **Per-run cost** (`readmodels/costs/per_run.py`, D163) is the reading none of those give: what
   ONE run of a routine costs (`typical`), the compared windows behind the flag with their runs,
   and `trend` passed through verbatim so the profile can never disagree with the page. It adds no
   cost vocabulary — same `usage_runs` fold, same `volume`/`notional_cost`, same window pair — and
@@ -1313,7 +1313,7 @@ and the capabilities digest's catalog listing):
   answered. The component now reconciles against the shared questions store at render, the way
   the transcript's inline forms already do, and renders the receipt for a row the server reports
   `answered` (still open until a run consumes it, carrying its `answer` —
-  `web/decisions_read._mark_answered`). It acts on that POSITIVE fact only: absence from the
+  `readmodels/decisions/catalog._mark_answered`). It acts on that POSITIVE fact only: absence from the
   open list is not read as settled, because acting on a negative would take the answer box away
   from an ask that is merely outside a scoped read.
   An ask may carry
@@ -2245,11 +2245,11 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `operator_total`, the rail's blocked badge, F796; a row counts there only while its condition
   still holds, `web/operator_conditions` — which reads the backup's from `daemon/backup_watch`'s
   kept verdict, never from the share) — a read-model is a pure
-  derivation, deletable state, never a writer. The Decisions read model (`readmodels/decisions/decisions_read.py` — what `/api/questions`, the
+  derivation, deletable state, never a writer. The Decisions read model (`readmodels/decisions/catalog.py` — what `/api/questions`, the
   badge, the tab-open notifier and Web Push all read) is memoized per home on the same fingerprint
   over the catalog's own sources (the home listing, every `routine.yaml`, every `questions/pending`
   and `inbox` dir, every `runs/` dir and run `status.json`), so a warm call is a stat pass and never
-  a `registry.scan`. What one READ of it carries is bounded at the route (`readmodels/decisions/decisions_window.py`,
+  a `registry.scan`. What one READ of it carries is bounded at the route (`readmodels/decisions/window.py`,
   F810): every open decision and every answer still in flight whole, the settled ARCHIVE only as
   the `?settled=<n>` newest across the instance (none by default — it was 1.08 MB of a ~1.1 MB
   response the badge refetched every 30 s per tab and counted none of), projected to the fields a
@@ -2262,7 +2262,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   operator, and the Unapplied band and the badge read only what was sent. Its two fitness stamps
   (`config_target_gone`, `config_patch_unfit`) are projected with it, so a card that cannot be
   applied never offers the button. Every answer still in flight also carries its READER
-  (`readmodels/decisions/decision_pickup.py`, 2026-11-09): `pickup` is `live` (a run drains it at its next turn),
+  (`readmodels/decisions/prospects.py`, 2026-11-09): `pickup` is `live` (a run drains it at its next turn),
   `scheduled` + `at` (the routine's own cron, its lane's, or an armed one-shot), `trigger`, or
   `never` + `why` — stated only when KNOWN, so a clock the scheduler has not computed yet leaves
   the row without one. A `never` answer is the operator's again: the page's UNDELIVERED band,
@@ -2459,7 +2459,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   machines), and last the apply route's own request MODEL over the whole body (`model_value`),
   so a field of the wrong type is refused too. Every check that needs only the server is
   `config_bridge.standing_problem`, which the Decisions page re-asks of a STORED patch on read
-  (`web/decision_pickup.patches_unfit` → `config_patch_unfit: <why>`): a record filed before a
+  (`readmodels/decisions/prospects` → `config_patch_unfit: <why>`): a record filed before a
   check existed renders read-only with its reason and keeps only "dismiss the patch".
   **A THIRD surface is the INSTANCE's own config** (operator, 2026-10-19), named by the patch
   as `{"server": {...}}` and applied by `PATCH /api/settings/server`

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.readmodels.costs import cost_regressions
+from rsched.readmodels.costs import regressions
 from servers import authed_client, make_test_server
 
 
@@ -39,7 +39,7 @@ def test_one_row_per_subject_the_newest_with_its_attribution(tmp_path):
         {"ts": _ts(1), "event": "fire_refused", "routine": "alpha", "run_id": "", "detail": "x"},
     ])
 
-    rows = cost_regressions.regressions(server)["rows"]
+    rows = regressions.regressions(server)["rows"]
 
     assert [r["subject"] for r in rows] == ["beta", "alpha"], "newest first, one per routine"
     alpha = rows[1]
@@ -55,7 +55,7 @@ def test_a_host_finding_names_no_routine_and_links_where_it_was_detected(tmp_pat
     server = tmp_server(tmp_path)
     _stream(server, [_finding("", 1, scope="host", detected_on="gamma")])
 
-    [row] = cost_regressions.regressions(server)["rows"]
+    [row] = regressions.regressions(server)["rows"]
     assert row["subject"] == "" and row["slug"] == "gamma" and row["scope"] == "host"
 
 
@@ -63,14 +63,14 @@ def test_the_window_is_cut_at_every_call(tmp_path):
     server = tmp_server(tmp_path)
     _stream(server, [_finding("old", 40), _finding("recent", 3)])
 
-    assert [r["subject"] for r in cost_regressions.regressions(server)["rows"]] == ["recent"]
-    assert [r["subject"] for r in cost_regressions.regressions(server, days=60)["rows"]] == [
+    assert [r["subject"] for r in regressions.regressions(server)["rows"]] == ["recent"]
+    assert [r["subject"] for r in regressions.regressions(server, days=60)["rows"]] == [
         "recent", "old"]
 
 
 def test_an_empty_stream_is_an_empty_reading(tmp_path):
     server = tmp_server(tmp_path)
-    assert cost_regressions.regressions(server) == {"window_days": 30, "rows": []}
+    assert regressions.regressions(server) == {"window_days": 30, "rows": []}
 
 
 def test_the_route_serves_it(tmp_path):

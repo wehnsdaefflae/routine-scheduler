@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from rsched.readmodels.costs.cache_gap import cache_gap
-from rsched.readmodels.costs.compression_stats import compression_stats
+from rsched.readmodels.costs.compression import compression_stats
 from rsched.readmodels.stats.recipe_size import recipe_sizes
 from rsched.readmodels.stats.stats import aggregate, monthly_spend
 from rsched.readmodels.util_stats import util_stats

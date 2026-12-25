@@ -8,7 +8,7 @@ the live store:
   invalidated whenever any run lands in the usage stream; `/api/changes/{slug}/summary` (the
   production routine page's one development line) computes all of it to report one routine, so
   the first routine page opened after a run finished took 4.3 s for a 131-byte answer.
-- `decisions_read.open_decisions` — 1.1 s. The Decisions catalog every open tab polls every 3 s
+- `decisions/catalog.open_decisions` — 1.1 s. The Decisions catalog every open tab polls every 3 s
   (`static/questions-store.js`), invalidated by every question, answer and run change.
 
 So the daemon pays both, in a thread, right after the events that invalidate them, and the
@@ -66,11 +66,11 @@ def warm(server, *, decisions: bool = True, effects: bool = True) -> None:
     """
     from rsched.measures.changes import effects as effects_read
 
-    from .decisions import decisions_read
+    from .decisions import catalog
 
     steps: list[tuple[str, Callable[[], object]]] = []
     if decisions:
-        steps.append(("decisions", lambda: decisions_read.open_decisions(server)))
+        steps.append(("decisions", lambda: catalog.open_decisions(server)))
     if effects:
         steps.append(("change effects", lambda: effects_read.changes(server.routines_home)))
     for name, compute in steps:

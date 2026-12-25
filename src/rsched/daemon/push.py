@@ -200,7 +200,7 @@ def _open_asks(server) -> list[tuple[str, str, str]]:
     can never disagree; proposals were missing here until 2026-10, so a queued creation or a
     met goal reached nobody away from the console.
     """
-    from rsched.readmodels.decisions.decisions_read import open_decisions, open_proposals
+    from rsched.readmodels.decisions.catalog import open_decisions, open_proposals
 
     asks = [(str(q["qid"]), f"decision needed · {q.get('routine', '?')}",
              str(q.get("question") or ""))

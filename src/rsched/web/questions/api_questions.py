@@ -24,8 +24,9 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json, read_yaml
 from rsched.messages import answerfile, patchreceipt, questions
 from rsched.messages.reports import answers
-from rsched.readmodels.decisions.decisions_read import _audit_decisions, _record_dir, find_question
-from rsched.readmodels.decisions.decisions_window import SETTLED_MAX, open_window
+from rsched.readmodels.decisions.catalog import find_question, record_dir
+from rsched.readmodels.decisions.ledger import audit_decisions
+from rsched.readmodels.decisions.window import SETTLED_MAX, open_window
 from rsched.runs import registry
 
 from . import decision_supersede
@@ -106,7 +107,7 @@ def _answer_audit_decision(request: Request, qid: str, body: Answer) -> dict:
     from rsched.messages.audit_feedback import Feedback
     from rsched.web.fleet.api_audit import write_feedback
 
-    match = next((q for q in _audit_decisions(request.app.state.server)
+    match = next((q for q in audit_decisions(request.app.state.server)
                   if q["qid"] == qid), None)
     if match is None:
         raise HTTPException(404, f"no open audit decision {qid!r}")
@@ -125,7 +126,7 @@ def _file_answer(request: Request, qid: str, body: Answer) -> tuple[dict, Path, 
     """
     server = request.app.state.server
     match = _record_match(server, qid)
-    routine_dir = _record_dir(server, match)
+    routine_dir = record_dir(server, match)
     payload: dict = {"qid": qid, "text": body.text, "source": "web",
                      "intermediate": body.intermediate and match["mode"] == "blocking",
                      "ts": now_iso()}
@@ -315,7 +316,7 @@ def _answered_record_dir(server, qid: str):
     """
     match = find_question(server, qid)
     if match is not None:
-        return str(match["routine"]), _record_dir(server, match)
+        return str(match["routine"]), record_dir(server, match)
     for home in (server.routines_home, server.conversations_home, server.background_home):
         if not home.is_dir():
             continue
@@ -340,7 +341,7 @@ def snooze_question(request: Request, qid: str, body: Snooze) -> dict:
     if match["mode"] == "blocking":
         raise HTTPException(400, "a blocking question parks a live run — answer it, or "
                                  "defer it to the next run instead of snoozing it")
-    qfile = _record_dir(server, match) / "questions" / "pending" / f"{qid}.json"
+    qfile = record_dir(server, match) / "questions" / "pending" / f"{qid}.json"
     record = read_json(qfile)
     if not isinstance(record, dict):
         raise HTTPException(404, f"decision record for {qid!r} is gone")
@@ -367,7 +368,7 @@ def defer_question(request: Request, qid: str) -> dict:
     if match["mode"] != "blocking":
         raise HTTPException(400, "only a blocking question can be deferred — a deferred "
                                  "one already waits for a future run")
-    routine_dir = _record_dir(server, match)
+    routine_dir = record_dir(server, match)
     if answerfile.path(routine_dir, qid).exists():
         raise HTTPException(409, "an answer for this question is already queued")
     answerfile.write(routine_dir, qid, {"defer": True, "source": "web"})

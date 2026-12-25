@@ -146,7 +146,7 @@ def test_a_record_with_nothing_in_it_still_composes_a_mountable_surface():
 
 
 def test_the_route_serves_a_real_pending_record_and_404s_an_unknown_qid(client):
-    """The route reads the record every other decision surface reads (`decisions_read.find_
+    """The route reads the record every other decision surface reads (`decisions/catalog.find_
     question`), so this seeds a REAL pending file rather than stubbing the lookup: a qid that
     resolves on the Decisions page resolves here, and one that does not — an audit decision, which
     is not a question record at all — is a 404 here as well."""

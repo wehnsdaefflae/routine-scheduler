@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from fastapi import HTTPException, Request
 
 from rsched.messages import answerfile, withdraw
-from rsched.readmodels.decisions.decisions_read import _record_dir, find_question
+from rsched.readmodels.decisions.catalog import find_question, record_dir
 
 if TYPE_CHECKING:
     from .api_questions import Answer
@@ -53,7 +53,7 @@ def fold(request: Request, match: dict, qid: str, body: Answer) -> list[str]:
         found = find_question(server, target)
         if found is None or found.get("mode") == "blocking":
             continue
-        routine_dir = _record_dir(server, found)
+        routine_dir = record_dir(server, found)
         if answerfile.path(routine_dir, target).exists():
             continue
         event = withdraw.stamp(f"replaced by {match.get('routine')}'s {qid}, which the "

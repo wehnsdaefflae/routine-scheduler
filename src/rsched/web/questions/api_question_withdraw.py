@@ -39,7 +39,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from rsched.messages import answerfile, questions, withdraw
-from rsched.readmodels.decisions.decisions_read import _record_dir, find_question
+from rsched.readmodels.decisions.catalog import find_question, record_dir
 
 from .api_questions import _announce_answer, _record_match
 
@@ -107,7 +107,7 @@ def _withdrawable(request: Request, qid: str):
                                  "withdrawing it would leave that run waiting for a card "
                                  "that no longer exists; defer it to release the run onto "
                                  "its stated default")
-    routine_dir = _record_dir(server, match)
+    routine_dir = record_dir(server, match)
     if answerfile.path(routine_dir, qid).exists():
         raise HTTPException(409, "an answer for this question is already queued — the "
                                  "operator has decided it and no run has read him yet; read "

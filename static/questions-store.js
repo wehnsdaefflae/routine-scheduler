@@ -16,7 +16,7 @@
 // list because the Decisions page renders them in their own band; the one read fetches both,
 // and a failed proposals read keeps the last list rather than blanking the count.
 //
-// What one read carries is BOUNDED (F810, readmodels/decisions/decisions_window.py): every open decision whole,
+// What one read carries is BOUNDED (F810, readmodels/decisions/window.py): every open decision whole,
 // and the SETTLED archive only when a reader asks for it. The archive was ~1.1 MB of history
 // refetched every 30 s per tab for a badge that counts none of it, so the settled window is 0
 // unless the Decisions page — the one surface that shows history — has called wantSettled(n),

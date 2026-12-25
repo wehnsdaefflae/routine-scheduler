@@ -138,7 +138,7 @@ def revise_refusal(server, rec: dict, runner=None) -> tuple[str, str]:
 def with_revise_state(server, rec: dict, runner=None) -> dict:
     """A `recipe-revision` row plus `run_state` and `revise_blocked`, for the card to read.
 
-    Attached per REQUEST rather than inside `decisions_read.open_proposals`, which is memoized
+    Attached per REQUEST rather than inside `decisions/catalog.open_proposals`, which is memoized
     on the queue directory: that directory does not move when a RUN finishes, so a state folded
     into the memo would pin "running" until something wrote to the queue — the same defect
     pointing the other way. Other kinds are returned untouched; only this card asks.

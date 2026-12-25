@@ -1,4 +1,4 @@
-"""What does ONE run of this routine cost — and can that figure be trusted? (D163)"""
+"""What does ONE run of this routine cost — and can that figure be trusted?"""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 from rsched.measures.regression import REGRESSION_WINDOW
-from rsched.readmodels.costs.cost_profile import UNDERSTATEMENT_SLACK, cost_profile
+from rsched.readmodels.costs.accounting import UNDERSTATEMENT_SLACK
+from rsched.readmodels.costs.per_run import cost_profile
 
 CHEAP = 1_000_000
 DEAR = 20_000_000          # 20× CHEAP: clears BALLOON_RATIO and VOLUME_FLOOR together
@@ -195,3 +196,14 @@ def test_a_wholly_sound_history_names_no_mixed_side(tmp_path):
     profile = cost_profile(_home(tmp_path, _series([CHEAP] * 10)), SLUG)
     assert profile["mixed_accounting"] == []
     assert profile["recent"]["trustworthy"] is True
+
+
+def test_a_malformed_turn_count_is_no_reading_either(tmp_path):
+    """The rule the volume follows, for the other number a row carries: one bad row must not
+    take the whole profile down.
+    """
+    legs = _series([10, 20])
+    legs[0]["turns"] = "many"
+    profile = cost_profile(_home(tmp_path, legs), SLUG)
+    assert profile["recent"]["runs_detail"][0]["turns"] == 0
+    assert profile["typical"]["measured"] == 2

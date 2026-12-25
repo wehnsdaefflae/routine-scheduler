@@ -80,7 +80,7 @@ function settled(qid, text) {
  * Read from the shared store, the console's one reader of /api/questions, and reconciled the
  * way `transcript.reconcileQuestions` already does it for inline forms — but on a POSITIVE
  * fact only: a row the server reports `answered`. An answered-and-not-yet-consumed ask is
- * still OPEN and carries `answer` (the single derivation, `web/decisions_read._mark_answered`),
+ * still OPEN and carries `answer` (the single derivation, `readmodels/decisions/catalog._mark_answered`),
  * so the full receipt renders, revise button included. That is the reload case.
  *
  * ABSENCE from the open list is deliberately NOT read as "dealt with", though a consumed ask

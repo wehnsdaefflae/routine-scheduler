@@ -1,5 +1,5 @@
 """A stored `config_patch` the apply would refuse is SAID on the card, never offered as a button
-(`web/decision_pickup.patches_unfit`, `settings/config_bridge.standing_problem`)."""
+(`readmodels/decisions/prospects`, `settings/config_bridge.standing_problem`)."""
 
 from types import SimpleNamespace
 
@@ -7,12 +7,12 @@ import pytest
 
 from rsched.core.paths import atomic_write_json
 from rsched.messages import patchreceipt
-from rsched.readmodels.decisions import decision_pickup, decisions_window
+from rsched.readmodels.decisions import prospects, window
 from rsched.settings.config_bridge import standing_problem
 from rsched.settings.config_values import machine_value, model_value
 from servers import authed_client, make_test_server
 
-UNFIT = decision_pickup.PATCH_UNFIT
+UNFIT = prospects.PATCH_UNFIT
 CATALOG = SimpleNamespace(models={}, decision_models={}, machines={"box": object()})
 
 
@@ -94,6 +94,6 @@ def test_a_settled_row_keeps_its_target_gone_stamp(client):
     c, tmp = client
     _answered(tmp, "q-dead", {"budgets": {"max_turns": 90}}, config_target="deleted-routine")
     row = _rows(c)["q-dead"]
-    assert row[decision_pickup.TARGET_GONE] is True
+    assert row[prospects.TARGET_GONE] is True
     assert UNFIT not in row, "a gone target is its own reason"
-    assert {decision_pickup.TARGET_GONE, UNFIT} <= decisions_window.SETTLED_FIELDS
+    assert {prospects.TARGET_GONE, UNFIT} <= window.SETTLED_FIELDS

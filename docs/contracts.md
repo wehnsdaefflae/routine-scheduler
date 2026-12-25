@@ -1049,7 +1049,7 @@ by a test, by the engine, or by a past incident.
   both starved the daemon before they were; a new read model joins them before it is fetched
   on an event. Memoizing the compute does not bound the BYTES: `/api/questions` sent every
   settled decision in the fleet (~1.1 MB) to a badge that counts open ones, so history is now a
-  window a reader asks for (`?settled=<n>`, `readmodels/decisions/decisions_window.py`, F810) — none by default,
+  window a reader asks for (`?settled=<n>`, `readmodels/decisions/window.py`, F810) — none by default,
   except a settled row whose patch nobody has ruled on, which is sent at any age: the window
   cut such rows out of the Unapplied band and the badge while nothing had been decided on them.
   A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/watches/util_stats_watch.py`),
@@ -1105,7 +1105,7 @@ by a test, by the engine, or by a past incident.
   computed over only the fires it managed to read reads exactly like a complete measurement.
   See docs/run-analytics.md.
 - **What ONE RUN of a routine costs is its own reading — and it says whether it can be trusted.**
-  `readmodels/costs/cost_profile.py` (D163's second half) is the per-RUN fold the other three never
+  `readmodels/costs/per_run.py` (D163's second half) is the per-RUN fold the other three never
   gave: `monthly_spend` averages 30 runs into a calendar cell, `recent_trend` reduces two
   windows to a boolean. It adds NO cost vocabulary — same `usage_runs` fold, same `volume`, same
   window pair, and `trend` is `recent_trend` passed through VERBATIM so the profile and the
@@ -1247,7 +1247,7 @@ by a test, by the engine, or by a past incident.
   (`static/components/decision-lifecycle.js`), never an inference from the answer text, for the
   same reason the applied signal is the control's to declare. It writes no config, touches no
   answer text, re-opens nothing, corrects both copies as the apply route does, and is projected
-  with the settled receipt (`decisions_window.SETTLED_FIELDS`) — cut there, a cleared band
+  with the settled receipt (`decisions/window.SETTLED_FIELDS`) — cut there, a cleared band
   returns on the next read of the page. `DISMISSED` outranks the unapplied digest line rather
   than riding beside it: that line ends by naming the apply button as still available, which is
   the one promise a refused patch may not make to a run.
@@ -1260,7 +1260,7 @@ by a test, by the engine, or by a past incident.
   why). That needs the LIVE question to be self-describing: `protocol.handle_ask` publishes
   `config_bridge.live_fields` (patch, resolved target, home) into status.json, because
   everything shown while a run blocks is built from that copy — the panels through the state
-  stream, and the Decisions page's own live row, which `web/decisions_read` builds from
+  stream, and the Decisions page's own live row, which `readmodels/decisions/catalog` builds from
   `active.question` and not from the durable record. A field added to the record alone reaches
   no waiting operator at all.
   A flag that is only ever `false` is worse than silence — a run was told "Ok" to its own

@@ -73,7 +73,7 @@ operator-only line under that output — outcome, preview characters before and 
 estimated saving, elapsed time, and the reason behind a fallback. The model never sees it.
 
 **What the feature buys ONE ROUTINE over time**: the Stats tab's *Output compression by routine*
-table (`/api/stats` → `compression`, built by `rsched/readmodels/costs/compression_stats.py`). Each run
+table (`/api/stats` → `compression`, built by `rsched/readmodels/costs/compression.py`). Each run
 tallies its own outcomes (`RunContext.compression_stats`, ticked at the single compression seam)
 into its durable workflow-usage record, so the roll-up outlives run retention exactly as per-util
 stats and monthly spend do. The columns are `candidates` (successful command outputs the engine let

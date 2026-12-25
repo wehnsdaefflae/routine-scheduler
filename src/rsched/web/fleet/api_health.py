@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query, Request
 
 from rsched.health.reads import DEFAULT_LIMIT, MAX_LIMIT, blocked_fleet, recent_events
 from rsched.health.stream import DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS
-from rsched.readmodels.costs import cost_regressions
+from rsched.readmodels.costs import regressions
 from rsched.readmodels.health.operator_blocks import annotate
 from rsched.readmodels.health.wrong_turns import fold as fold_wrong_turns
 from rsched.readmodels.operator_conditions import checker
@@ -96,13 +96,13 @@ def wrong_turns(request: Request,
 @router.get("/health/cost-regressions")
 def cost_regressions_read(
         request: Request,
-        days: Annotated[int, Query(ge=1, le=cost_regressions.MAX_WINDOW_DAYS)] = (
-            cost_regressions.DEFAULT_WINDOW_DAYS),
+        days: Annotated[int, Query(ge=1, le=regressions.MAX_WINDOW_DAYS)] = (
+            regressions.DEFAULT_WINDOW_DAYS),
 ) -> dict:
     """The latest `cost_trend_degraded` finding per subject in the last `days`
-    (`readmodels/cost_regressions`), for the Stats page's Cost regressions panel: `rows` newest
+    (`readmodels/costs/regressions`), for the Stats page's Cost regressions panel: `rows` newest
     first, each with its attribution (`scope`, the fleet numbers, the detail) and the `slug`
     whose development view holds the per-run cost profile. Not blocked work — a regression is
     how the fleet is changing, which is why it is not on `/health/blocked`.
     """
-    return cost_regressions.regressions(request.app.state.server, days=days)
+    return regressions.regressions(request.app.state.server, days=days)

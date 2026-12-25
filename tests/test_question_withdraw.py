@@ -5,7 +5,7 @@ import pytest
 
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.messages import questions, withdraw
-from rsched.readmodels.decisions import decisions_window
+from rsched.readmodels.decisions import window
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 
@@ -160,9 +160,9 @@ def test_a_withdrawn_card_reads_as_history_on_the_page(client):
     assert row["retracted"]["reason"] == "the exporter was already fixed"
     # the wire cuts a settled row to SETTLED_FIELDS, so the three keys have to be declared
     # there or the history card is a decision with no account of what became of it
-    assert set(row) <= decisions_window.SETTLED_FIELDS
+    assert set(row) <= window.SETTLED_FIELDS
     for key in (withdraw.WITHDRAWN, withdraw.RETRACTED, withdraw.SUPERSEDED_BY):
-        assert key in decisions_window.SETTLED_FIELDS
+        assert key in window.SETTLED_FIELDS
 
 
 def test_a_withdrawn_card_is_never_re_queued_by_a_revision(client):

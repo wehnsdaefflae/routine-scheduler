@@ -265,7 +265,7 @@ function patchControls(q) {
   return [row];
 }
 
-/** WHO reads the answer and when (`web/decision_pickup`) — or that nobody will, loudly. */
+/** WHO reads the answer and when (`readmodels/decisions/prospects`) — or that nobody will, loudly. */
 export function pickupChip(q) {
   const p = !q.settled && q.pickup;
   if (!p) return null;

@@ -21,7 +21,7 @@ from rsched.measures.changes import contracts, effects
 from rsched.measures.changes.model_fit import model_fit
 from rsched.measures.outcome_series import DEFAULT_WEEKS, review
 from rsched.measures.run_health import recipe_regression
-from rsched.readmodels.costs.cost_profile import cost_profile
+from rsched.readmodels.costs.per_run import cost_profile
 
 router = APIRouter(tags=["changes"])
 
@@ -96,7 +96,7 @@ def routine_outcome(request: Request, slug: str, weeks: int = DEFAULT_WEEKS) -> 
 
 @router.get("/changes/{slug}/cost")
 def routine_cost(request: Request, slug: str) -> dict:
-    """What ONE run of the routine costs (readmodels/costs/cost_profile.py, D163): `typical` over
+    """What ONE run of the routine costs (readmodels/costs/per_run.py, D163): `typical` over
     every run — the figure a budget is set in — the `baseline`/`recent` window pair behind the
     flag with their `runs_detail`, and `trend` as `recent_trend` returned it.
 

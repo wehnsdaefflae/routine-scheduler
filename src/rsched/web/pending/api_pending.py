@@ -99,7 +99,7 @@ def list_pending(request: Request) -> list[dict]:
     the click exactly where the server raises 409 rather than keeping a terminal-state list of
     its own.
     """
-    from rsched.readmodels.decisions.decisions_read import open_proposals
+    from rsched.readmodels.decisions.catalog import open_proposals
 
     server = request.app.state.server
     runner = request.app.state.runner

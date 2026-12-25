@@ -1,4 +1,4 @@
-"""Per-routine output-compression roll-up (rsched.readmodels.costs.compression_stats): the
+"""Per-routine output-compression roll-up (rsched.readmodels.costs.compression): the
 stream is the source, records without the tally are OUTSIDE the window (never a zero) and
 children count as themselves.
 """
@@ -7,7 +7,7 @@ children count as themselves.
 import yaml
 
 from helpers import stats_server, write_usage_stream
-from rsched.readmodels.costs.compression_stats import compression_stats
+from rsched.readmodels.costs.compression import compression_stats
 
 
 def _routine(server, slug):

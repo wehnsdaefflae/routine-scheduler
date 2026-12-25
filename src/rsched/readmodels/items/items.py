@@ -86,7 +86,7 @@ def source_paths(routine_dir: Path, routines_home: Path) -> list[Path]:
     # The audit INBOX rides along because a queued `[AUDIT decision · …] selected: …` message
     # carries what the user chose (`queued_answer_words`): without it his answer would not
     # invalidate this memo, and the index would keep serving the decision as unresolved until
-    # some other source changed. `decisions_read._audit_decisions` fingerprints the same dir
+    # some other source changed. `decisions/ledger.audit_decisions` fingerprints the same dir
     # for the same reason.
     # THE HOOK STREAM is what two of these reads actually open now, and it is the one this
     # memo would otherwise miss: `read_reports` has answered from the stream since D152 step 9

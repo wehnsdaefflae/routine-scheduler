@@ -20,7 +20,7 @@ inbox's `answer-*` file. A route here that took an answer would be the second wr
 Its own module rather than more of `api_questions.py`, which is at its size ceiling: the same
 house rule `api_question_decline.py` and `api_patch_applied.py` follow.
 
-THE RECORD IT NEEDS is the one every other decision surface reads — `decisions_read.find_
+THE RECORD IT NEEDS is the one every other decision surface reads — `decisions/catalog.find_
 question`, the catalog of all three homes — so a qid that resolves on the Decisions page resolves
 here, and one that does not is a 404 here as well.
 """
@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from rsched.readmodels.decisions.decisions_read import find_question
+from rsched.readmodels.decisions.catalog import find_question
 
 from . import a2ui_decision
 

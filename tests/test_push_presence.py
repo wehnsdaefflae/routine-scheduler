@@ -23,7 +23,7 @@ def _server(tmp_path) -> ServerConfig:
 
 def _answer(routine_dir: Path, qid: str) -> None:
     """Settle a decision the way the console does — an `inbox/answer-<qid>.json` file IS the
-    durable answered marker (`decisions_read`'s own principle: question state is derived,
+    durable answered marker (`decisions/catalog`'s own principle: question state is derived,
     never stored twice).
     """
     (routine_dir / "inbox").mkdir(parents=True, exist_ok=True)

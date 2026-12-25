@@ -1,10 +1,10 @@
-"""`GET /api/questions` is BOUNDED (F810, `readmodels/decisions/decisions_window.py`)."""
+"""`GET /api/questions` is BOUNDED (F810, `readmodels/decisions/window.py`)."""
 
 import pytest
 
 from rsched.core.paths import atomic_write_json
 from rsched.messages import answerfile, patchreceipt
-from rsched.readmodels.decisions import decisions_window
+from rsched.readmodels.decisions import window
 from servers import authed_client, make_test_server
 
 
@@ -77,7 +77,7 @@ def test_a_settled_row_carries_only_what_its_receipt_reads(client):
     c, tmp = client
     _archived(tmp, "alpha", "q-s", "2026-10-01T08:00:00+02:00")
     row = _get(c, settled=5)["items"][0]
-    assert set(row) <= decisions_window.SETTLED_FIELDS
+    assert set(row) <= window.SETTLED_FIELDS
     for gone in ("options", "default", "batch", "class", "request", "answered_ts"):
         assert gone not in row, gone
     assert row["question"] == "Settled q-s?" and row["answer"] == "a"
@@ -118,7 +118,7 @@ def test_routine_narrows_every_row_to_its_own(client):
 
 def test_the_window_is_bounded(client):
     c, _tmp = client
-    over = decisions_window.SETTLED_MAX + 1
+    over = window.SETTLED_MAX + 1
     assert c.get("/api/questions", params={"settled": over}).status_code == 422
     assert c.get("/api/questions", params={"settled": -1}).status_code == 422
 
@@ -127,7 +127,7 @@ def test_a_proposal_for_a_deleted_routine_says_its_target_is_gone(client):
     """A `config_target` is resolved when the question is ASKED, and a DELETION since leaves
     the card offering `approve & apply` over a PATCH that can only 404 — one such card was
     clicked 17 times in ten hours. The row now carries the fact, so the band renders read-only
-    instead of a control that cannot work (`web/decision_pickup.TARGET_GONE`).
+    instead of a control that cannot work (`readmodels/decisions/prospects.TARGET_GONE`).
     """
     c, tmp = client
     _pending(tmp, "alpha", "q-live", config_patch={"budgets": {"max_turns": 90}},

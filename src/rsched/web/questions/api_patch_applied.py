@@ -32,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.messages import answerfile, patchreceipt
-from rsched.readmodels.decisions.decisions_read import find_question
+from rsched.readmodels.decisions.catalog import find_question
 
 from .api_questions import _announce_answer, _answered_record_dir
 

@@ -152,7 +152,7 @@ as structured fields). A payload nobody opens is a reading nobody has — the ni
 the health stream, so that is where a regression this size has to appear.
 
 And a person reads it on the Stats page's **Cost regressions** panel (operator decision #9,
-2026-11-21): `readmodels/costs/cost_regressions.py` behind `GET /api/health/cost-regressions?days=<n>`
+2026-11-21): `readmodels/costs/regressions.py` behind `GET /api/health/cost-regressions?days=<n>`
 (default 30) folds the stream to the NEWEST finding per subject — a routine, or the empty subject
 a `host` verdict carries, shown as "the host" with the routine it was detected on — and serves its
 attribution (`scope`, how many comparable routines degraded, the detail that leads with the
@@ -169,7 +169,7 @@ cost**. Nothing did — `stats.monthly_spend` rolls spend up per calendar MONTH 
 daily routine averaged into one cell) and `stats.aggregate` slices the fleet. So the routine
 page could report a routine had ballooned without ever reporting its per-run cost.
 
-`readmodels/cost_profile.cost_profile(routines_home, slug)` is that reading, and it is a
+`readmodels/costs/per_run.cost_profile(routines_home, slug)` is that reading, and it is a
 READER ONLY — it introduces no cost quantity of its own. The runs are `usage_stream.usage_runs`
 (legs folded once), the incarnation filter is `incarnations.live_runs`, the quantity is
 `volume` and `notional_cost` exactly as `usage_stream.spend` defines them, and the verdict under
@@ -191,7 +191,8 @@ reads as a cost improvement nobody made. Detection is therefore ARITHMETIC, not 
 release date (which would be wrong on every other instance and unfalsifiable here): a parent's
 usage folds its children in and a child reports under `<parent>#sub<n>` at depth > 0, so a
 depth-0 run reporting LESS volume than its own child rows sum to is understated whatever wrote
-it (`UNDERSTATEMENT_SLACK` = 2% keeps rounding out of it; the measured R3112 case was 40%).
+it (`readmodels/costs/accounting.py`; `UNDERSTATEMENT_SLACK` = 2% keeps rounding out of it; the
+measured R3112 case was 40%).
 `integrity` counts those runs and says so in prose; `mixed_accounting` names the side —
 `["baseline"]`, `["recent"]`, or both — whose rows are contaminated. **A consumer that renders
 these medians without reading `mixed_accounting` is rendering a mixture as one quantity.**
@@ -629,7 +630,7 @@ actually doing, per routine. Compression is engine behaviour rather than a setti
 with no row is one with no counted run since the tally began, and a row with no applications is
 one whose outputs never qualified. Each run tallies its own compression outcomes
 (`RunContext.compression_stats`) into its workflow-usage record;
-`rsched/readmodels/costs/compression_stats.py` rolls the records up per routine, and `since` names the
+`rsched/readmodels/costs/compression.py` rolls the records up per routine, and `since` names the
 oldest counted record so the table never implies a longer history than it has.
 
 The reading is three columns wide: `applied ÷ attempts` is the hit rate, `~tokens saved` is the

@@ -27,7 +27,7 @@ import { TERMINAL } from "/static/states.js";
  *
  *  DERIVED, never declared: the question record carries no "I am a proposal" field and R2425
  *  settled that it must not grow one. The signal is the ASKING RUN's liveness, which
- *  /api/questions already carries: readmodels/decisions/decisions_read.py links a deferred record to the run
+ *  /api/questions already carries: readmodels/decisions/catalog.py links a deferred record to the run
  *  whose ts equals its `asked` and copies that run's `run_state` onto the row. A routine's
  *  deferred ask whose filing run has ENDED — or whose run dir is gone, so there is no
  *  `run_state` at all — has nobody waiting on it right now. It is the same derivation the
@@ -104,7 +104,7 @@ export const proofState = (q) => {
 export const unproven = (q) => Boolean(q.answered)
   && ["open", "in_progress", "negative"].includes(proofState(q));
 
-/** Answered, and NO run will ever read the answer (`web/decision_pickup`, 2026-11-09): its
+/** Answered, and NO run will ever read the answer (`readmodels/decisions/prospects`, 2026-11-09): its
  *  conversation finished during the turn it was filed in, or its routine is off or has no
  *  clock. It waits on the operator again — deliver it to a run, or settle it without one. */
 export const undelivered = (q) => Boolean(q.answered) && !q.settled

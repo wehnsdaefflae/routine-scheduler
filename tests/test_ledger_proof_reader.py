@@ -1,4 +1,4 @@
-"""A ledger decision's per-option PROOF reaches the Decisions page (R3417)."""
+"""A ledger decision's per-option PROOF reaches the Decisions page."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 from helpers import seed_report
 from rsched.messages import proofs
-from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh, _ledger_proof
+from rsched.readmodels.decisions.ledger import _read_decisions, _valid_proof
 
 OPTIONS = ["build the reader", "leave as-is"]
 
@@ -14,7 +14,7 @@ OPTIONS = ["build the reader", "leave as-is"]
 def _proof(state: str = proofs.OPEN) -> dict:
     """A well-formed two-option proof map, in the shape self-audit files."""
     return {
-        "build the reader": {"predicate": "file_contains", "reads": "readmodels/decisions/decisions_read.py",
+        "build the reader": {"predicate": "file_contains", "reads": "readmodels/decisions/catalog.py",
                              "category": "routine_act", "state": state},
         "leave as-is": {"predicate": "never", "reads": "nothing",
                         "category": "routine_act", "state": proofs.DECLINED},
@@ -28,7 +28,7 @@ def _report(rdir, decision: dict) -> None:
 
 def _row(rdir, decision: dict) -> dict:
     _report(rdir, decision)
-    rows = _audit_decisions_fresh(rdir)
+    rows = _read_decisions(rdir)
     assert len(rows) == 1, rows
     return rows[0]
 
@@ -68,8 +68,8 @@ def test_a_positive_proof_clears_the_row(tmp_path):
 
 
 def test_a_row_without_a_proof_is_untouched(tmp_path):
-    """Every one of the instance's 157 legacy decision rows is in this state, and `unproven` is
-    False without a proof — which is what stops this reader re-opening settled history (F659).
+    """Older decision rows carry no proof, and `unproven` is False without one — which is what
+    keeps this reader from re-opening settled history.
     """
     row = _row(tmp_path, {"id": "D901", "title": "Older", "status": "open", "options": OPTIONS})
     assert "proof" not in row
@@ -88,16 +88,14 @@ def test_a_malformed_proof_is_dropped_rather_than_served(tmp_path):
                                                    "category": "routine_act"}},
         {},
     ):
-        assert _ledger_proof({"proof": broken}, OPTIONS) == {}, broken
+        assert _valid_proof({"proof": broken}, OPTIONS) == {}, broken
         row = _row(tmp_path, {"id": "D902", "title": "Broken", "status": "open",
                               "options": OPTIONS, "proof": broken})
         assert "proof" not in row, broken
 
 
 def test_an_in_progress_row_with_a_proof_is_shown_and_reads_as_unproven(tmp_path):
-    """The second half, and the one D220's closure named: `in_progress` stops HIDING a row that
-    carries a proof.
-    """
+    """`in_progress` does not HIDE a row that carries a proof: the page can check it."""
     row = _row(tmp_path, {"id": "D903", "title": "Reroute it?", "status": "in_progress",
                           "options": OPTIONS, "proof": _proof(proofs.IN_PROGRESS),
                           "resolution": "build the reader"})
@@ -107,14 +105,12 @@ def test_an_in_progress_row_with_a_proof_is_shown_and_reads_as_unproven(tmp_path
 
 
 def test_an_in_progress_row_without_a_proof_stays_hidden(tmp_path):
-    """The F659 guard, and the reason `in_progress` cannot simply leave `_DECIDED_STATUSES`:
-    156 decided rows on this instance carry no proof, and un-hiding them would re-present
-    already-addressed decisions as answerable cards (six did, on 2026-10-10, and one came back
-    answered the OPPOSITE way).
+    """Why `in_progress` cannot simply leave `_DECIDED_STATUSES`: a decided row without a proof
+    would come back as an answerable card, and could be answered the OPPOSITE way.
     """
     _report(tmp_path, {"id": "D904", "title": "Older work", "status": "in_progress",
                        "options": OPTIONS, "resolution": "build the reader"})
-    assert _audit_decisions_fresh(tmp_path) == []
+    assert _read_decisions(tmp_path) == []
 
 
 def test_a_proof_does_not_un_hide_the_other_decided_statuses(tmp_path):
@@ -126,7 +122,7 @@ def test_a_proof_does_not_un_hide_the_other_decided_statuses(tmp_path):
         _report(tmp_path, {"id": "D905", "title": "Disposed", "status": status,
                            "options": OPTIONS, "proof": _proof(proofs.IN_PROGRESS),
                            "resolution": "build the reader"})
-        assert _audit_decisions_fresh(tmp_path) == [], status
+        assert _read_decisions(tmp_path) == [], status
 
 
 def test_the_reader_validates_through_the_engines_own_module(tmp_path):
@@ -137,4 +133,4 @@ def test_the_reader_validates_through_the_engines_own_module(tmp_path):
     missing_one = {opt: {k: v for k, v in entry.items() if k != "reads"}
                    for opt, entry in _proof().items()}
     assert proofs.problems(missing_one, OPTIONS), "the module itself must reject this"
-    assert _ledger_proof({"proof": missing_one}, OPTIONS) == {}
+    assert _valid_proof({"proof": missing_one}, OPTIONS) == {}

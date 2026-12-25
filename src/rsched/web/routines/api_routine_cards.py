@@ -22,7 +22,7 @@ from rsched.config import schedule
 from rsched.endpoints.usage import TOKEN_KEYS
 from rsched.fleet import lanes
 from rsched.readmodels.attention import attention_for_runs
-from rsched.readmodels.decisions.decisions_read import _snooze_active
+from rsched.readmodels.decisions.catalog import snooze_active
 from rsched.readmodels.stats.stats import monthly_spend
 from rsched.readmodels.token_pace import pace
 from rsched.runs import registry
@@ -63,7 +63,7 @@ def _awaiting_questions(info: registry.RoutineInfo) -> list[dict]:
     """
     now = datetime.now(UTC)
     return [q for q in info.open_questions
-            if not q.get("answered") and not _snooze_active(q.get("snoozed_until"), now)]
+            if not q.get("answered") and not snooze_active(q.get("snoozed_until"), now)]
 
 
 def _schedule_fields(info: registry.RoutineInfo, lane: dict | None, *,

@@ -1,6 +1,7 @@
 """An UNDELIVERED answer's two exits — `deliver` and `settle` (2026-11-09).
 
-`web/decision_pickup` marks an answered decision `pickup: never` when no run will read it.
+`readmodels/decisions/prospects` marks an answered decision `pickup: never` when no run will
+read it.
 Both routes act on exactly that state and refuse anything else, naming what IS true:
 
 - `POST /questions/{qid}/deliver` — one run reads it now: a finished conversation is resumed in
@@ -22,8 +23,8 @@ from starlette.concurrency import run_in_threadpool
 
 from rsched.config import load_routine
 from rsched.messages import answerfile, questions
-from rsched.readmodels.decisions.decision_pickup import annotate
-from rsched.readmodels.decisions.decisions_read import _record_dir, find_question
+from rsched.readmodels.decisions.catalog import find_question, record_dir
+from rsched.readmodels.decisions.prospects import annotate
 from rsched.runs import registry
 
 router = APIRouter(tags=["questions"])
@@ -35,7 +36,7 @@ def _undelivered(request: Request, qid: str) -> tuple[dict, Path]:
     match = find_question(state.server, qid)
     if match is None:
         raise HTTPException(404, f"no open decision {qid}")
-    routine_dir = _record_dir(state.server, match)
+    routine_dir = record_dir(state.server, match)
     if not answerfile.path(routine_dir, qid).is_file():
         raise HTTPException(409, f"{qid} is not answered yet — answer it first")
     pick = annotate(state, [{**match, "answered": True}])[0].get("pickup") or {}

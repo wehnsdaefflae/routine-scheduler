@@ -8,7 +8,7 @@ and did not want it could type prose, snooze in circles, or leave it open.
 
 The decline writes the ORDINARY answer payload (`inbox/answer-<qid>.json`, built by
 `rsched/messages/decline.py`), so three things follow for free and nothing new consumes anything:
-the item leaves the open set exactly as an answer does (`decisions_read._mark_answered`),
+the item leaves the open set exactly as an answer does (`decisions/catalog._mark_answered`),
 `messages.questions.collect_deferred_answers` drains it unchanged, and the archived
 receipt the Decisions page reads afterwards is the same file. What the decline adds is the
 VALUE `decision: "declined"` — carried onto the answer pair, so the asking routine matches a
@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from rsched.messages import answerfile, decline, patchreceipt
-from rsched.readmodels.decisions.decisions_read import _record_dir
+from rsched.readmodels.decisions.catalog import record_dir
 
 from .api_questions import (
     Answer,
@@ -82,7 +82,7 @@ def _file_decline(request: Request, qid: str, body: Decline) -> tuple[dict, obje
         raise HTTPException(400, "this question is an access request — decline it with the "
                                  "typed decision `deny_now` or `deny_forever`, which is what "
                                  "the engine reads to deny the grant")
-    routine_dir = _record_dir(server, match)
+    routine_dir = record_dir(server, match)
     if answerfile.path(routine_dir, qid).exists():
         raise HTTPException(409, "an answer for this question is already queued")
     payload = decline.payload(qid, body.reason)

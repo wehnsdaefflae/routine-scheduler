@@ -69,7 +69,7 @@ def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path)
     rows the operator is ASKED about, so they must be the rows the index lists — reading them
     off a file a routine rewrites whole is how he comes to be asked a decision no surface shows.
     """
-    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.ledger import _read_decisions
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
@@ -78,7 +78,7 @@ def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path)
                                         "options": ["A", "B"]}]))
     assert not (rd / "audit" / "report.json").exists()
     memo.reset()
-    assert [d["qid"] for d in _audit_decisions_fresh(rd)] == ["audit:D7"]
+    assert [d["qid"] for d in _read_decisions(rd)] == ["audit:D7"]
 
 
 def test_a_row_that_left_the_report_reaches_neither_new_reader(tmp_path):
@@ -87,7 +87,7 @@ def test_a_row_that_left_the_report_reaches_neither_new_reader(tmp_path):
     carried, so a reader that ignored the `left` stamp would offer the operator decision cards
     self-audit retired months ago — the opposite failure to the one the cutover fixes.
     """
-    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.ledger import _read_decisions
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
@@ -98,14 +98,14 @@ def test_a_row_that_left_the_report_reaches_neither_new_reader(tmp_path):
     records.observe(home, _report([], both))
     records.observe(home, _report([], both[:1]))   # the next report omits D8
     memo.reset()
-    assert [d["qid"] for d in _audit_decisions_fresh(rd)] == ["audit:D7"]
+    assert [d["qid"] for d in _read_decisions(rd)] == ["audit:D7"]
 
 
 def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeypatch):
     """The cutover's own pin. A reading that still opened the file would keep working for as
     long as the file agreed with the stream, which is exactly how this divergence went unseen.
     """
-    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.ledger import _read_decisions
     from rsched.readmodels.items import orphans
 
     home, rd = _home(tmp_path)
@@ -131,7 +131,7 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
 
     monkeypatch.setattr(Path, "read_text", spy)
     memo.reset()
-    assert [d["qid"] for d in _audit_decisions_fresh(rd)] == ["audit:D7"]
+    assert [d["qid"] for d in _read_decisions(rd)] == ["audit:D7"]
     assert orphans.load(rd) == []        # F99 is the FILE's row, so no orphan is banner-ed
     assert not [p for p in opened if p.endswith("audit/report.json")], opened
 

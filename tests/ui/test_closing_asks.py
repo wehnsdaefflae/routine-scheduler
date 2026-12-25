@@ -100,7 +100,7 @@ def test_what_you_answered_stays_on_the_banner_with_a_way_to_change_it(ui, ui_pa
     said and offers the same affordance where you are already reading.
     """
     # On the harness's ONE real routine (`uir`): the record behind the banner payload has to be
-    # FINDABLE, and `decisions_read.find_question` walks only dirs carrying a routine.yaml —
+    # FINDABLE, and `decisions/catalog.find_question` walks only dirs carrying a routine.yaml —
     # the other tests here need no record, so they can use a bare seeded slug.
     ui.seed_question("uir", "q-20261101-154000-3", "which shape?", options=["left"])
     _finished_run_with(ui, "uir", "20261101-154000", {"closing_asks": [
@@ -156,7 +156,7 @@ def test_revising_on_the_banner_posts_the_new_text_to_the_revise_route(ui, ui_pa
 
 def _answered(ui, slug: str, qid: str, text: str):
     """The inbox answer file the engine writes when the operator answers, which is what
-    `decisions_read._mark_answered` derives `answered` + `answer` from while the pending record
+    `decisions/catalog._mark_answered` derives `answered` + `answer` from while the pending record
     still waits for the next run to consume it.
     """
     inbox = ui.routines / slug / "inbox"

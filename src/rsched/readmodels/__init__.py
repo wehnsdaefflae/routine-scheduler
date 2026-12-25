@@ -34,8 +34,8 @@ one way two moments are compared — never as text), `usage_stream`
 (the ONE parser of workflow-usage.jsonl, and its one fold from legs to runs) and
 `health.stream` (the ONE parser of health-events.jsonl; `health.reads` is the fold behind
 `/api/health/blocked`).
-`web/decisions_read` (the open-decisions list behind `/api/questions`) follows the same
-discipline from the web package.
+`decisions/catalog` (the open-decisions list behind `/api/questions`) follows the same
+discipline.
 
 The change family is the clearest case of the writer/reader split this package is about:
 `measures/changes/contracts` SCORES the `expect` contracts a change declared, and the WRITER of

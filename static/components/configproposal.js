@@ -86,7 +86,7 @@ function surfaceOf(q) {
   // The engine resolved and validated the target at ask time (engine/asks/protocol.py) against the
   // ROUTINES home whoever asked, so a named target is a routine that existed THEN — and a
   // DELETION since is what breaks that invariant. The server says so (`config_target_gone`,
-  // web/decision_pickup); here it takes the same read-only shape a homeless proposal takes,
+  // readmodels/decisions/prospects); here it takes the same read-only shape a homeless proposal takes,
   // because a button whose PATCH can only 404 is worse than no button: it reads as an apply
   // that keeps failing, and one such card was clicked 17 times.
   if (q.config_target_gone) {
@@ -97,7 +97,7 @@ function surfaceOf(q) {
                     + "change belongs to whatever replaced it, if anything did:" };
   }
   // The server re-asks the filing check of the STORED body (`config_patch_unfit`,
-  // web/decision_pickup): a record filed before a check existed, or a vocabulary that moved
+  // readmodels/decisions/prospects): a record filed before a check existed, or a vocabulary that moved
   // since, would PATCH into a 4xx on every click. Read-only with the reason, like a gone target.
   if (q.config_patch_unfit) {
     return { url: "", noun: "routine", target: q.config_target || q.routine, elsewhere: false,

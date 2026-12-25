@@ -1,4 +1,6 @@
-"""F1049's convoy: a LIVE run rewrites its own status.json every turn, and most of this read model's sources are those files — so under a plain stat fingerprint the most-fetched read model in the console was invalid on nearly every request while anything ran, and the single-flight queue turned N concurrent readers into N serial recomputes of about a second and a half each (sixteen readers: a tenth of a second quiet against twenty-three seconds with one source churning). These pin the fix in both directions: a turn's bookkeeping must not invalidate, and everything that can change the ANSWER still must."""
+"""A LIVE run rewrites its status.json every turn, and most of the Decisions read model's sources
+are those files. A turn's bookkeeping must not invalidate the list, or every reader queues for its
+own recompute while anything runs; everything that can change the ANSWER still must."""
 
 from __future__ import annotations
 
@@ -7,7 +9,7 @@ import threading
 
 from rsched.core import memo
 from rsched.core.paths import atomic_write_json
-from rsched.readmodels.decisions import decisions_read
+from rsched.readmodels.decisions import catalog, sources
 from run_builders import mk_run
 from servers import make_test_server
 
@@ -16,14 +18,14 @@ RUN = "20260708-110000"
 
 def _server(tmp_path):
     memo.reset()
-    decisions_read._STATUS_ANSWER.clear()
+    sources._STATUS_ANSWER.clear()
     return make_test_server(tmp_path, conversations_home=str(tmp_path / "conversations"),
                             background_home=str(tmp_path / "background"))
 
 
 def _projections(home) -> dict:
     """The projection table of ONE home — they are kept apart, so a bare length is a lie."""
-    return decisions_read._STATUS_ANSWER.get(str(home), {})
+    return sources._STATUS_ANSWER.get(str(home), {})
 
 
 class _Walks:
@@ -31,14 +33,14 @@ class _Walks:
 
     def __init__(self, monkeypatch):
         self.n = 0
-        fresh = decisions_read._all_questions_fresh
+        fresh = catalog._walk_home
 
         def counted(server, home_kind, home):
             if home_kind == "routine":
                 self.n += 1
             return fresh(server, home_kind, home)
 
-        monkeypatch.setattr(decisions_read, "_all_questions_fresh", counted)
+        monkeypatch.setattr(catalog, "_walk_home", counted)
         self._seen = 0
 
     def since(self) -> int:
@@ -61,12 +63,12 @@ def test_a_live_runs_turn_writes_cost_no_walk(tmp_path, make_routine, monkeypatc
     walks = _Walks(monkeypatch)
     _pending(d, "q1", asked=RUN)
     mk_run(d, RUN, "running", turn=1)
-    assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q1"]
+    assert [q["qid"] for q in catalog.open_decisions(server)] == ["q1"]
     assert walks.since() == 1
 
     for turn in range(2, 12):          # ten turns of an ordinary run
         mk_run(d, RUN, "running", turn=turn, usage={"in": turn * 100}, elapsed_s=turn * 7.0)
-        assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q1"]
+        assert [q["qid"] for q in catalog.open_decisions(server)] == ["q1"]
     assert walks.since() == 0, "a turn's bookkeeping re-walked the catalog"
 
 
@@ -79,16 +81,16 @@ def test_a_question_appearing_mid_run_still_misses(tmp_path, make_routine, monke
     server = _server(tmp_path)
     walks = _Walks(monkeypatch)
     mk_run(d, RUN, "running", turn=4)
-    assert decisions_read.open_decisions(server) == [] and walks.since() == 1
+    assert catalog.open_decisions(server) == [] and walks.since() == 1
 
     mk_run(d, RUN, "waiting_user", turn=5,
            question={"qid": "q-b", "question": "Block?", "options": []})
-    assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q-b"]
+    assert [q["qid"] for q in catalog.open_decisions(server)] == ["q-b"]
     assert walks.since() == 1, "a blocking question appearing did not invalidate"
 
     # and answered away again, on the same file
     mk_run(d, RUN, "finished", turn=6)
-    assert decisions_read.open_decisions(server) == []
+    assert catalog.open_decisions(server) == []
     assert walks.since() == 1, "the question leaving did not invalidate"
 
 
@@ -104,12 +106,12 @@ def test_a_second_question_on_an_unchanged_state_still_misses(tmp_path, make_rou
     walks = _Walks(monkeypatch)
     mk_run(d, RUN, "waiting_user", turn=3,
            question={"qid": "q-one", "question": "First?", "options": []})
-    assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q-one"]
+    assert [q["qid"] for q in catalog.open_decisions(server)] == ["q-one"]
     walks.since()
 
     mk_run(d, RUN, "waiting_user", turn=4,
            question={"qid": "q-two", "question": "Second?", "options": []})
-    assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q-two"]
+    assert [q["qid"] for q in catalog.open_decisions(server)] == ["q-two"]
     assert walks.since() == 1, "a new question on an unchanged state was never seen"
 
 
@@ -123,25 +125,25 @@ def test_a_runs_state_still_reaches_a_deferred_records_link(tmp_path, make_routi
     walks = _Walks(monkeypatch)
     _pending(d, "q1", asked=RUN)
     mk_run(d, RUN, "running", turn=2)
-    assert decisions_read.open_decisions(server)[0]["run_state"] == "running"
+    assert catalog.open_decisions(server)[0]["run_state"] == "running"
     walks.since()
 
     mk_run(d, RUN, "finished", turn=9)
-    assert decisions_read.open_decisions(server)[0]["run_state"] == "finished"
+    assert catalog.open_decisions(server)[0]["run_state"] == "finished"
     assert walks.since() == 1
 
 
 def test_concurrent_readers_under_a_live_run_cost_one_walk(tmp_path, make_routine,
                                                            monkeypatch):
-    """The convoy itself. Sixteen readers arrive while a run writes its status as fast as it
-    can; before the fix each rejected the leader's result and recomputed in series.
+    """The convoy itself: sixteen readers arrive while a run writes its status as fast as it
+    can, and none of them walks the catalog.
     """
     d = make_routine(slug="apir")
     server = _server(tmp_path)
     walks = _Walks(monkeypatch)
     _pending(d, "q1", asked=RUN)
     mk_run(d, RUN, "running", turn=1)
-    decisions_read.open_decisions(server)      # prime
+    catalog.open_decisions(server)      # prime
     walks.since()
 
     stop = threading.Event()
@@ -159,7 +161,7 @@ def test_concurrent_readers_under_a_live_run_cost_one_walk(tmp_path, make_routin
         lock = threading.Lock()
 
         def read():
-            qs = decisions_read.open_decisions(server)
+            qs = catalog.open_decisions(server)
             with lock:
                 seen.append(len(qs))
 
@@ -185,20 +187,19 @@ def test_a_vanished_run_leaves_no_projection_behind(tmp_path, make_routine, monk
     _Walks(monkeypatch)
     for n in range(4):
         mk_run(d, f"2026070{n}-110000", "finished", turn=1)
-    decisions_read.open_decisions(server)
+    catalog.open_decisions(server)
     assert len(_projections(server.routines_home)) == 4
 
     shutil.rmtree(d / "runs" / "20260701-110000")
-    decisions_read.open_decisions(server)
+    catalog.open_decisions(server)
     assert len(_projections(server.routines_home)) == 3
     assert all("20260701-110000" not in k for k in _projections(server.routines_home))
 
 
 def test_each_home_prunes_only_its_own_projections(tmp_path, make_routine, monkeypatch):
-    """The homes are walked one after another off ONE table. Keyed in common, the second
-    home's pass read the first home's entries as vanished and deleted every one of them —
-    so each home re-read all of its status files on every request, which is the cost this
-    whole change exists to remove.
+    """The homes are walked one after another. With one table in common, each home's pass
+    would read the others' entries as vanished and delete them, so every request would re-read
+    every status file.
     """
     d = make_routine(slug="apir")
     server = _server(tmp_path)
@@ -209,7 +210,7 @@ def test_each_home_prunes_only_its_own_projections(tmp_path, make_routine, monke
     mk_run(d, RUN, "finished", turn=1)
     mk_run(conv, RUN, "finished", turn=1)
 
-    decisions_read.open_decisions(server)
+    catalog.open_decisions(server)
     assert len(_projections(server.routines_home)) == 1
     assert len(_projections(server.conversations_home)) == 1
 
@@ -223,8 +224,8 @@ def test_an_unreadable_status_file_is_not_a_crash(tmp_path, make_routine, monkey
     _Walks(monkeypatch)
     _pending(d, "q1", asked=RUN)
     run = mk_run(d, RUN, "running", turn=1)
-    decisions_read.open_decisions(server)
+    catalog.open_decisions(server)
 
     (run / "status.json").write_text("{not json", encoding="utf-8")
-    assert [q["qid"] for q in decisions_read.open_decisions(server)] == ["q1"]
-    assert decisions_read._status_answer(run / "status.json") == ()
+    assert [q["qid"] for q in catalog.open_decisions(server)] == ["q1"]
+    assert sources._status_answer(run / "status.json") == ()

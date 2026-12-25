@@ -1,11 +1,14 @@
-"""The between-runs prompt-cache gap read model (rsched.readmodels.costs.cache_gap) — F507/D163."""
+"""The between-runs prompt-cache gap read model (rsched.readmodels.costs.cache_gap)."""
 
 import json
+import shutil
 
 from helpers import stats_server
+from rsched.core import memo
+from rsched.readmodels.costs import cache_gap as cache_gap_module
 from rsched.readmodels.costs.cache_gap import cache_gap
+from rsched.runs.transcript import open_bytes
 
-# the rates this instance actually records for claude-proxy|claude-opus-5 on 2026-10-24:
 # in, out, cache_read, cache_write (USD per million tokens)
 RATES = [5.0, 25.0, 0.5, 6.25]
 
@@ -125,12 +128,9 @@ def test_first_metered_turn_is_found_past_leading_lines(tmp_path):
 
 
 def test_a_turn_one_pushed_far_down_the_head_is_still_counted(tmp_path):
-    """Measured on this instance 2026-10-26: over 676 retained runs whose first turn was
-    metered, 77 (11.4%) carry that row BEYOND transcript line 8 — pre-turn-1 `user_injection`,
-    `error` and `answer` records push it down, as far as line 34. A head window of 8 lines
-    dropped every one of them from the view: not as unknown, but as never having fired, and
-    biased exactly toward the routines with inbox traffic. The scan window has to clear the
-    real distribution with room to spare.
+    """Injections, errors and answers push the first metered turn down the transcript, most
+    of all for the routines with inbox traffic. A tight head window would drop those fires, so
+    the scan has to clear the real distribution with room to spare.
     """
     server = stats_server(tmp_path)
     _prices(server)
@@ -157,7 +157,7 @@ def test_an_undeterminable_fire_reads_as_undetermined_never_as_absent(tmp_path):
         "".join(json.dumps({"type": "user_injection", "payload": {}}) + "\n"
                 for _ in range(600)), encoding="utf-8")
     bare = server.routines_home / "noisy" / "runs" / "20261025-020000"
-    bare.mkdir(parents=True)          # a run dir with no transcript at all (1 such on 2026-10-26)
+    bare.mkdir(parents=True)          # a run dir with no transcript at all
 
     row = cache_gap(server)["by_routine"]["noisy"]
     assert (row["fires"], row["undetermined"]) == (2, 2)
@@ -167,10 +167,8 @@ def test_an_undeterminable_fire_reads_as_undetermined_never_as_absent(tmp_path):
 
 
 def test_a_turn_one_without_a_model_is_classified_and_left_unpriced(tmp_path):
-    """Six real runs on this instance (newsletter-digest/20260717-040002, token-lab x5) carry a
-    turn-1 row with `cache_write` and NO `model` — the field was added later. The cache state is
-    plainly readable from the token counts, so the fire is classified; the price is not, so it
-    is unpriced. Requiring a model dropped all six.
+    """A turn-1 row may carry `cache_write` and NO `model`. The cache state is plainly readable
+    from the token counts, so the fire is classified; the price is not, so it is unpriced.
     """
     server = stats_server(tmp_path)
     _prices(server)
@@ -186,6 +184,32 @@ def test_a_turn_one_without_a_model_is_classified_and_left_unpriced(tmp_path):
     assert (row["fires"], row["cold"], row["undetermined"]) == (1, 1, 0)
     assert row["cold_tokens"] == 19304
     assert (row["unpriced"], row["premium_usd"]) == (1, 0.0)
+
+
+def test_a_transcript_is_read_once_however_many_runs_are_retained(tmp_path, monkeypatch):
+    """More retained runs than the shared memo has room for: a second read opens no transcript,
+    leaves the other views' entries alone, and forgets the runs retention removed.
+    """
+    monkeypatch.setattr(memo, "_MAX_ENTRIES", 4)
+    server = stats_server(tmp_path)
+    _prices(server)
+    for n in range(8):
+        _fire(server, "alpha", f"2026102{n}-140002",
+              {"in": 2, "out": 10, "cache_write": 1000, "model": "proxy/m"})
+    opened = []
+    monkeypatch.setattr(cache_gap_module, "open_bytes",
+                        lambda path: opened.append(path) or open_bytes(path))
+    neighbour = tmp_path / "neighbour"
+    computed = []
+    for _ in range(2):
+        memo.memoized("neighbour", [neighbour], lambda: computed.append(1))
+        assert cache_gap(server)["totals"]["cold"] == 8
+    assert len(opened) == 8
+    assert len(computed) == 1
+
+    shutil.rmtree(server.routines_home / "alpha" / "runs" / "20261020-140002")
+    assert cache_gap(server)["totals"]["cold"] == 7
+    assert len(cache_gap_module._FIRST_USAGE[str(server.routines_home)]) == 7
 
 
 def test_stats_route_carries_the_cache_gap(api_client, make_routine):

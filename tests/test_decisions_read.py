@@ -2,8 +2,7 @@
 console (five surfaces, once per open tab, on every bus event), so a call over unchanged
 sources must cost no catalog walk — and every source that can change the answer must miss:
 a new record, an answer, a snooze, a run's state, a routine appearing or vanishing, the
-audit report. 2026-09-14: 10-20 unmemoized copies in flight at 7-25 s each starved the
-daemon until the settings page would not open."""
+audit report."""
 
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ from helpers import seed_report
 from rsched.core import memo
 from rsched.core.paths import atomic_write_json
 from rsched.items.records import SELF_AUDIT_SLUG
-from rsched.readmodels.decisions import decisions_ledger, decisions_read
+from rsched.readmodels.decisions import catalog, ledger
 from run_builders import mk_run
 from servers import make_test_server
 
@@ -35,10 +34,8 @@ class _Walks:
     def __init__(self, monkeypatch):
         self.homes: list[str] = []
         self.audit = 0
-        # `_audit_decisions_fresh` moved to `web/decisions_ledger` when decisions_read
-        # crossed the house size bar (R3417); it is still the function the memo wraps.
-        fresh = decisions_read._all_questions_fresh
-        audit_fresh = decisions_ledger._audit_decisions_fresh
+        fresh = catalog._walk_home
+        audit_fresh = ledger._read_decisions
 
         def counted(server, home_kind, home):
             self.homes.append(home_kind)
@@ -48,8 +45,8 @@ class _Walks:
             self.audit += 1
             return audit_fresh(rdir)
 
-        monkeypatch.setattr(decisions_read, "_all_questions_fresh", counted)
-        monkeypatch.setattr(decisions_ledger, "_audit_decisions_fresh", counted_audit)
+        monkeypatch.setattr(catalog, "_walk_home", counted)
+        monkeypatch.setattr(ledger, "_read_decisions", counted_audit)
         self._seen = 0
 
     def routine_walks(self) -> int:
@@ -79,11 +76,11 @@ def test_unchanged_sources_reuse_the_walk_and_hand_out_copies(tmp_path, make_rou
     server = _server(tmp_path)
     walks = _Walks(monkeypatch)
     _pending(d, "q1")
-    first = decisions_read.open_decisions(server)
+    first = catalog.open_decisions(server)
     assert [q["qid"] for q in first] == ["q1"]
     assert walks.homes == ["routine", "conversation", "background"] and walks.audit == 1
     first[0]["poisoned"] = True                      # a caller mutating what it was handed…
-    again = decisions_read.open_decisions(server)
+    again = catalog.open_decisions(server)
     assert walks.homes == ["routine", "conversation", "background"] and walks.audit == 1
     assert again[0]["qid"] == "q1" and "poisoned" not in again[0]   # …never reaches the cache
 
@@ -94,7 +91,7 @@ def test_each_kind_of_source_change_misses_exactly_once(tmp_path, make_routine, 
     walks = _Walks(monkeypatch)
 
     def by() -> dict[str, dict]:
-        return {q["qid"]: q for q in decisions_read.open_decisions(server)}
+        return {q["qid"]: q for q in catalog.open_decisions(server)}
 
     assert by() == {} and walks.routine_walks() == 1
     assert by() == {} and walks.routine_walks() == 0
@@ -144,7 +141,7 @@ def test_audit_decisions_ride_their_own_memo(tmp_path, make_routine, monkeypatch
     audit = tmp_path / "routines" / SELF_AUDIT_SLUG / "audit"
 
     def by() -> dict[str, dict]:
-        return {q["qid"]: q for q in decisions_read.open_decisions(server)}
+        return {q["qid"]: q for q in catalog.open_decisions(server)}
 
     assert by() == {} and walks.audit == 1
     seed_report(audit.parent,
@@ -163,7 +160,7 @@ def test_audit_decisions_ride_their_own_memo(tmp_path, make_routine, monkeypatch
 
 def test_every_decided_status_in_the_vocabulary_stops_the_ask(tmp_path, make_routine,
                                                               monkeypatch):
-    """F659: a decision the audit has already DISPOSED of is not an ask, whichever word of
+    """A decision the audit has already DISPOSED of is not an ask, whichever word of
     `docs/items.md`'s vocabulary it was disposed with.
     """
     make_routine(slug="apir")
@@ -172,7 +169,7 @@ def test_every_decided_status_in_the_vocabulary_stops_the_ask(tmp_path, make_rou
     audit = tmp_path / "routines" / SELF_AUDIT_SLUG / "audit"
 
     def open_ids() -> set[str]:
-        return {q["qid"] for q in decisions_read.open_decisions(server)}
+        return {q["qid"] for q in catalog.open_decisions(server)}
 
     # every disposal word in docs/items.md's vocabulary, plus the ones already honoured
     for n, status in enumerate(["addressed", "dropped", "settled", "in_progress"], start=1):
@@ -199,18 +196,18 @@ def test_homes_are_memoized_apart(tmp_path, make_routine, monkeypatch):
     walks = _Walks(monkeypatch)
     _pending(conv, "q-conv")
     _pending(task, "q-task")
-    by = {q["qid"]: q for q in decisions_read.open_decisions(server)}
+    by = {q["qid"]: q for q in catalog.open_decisions(server)}
     assert by["q-conv"]["conversation"] is True
     assert by["q-task"]["background"] is True and by["q-task"]["owner"] == "conv1"
     assert walks.homes == ["routine", "conversation", "background"]
     _pending(conv, "q-conv-2")
-    assert "q-conv-2" in {q["qid"] for q in decisions_read.open_decisions(server)}
+    assert "q-conv-2" in {q["qid"] for q in catalog.open_decisions(server)}
     assert walks.homes == ["routine", "conversation", "background", "conversation"]
 
 
 def test_an_answer_across_a_dst_change_is_not_re_asked(tmp_path, make_routine, monkeypatch):
-    """F771: the answered-marker gate compared two ISO stamps as TEXT, and text ordering
-    reverses across a DST change.
+    """The marker is compared with the report as an INSTANT: text order reverses across a DST
+    change, and would re-ask every decision answered just after one.
     """
     make_routine(slug="apir")
     server = _server(tmp_path)
@@ -225,7 +222,7 @@ def test_an_answer_across_a_dst_change_is_not_re_asked(tmp_path, make_routine, m
                                       "status": "open"} for did in real]})
     atomic_write_json(audit / "decisions-answered.json", real)
 
-    answered = {q["qid"]: q for q in decisions_read.open_decisions(server)}
+    answered = {q["qid"]: q for q in catalog.open_decisions(server)}
     for did in real:
         row = answered.get(f"audit:{did}")
         assert row is not None, f"{did} vanished — the card must stay, badged answered"
@@ -239,7 +236,7 @@ def test_an_answer_across_a_dst_change_is_not_re_asked(tmp_path, make_routine, m
                                       "status": "open"}]})
     atomic_write_json(audit / "decisions-answered.json",
                       {"D216": "2026-10-25T02:07:19+01:00"})
-    reopened = {q["qid"]: q for q in decisions_read.open_decisions(server)}
+    reopened = {q["qid"]: q for q in catalog.open_decisions(server)}
     assert reopened["audit:D216"].get("answered") is not True
 
 
@@ -262,6 +259,6 @@ def test_a_queued_answer_is_not_re_asked_by_a_newer_report(tmp_path, make_routin
                        "target": "D315", "choice": "a", "via": "web-audit",
                        "ts": "2026-11-26T08:54:32+01:00"})
 
-    rows = {q["qid"]: q for q in decisions_read.open_decisions(server)}
+    rows = {q["qid"]: q for q in catalog.open_decisions(server)}
     assert rows["audit:D315"].get("answered") is True, "a queued answer was re-asked"
     assert rows["audit:D316"].get("answered") is not True

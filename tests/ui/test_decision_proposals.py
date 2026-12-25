@@ -12,7 +12,7 @@ def test_a_standing_proposal_gets_its_own_group_under_the_ones_that_wait(ui, ui_
     consumer, and it sits last of the three."""
     # 1. blocking: a parked run. It must be the routine's NEWEST run — registry.active_run
     # only ever looks at the last one, so an even newer run here would leave this record with
-    # no live run behind it, which decisions_read downgrades to `deferred`.
+    # no live run behind it, which catalog downgrades to `deferred`.
     ui.seed_run("uir", "20260715-110000", "waiting_user",
                 question={"qid": "q-blk", "question": "Overwrite the export?", "options": [],
                           "default": "keep both", "asked": "20260715-110000"})

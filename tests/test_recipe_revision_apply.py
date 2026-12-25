@@ -126,7 +126,7 @@ def test_discarding_tells_the_proposing_routine(web):
 
 
 def test_a_queued_proposal_shows_on_the_decisions_page_read_model(web):
-    """The one surface the operator reads: the proposals band (`decisions_read.open_proposals`),
+    """The one surface the operator reads: the proposals band (`decisions/catalog.open_proposals`),
     which the header badge and the push sender count too."""
     c, tmp = web
     mk_run(tmp / "routines" / "rev", "20260709-160000", "finished")
@@ -255,7 +255,7 @@ def test_a_pruned_run_dir_is_a_refusal_the_card_can_read_too(web):
 
 
 def test_the_refusal_is_re_read_per_request_not_served_from_the_proposal_memo(web):
-    """`decisions_read.open_proposals` is memoized on the QUEUE directory, and that directory
+    """`decisions/catalog.open_proposals` is memoized on the QUEUE directory, and that directory
     does not move when a RUN finishes. Attaching the state inside that read model would pin
     "running" for as long as nothing wrote to the queue — the card would then refuse to offer
     the apply the server had already started accepting, which is the same defect pointing the

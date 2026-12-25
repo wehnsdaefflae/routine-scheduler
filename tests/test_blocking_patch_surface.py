@@ -80,7 +80,7 @@ def test_a_plain_blocking_ask_publishes_no_patch_fields(make_routine, scripted):
 
 def test_the_live_decisions_row_carries_the_patch_while_the_run_blocks(make_routine):
     """The same fix reaches the Decisions page's LIVE row, which is not the durable record."""
-    from rsched.readmodels.decisions.decisions_read import open_decisions
+    from rsched.readmodels.decisions.catalog import open_decisions
 
     d = make_routine(slug="liverow")
     run_dir = d / "runs" / TS
