@@ -708,7 +708,7 @@ def test_finish_with_pending_user_message_defers_and_delivers(make_routine, scri
 
 def test_finish_reply_to_reaches_the_finish_event(make_routine, scripted):
     """D117: a finish action carrying `reply_to` threads it onto the finish EVENT payload
-    (finishgate -> _finish_run), so the conversation chat can render the ↩ reference chip.
+    (finish/gate -> _finish_run), so the conversation chat can render the ↩ reference chip.
     A reply with no reply_to leaves the field off the payload entirely."""
     d = make_routine(slug="repref")
     scripted([probe(),

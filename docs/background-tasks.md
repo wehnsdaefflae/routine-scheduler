@@ -173,7 +173,7 @@ cannot offer.
 - **The mechanics** live in `engine/background/background.py`, shaped on `engine/loop/archival.py` rather than on
   the detached machinery above: `configure` / `start` / `collect` / `settle`. `actionroute.dispatch_action`
   intercepts the flagged action; `loop._turn_boundary` calls `collect`, which appends the real
-  observation where every other boundary feed appends; `loopend.finish_run` calls `settle`.
+  observation where every other boundary feed appends; `closeout.finish_run` calls `settle`.
 - **The thread runs the ORDINARY dispatch path for the kind**, read off the same routing table the
   foreground consults (`background._runner`), so a backgrounded call is the same call it would have
   been synchronously. Two kinds are NOT `executor.dispatch`: `script` is dispatched by
@@ -207,7 +207,7 @@ cannot offer.
   estimate the provider never confirmed.
 - **And nothing the run never read is silent in `result.md`** (F715, authorized by D195). Both
   losses reach the summary, in two DELIBERATELY different sentences rendered by
-  `engine/background_summary.settle_note` and appended by `loopend.finish_run`: a still-running
+  `engine/background_summary.settle_note` and appended by `closeout.finish_run`: a still-running
   call's result *is lost — nothing in this run read them, and nothing recorded them*, while one
   that *LANDED after this run's last turn and was never read* has a result that is **not** lost —
   it is in the transcript as an `unread` observation, and only the run's own reading of it is

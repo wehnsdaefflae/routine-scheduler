@@ -284,7 +284,7 @@ def next_action(loop) -> tuple[dict | None, dict]:
                               schema=schema)
     ctx.note_schema_forcefail()
     # Every attempt spent, no action accepted: filed for the rate only; the run ends on
-    # `loopend.no_action_verdict`.
+    # `verdicts.no_action_verdict`.
     wrongturn.record(ctx, "attempts_exhausted", turn=ctx.turn + 1,
                      detail=f"no action accepted in {MAX_SCHEMA_ATTEMPTS} schema attempts",
                      wire_schema=enforced(schema, endpoint))

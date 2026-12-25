@@ -294,10 +294,10 @@ def test_the_proposal_is_filed_from_the_close_out_every_ending_shares(make_routi
     have learned something about its own recipe."""
     import inspect
 
-    from rsched.engine.finish import finishgate, loopend
+    from rsched.engine.finish import closeout, gate
 
-    assert "recipeproposal" in inspect.getsource(loopend.finish_run)
-    assert "recipeproposal" not in inspect.getsource(finishgate)
+    assert "recipeproposal.maybe_propose" in inspect.getsource(closeout)
+    assert "recipeproposal.maybe_propose" not in inspect.getsource(gate)
 
 
 def test_a_store_failure_never_turns_a_finished_run_into_a_failed_one(make_routine, tmp_path,

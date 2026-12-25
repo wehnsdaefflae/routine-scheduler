@@ -12,7 +12,7 @@ import pytest
 from ctx_builders import make_ctx
 from rsched.engine import overhead
 from rsched.engine.finish import runrecord
-from rsched.engine.finish.finish_rungs import RUNG_KEYS
+from rsched.engine.finish.gate import RUNG_KEYS
 from rsched.measures import frictions
 
 

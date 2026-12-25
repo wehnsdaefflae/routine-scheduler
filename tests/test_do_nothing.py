@@ -90,7 +90,7 @@ def test_a_do_nothing_turn_is_dispatched_and_recorded(make_routine, scripted):
 def test_do_nothing_alone_does_not_ground_an_ok_finish(make_routine, scripted):
     """THE decision this kind turns on. `do_nothing` establishes nothing, so a top-level
     `finish(ok)` behind nothing else is still the hallucinated completion the fabrication
-    guard refuses (engine/finish/finishgate.py). Were it to count, the guard would be switchable off
+    guard refuses (engine/finish/gate.py). Were it to count, the guard would be switchable off
     by one word."""
     d, status, events = _run(
         make_routine, scripted,

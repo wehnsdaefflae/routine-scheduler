@@ -3,7 +3,7 @@
 `engine/assists/points.py` is the vocabulary; this is the seam. It exists so that a mechanism firing
 at a hook point goes through ONE place that knows the point's rules, instead of each layer reaching
 into the turn loop at a moment of its own — which is what `assist.py`, `remind.py`, `degrade.py`,
-`finishgate.py` and `autoask.py` each do today, and the reason the operator's question ("are hooks
+`finish/gate.py` and `autoask.py` each do today, and the reason the operator's question ("are hooks
 fully implemented?") could only be answered by reading the loop.
 
 ## What it does, and the two things it refuses to do

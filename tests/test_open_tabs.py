@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine.finish import finish_rungs, finishgate, opentabs
+from rsched.engine.finish import gate, opentabs
 from scripted_endpoint import NULL_VERDICT
 
 TS = "20260101-000000"
@@ -104,7 +104,7 @@ def test_the_gate_defers_a_finish_that_leaves_a_tab_open(make_routine, tmp_path)
     _handle(d, "research")
     ctx, action = _ctx(d, tmp_path), _finish()
     loop = _loop(ctx)
-    assert finishgate.check_finish(loop, action, ctx) is None   # deferred
+    assert gate.check_finish(loop, action, ctx) is None   # deferred
     said = loop.messages[-1]["content"]
     assert "research" in said and "browser-session stop" in said
     assert loop._tabs_asked is True
@@ -114,7 +114,7 @@ def test_the_finish_stands_once_the_tab_is_closed(make_routine, tmp_path):
     """No handle, no deferral — the ordinary ending stays ordinary."""
     d = make_routine(slug="opentabs-clean")
     ctx = _ctx(d, tmp_path)
-    assert finishgate.check_finish(_loop(ctx), _finish(), ctx) == "finished"
+    assert gate.check_finish(_loop(ctx), _finish(), ctx) == "finished"
 
 
 def test_the_rung_asks_at_most_once_so_it_cannot_trap_a_run(make_routine, tmp_path):
@@ -125,8 +125,8 @@ def test_the_rung_asks_at_most_once_so_it_cannot_trap_a_run(make_routine, tmp_pa
     _handle(d, "research")
     ctx = _ctx(d, tmp_path)
     loop = _loop(ctx)
-    assert finishgate.check_finish(loop, _finish(), ctx) is None    # asked
-    assert finishgate.check_finish(loop, _finish(), ctx) == "finished"   # never twice
+    assert gate.check_finish(loop, _finish(), ctx) is None    # asked
+    assert gate.check_finish(loop, _finish(), ctx) == "finished"   # never twice
 
 
 def test_a_resumed_leg_does_not_ask_again(make_routine, tmp_path):
@@ -145,11 +145,11 @@ def test_the_rung_is_declared_in_the_ladder():
     """The console and `measures/frictions.py` read the deferral key off this declaration, so a
     rung deferring under a key the ladder does not carry is counted as another rung.
     """
-    assert opentabs.KEY in finish_rungs.RUNG_KEYS
-    rung = finish_rungs.RUNG_BY_KEY[opentabs.KEY]
-    assert rung.once is True and rung.top_level_only is True
-    assert finish_rungs.eligible(_loop_stub(), SimpleNamespace(depth=0), opentabs.KEY) is True
-    assert finish_rungs.eligible(_loop_stub(), SimpleNamespace(depth=1), opentabs.KEY) is False
+    assert opentabs.KEY in gate.RUNG_KEYS
+    rung = gate.RUNG_BY_KEY[opentabs.KEY]
+    assert rung.top_level_only is True
+    assert gate.eligible(_loop_stub(), SimpleNamespace(depth=0), opentabs.KEY) is True
+    assert gate.eligible(_loop_stub(), SimpleNamespace(depth=1), opentabs.KEY) is False
 
 
 def _loop_stub():

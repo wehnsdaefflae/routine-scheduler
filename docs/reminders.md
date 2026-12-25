@@ -426,7 +426,7 @@ at most once per run (`remind.apply_ops`, keyed per FIELD) — except an op whos
 got an ask-back (below): nothing was applied, so the finish that carries it again re-submits it.
 And such a finish never STANDS over the operator's question: a finish that stands carries no
 observation for their words to ride, so the finish gate sets it aside like a user message that
-arrived while finishing (`finishgate.check_finish`, `asked_back`) — except on the spent reserved
+arrived while finishing (`finish/gate.check_finish`, `asked_back`) — except on the spent reserved
 finish turn, which ends the run with the approval left open as deferred.
 
 **Who owns the tally.** `store.record` is the only writer of a stat and works off DISK, doing

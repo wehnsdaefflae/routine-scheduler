@@ -4,7 +4,7 @@ import sys
 from types import ModuleType
 
 from helpers import health_events, run_context, server_for, set_capabilities
-from rsched.engine.finish import finishgate, finishstands
+from rsched.engine.finish import finishstands, gate
 from rsched.engine.jobs import jobops
 from rsched.engine.loop import buildskew
 from rsched.engine.loop.runtime import run_routine
@@ -124,16 +124,16 @@ def test_an_ordinary_attribute_error_is_not_dressed_up_as_a_release():
 # ---- the finish path is PINNED at run start ----------------------------------------------
 
 def test_the_pinned_gate_is_used_even_when_a_new_build_lands_mid_run(monkeypatch):
-    """The 2026-10-12 mechanism: `from . import finishgate` resolves at the FINISH turn, so a
+    """The 2026-10-12 mechanism: `from . import gate` resolves at the FINISH turn, so a
     release that landed since boot is what the run's held objects meet. Pinned at run start, the
     finish uses the gate this process booted with.
     """
     finishstands.pin()
-    impostor = ModuleType("rsched.engine.finish.finishgate")
+    impostor = ModuleType("rsched.engine.finish.gate")
     impostor.check_finish = lambda loop, action, ctx: "from the new build on disk"
-    monkeypatch.setitem(sys.modules, "rsched.engine.finish.finishgate", impostor)
-    monkeypatch.setattr(sys.modules["rsched.engine.finish"], "finishgate", impostor)
-    monkeypatch.setattr(finishgate, "check_finish", lambda loop, action, ctx: "the booted gate")
+    monkeypatch.setitem(sys.modules, "rsched.engine.finish.gate", impostor)
+    monkeypatch.setattr(sys.modules["rsched.engine.finish"], "gate", impostor)
+    monkeypatch.setattr(gate, "check_finish", lambda loop, action, ctx: "the booted gate")
 
     assert finishstands.check_finish_or_stand(None, {"status": "ok", "summary": "x"},
                                               None) == "the booted gate"
@@ -143,7 +143,7 @@ def test_a_caller_that_never_pinned_still_resolves_the_gate(monkeypatch):
     """A unit test or a tool calls straight in. The guard must not depend on a pin it never got
     — it resolves the gate itself, exactly as it always did."""
     monkeypatch.delitem(finishstands._PINNED, "gate", raising=False)
-    monkeypatch.setattr(finishgate, "check_finish", lambda loop, action, ctx: "resolved")
+    monkeypatch.setattr(gate, "check_finish", lambda loop, action, ctx: "resolved")
 
     assert finishstands.check_finish_or_stand(None, {"status": "ok", "summary": "x"},
                                               None) == "resolved"
@@ -160,7 +160,7 @@ def test_a_real_run_pins_the_finish_path_before_its_first_turn(make_routine, scr
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
 
     assert status == "ok"
-    assert finishstands._PINNED.get("gate") is finishgate
+    assert finishstands._PINNED.get("gate") is gate
 
 
 # ---- and when the gate genuinely cannot evaluate, the event SAYS so ----------------------
@@ -178,8 +178,8 @@ def test_the_health_event_names_the_mismatch_not_just_the_exception(make_routine
         raise AttributeError("'GrantPolicy' object has no attribute 'jobs_on'",
                              name="jobs_on", obj=held)
 
-    monkeypatch.setattr(finishgate, "check_finish", exploding_on_a_held_object)
-    finishstands._PINNED["gate"] = finishgate
+    monkeypatch.setattr(gate, "check_finish", exploding_on_a_held_object)
+    finishstands._PINNED["gate"] = gate
     d = make_routine(slug="skewgate")
     scripted([{"say": "Doing work.", "kind": "util", "name": "nope", "args": []},
               {"say": "done", "kind": "finish", "status": "partial", "summary": "one release"}])

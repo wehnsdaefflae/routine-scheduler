@@ -46,7 +46,7 @@ class Event:
             raise ValueError("a blocked-work event is never cooled down")
 
 
-#: What an abort adds to the ending it forced (`engine/finish/loopend.abort_fields`).
+#: What an abort adds to the ending it forced (`engine/finish/closeout.abort_fields`).
 _ABORT = ("actor", "cause", "unseen_s")
 #: What the reap knows about the engine process it closed out: its exit status (negative is the
 #: signal it died on), its peak resident memory, and the one word for why it is gone.
@@ -148,7 +148,7 @@ EVENTS: dict[str, Event] = {
 
     # ---- how a run ended --------------------------------------------------------------------
     "run_failed": Event(
-        "A run finished `failed` or `aborted` (`engine/finish/loopend`); detail is its "
+        "A run finished `failed` or `aborted` (`engine/finish/closeout`); detail is its "
         "summary. An abort adds who asked and why.",
         fields=("resource", "limit", *_ABORT)),
     "run_partial": Event(

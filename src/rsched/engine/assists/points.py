@@ -10,14 +10,14 @@ we already started"*. This module is the first half of that: the POINTS, named o
 Three of the points he names already fire. None of them was named anywhere. `pre-action` is
 `engine/loop/hold.py` asking two layers whether to stop an action; `post-action` is the observation
 tail (`assist.at_observation`, `remind.at_observation`); `pre-finalize` is a rung of
-`engine/finish/finishgate.py` plus the `turn:finish` trigger in `engine/loop/loop.py`. Each is a
+`engine/finish/gate.py` plus the `turn:finish` trigger in `engine/loop/loop.py`. Each is a
 hard-coded call site, which has three consequences this table removes:
 
 1. **"Which points exist?" had no answer.** Not for the operator, not for a run, not for a test.
    The one surface that came close — `assists.MOMENTS` — lists the four an ASSIST may declare,
    which is a subset of the points that actually fire and says nothing about the rest.
 2. **A new point is an edit in five files**, so the cheap thing to do is hard-code a sixth call
-   site, which is what every harness² feature did: `assist.py`, `degrade.py`, `finishgate.py`,
+   site, which is what every harness² feature did: `assist.py`, `degrade.py`, `finish/gate.py`,
    `autoask.py` and `remind.py` each reach into the loop at a moment of their own.
 3. **A point that does NOT exist yet is invisible.** Nothing recorded that a run start, a spawn,
    a child's exit, a restart or a run end have no hook at all, so the gap could not be read off
@@ -70,7 +70,7 @@ CARRIERS = ("observation_tail", "engine_note", "held_turn", "prompt_section")
 #: reaches yet — the gap the registry exists to make readable.
 #:
 #: `guard` is the ENGINE's own face, added in step 6: the finish gate's ladder
-#: (`engine/finish/finish_rungs.py`) declares its nine rungs and asks this table whether each may be
+#: (`engine/finish/gate.py`) declares its rungs and asks this table whether each may be
 #: put to a given finish. It is the first mechanism here that is not an authored hook — which
 #: is the half of the operator's ask the other four could not satisfy, since "extend the
 #: harness² features we already started" means a FEATURE registering at a point, not only a
@@ -142,13 +142,12 @@ POINTS: dict[str, Point] = dict([
     # `guard` joined this row in step 6. The finish gate's ladder was always the mechanism
     # firing MOST at this point — nine rungs, five of them repeating one access policy by hand
     # — and the table named only the two authored faces that ride it.
-    # `engine/finish/finish_rungs.py` declares each rung and asks this table whether it may be put
+    # `engine/finish/gate.py` declares each rung and asks this table whether it may be put
     # to a finish, so the point governs the gate instead of describing it (the step-4 correction,
     # applied to the gate).
     _p("pre-finalize", "a finish was emitted and has not been accepted", ("remind",),
        "held_turn", ("reminder", "rule", "guard"),
-       "engine/finish/finish_rungs.py (the gate's ladder) "
-       "+ engine/finish/finishgate.py (assist.at_finish) "
+       "engine/finish/gate.py (the gate's ladder, assist.at_finish) "
        "+ engine/loop/loop.py::_finish (remind.at_finish)"),
     _p("question", "the run asked a person something", ("remind", "action"),
        "observation_tail", ("reminder",),
@@ -171,7 +170,7 @@ POINTS: dict[str, Point] = dict([
        "engine/loop/control.py::announce_finished_subruns (assist.at_child_exit)"),
     _p("run-end", "the run is over and its result is written", ("note", "action"),
        "prompt_section", ("rule",),
-       "engine/finish/loopend.py::finish_run (assist.at_run_end) → state/notes.md"),
+       "engine/finish/closeout.py::finish_run (assist.at_run_end) → state/notes.md"),
     _p("restart", "the daemon is restarting under a live run", ("note", "action"),
        "prompt_section", ("rule",),
        "engine/assists/restart_hook.py::at_daemon_exit (web/appwiring lifespan) → state/notes.md"),
@@ -189,7 +188,7 @@ LIVE_POINTS = tuple(n for n, p in POINTS.items() if p.live)
 #: `state/hooks-design.md` (2026-10-18) says `hold_before_action` is the only delivery that can
 #: change what runs, because "every other moment rides an observation or a prompt section".
 #: That was true when it was written. It is not true of this engine: the pre-finish rung
-#: (`engine/finish/finishgate.py` asking `assist.at_finish`) SETS THE FINISH ASIDE, so the run takes
+#: (`engine/finish/gate.py` asking `assist.at_finish`) SETS THE FINISH ASIDE, so the run takes
 #: a turn it would not have taken. It costs a turn and it alters control flow, which is what the
 #: rule is about — building this table is what made the second one visible.
 #:

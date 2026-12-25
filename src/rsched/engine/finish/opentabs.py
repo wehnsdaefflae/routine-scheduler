@@ -1,23 +1,11 @@
 """The finish gate's rung for a browser tab this run opened and never closed.
 
-The shared browser is one process for the whole fleet with a hard memory limit, and NOTHING in
-the engine ever closes a tab: a run that forgets leaks it for the container's lifetime, and each
-renderer costs hundreds of megabytes. The conduct order already exists in the browser-session
-permission ("work in a tab of your own and stop it before you finish"); this is its enforcement.
-
-The signal is the session HANDLE the browser util writes beside the run (`state/browser-session*.
-json`, one per `--name`), because the util deletes it on EVERY stop path — a released handover
-(`--keep-tab`) included. So a handle still on disk means `stop` never ran at all. Two fields make
-it exact:
-
-- `started` — when the session attached. Compared against the RUN's own start, so the stale
-  handles earlier runs left behind are not this run's to answer for.
-- `owned_tab` — the tab the session CREATED, set once at attach and never repointed by an adopt.
-  A handle without it either adopted a person's tab or predates the field, and closing it would
-  destroy a tab this run did not make — so it is left alone, exactly as the util's own stop does.
-
-Like every rung: at most ONCE per guard scope (`loop._tabs_asked`, re-seeded from the deferral by
-`rebuild`), so one action settles it and an unreachable browser can never trap a run.
+The shared browser is one process for the whole fleet with a hard memory limit, and nothing in
+the engine closes a tab: a run that forgets leaks it for the container's lifetime. The signal is
+the session HANDLE the browser util writes beside the run (`state/browser-session*.json`, one
+per `--name`) and deletes on every stop path, so a handle still on disk means `stop` never ran.
+Asked at most once per guard scope (`loop._tabs_asked`), so an unreachable browser can never
+trap a run.
 """
 
 from __future__ import annotations
@@ -25,10 +13,9 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from rsched.engine.loop.run_context import work_dir
-
-from . import finish_rungs
+from rsched.engine.loop.run_context import RunContext, work_dir
 
 #: The rung's key — the one the deferral records and `frictions` counts it under.
 KEY = "open_tabs"
@@ -37,12 +24,12 @@ KEY = "open_tabs"
 HANDLE_GLOB = "state/browser-session*.json"
 
 
-def configure(loop) -> None:
+def configure(loop: Any) -> None:
     """This layer's run state: the rung's once-budget, built empty."""
     loop._tabs_asked = False
 
 
-def rebuild(loop, events: list[dict]) -> None:
+def rebuild(loop: Any, events: list[dict]) -> None:
     """Re-seed the once-budget from this leg's scope, so a resume does not ask twice."""
     loop._tabs_asked = any(
         (ev.get("payload") or {}).get(KEY)
@@ -51,7 +38,7 @@ def rebuild(loop, events: list[dict]) -> None:
     )
 
 
-def _run_started(ctx) -> float:
+def _run_started(ctx: RunContext) -> float:
     """The run's start as a POSIX timestamp — the floor a handle's own `started` is read
     against. A resumed leg keeps the original stamp, so the whole run answers for its tabs.
     """
@@ -61,10 +48,13 @@ def _run_started(ctx) -> float:
         return 0.0
 
 
-def open_sessions(ctx) -> list[str]:
+def open_sessions(ctx: RunContext) -> list[str]:
     """The session names this run attached and has not stopped, in a stable order.
 
-    Fail-safe in one direction only: anything unreadable or unparseable yields NO session, so a
+    Two handle fields make it exact. `started` is compared against the RUN's own start, so a
+    stale handle an earlier run left behind is not this run's to answer for. `owned_tab` is
+    the tab the session CREATED: a handle without it adopted a person's tab, and closing that
+    would destroy a tab this run did not make. Anything unreadable yields NO session, so a
     broken handle costs a reminder rather than a run's finish.
     """
     floor = _run_started(ctx)
@@ -79,7 +69,7 @@ def open_sessions(ctx) -> list[str]:
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         if not isinstance(sess, dict) or not sess.get("owned_tab"):
-            continue        # adopted or legacy: not this run's tab to close
+            continue        # adopted, or written without the field: not this run's to close
         try:
             started = float(sess.get("started") or 0.0)
         except (TypeError, ValueError):
@@ -101,9 +91,9 @@ def deferral(names: list[str]) -> str:
             "finish in), then finish again.")
 
 
-def unclosed(loop, ctx) -> tuple[str, dict] | None:
+def unclosed(loop: Any, ctx: RunContext) -> tuple[str, dict[str, Any]] | None:
     """`(deferral, keys)` for a finish that leaves this run's own browser tabs open, else None."""
-    if not finish_rungs.eligible(loop, ctx, KEY) or getattr(loop, "_tabs_asked", False):
+    if getattr(loop, "_tabs_asked", False):
         return None
     names = open_sessions(ctx)
     if not names:

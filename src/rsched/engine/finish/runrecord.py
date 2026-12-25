@@ -38,7 +38,7 @@ from rsched import __version__
 from rsched.config import RoutineConfig
 from rsched.measures import frictions
 
-from . import accounting, finish_rungs
+from . import accounting, gate
 
 #: Every RoutineConfig field is in exactly one of these two sets (tests/test_runrecord.py fails
 #: on a field in neither, so a new field is DECIDED, never hashed by default). BEHAVIOUR is what
@@ -130,7 +130,7 @@ def accounting_counts(entries: object) -> dict[str, int]:
 
 def quality(ctx) -> dict:
     usage = ctx.usage_total()
-    found = frictions.of_run(ctx.run_dir, finish_rungs.RUNG_KEYS)
+    found = frictions.of_run(ctx.run_dir, gate.RUNG_KEYS)
     return {
         **accounting_counts(ctx.accounting),
         "stages_skipped": len(ctx.stage_coverage().get("skipped") or []),

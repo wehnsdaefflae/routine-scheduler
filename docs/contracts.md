@@ -432,7 +432,7 @@ entry for what you are about to touch.
   (`static/components/secret-exposure.js`).
   **The ENGINE writes the process record; no run does** (P1, `rsched/runs/ledger.py`):
   `LEDGER.md` gets ONE entry per finished depth-0 ROUTINE run leg at the close-out every ending
-  shares (`engine/finish/ledgerentry.py` from `loopend.finish_run`) — `### <run_ts> · <status> · <n>
+  shares (`engine/finish/ledgerentry.py` from `closeout.finish_run`) — `### <run_ts> · <status> · <n>
   turns` (a resumed leg `· leg <n> ·`), the summary verbatim, its `Accounting:` and `Recipe
   revisions:` lines — and the engine rotates the oldest WHOLE entries into `.ledger/<YYYY-MM>.md`
   past 32 KiB of entries. The PREAMBLE above the first engine heading (a title, a frozen brief,
@@ -467,7 +467,7 @@ entry for what you are about to touch.
   note in `.memory/.reads.json` (`engine/memory/notereads.py`, engine-owned like INDEX.md) — a count that
   deletes nothing. **The REVIEW LEG** (`engine/finish/reviewleg.py`, Hermes Agent's learning loop fitted
   to a scheduled run) is where curation into `.memory/` happens without the task paying: inside
-  `loopend.finish_run`, after the authored finish and before the finish event, a depth-0 routine
+  `closeout.finish_run`, after the authored finish and before the finish event, a depth-0 routine
   run whose OWN RECORD gave a reason (failed actions, a hold, refused replies, a repeat/cycle
   warning, a person writing in, a `partial`/authored `failed` ending, notes unread 20 runs) and
   that kept no note itself continues ON THE SAME MESSAGE LIST AND SCHEMA (the narrow allowlist is
@@ -547,7 +547,7 @@ entry for what you are about to touch.
   it at the turn boundary, because folding into `ctx.usage` from the thread both races the loop's
   own fold and makes a turn's budget check depend on thread timing.
   **A background result the run NEVER READ is said in `result.md`, both ways** (F715/D195):
-  `background.settle` returns the line `loopend.finish_run` appends, and
+  `background.settle` returns the line `closeout.finish_run` appends, and
   `engine/background_summary.settle_note` renders TWO distinct sentences — a call still running
   has lost its result, one that landed after the last turn has a result nobody read, sitting in
   the transcript as an `unread` observation. Keep them distinct (the reader's next move differs:
@@ -682,7 +682,7 @@ by a test, by the engine, or by a past incident.
   for good; this is what a routine that never finishes keeps producing.
 - **What a run PRODUCED is collected by the engine, never declared by the model** (D259 item 1).
   A run used to name its output in prose or not at all, so "the report is written" left a reader
-  looking for it. At the close-out (`engine/loopend.finish_run`) `engine/finish/deliverables.py`
+  looking for it. At the close-out (`engine/finish/closeout.finish_run`) `engine/finish/deliverables.py`
   collects once and two surfaces read that one collection: `deliverables: [{path, size, kind}]`
   in status.json — absent entirely when nothing was produced, so the key's presence always means
   something was — and a `## Deliverables` footer appended BELOW the model's own summary in
@@ -793,7 +793,7 @@ by a test, by the engine, or by a past incident.
   the existing revise unlock (`runs/revise.py`) and resumes the proposing run with its recipe
   writable rather than writing the recipe from the web — as a NARROW leg (`engine/finish/reviseleg.py`,
   the marker's `leg: "edit"`): the recipe edit kinds + `finish`/`report` only, a 12-turn backstop,
-  a finish that owes nothing (`finish_rungs.Rung.on_revise_leg`), no rule assists, and the RUN
+  a finish that owes nothing (`finish/gate.Rung.on_revise_leg`), no rule assists, and the RUN
   keeps its proposing leg's verdict, health record, outcome reading and `result.md` (the leg's
   summary is APPENDED; its usage row is `leg: "revise"`, folded as spend only). The operator
   approved an edit, not a run — a full leg cost ~7-26 turns of re-orientation and re-accounting.

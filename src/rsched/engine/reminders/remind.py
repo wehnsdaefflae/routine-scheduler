@@ -41,7 +41,7 @@ def configure(loop) -> None:
     loop.reminders = load(loop)
     loop.reminders_level = level_of(loop.ctx.grants)   # what `refresh` compares against
     loop.reminder_replayed = set()   # payloads a re-driven finish already applied
-    loop.reminder_asked_back = False  # this turn's op came back as an ask-back (finishgate)
+    loop.reminder_asked_back = False  # this turn's op came back as an ask-back (the finish gate)
     loop.reminder_pending = []       # fires still owed a label — what the nudge names
     loop.reminder_owed = {}          # id → holds this run not yet labelled; one label per hold
     loop.reminder_nudge = 0
@@ -468,7 +468,7 @@ def _approve_global(loop, verb: str, target: Reminder, op: dict, poll_s: float) 
         qtype="reminder-approval", subject=target.id)
     if ask.get("dialog"):
         # nothing applied: the re-sent op is not a skippable replay, and a finish carrying it
-        # must not END over the operator's question (`finishgate.check_finish`)
+        # must not END over the operator's question (`finish/gate.check_finish`)
         loop.reminder_replayed.discard(replay_key("remind", op))
         loop.reminder_asked_back = True
         return f"{verb} of global reminder {target.id}: " + dialog_reply(

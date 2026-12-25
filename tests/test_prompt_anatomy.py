@@ -91,7 +91,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # as still queued in the summary
         "OBSERVATION (finish deferred)",
         "it stays queued and opens the next run/reply",
-        # the ask-back rung (finishgate): an approval a finish's `remind` op filed was asked
+        # the ask-back rung (finish/gate.py): an approval a finish's `remind` op filed was asked
         # back on — a finish that stands has no observation for the operator's words to ride
         "the user replied to the approval this finish asked for WITHOUT deciding",
         # write_util doc-standard rejections carry their own head, never the selftest one
@@ -167,7 +167,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "SHARED STORES (read+write roots you share with other routines",
         # The goal model: the FINISH block the digest says once at boot (finish_digest), the
         # run's GOALS that stand in for a briefed run's Done when and bound a conversation's
-        # final reply (engine/goals/goals.py, goalops, finishgate._undeclared), the accounting rung
+        # final reply (engine/goals/goals.py, goalops, finish/gate._final_undeclared), the accounting rung
         # and the claim check (accounting.deferral, verifier.challenge_message), and the rules
         # named with their moments (composer, rules.when_lines)
         "FINISH LINE (the operator's",

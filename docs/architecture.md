@@ -83,9 +83,10 @@ attempt legal; a refusal that could legitimately succeed later (a schema rejecti
 written yet) is not this module's business at all. `engine/loop/control.py` is the
 between-turns control plane (abort, pause gate, injection drain, subrun announcements) and
 `engine/loop/switches.py` its `control.json` switches (model, deliberation, rule bindings, a live
-config change), `engine/finish/loopend.py` how a run ENDS (the engine-authored verdicts and the one
-close-out every ending shares — result.md, autocommit, health event, final status) with
-`engine/finish/finishstands.py` the one line between the loop and `engine/finish/finishgate.py`'s guards —
+config change), `engine/finish/verdicts.py` and `engine/finish/closeout.py` how a run ENDS (the
+engine-authored verdicts, and the one close-out every ending shares — result.md, autocommit,
+health event, final status) with
+`engine/finish/finishstands.py` the one line between the loop and `engine/finish/gate.py`'s guards —
 a gate that RAISES files `finish_gate_failed` and the run finishes on its own authored summary,
 because that summary is the only part of a run that survives it (F658), `engine/observations/floor.py`
 the renderer's two floors — an error result every action kind words, and a renderer that RAISES
@@ -270,7 +271,7 @@ the limits (single-writer status.json preserved).
 - **The REVIEW LEG** (`engine/finish/reviewleg.py`, `engine/finish/reviewnote.py`): Hermes Agent's learning
   loop — after a turn it forks the agent onto the SAME cached prefix with a review prompt and a
   narrow tool allowlist, and lets the fork write memory — fitted to a scheduled run. It runs in
-  the close-out every ending shares (`loopend.finish_run`), after the run's authored finish and
+  the close-out every ending shares (`closeout.finish_run`), after the run's authored finish and
   before the finish event, the ledger entry and the autocommit, on the same message list and
   the same schema (the allowlist is enforced at validation; changing the schema would break the
   cached prefix). It runs only when the run's OWN RECORD gave it a reason — actions that failed,
@@ -447,7 +448,7 @@ the limits (single-writer status.json preserved).
   start). `run-end` was the first point whose carrier is `prompt_section`: it reaches the NEXT
   run rather than this one, through `state/notes.md`, whose tail the next state digest renders —
   the channel that already existed, rather than a new store needing a new reader in the prompt.
-  It fires in `engine/loopend.finish_run` after `result.md` and before the autocommit, so the
+  It fires in `engine/finish/closeout.finish_run` after `result.md` and before the autocommit, so the
   line is committed with the run that learned it. `restart` shares that carrier and is the only
   point fired from OUTSIDE a run (`engine/assists/restart_hook.py`, called from the app lifespan's
   shutdown half beside F746's breadcrumb): the daemon is exiting, so there is no turn loop to
@@ -464,11 +465,11 @@ the limits (single-writer status.json preserved).
   **The ENGINE's own face (D152 step 6).** The other half of his ask — "the hook system also
   should allow to extend the implementation of parts of the harness² features we already
   started" — means a FEATURE registering at a point, not only a routine's reminder or a
-  library rule's assist. The finish gate is the first: `engine/finish/finish_rungs.py` declares its
-  nine rungs (`RUNGS`, keyed by the name each one records on its deferral) with the access
-  policy each carries — top-level only, skipped on the reserved finish turn, once per run — and
-  `finishgate.check_finish` asks `eligible(loop, ctx, key)` instead of writing that policy out
-  again. `guard` is the mechanism's name in `points.MECHANISMS`. What it removed: five
+  library rule's assist. The finish gate is the first: `engine/finish/gate.py` declares its
+  rungs (`RUNGS`, keyed by the name each one records on its deferral) with the question each
+  asks and the access policy each carries — top-level only, skipped on the reserved finish turn,
+  asked on a revise leg — and `check_finish` walks that table in order, asking
+  `eligible(loop, ctx, key)` instead of writing that policy out again. `guard` is the mechanism's name in `points.MECHANISMS`. What it removed: five
   hand-written copies of `ctx.depth == 0 and not loop._finish_reserved`, one per rung, where a
   copy that dropped the reserved half would silently lose a budget-exhausted run the authored
   summary the reserve exists for — plus a second vocabulary, a hand-copied eight-key list of
@@ -1062,7 +1063,7 @@ and the capabilities digest's catalog listing):
   first use (`paths.ensure_gitignored`, the one helper every such store uses), never
   search-indexed, pruned to the `KEEP_DOCS` (32) most recently read.
 - `LEDGER.md` + `.ledger/` — the routine's PROCESS RECORD, written by the ENGINE and never by a
-  run (P1, `rsched/runs/ledger.py`). At the close-out every ending shares (`loopend.finish_run`,
+  run (P1, `rsched/runs/ledger.py`). At the close-out every ending shares (`closeout.finish_run`,
   after result.md and before the autocommit) `engine/finish/ledgerentry.py` appends ONE entry per
   finished depth-0 routine run leg: `### <run_ts> · <status> · <n> turns` (a resumed leg
   `### <run_ts> · leg <n> · …`), the finish summary verbatim, then `Accounting:` (one line per
@@ -1240,7 +1241,7 @@ and the capabilities digest's catalog listing):
   and returns a *started* observation (a handle,
   the kind, a note) at once, so the turn ends and the conversation keeps its speaking turn. The
   real observation is appended at a later turn boundary by `background.collect`, beside
-  `archival.collect` and `announce_finished_subruns`; `loopend` calls `background.settle`, which
+  `archival.collect` and `announce_finished_subruns`; `closeout` calls `background.settle`, which
   records a result that landed too late (`unread`) or a call still running (`abandoned`, its
   in-flight model calls closed via `instrument.abandon_open_calls`) and names BOTH losses in the
   run's summary — in two deliberately different sentences, because the abandoned call's result is
@@ -1584,7 +1585,7 @@ meet. A conversation's spine is its own **working plan**
   the model has handed the turn back (an authored finish) and the resuming message ONLY runs
   commands (`loop.leg_commands` and not `leg_prose`, boot sets `leg_after_authored`), the loop's
   command-only gate ends the leg after boot with NO model turn and NO reply
-  (`loopend.exit_commands_only` — no finish event, result.md untouched, status→finished); the next
+  (`closeout.exit_commands_only` — no finish event, result.md untouched, status→finished); the next
   PROSE message hands the turn over and the model replies, seeing the command results replayed. A
   run with its OWN work (a scheduled routine fire, crash recovery mid-workflow) has no authored
   hand-back, so it always proceeds and a command there is injected context. Loop-control kinds are
@@ -1639,7 +1640,7 @@ meet. A conversation's spine is its own **working plan**
   the newest reply left there. So a rewind put the transcript back and left the files as the
   discarded replies wrote them — the conversation saying one thing and its deliverables another.
   Each reply's close-out now copies `artifacts/` to `.artifact-snapshots/<run-ts>-t<turn>/`
-  (`artifact_snapshots.take`, called from `loopend.finish_run` for conversations only, best-effort so a lost
+  (`artifact_snapshots.take`, called from `closeout.finish_run` for conversations only, best-effort so a lost
   undo point can never fail a reply), and `rewind.rewind_transcript` restores the newest snapshot
   at or before the turn it kept (`artifact_snapshots.restore`), reporting it as the result's `artifacts` key
   — ABSENT when no snapshot covered that turn, so "nothing to put back" cannot read as a restore.
@@ -2609,7 +2610,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   capability at that moment" half of the same constraint, through one unlock path rather than a
   second that can drift. The leg it arms is NARROW (`engine/finish/reviseleg.py`, the marker's
   `leg: "edit"`): recipe edit kinds + `finish`/`report`, a 12-turn backstop, a finish that owes no
-  accounting, job checkpoint, verifier challenge or rule assist (`finish_rungs.Rung.on_revise_leg`),
+  accounting, job checkpoint, verifier challenge or rule assist (`finish/gate.Rung.on_revise_leg`),
   and an ending that changes only the recipe and the leg's own record — the run keeps its
   proposing leg's verdict, health record and outcome reading, `result.md` gains the leg's line
   instead of losing the run's summary, and the usage fold reads the leg's `leg: "revise"` row as

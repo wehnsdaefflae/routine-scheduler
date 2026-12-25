@@ -1,6 +1,6 @@
 """The RUN-END predicates — what a rule may ask as a run closes, for the run that comes next.
 
-The hook point `run-end` (`engine/assists/points.py`), fired by `loopend.finish_run` after
+The hook point `run-end` (`engine/assists/points.py`), fired by `closeout.finish_run` after
 `result.md`. No model is left to tell, so what fires reaches the NEXT run through `state/notes.md`.
 A predicate reads only the ENDING as the engine recorded it, never the transcript: a line for a
 future run must be true from the record.

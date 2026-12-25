@@ -222,7 +222,7 @@ def at_spawn(loop, start_row: dict) -> None:
 def at_run_end(loop, ending: dict) -> None:
     """Run-end assists, appended to `state/notes.md` for the NEXT run. Costs no turn, ever.
 
-    Called by `loopend.finish_run` after `result.md` and before the autocommit, so the note is
+    Called by `closeout.finish_run` after `result.md` and before the autocommit, so the note is
     committed with the run that learned it (a rewind bypasses `finish_run` and cannot re-fire
     it). The carrier is `state/notes.md`, whose tail every digest renders; the stamp marks a
     hook's line apart from the run's own. Never raises — the run is already over.
@@ -237,7 +237,7 @@ def at_finish(loop, action: dict) -> tuple[str, list[str]] | None:
     """The pre-finish rung: the deferral message and the keys of the assists behind it, or
     None to let the finish stand.
 
-    finishgate owns the deferral's shape; the keys ride its record (`rebuild`). At most one
+    the finish gate owns the deferral's shape; the keys ride its record (`rebuild`). At most one
     assist deferral per guard scope.
     """
     if not loop.assists or loop.assist_finish_deferred:

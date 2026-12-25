@@ -8,7 +8,7 @@ the finish gate, or dispatch → observation. Which handler owns which kind is a
 (ask_user in interact.py, library authoring in authoring.py, the effect kinds in
 executor.dispatch). Construction is loopsetup.py; the initial message list (kickoff or resume
 rehydration) boot.py; the between-turn feeds control.py and switches.py; the run's nudges
-loopnudge.py; how a run ends — the verdicts and the one close-out — loopend.py; the top-level
+loopnudge.py; how a run ends — finish/verdicts.py and the one close-out, finish/closeout.py; the top-level
 entry (run_routine) runtime.py. Sub-workflows run in parallel threads (subruns.py) and never
 outlive the parent.
 """
@@ -28,8 +28,8 @@ from rsched.engine.assists import assist
 from rsched.engine.background import background
 from rsched.engine.context.compaction import turn_record
 from rsched.engine.files import mediaops
-from rsched.engine.finish import donothing, finishstands, loopend
-from rsched.engine.finish.loopend import SCHEMA_STORM_TURNS
+from rsched.engine.finish import closeout, donothing, finishstands, verdicts
+from rsched.engine.finish.verdicts import SCHEMA_STORM_TURNS
 from rsched.engine.models.completion import MAX_SCHEMA_ATTEMPTS, next_action
 from rsched.engine.observations.outcome import failure_tally_key
 from rsched.engine.observations.render import live_observation, with_tails
@@ -161,7 +161,7 @@ class EngineLoop:
             boot(self)
             if (ctx.depth == 0 and self.leg_after_authored
                     and self.leg_commands and not self.leg_prose):
-                return loopend.exit_commands_only(self)
+                return closeout.exit_commands_only(self)
             while True:
                 if self._aborted():
                     raise RunAborted
@@ -181,7 +181,7 @@ class EngineLoop:
                     raise RunAborted  # a kill during the completion preempts the action
                 if action is None:
                     return self._finish_run(
-                        "failed", loopend.no_action_verdict(ctx, MAX_SCHEMA_ATTEMPTS))
+                        "failed", verdicts.no_action_verdict(ctx, MAX_SCHEMA_ATTEMPTS))
                 self._land(action, usage)
                 streak = loopnudge.repeat_streak(self, action)
                 if verdict := self._fail_fast(action, retries_before, streak):
@@ -191,10 +191,10 @@ class EngineLoop:
                 if (outcome := chain.take_turn(self, action, streak)) is not None:
                     return outcome
         except RunAborted:
-            return loopend.aborted(self)   # names the ACTOR that stopped it (F751)
+            return closeout.aborted(self)   # names the ACTOR that stopped it (F751)
         except EndpointError as exc:
             self.ctx.transcript.event("error", {"where": "endpoint", "message": str(exc)})
-            return self._finish_run("failed", loopend.endpoint_verdict(self.ctx, exc))
+            return self._finish_run("failed", verdicts.endpoint_verdict(self.ctx, exc))
         finally:
             if self.ctx.depth == 0:
                 self.ctx.transcript.close()
@@ -255,7 +255,7 @@ class EngineLoop:
             self._schema_storm_streak += 1
             if (self._schema_storm_streak >= SCHEMA_STORM_TURNS
                     and action["kind"] != "finish"):
-                return loopend.storm_verdict(ctx)
+                return verdicts.storm_verdict(ctx)
         else:
             self._schema_storm_streak = 0
         if streak >= REPEAT_FAIL:
@@ -265,7 +265,7 @@ class EngineLoop:
 
     def _finish(self, action: dict) -> str | None:
         """The status when the finish stands, None when a guard set it aside for a turn — via
-        engine/finish/finishstands.py, never finishgate: a RAISING guard must not cost the summary.
+        engine/finish/finishstands.py, never the gate itself: a RAISING guard must not cost the summary.
         """
         # The reminder side fields ride a finish as `note` does; a `did`/`didnt` label is often
         # owed on exactly this turn.
@@ -337,6 +337,6 @@ class EngineLoop:
 
     def _finish_run(self, status: str, summary: str, *, authored: bool = False,
                     reply_to: str | None = None, final: bool | None = None) -> str:
-        """End the run — the one close-out every ending goes through (engine/finish/loopend.py)."""
-        return loopend.finish_run(self, status, summary, authored=authored, reply_to=reply_to,
+        """End the run — the one close-out every ending goes through (engine/finish/closeout.py)."""
+        return closeout.finish_run(self, status, summary, authored=authored, reply_to=reply_to,
                                   final=final)

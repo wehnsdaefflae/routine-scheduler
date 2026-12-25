@@ -39,7 +39,7 @@ def goal(loop) -> str:
 def stopping(loop) -> list[str]:
     """What would make this run DONE: the recipe's Done-when lines, the routine's open
     finish-line outcomes, and the open goals a person asked of it — the three sources
-    `finishgate` composes.
+    the finish gate composes.
 
     Each line keeps its id, because a directive that names `d2` or `b1` is actionable and one
     that paraphrases the outcome is the summary this mechanism exists to avoid.

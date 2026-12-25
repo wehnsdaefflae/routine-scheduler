@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-import ast
 import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.finish import finish_rungs, finishgate, recipeproposal
+from rsched.engine.finish import gate, recipeproposal
 
 MARKER = recipeproposal.MARKER
 
@@ -40,23 +39,18 @@ def test_a_no_change_verdict_still_files_no_proposal(line):
     assert recipeproposal.null_verdict(f"Done.\n{MARKER} {line}") is True
 
 
-def test_the_rung_is_declared_and_asked_in_check_finish():
+def test_the_rung_is_declared_and_asked_in_check_finish(tmp_path):
     """A guard the ladder does not declare is a guard the console cannot name."""
-    assert "recipe_verdict" in finish_rungs.RUNG_BY_KEY
-    rung = finish_rungs.RUNG_BY_KEY["recipe_verdict"]
-    assert rung.once is True, "one deferral per guard scope, so it can never trap a run"
+    assert "recipe_verdict" in gate.RUNG_BY_KEY
+    rung = gate.RUNG_BY_KEY["recipe_verdict"]
     assert rung.on_revise_leg is False, "the proposing leg already answered the ask"
-    source = inspect.getsource(finishgate)
-    helper = next(n for n in ast.walk(ast.parse(source))
-                  if isinstance(n, ast.FunctionDef) and n.name == "_recipe_unjudged")
-    asked = [n.args[2].value for n in ast.walk(helper)
-             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "eligible"
-             and len(n.args) == 3 and isinstance(n.args[2], ast.Constant)]
-    assert asked == ["recipe_verdict"], "the helper must ask its own rung by name"
-    gate = next(n for n in ast.walk(ast.parse(source))
-                if isinstance(n, ast.FunctionDef) and n.name == "check_finish")
-    called = {getattr(n.func, "id", "") for n in ast.walk(gate) if isinstance(n, ast.Call)}
-    assert "_recipe_unjudged" in called, "declared but never asked in the owed-chain"
+    assert rung in gate.RUNGS, "declared but never asked in the ladder"
+    # one deferral per guard scope, so it can never trap a run
+    finish = gate.Finish(SimpleNamespace(), _ctx(tmp_path),
+                         {"kind": "finish", "summary": "**Work:** shipped two fixes."})
+    message, keys = rung.ask(finish)
+    assert keys == {"recipe_verdict": True} and MARKER in message
+    assert rung.ask(finish) is None, "asked twice in one guard scope"
 
 
 def _ctx(tmp_path: Path, *, unlocked: bool = False):
@@ -65,6 +59,8 @@ def _ctx(tmp_path: Path, *, unlocked: bool = False):
         depth=0, run_id="a-routine:1", turn=3, filed=events, goals=[],
         routine=SimpleNamespace(dir=tmp_path, slug="a-routine", name="A routine", tags=[]),
         grants=SimpleNamespace(recipe_unlocked=unlocked),
+        server=SimpleNamespace(conversations_home=tmp_path / "conversations",
+                               background_home=tmp_path / "background"),
         transcript=SimpleNamespace(event=lambda t, p, **kw: events.append((t, p))),
         write_status=lambda *a, **k: None)
 
@@ -83,29 +79,26 @@ def test_the_guard_reads_the_summary_for_a_verdict(tmp_path, summary, answered):
     assert recipeproposal.answered_the_ask(summary) is answered
 
 
-def test_only_a_run_with_a_recipe_of_its_own_is_asked_for_a_verdict(tmp_path):
+def test_only_a_run_with_a_recipe_of_its_own_is_asked_for_a_verdict(tmp_path, monkeypatch):
     """The rung reads the SAME predicate as the ask: a conversation has no recipe of its own
     and a child's task is its parent's brief, so neither may be held for a verdict ("never
     suggest recipe improvements for anything else but routine runs", operator 2026-10-30).
     """
-    source = inspect.getsource(finishgate)
-    helper = source[source.index("def _recipe_unjudged"):]
-    helper = helper[:helper.index("\ndef ", 1)]
-    assert "recipeverdict.owed" in helper, (
+    assert "recipeproposal.asks_for_revisions" in inspect.getsource(gate._recipe_verdict), (
         "the guard must ask the ask's own predicate, or it holds conversations too")
-    from rsched.engine.finish import recipeverdict
-    assert "asks_for_revisions" in inspect.getsource(recipeverdict.owed)
+    silent = {"kind": "finish", "summary": "**Work:** shipped two fixes."}
+    monkeypatch.setattr(recipeproposal, "asks_for_revisions", lambda _ctx: False)
+    assert gate._recipe_verdict(gate.Finish(SimpleNamespace(), _ctx(tmp_path), silent)) is None
 
 
-def test_a_loop_without_the_once_field_is_not_an_exception_on_the_finish_path():
+def test_a_loop_without_the_once_field_is_not_an_exception_on_the_finish_path(tmp_path):
     """A guard that RAISES costs the run its finish — worse than one that never fires. The
     once-field is read with an explicit default, like every other access policy on the ladder.
     """
-    source = inspect.getsource(finishgate)
-    helper = source[source.index("def _recipe_unjudged"):]
-    helper = helper[:helper.index("\ndef ", 1)]
-    assert 'getattr(loop, "_recipe_asked"' in helper, (
-        "read the once-field defensively: a hand-built loop must not raise here")
+    loop = SimpleNamespace()        # a hand-built loop that never ran `configure`
+    finish = gate.Finish(loop, _ctx(tmp_path), {"kind": "finish", "summary": "no verdict"})
+    assert gate._recipe_verdict(finish) is not None
+    assert loop._recipe_asked is True
 
 
 def test_a_bare_marker_with_nothing_after_it_answers_nothing():

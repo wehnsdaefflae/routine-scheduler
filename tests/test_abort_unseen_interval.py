@@ -110,22 +110,22 @@ def test_the_interval_rides_the_finish_payload_and_the_health_row(tmp_path, monk
     F751's `actor`/`cause`) and the health row. A number computed and not filed is the defect
     this item is about, one layer up.
     """
-    from rsched.engine.finish import loopend
+    from rsched.engine.finish import closeout
 
     when = datetime.now(UTC) - timedelta(seconds=37)
     _mark(tmp_path, ts=when.isoformat(timespec="seconds"))
     mark = abortmark.resolve(tmp_path)
 
     events: list[dict] = []
-    monkeypatch.setattr(loopend, "log_health_event",
+    monkeypatch.setattr(closeout, "log_health_event",
                         lambda home, event, **f: events.append({"event": event, **f}))
 
-    payload = loopend.abort_fields(mark)
+    payload = closeout.abort_fields(mark)
     assert payload["actor"] == "user" and payload["cause"] == "user_abort"
     assert 35 <= payload["unseen_s"] <= 41, payload
 
-    loopend.log_health_event(tmp_path, "run_failed", routine="r", run_id="x",
-                             **loopend.abort_fields(mark))
+    closeout.log_health_event(tmp_path, "run_failed", routine="r", run_id="x",
+                             **closeout.abort_fields(mark))
     assert events and 35 <= float(events[0]["unseen_s"]) <= 41, events
 
 

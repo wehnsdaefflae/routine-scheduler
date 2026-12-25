@@ -1,29 +1,28 @@
-"""A finishing run's own RECIPE REVISIONS — asked by the engine, filed as a proposal (D200).
+"""A finishing run's own RECIPE REVISIONS — asked by the engine, answered in the summary, filed
+as one proposal.
 
-Every finishing run is asked, at the engine's finish seam (modelled on D195's known-flaw prompt),
-whether its own recipe should change:
-
-- **The ASK** sits in the FINISH block of the state digest (`engine/prompt/finish_digest.py`): a
-  never-evicted system message, said once per run. Not in the harness, whose always-on engine
-  contract is held to a shrink-only budget (`tests/prompt_budget.json`).
-- **The ANSWER rides the run record**: one line per revision in the finish summary, each
-  beginning `RECIPE REVISION:`. No new action field, so no new always-on schema prose.
-
-**Why a PROPOSAL and not an edit**: a scheduled run holds no `write_recipe`
-(`capabilities.GATED_KINDS`). The lines are filed as ONE proposal on the operator's Decisions page
-(`rsched/messages/pending.py`); approving ARMS the existing revise flow (`runs/revise.py`), resuming
-the proposing run with recipe self-write for that leg.
-
-A run that ALREADY holds recipe self-write is asked the same question and files no card: it can
-make the edit itself, and a proposal would duplicate it.
+- **The ask** sits in the FINISH block of the state digest (`engine/prompt/finish_digest.py`),
+  said once per run — not in the harness, whose engine contract is held to a shrink-only budget.
+- **The answer** rides the finish summary: one line per revision beginning `RECIPE REVISION:`,
+  or `RECIPE REVISION: none — <why>`. It is owed every run, because silence leaves a recipe
+  nobody judged indistinguishable from one judged fine; the finish gate reads it here.
+- **The proposal** is filed by the close-out, as ONE card on the operator's Decisions page: a
+  scheduled run holds no `write_recipe`, and approving the card arms the revise flow
+  (`runs/revise.py`). A run that already holds recipe self-write files no card.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from rsched.messages import pending
+from rsched.runs import runkind
+
+if TYPE_CHECKING:
+    from rsched.engine.loop.run_context import RunContext
 
 log = logging.getLogger("rsched.recipeproposal")
 
@@ -42,9 +41,9 @@ NONE = "none"
 #: redesign, not a revision, and the card has to stay readable at a glance.
 MAX_LINES = 8
 
-#: A revision VERDICT that says there is NO revision (R3086), after punctuation and emphasis
-#: are stripped. Deliberately a closed set of wordings runs actually wrote, not a pattern:
-#: guessing at "looks empty" would drop changes the operator needs to see.
+#: A revision VERDICT that says there is NO revision, after punctuation and emphasis are
+#: stripped. Deliberately a closed set of wordings, not a pattern: guessing at "looks empty"
+#: would drop changes the operator needs to see.
 _NULL = frozenset({
     "none", "no change", "no changes", "nothing", "not needed", "n/a", "na",
     "none needed", "no revision", "no revisions", "no revision needed",
@@ -83,19 +82,16 @@ def _is_null(verdict: str) -> bool:
         for at in _SCOPED.finditer(verdict))
 
 
-def asks_for_revisions(ctx) -> bool:
-    """Whether THIS run is asked for its own recipe revisions at all — the ONE predicate both
-    seams read, so the ask and the card can never disagree about who has a recipe.
+def asks_for_revisions(ctx: RunContext) -> bool:
+    """Whether THIS run is asked for its own recipe revisions at all — the ONE predicate the
+    ask, the gate's rung and the card read, so they can never disagree about who has a recipe.
 
     A run is asked only when it HAS a recipe of its own to revise. Three kinds do not:
 
     * a CHILD run (`ctx.depth > 0`) — its task is its parent's brief;
     * a CONVERSATION — its "recipe" is the shared `converse` pattern, not its own document;
     * a DETACHED BACKGROUND TASK — a one-shot brief with no recipe to edit.
-
-    A predicate over the run's KIND rather than a flag at each seam.
     """
-    from rsched.runs import runkind
     return (ctx.depth == 0 and not runkind.is_conversation(ctx)
             and not runkind.is_detached_run(ctx))
 
@@ -125,13 +121,11 @@ def digest_ask(*, unlocked: bool) -> str:
 
 
 def answered_the_ask(summary: str) -> bool:
-    """Did this summary ANSWER the recipe-revision ask at all — either way?
-
-    The predicate the finish gate's own rung reads. `extract` finds a real revision and
-    `null_verdict` a verdict that there is none; a summary carrying neither never addressed the
-    ask, which is the one state the record cannot interpret.
+    """Did this summary ANSWER the recipe-revision ask at all — a real revision, or a verdict
+    that there is none? The predicate the finish gate's rung reads: a summary carrying neither
+    never addressed the ask, which is the one state the record cannot interpret.
     """
-    return bool(extract(summary)) or null_verdict(summary)
+    return any(True for _ in _marked(summary))
 
 
 def deferral_message() -> str:
@@ -144,57 +138,48 @@ def deferral_message() -> str:
             "recipe nobody judged and a recipe judged fine look identical in the record.")
 
 
-def extract(summary: str) -> list[str]:
-    """The revision lines a summary carries — what follows `MARKER` on each, trimmed.
+def _marked(summary: str) -> Iterator[tuple[str, bool]]:
+    """`(text, is a null verdict)` for each line of `summary` that answers the ask.
 
     Tolerant on the left of the marker (a run writes `- RECIPE REVISION: …` inside a list as
-    readily as a bare line) and strict about the marker itself, so the prose around it is never
-    mistaken for a proposal. Empty lines are dropped and the list is capped at `MAX_LINES`.
-
-    A NULL REVISION FILES NOTHING (R3086): a run may SAY its recipe needed no change
-    (`RECIPE REVISION: none.`), and that must not become a card. Only a verdict that says
-    *there is no revision* is dropped: "none of the stages name the cursor" survives.
+    readily as a bare line) and strict about the marker itself, so prose about a revision is
+    never read as one; a bare marker with nothing after it answers nothing.
     """
-    out: list[str] = []
     for raw in (summary or "").splitlines():
         head, sep, rest = raw.partition(MARKER)
         if not sep or head.strip(" \t-*>#"):
             continue
-        text = rest.strip()
-        if text and not _is_null(_verdict(text)):
-            out.append(text)
-    return out[:MAX_LINES]
+        if text := rest.strip():
+            yield text, _is_null(_verdict(text))
+
+
+def extract(summary: str) -> list[str]:
+    """The revision lines a summary carries — what follows `MARKER` on each, trimmed and
+    capped at `MAX_LINES`.
+
+    A null verdict files nothing: a run may SAY its recipe needed no change
+    (`RECIPE REVISION: none.`), and that must not become a card. Only a verdict that says
+    *there is no revision* is dropped: "none of the stages name the cursor" survives.
+    """
+    return [text for text, null in _marked(summary) if not null][:MAX_LINES]
 
 
 def null_verdict(summary: str) -> bool:
     """Did this summary ANSWER the ask with a verdict that says there is NO revision?
 
-    `extract` returns nothing in two cases a reader must be able to tell apart, and after the
-    null card was removed nothing in the record did: the run SAID its recipe needed no change,
-    and the run never addressed the ask at all. The ask is what distinguishes "I looked and
-    nothing was contradicted" from not having looked, and silence is the expensive direction —
-    a recipe that keeps serving badly, run after run, with no run saying so, is
-    indistinguishable from a recipe that is fine.
-
-    The same strictness as `extract` on both sides of the marker, so prose about a revision is
-    never read as a verdict about one, and a bare marker with nothing after it answers nothing.
+    `extract` returns nothing both for a run that SAID its recipe needed no change and for one
+    that never addressed the ask; this tells the two apart.
     """
-    for raw in (summary or "").splitlines():
-        head, sep, rest = raw.partition(MARKER)
-        if not sep or head.strip(" \t-*>#"):
-            continue
-        text = rest.strip()
-        if text and _is_null(_verdict(text)):
-            return True
-    return False
+    return any(null for _text, null in _marked(summary))
 
 
-def maybe_propose(ctx, summary: str) -> str:
-    """From the close-out every ending shares (`engine/loopend.finish_run`): file the one card
-    for the revisions this run's summary named. Returns its proposal id, or "".
+def maybe_propose(ctx: RunContext, summary: str) -> str:
+    """File the one card for the revisions this run's summary named; its proposal id, or "".
 
-    Best-effort, like `retirement.maybe_propose_retirement`: a store write never fails a
-    finished run, and a run that may write its own recipe files nothing.
+    Called from the close-out every ending shares (`closeout.finish_run`), not from the finish
+    gate: a run that spends its reserved finish turn never reaches the gate. Best-effort — a
+    store write never fails a finished run — and a run that may write its own recipe files
+    nothing.
     """
     if not asks_for_revisions(ctx):
         return ""
@@ -203,8 +188,7 @@ def maybe_propose(ctx, summary: str) -> str:
     lines = extract(summary)
     if not lines:
         # A null VERDICT is an answer and is recorded as one — no card, no Decisions row, one
-        # event. Without it an answered ask and an unaddressed ask are byte-identical in the
-        # record, so nothing can measure whether runs answer the ask at all.
+        # event — so the record can tell an answered ask from an unaddressed one.
         if null_verdict(summary):
             ctx.transcript.event("stopping_update", {"recipe_proposal": "",
                                                      "revisions": NONE,

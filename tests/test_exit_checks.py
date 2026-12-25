@@ -260,7 +260,7 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
     """The whole point of D265: a `met` line whose declared output is missing is challenged
     deterministically, so the judge is never called for it.
     """
-    from rsched.engine.finish import finishgate, verifier
+    from rsched.engine.finish import gate, verifier
 
     d = make_routine(slug="exitchecks-rung")
     _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
@@ -276,7 +276,7 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
     action = {"kind": "finish", "status": "ok",
               "summary": f"Published it.\n{NULL_VERDICT}",
               "accounting": ["d1 met: the page is live"]}
-    assert finishgate.check_finish(loop, action, ctx) is None   # deferred
+    assert gate.check_finish(loop, action, ctx) is None   # deferred
     assert called == []                                         # the judge was never asked
     assert "state/signal.json" in loop.messages[-1]["content"]
 
@@ -286,11 +286,10 @@ def test_the_sensor_rung_is_declared_in_the_ladder():
     deferral key off this declaration, so a rung that defers under a key the ladder does not
     carry is counted as the fabrication rung instead of itself.
     """
-    from rsched.engine.finish import finish_rungs
+    from rsched.engine.finish import gate
 
-    keys = list(finish_rungs.RUNG_KEYS)
+    keys = list(gate.RUNG_KEYS)
     assert keys.index("checks_failed") < keys.index("claims_unsupported")
-    assert finish_rungs.RUNG_BY_KEY["checks_failed"].once is True
 
 
 def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_path, monkeypatch):
@@ -298,7 +297,7 @@ def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_pat
     because it reads a tail and can be wrong about work it cannot see; a binding check read the
     filesystem, so a re-asserted `met` over it is recorded `unmet (check failed)`.
     """
-    from rsched.engine.finish import finishgate, verifier
+    from rsched.engine.finish import gate, verifier
     from rsched.engine.goals import goals
 
     d = make_routine(slug="exitchecks-bound")
@@ -317,7 +316,7 @@ def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_pat
               "summary": f"Published it.\n{NULL_VERDICT}",
               "accounting": ["d1 met: the page is live"]}
     # already challenged once, so the finish STANDS — and the line is recorded unmet
-    assert finishgate.check_finish(loop, action, ctx) == "finished"
+    assert gate.check_finish(loop, action, ctx) == "finished"
     events, _ = read_events(ctx.run_dir / "transcript.jsonl")
     stopping = [e for e in events if e.get("type") == "stopping_update"]
     assert stopping and stopping[-1]["payload"]["judged"]["d1"] == "unmet"

@@ -34,7 +34,7 @@ def _user_text(messages: list[dict]) -> str:
 
 #: What a resumed leg must script to reach its own `finish`. The dead action got no
 #: observation and the unknown-outcome note deliberately grounds nothing, so the leg's
-#: `executed_actions` is 0 and `finishgate`'s fabrication guard defers an ok-finish as a
+#: `executed_actions` is 0 and the finish gate's fabrication guard defers an ok-finish as a
 #: hallucinated completion — correctly. One real action first is therefore not test
 #: scaffolding but the behaviour the note asks for: CHECK the effect, then conclude.
 def _checks_then_finishes() -> list[dict]:

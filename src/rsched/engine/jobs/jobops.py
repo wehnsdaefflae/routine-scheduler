@@ -15,7 +15,7 @@ One run's life with jobs, in order:
 - CHECKPOINT: `job verb=checkpoint` closes the open job with an outcome and a summary, and
   — when the job has a recipe with a `## Done when` — an accounting of its lines, checked the
   way a finish's is. The next due job opens in the same observation.
-- FINISH (`finish_owed`, a rung of engine/finish/finishgate.py): a finish is set aside while a due
+- FINISH (`finish_owed`, a rung of engine/finish/gate.py): a finish is set aside while a due
   job has no checkpoint. Never on the reserved finish turn, never in a child, never in a
   conversation (whose replies are not a schedule's due list).
 - END (`close_out`): whatever the run was owed and did not checkpoint is CARRIED — the next

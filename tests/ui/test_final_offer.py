@@ -1,7 +1,7 @@
 """The offer under a conversation's FINAL reply (D307), asserted where it is composed — in the
 browser. The operator decided (code review) that saving a conversation as a playbook must be
 reachable where a conversation ENDS, and the ending is the reply whose finish carries
-`final: true`: a flag `loopend.finish_run` has always written and nothing in `static/` read.
+`final: true`: a flag `closeout.finish_run` has always written and nothing in `static/` read.
 Three things are checked here and nowhere else: a finished conversation renders the offer
 between the chat and the composer with its save control, a conversation that is merely long
 renders it in the OTHER place (the composer row, so the two never ask at once), and a

@@ -160,7 +160,7 @@ def test_a_run_with_no_commit_of_its_own_says_so(tmp_path):
 
 @pytest.mark.parametrize("subject", [f"{RUN}: ok", f"{RUN}: recipe revision (ok)"])
 def test_both_autocommit_subjects_are_recognised(tmp_path, subject):
-    """`engine/loopend` writes one of two forms; a run id reaches its repo nowhere else."""
+    """`engine/finish/closeout` writes one of two forms; a run id reaches its repo nowhere else."""
     repo = _repo(tmp_path)
     (repo / "main.md").write_text("# v2\n", encoding="utf-8")
     autocommit(repo, subject, routines_home=None, run_id=RUN)

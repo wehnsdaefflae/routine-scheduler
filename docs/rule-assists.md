@@ -117,7 +117,7 @@ parent of four children from reading one line four times.
 its result is written, so there is no model left to remind — which is why its payload is `note`
 and not `remind`. The line is appended to `state/notes.md`, the channel whose tail every state
 digest already renders, so the NEXT run reads it in its opening prompt without anything new
-having to be composed. It fires in `engine/loopend.finish_run`, after `result.md` and before the
+having to be composed. It fires in `engine/finish/closeout.finish_run`, after `result.md` and before the
 autocommit, so a note written for the next run is committed with the run that learned it; a
 rewind rewrites `result.md` without going through `finish_run`, so it cannot re-fire. The
 question a predicate here answers is therefore narrow: *what does the next run need that this

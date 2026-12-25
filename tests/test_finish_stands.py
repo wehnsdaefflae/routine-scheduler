@@ -7,7 +7,7 @@ import pytest
 
 from helpers import health_events, server_for
 from rsched.core.paths import read_json
-from rsched.engine.finish import finishgate, finishstands
+from rsched.engine.finish import finishstands, gate
 from rsched.engine.loop.control import RunAborted
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
@@ -48,7 +48,7 @@ def test_the_finish_gate_imports_the_whole_finish_path_at_module_scope():
     reaches its ending with an old caller calling a new module. None of the three imports
     anything that imports the gate back, so there was never a cycle to avoid.
     """
-    assert _lazy_imports("finish/finishgate.py") == []
+    assert _lazy_imports("finish/gate.py") == []
 
 
 def test_goal_check_imports_its_verifier_at_module_scope():
@@ -57,11 +57,11 @@ def test_goal_check_imports_its_verifier_at_module_scope():
 
 
 def test_the_guard_keeps_its_one_lazy_import_and_says_why():
-    """finishstands -> finishgate STAYS lazy (at module scope it cycles through assist). It is
+    """finishstands -> gate STAYS lazy (at module scope it cycles through assist). It is
     safe where the gate's own were not — a pass-through naming no symbol of the gate's — and
     the module must keep saying so, or a later reader will "fix" it the wrong way.
     """
-    assert _lazy_imports("finish/finishstands.py") == ["pin -> finishgate"]
+    assert _lazy_imports("finish/finishstands.py") == ["pin -> gate"]
     assert "cycle" in (SRC / "finish" / "finishstands.py").read_text(encoding="utf-8")
 
 
@@ -70,7 +70,7 @@ def test_the_guard_keeps_its_one_lazy_import_and_says_why():
 def test_a_raising_finish_gate_still_records_the_authored_summary(make_routine, scripted,
                                                                   monkeypatch):
     """The heart of F658: the run ends `ok` on ITS OWN summary and writes result.md."""
-    monkeypatch.setattr(finishgate, "check_finish", exploding_gate)
+    monkeypatch.setattr(gate, "check_finish", exploding_gate)
     d = make_routine(slug="gateboom")
     scripted([probe(), {"say": "done", "kind": "finish", "status": "ok",
                         "summary": "shipped 0.402.0 and 0.403.0, both gated green"}])
@@ -89,7 +89,7 @@ def test_the_failure_is_its_own_health_event_naming_the_cause(make_routine, scri
                                                              monkeypatch):
     """Distinguishable from a gate that ran and rejected, and from the engine crash it used to
     be — with enough of the traceback to recognise it without opening the transcript."""
-    monkeypatch.setattr(finishgate, "check_finish", exploding_gate)
+    monkeypatch.setattr(gate, "check_finish", exploding_gate)
     d = make_routine(slug="gateboom2")
     scripted([probe(), {"say": "done", "kind": "finish", "status": "partial",
                         "summary": "one release shipped"}])
@@ -111,14 +111,14 @@ def test_a_gate_that_defers_is_untouched(make_routine, scripted, monkeypatch):
     """The guard must not turn a REJECTION into a pass: a gate returning None still sends the
     run round again, and files no health event. A guard that swallowed verdicts would be worse
     than the crash it replaces."""
-    real = finishgate.check_finish
+    real = gate.check_finish
     calls = {"n": 0}
 
     def deferring_once(loop, action, ctx):
         calls["n"] += 1
         return None if calls["n"] == 1 else real(loop, action, ctx)
 
-    monkeypatch.setattr(finishgate, "check_finish", deferring_once)
+    monkeypatch.setattr(gate, "check_finish", deferring_once)
     d = make_routine(slug="gatedefer")
     scripted([probe(),
               {"say": "done", "kind": "finish", "status": "ok", "summary": "first try"},
@@ -136,7 +136,7 @@ def test_an_abort_is_not_a_guard_failure(monkeypatch):
     def aborting(loop, action, ctx):
         raise RunAborted("stop")
 
-    monkeypatch.setattr(finishgate, "check_finish", aborting)
+    monkeypatch.setattr(gate, "check_finish", aborting)
     with pytest.raises(RunAborted):
         finishstands.check_finish_or_stand(None, {"status": "ok", "summary": "x"}, None)
 

@@ -1,7 +1,7 @@
 r"""A question's PROSE, repaired at intake — the double-escaped newline (D85-A).
 
 Kept apart from the ask protocol (`engine/asks/interact.py`): repairing what a model emitted is a
-different responsibility (its twin for finish summaries is in `engine/finish/loopend.py`).
+different responsibility (its twin for finish summaries is in `engine/finish/closeout.py`).
 """
 
 from __future__ import annotations
