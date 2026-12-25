@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.781.0] — 2026-12-25
+
+### Changed
+- The engine process imports only what a run needs: `rsched/cli/parser.py` names every command
+  in a static table and imports ONLY the chosen command's module, with the help listing and
+  argparse's invalid-choice error rendering from help-only stubs. Measured on the `engine-run`
+  path the daemon pays at every run and child spawn: 1257 ms / 495 `rsched` modules → 754 ms /
+  468. The console script, `python -m rsched.cli engine-run`, the `--help` output (diffed
+  byte-for-byte) and every exit code are unchanged.
+
+### Added
+- An IMPORT FLOOR: `tests/test_imports_alone.py` imports each of the 757 modules under
+  `src/rsched/` in a child process that has imported nothing else — eight subprocess drivers,
+  one fork per module, each first verifying that `rsched` resolves under the tree under test —
+  so a module that only imports after another one has been imported fails naming the module and
+  its import chain. The run-gate kit is excluded with its reason in the test: it runs as scripts
+  inside the jail with the kit directory on `sys.path`. The sweep found zero offenders on
+  today's tree; the two cycles the design named were fixed during the package rework.
+
 ## [0.780.0] — 2026-12-25
 
 ### Changed
