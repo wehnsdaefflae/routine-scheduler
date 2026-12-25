@@ -10,14 +10,14 @@ we already started"*. This module is the first half of that: the POINTS, named o
 Three of the points he names already fire. None of them was named anywhere. `pre-action` is
 `engine/loop/hold.py` asking two layers whether to stop an action; `post-action` is the observation
 tail (`assist.at_observation`, `remind.at_observation`); `pre-finalize` is a rung of
-`engine/finish/gate.py` plus the `turn:finish` trigger in `engine/loop/loop.py`. Each is a
+`engine/finish/rungs.py` plus the `turn:finish` trigger in `engine/loop/loop.py`. Each is a
 hard-coded call site, which has three consequences this table removes:
 
 1. **"Which points exist?" had no answer.** Not for the operator, not for a run, not for a test.
    The one surface that came close — `assists.MOMENTS` — lists the four an ASSIST may declare,
    which is a subset of the points that actually fire and says nothing about the rest.
 2. **A new point is an edit in five files**, so the cheap thing to do is hard-code a sixth call
-   site, which is what every harness² feature did: `assist.py`, `degrade.py`, `finish/gate.py`,
+   site, which is what every harness² feature did: `assist.py`, `degrade.py`, `finish/rungs.py`,
    `autoask.py` and `remind.py` each reach into the loop at a moment of their own.
 3. **A point that does NOT exist yet is invisible.** Nothing recorded that a run start, a spawn,
    a child's exit, a restart or a run end have no hook at all, so the gap could not be read off

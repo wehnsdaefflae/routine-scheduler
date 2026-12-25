@@ -302,6 +302,22 @@ def _claims_unsupported(finish: Finish) -> Deferral | None:
     return None
 
 
+
+def rebuild(loop: Any, events: list[dict]) -> None:
+    """Re-seed the rungs' once-per-scope ledgers from the deferrals recorded inside the guard
+    scope (engine/loop/guardscope.py), so a resumed leg does not re-argue a line already
+    objected to (`claims_unsupported`, on a deferred finish or a goal check) or ask for the
+    recipe verdict twice.
+    """
+    loop._challenged = set()
+    loop._recipe_asked = False
+    for ev in events:
+        payload = ev.get("payload") or {}
+        if ev.get("type") == "observation" and payload.get("kind") in ("finish", "goal"):
+            loop._challenged.update(str(i) for i in payload.get("claims_unsupported") or [])
+            loop._recipe_asked = loop._recipe_asked or bool(payload.get("recipe_verdict"))
+
+
 # ---- the ladder ------------------------------------------------------------------------------
 
 @dataclass(frozen=True)

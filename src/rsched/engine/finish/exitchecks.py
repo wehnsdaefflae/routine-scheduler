@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -27,9 +28,6 @@ if TYPE_CHECKING:
 # module runs ON the finish path, and a lazy import resolves fresh from disk.
 
 log = logging.getLogger(__name__)
-
-#: The check kinds this layer answers. Anything else is a declaration it cannot read.
-KINDS = ("written_this_run", "state", "script")
 
 #: How long a declared check script may take. A sensor that outlives the finish is not a sensor.
 SCRIPT_TIMEOUT_S = 60
@@ -172,7 +170,11 @@ def _script(check: dict, ctx: RunContext) -> tuple[bool, str]:
     return False, f"`scripts/{name}.py` exited {code}" + (f" — {tail}" if tail else "")
 
 
-_RUNNERS = {"written_this_run": _written_this_run, "state": _state, "script": _script}
+_RUNNERS: dict[str, Callable[[dict, RunContext], tuple[bool, str]]] = {
+    "written_this_run": _written_this_run, "state": _state, "script": _script}
+
+#: The check kinds this layer answers. Anything else is a declaration it cannot read.
+KINDS = tuple(_RUNNERS)
 
 
 def failures(ctx: RunContext, claims: list[dict]) -> list[dict]:

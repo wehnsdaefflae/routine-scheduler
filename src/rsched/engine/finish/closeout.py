@@ -80,6 +80,7 @@ def normalize_escaped_newlines(text: str) -> str:
         return text
     return text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
 
+
 def finish_run(loop: Any, status: str, summary: str, *, authored: bool = False,
                reply_to: str | None = None, final: bool | None = None,
                abort: abortmark.Abort | None = None) -> str:

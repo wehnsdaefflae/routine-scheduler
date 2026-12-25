@@ -6,7 +6,7 @@ action string and one provenance hold (`loop.holds`, engine/loop/hold.py), with 
 entered (`loop.ingested`, engine/reminders/provenance.py), one fire per rule assist and one finish
 deferral across all of them, with the repos found clean remembered beside them
 (engine/assists/assist.py), one challenge per claimed line (`loop._challenged`,
-engine/finish/gate.py), one label per reminder hold and one application of a re-driven
+engine/finish/rungs.py), one label per reminder hold and one application of a re-driven
 finish's reminder payload (engine/reminders/remind.py, read back by
 engine/reminders/remind_ledger.py), one warning before the window's middle is archived
 (engine/prompt/window.py), one context-window correction per window a failover has substituted DOWN
@@ -67,7 +67,7 @@ def rebuild(loop, events: list[dict]) -> None:
     on a resumed leg, after `configure` built them empty — a fresh run has nothing to read.
     """
     from rsched.engine.assists import assist
-    from rsched.engine.finish import gate, opentabs
+    from rsched.engine.finish import opentabs, rungs
     from rsched.engine.models import substitution
     from rsched.engine.prompt import window
     from rsched.engine.reminders import provenance, remind_ledger
@@ -75,6 +75,6 @@ def rebuild(loop, events: list[dict]) -> None:
     from . import hold, resumedcounters
 
     scoped = in_scope(loop.ctx, events)
-    for layer in (hold, remind_ledger, assist, provenance, gate, window, substitution,
+    for layer in (hold, remind_ledger, assist, provenance, rungs, window, substitution,
                   resumedcounters, opentabs):
         layer.rebuild(loop, scoped)

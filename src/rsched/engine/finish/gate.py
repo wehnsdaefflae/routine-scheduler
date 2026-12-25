@@ -35,14 +35,14 @@ def check_finish(loop: Any, action: dict, ctx: RunContext) -> str | None:
         if deferral is None:
             continue
         message, keys = deferral
-        _defer(loop, ctx, message, **keys)
+        _defer(loop, ctx, message, keys)
         if rung.after is not None:
             rung.after(loop)
         return None
     return _stand(finish)
 
 
-def _defer(loop: Any, ctx: RunContext, message: str, **keys: Any) -> None:
+def _defer(loop: Any, ctx: RunContext, message: str, keys: dict[str, Any]) -> None:
     """Set this finish aside for one turn — the shape every rung shares.
 
     The observation records the rung's keys AND the message, because a resumed leg replays the
@@ -98,18 +98,3 @@ def _stand(finish: Finish) -> str:
                             reply_to=action.get("reply_to"),
                             final=action["final"] if finish.conversation
                             and isinstance(action.get("final"), bool) else None)
-
-
-def rebuild(loop: Any, events: list[dict]) -> None:
-    """Re-seed the once-per-scope state from the deferrals recorded inside the guard scope
-    (engine/loop/guardscope.py), so a resumed leg does not re-argue a line already objected to
-    (`claims_unsupported`, on a deferred finish or a goal check) or ask for the recipe verdict
-    twice.
-    """
-    loop._challenged = set()
-    loop._recipe_asked = False
-    for ev in events:
-        payload = ev.get("payload") or {}
-        if ev.get("type") == "observation" and payload.get("kind") in ("finish", "goal"):
-            loop._challenged.update(str(i) for i in payload.get("claims_unsupported") or [])
-            loop._recipe_asked = loop._recipe_asked or bool(payload.get("recipe_verdict"))

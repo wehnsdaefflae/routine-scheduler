@@ -8,7 +8,7 @@ must be met, never what a goal is or who may set one:
   (a briefed run answers for them instead of its recipe's `## Done when`);
 - a CONVERSATION is one continuous run, so its goals outlive a reply: the run transcribes them
   from the first message and every later one, and a reply that declares itself FINAL must meet
-  every goal still open (`finish/gate.py`).
+  every goal still open (`finish/rungs.py`).
 
 **The run is the SCRIBE, never the author.** Every goal carries `quote` — the person's own
 words it came from — and the engine looks for them in what the person actually wrote this run
