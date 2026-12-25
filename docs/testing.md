@@ -88,6 +88,12 @@ CLAUDE.md's Commands section is the short form.
   defect, and a label-rendering claim is made by measuring the text node's client rect
   (`Range.selectNodeContents` → `getBoundingClientRect().width`) inside the test, never by
   looking. The image half of that is an engine-image change no run can apply.
+  `tests/test_imports_alone.py` is its IMPORT FLOOR: every module under `src/rsched/` is
+  imported in a child process that has imported nothing else (batched over a few subprocess
+  drivers, one fork per module), so a module that only imports after another one has been
+  imported — a cycle waiting for the first process that starts differently — fails naming the
+  module and its import chain. The run-gate kit is excluded with its reason in the test: it
+  runs as scripts inside the jail with the kit directory on `sys.path`.
   `tests/production_guard.py` is the suite's SANDBOX FLOOR (session-scoped autouse): no test
   may write inside the live instance's data homes, and none may spawn this package's CLI —
   that child is a fresh interpreter that would load the production config. Never weaken it to

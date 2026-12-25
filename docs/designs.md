@@ -35,24 +35,6 @@ names. Hold every line written to CLAUDE.md § Standards (what, invariant, one-l
 run ids or history in source; a test docstring is one paragraph; a module is never split to pay
 a size ratchet). One entry is one release.
 
-## Every module imports alone
-
-**Problem.** A module that only imports after another one has been imported is a cycle waiting
-for the first process that starts differently. Two were introduced while packages were reworked
-(a renderer reaching the run loop through the child-run package; an outcome module and an assist
-predicate importing each other) and both were found by a one-off script, never by the suite. The
-daemon met the same class at a restart: its shutdown path imports the restart assist late, after
-new code was on disk.
-
-**Shape.** One test imports every module under `src/rsched/` in a fresh interpreter of its own
-and fails naming the module and the import chain. It has to stay inside the fast suite's duration
-floor (`docs/testing.md`), so batch it: a few subprocesses, each forking one child per module.
-The run-gate kit under `scheduling/gates/kit/` imports `kit_common` as a top-level name because
-it runs as scripts inside the jail; either make that importable as a package member too or
-exclude those files with the reason in the test.
-
-**First increment.** The test, with whatever it finds fixed in the same release.
-
 ## Converged migrations are deleted before their markers expire
 
 **Problem.** Two `MIGRATION(expires=…)` markers run out in January 2027, in the observation
