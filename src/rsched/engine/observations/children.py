@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from rsched.engine.background import wording
 from rsched.engine.children import child
-from rsched.engine.children.orphans import STATE as ORPHANED
 from rsched.runs import handback
 
 
@@ -68,7 +67,7 @@ def _salvaged(row: dict) -> str:
     artifacts/ on exit), so a reader meeting this suffix knows the engine is out of the loop
     and the directory is the deliverable.
     """
-    if row.get("state") != ORPHANED:
+    if row.get("state") != child.ORPHANED:
         return ""
     landed = ", ".join(row.get("artifacts") or []) or "nothing in artifacts/"
     return (f"\n    started by an EARLIER LEG — not waitable, not killable. On disk: "

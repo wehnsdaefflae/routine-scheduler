@@ -17,11 +17,10 @@ from rsched.engine.loop.history import prior_usage
 from rsched.engine.observations.truncation import truncate
 from rsched.runs.transcript import stream_events
 
+from . import child
+
 if TYPE_CHECKING:
     from .build import Subrun
-
-#: An orphan's state in a `children` row — its own word, never a live child's `status`.
-STATE = "orphaned-by-resume"
 
 
 def _identities(run_dir: Path) -> dict[int, tuple[str, str]]:
@@ -62,7 +61,7 @@ def orphan_rows(run_dir: Path, live: set[int]) -> list[dict]:
         n = int(d.name)
         label, workflow = named.get(n, ("", ""))     # unnamed when no event survived
         rows.append({"n": n, "label": label, "workflow": workflow,
-                     "mode": "", "state": STATE,
+                     "mode": "", "state": child.ORPHANED,
                      # counters lived in the Subrun; the state says these zeros are unknown
                      "turns": 0, "elapsed_s": 0.0, "summary_head": "",
                      "dir": str(d), "artifacts": _artifacts(d)})

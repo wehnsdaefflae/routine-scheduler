@@ -28,6 +28,10 @@ MODE_NOUN = {
 MODE_SHORT = {PARALLEL: "child", SEQUENTIAL: "child (seq)", BRANCH: "branch",
               OVERSIGHT: "oversight"}
 
+#: A `children` row's state for a child an EARLIER LEG started (`orphans.py`) — its own word,
+#: never a live child's status.
+ORPHANED = "orphaned-by-resume"
+
 
 def mode_noun(mode: str) -> str:
     """How this mode is named to the model. An unknown mode reads as a plain child run rather

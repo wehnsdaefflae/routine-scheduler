@@ -160,7 +160,7 @@ def hold(loop: EngineLoop, action: dict, rendered: str) -> dict | None:  # noqa:
         return None
     for hit in hits:
         hold_seam.mark_held(loop, SOURCE, hold_seam.reminder_key(hit.id, rendered))
-    # the tally rides the observation: `observations.holds` shows it for a pattern that looks too broad
+    # the tally rides the observation: `observations.holds` shows it when a pattern looks broad
     return {"kind": "reminder_hold", "action": rendered,
             "reminders": [{"id": h.id, "scope": h.scope, "description": h.description,
                            "owner": h.owner, "stats": dict(h.stats)}
