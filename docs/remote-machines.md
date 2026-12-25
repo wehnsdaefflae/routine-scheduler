@@ -250,7 +250,7 @@ Its options are *approve*, *decline*, and — for each OTHER mode — *approve, 
 this run* or *… from now on*. A switch approves the call and changes the mode: for this run
 the engine applies it (read back from the transcript, so a resumed leg keeps it); "from now
 on" is also written into routine.yaml by the web at click time, like an access request's
-forever-decision (`web/questions/root_check_answer.py`). *decline*, or the ask timing out, leaves the call
+forever-decision (`web/questions/config_writes.py`). *decline*, or the ask timing out, leaves the call
 unrun and the run reads `OBSERVATION (<kind> NOT run): root command check (…): …`. A child or
 detached run cannot ask, so its flagged call is refused outright. A mid-run edit of the
 setting on the routine page is adopted at the next turn and replaces a switch made earlier.

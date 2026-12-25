@@ -2,7 +2,7 @@
 
 The asking routine's OWN card is withdrawn at filing: whoever filed it takes it back. ANOTHER
 routine's card is only NAMED, because no routine takes another's question off the page on its own
-judgment: the operator ACCEPTING the replacement withdraws it (`web/questions/decision_supersede`),
+judgment: the operator ACCEPTING the replacement withdraws it (`web/questions/withdrawal`),
 and declining the replacement leaves the original standing. A target must be an open record with
 no answer queued and no run parked on it.
 """

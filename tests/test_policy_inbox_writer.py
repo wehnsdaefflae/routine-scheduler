@@ -62,12 +62,12 @@ SANCTIONED_WRITERS: dict[str, str] = {
 _INBOX_FILE = re.compile(r"""(?:["']inbox["']|\binbox\w*)\s*/\s*f?["'][^"']+["']""")
 
 #: Binding that expression to a name — `marker = … / "inbox" / …`, or the `for path in (…)`
-#: form `api_patch_applied` uses to correct both copies of a receipt in one loop.
+#: form a writer uses to correct both copies of a receipt in one loop.
 _BINDING = re.compile(r"""^\s*(?:for\s+(?P<loop>\w+)\s+in|(?P<name>\w+)\s*=(?!=))""")
 
 #: Handing a BOUND inbox path to a writer. The write sits up to a dozen lines below the
-#: expression that built it (`api_question_decline` has a 409 guard, the payload and three
-#: lines of comment in between), so a fixed window would miss it — the name is tracked
+#: expression that built it (a 409 guard, the payload and its comments can stand
+#: in between), so a fixed window would miss it — the name is tracked
 #: instead, and reset at every `def`, because `path` is bound to something else entirely in
 #: the next function of the very same module (`messages/questions._archive_answer`).
 _WRITE_OF = re.compile(r"""\b(?:atomic_write_json|atomic_write)\s*\(\s*(\w+)\s*[,)]"""

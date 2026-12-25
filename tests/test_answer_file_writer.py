@@ -79,7 +79,7 @@ def test_every_record_carries_a_timestamp_and_a_callers_own_is_kept(tmp_path):
 
 
 def test_a_correction_updates_a_queued_answer_in_place(tmp_path):
-    """`api_patch_applied`'s job: the answer is already filed and the apply button reports the
+    """`web/questions/patch_verdicts`'s job: the answer is already filed and the apply button reports the
     patch really went live, so the record a run has yet to read must say so."""
     rd = tmp_path / "r"
     answerfile.write(rd, "q-1", {"text": "Ok", "source": "web", "config_patch_applied": False})

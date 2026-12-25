@@ -155,6 +155,19 @@ def test_declining_or_free_text_leaves_the_named_card_standing(client, route, bo
     assert (home / "improver" / "questions" / "pending" / "q-old.json").exists()
 
 
+def test_a_named_card_withdrawn_since_keeps_its_own_stamp(client):
+    c, home = client
+    _replacement(home)
+    assert c.post("/api/questions/q-old/retract", json={"reason": "moot"}).status_code == 200
+
+    assert c.post("/api/questions/q-new/answer",
+                  json={"text": "apply the right patch"}).status_code == 200
+
+    archived = read_json(home / "improver" / "questions" / "answered" / "q-old.json")
+    assert archived[withdraw.RETRACTED]["reason"] == "moot"
+    assert withdraw.SUPERSEDED_BY not in archived
+
+
 def test_a_named_card_already_answered_is_left_as_it_is(client):
     c, home = client
     _replacement(home)

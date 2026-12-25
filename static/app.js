@@ -249,7 +249,7 @@ function globalStream() {
   const handlers = {
     bus: (ev) => {
       retry = 0;   // a delivered event proves the stream is healthy — reset the backoff
-      // The bus carries exactly six kinds (daemon/events.py + llm_tasks.py + api_questions.py):
+      // The bus carries exactly six kinds (daemon/events.py + llm_tasks.py + web/questions/records.py):
       // run_started, run_state, run_finished, llm_task, llm_process, question_answered. A
       // handler for a kind nothing publishes reads as live wiring to the next person; the
       // surface that creates a routine toasts its own result where the click happened.

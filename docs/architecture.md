@@ -1351,7 +1351,7 @@ and the capabilities digest's catalog listing):
   on read; hidden from the inbox + badge, still in the run's digest), and a routine with >5
   unanswered deferred asks gets a `decision_backlog` flag on its dashboard card.
   Any of them can also be **DECLINED** — the page's first-class "no"
-  (`POST /api/questions/{qid}/decline`, `web/questions/api_question_decline.py`). R2197: answering closed
+  (`POST /api/questions/{qid}/decline`, `web/questions/answering.py`). R2197: answering closed
   an item only by saying something, a snooze left it open in every run's digest and a defer
   released a parked run without deciding, so a refusal could only be prose. A decline writes the
   ORDINARY answer payload (`rsched/messages/decline.py` owns the one payload shape, the one phrase and
@@ -1364,8 +1364,8 @@ and the capabilities digest's catalog listing):
   (`engine/asks/replies.held_not_settled`) — and the question-scoped word is kept separate from
   that grant vocabulary for exactly that reason.
   **A decision can also be rendered through A2UI** (D310), the open protocol for agent-declared
-  UI: `GET /api/questions/{qid}/a2ui` (`web/questions/api_a2ui.py`) serves the SAME record as a v1.0
-  `createSurface` envelope composed by `web/questions/a2ui_decision.py`, so the console's own surface and
+  UI: `GET /api/questions/{qid}/a2ui` (`web/questions/a2ui.py`) composes the SAME record as a v1.0
+  `createSurface` envelope, so the console's own surface and
   one a routine streams are indistinguishable to the renderer. The renderer is vanilla ES modules
   under `static/a2ui/` — `surface.js` the protocol state (envelope dispatch, JSON-Pointer binding,
   collection scopes), `expr.js` the regex dialect and `formatString`'s grammar, `functions.js`
@@ -1427,7 +1427,7 @@ and the capabilities digest's catalog listing):
   only writer of the inbox's answer shape. **One rendering per decision** (D325): a comparison
   rendering once folded under each card; now that the cards render through A2UI themselves it
   would show the operator the same decision twice, so it is gone. The AGENT-facing surface is
-  the ROUTE, `GET /api/questions/{qid}/a2ui`, whose envelope `web/questions/a2ui_decision.py` composes —
+  the ROUTE, `GET /api/questions/{qid}/a2ui`, whose envelope `web/questions/a2ui.py` composes —
   no console module stands between an agent and it.
   `~/routines/.control/reports.jsonl` is the append-only REPORT ledger every routine writes
   through the ungated `report` action (`R<n>` id, routine, title, detail, an optional `target`
@@ -1577,7 +1577,7 @@ meet. A conversation's spine is its own **working plan**
 `state_digest`) — the emergent counterpart to a routine's compiled `stages/` + `phase.json`.
 - Runner: conversation replies draw from a **reserved interactive slot pool** (`INTERACTIVE_SLOTS`,
   3) — cron can't queue a chat reply and vice versa; `engine_cmd` targets `cfg.dir` (a path),
-  which `_routine_dir` accepts, and names the config + homes the child must resolve to (F394). Run resolution in `api_runs`/`api_questions` is home-aware.
+  which `_routine_dir` accepts, and names the config + homes the child must resolve to (F394). Run resolution in `api_runs`/`web/questions` is home-aware.
 - **Slash commands**: the user can run the SAME effect actions/utils the model can, from the chat
   input (`/util …`, `/read_file …`, … — autocomplete + a reference panel fed by
   `GET …/commands`). A command-flagged inbox message EXECUTES at the turn boundary via
@@ -2269,7 +2269,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   counted by the header badge, with `POST /api/questions/{qid}/deliver` (one run reads it: a
   finished conversation resumes, a routine gets one manual fire) and `…/settle` (archived as a
   run's consumption would, `settled_by: operator`, no run — `messages/questions.settle`), both
-  refusing any row that has a reader (`web/questions/api_question_deliver.py`). Two conversation answers
+  refusing any row that has a reader (`web/questions/delivery.py`). Two conversation answers
   sat seven weeks as "answered · queued" before this.
   `registry.info(server, home, slug)` answers for ONE directory off the same
   four memos — exactly what `scan(server, home).get(slug)` answers, without walking the home to
@@ -2282,7 +2282,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   RUN, which gets it on its answer pair (`messages/questions.collect_deferred_answers`) and
   reads it as a line of its state digest (`engine/prompt/digest`). It is true in both directions
   because the `approve & apply` button is what declares it — `config_patch_applied` on the answer
-  POST, or `POST /api/questions/{qid}/patch-applied` (`web/questions/api_patch_applied.py`) when the patch
+  POST, or `POST /api/questions/{qid}/patch-applied` (`web/questions/patch_verdicts.py`) when the patch
   is applied to a card that was already answered. A question still OPEN that carries a patch says
   so too, and names the control that would apply it (`patchreceipt.pending_suffix`, on the
   digest's open-questions line) — the operator's ruling of 2026-10-23: a prose answer never

@@ -76,7 +76,7 @@ no util.
 6. Or you say **no**: the *decline* button (`POST /api/questions/{qid}/decline`) is the
    page's first-class refusal. The item leaves the open set as **declined** — not as prose —
    and the routine that asked reads `decision: "declined"` as a value, with your reason if you
-   typed one in the answer box (`rsched/messages/decline.py`, `web/questions/api_question_decline.py`). Declining
+   typed one in the answer box (`rsched/messages/decline.py`, `web/questions/answering.py`). Declining
    is NOT snoozing (which leaves the question open to the routine) and NOT deferring (which
    releases a parked run without deciding): it settles the item, so a declined proposal should
    not come back unchanged. An **access request** is the one record it does not take: its "no"

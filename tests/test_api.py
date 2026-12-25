@@ -994,21 +994,21 @@ def test_answering_files_off_the_event_loop(client, monkeypatch):
     open, and an async route must still answer meanwhile."""
     import threading
 
-    from rsched.web.questions import api_questions
+    from rsched.web.questions import records
 
     c, tmp = client
     atomic_write_json(tmp / "routines" / "apir" / "questions" / "pending" / "q-slow.json",
                       {"qid": "q-slow", "question": "Ok?", "options": [],
                        "asked": "20260707", "mode": "deferred"})
     entered, release = threading.Event(), threading.Event()
-    real_find = api_questions.find_question
+    real_find = records.find_question
 
     def held_find(server, qid):
         entered.set()
         release.wait(10)
         return real_find(server, qid)
 
-    monkeypatch.setattr(api_questions, "find_question", held_find)
+    monkeypatch.setattr(records, "find_question", held_find)
     answered: dict = {}
     probe: dict = {}
     filing = threading.Thread(target=lambda: answered.update(

@@ -38,8 +38,8 @@ somebody spells.
 
 The answer shape had the same history as the message one and was finished later: four
 modules spelled `inbox/answer-<qid>.json` themselves at seven sites (the answer, the
-answer-and-run-now rewrite and the defer marker in `web/api_questions`, plus
-`web/api_question_decline`, `web/api_patch_applied` and `messages/questions.revise_answer`),
+answer-and-run-now rewrite and the defer marker in `web/questions/answering`, plus
+the decline there, `web/questions/patch_verdicts` and `messages/questions.revise_answer`),
 each stamping its own `ts`. What the seam adds beyond one spelling: a record carrying neither
 `text` nor `defer` is REFUSED at the write, because both readers skip such a file without
 consuming it — it would wait in the inbox unread, and an answer does not admit the run that

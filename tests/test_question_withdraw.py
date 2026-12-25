@@ -108,6 +108,35 @@ def test_a_supersession_refuses_a_carrier_that_is_not_an_open_card(client):
     assert c.post("/api/questions/q-s1/supersede", json={}).status_code == 422
 
 
+def test_a_supersession_refuses_a_carrier_that_is_already_settled(client):
+    """A withdrawn card is still a row of the catalog's settled tail, and it is no live card."""
+    c, tmp = client
+    _pending(tmp, "q-gone")
+    _pending(tmp, "q-s2")
+    assert c.post("/api/questions/q-gone/retract", json={}).status_code == 200
+    r = c.post("/api/questions/q-s2/supersede", json={"by": "q-gone"})
+    assert r.status_code == 400 and "q-gone" in r.json()["detail"]
+    assert (tmp / "routines" / "apir" / "questions" / "pending" / "q-s2.json").exists()
+
+
+@pytest.mark.parametrize(("route", "body"), [
+    ("retract", {"reason": "second thoughts"}),
+    ("supersede", {"by": "q-live"}),
+    ("answer", {"text": "go ahead"}),
+    ("decline", {}),
+])
+def test_a_withdrawn_card_takes_no_further_act(client, route, body):
+    """A stale tab still offers its buttons: a second withdrawal would overwrite the first one's
+    reason, and an answer would be acknowledged and then read by no run."""
+    c, tmp = client
+    _pending(tmp, "q-wd")
+    _pending(tmp, "q-live")
+    assert c.post("/api/questions/q-wd/retract", json={"reason": "first"}).status_code == 200
+    assert c.post(f"/api/questions/q-wd/{route}", json=body).status_code == 409
+    assert _archived(tmp, "q-wd")["retracted"]["reason"] == "first"
+    assert not (tmp / "routines" / "apir" / "inbox" / "answer-q-wd.json").exists()
+
+
 def test_an_unknown_or_audit_record_cannot_be_withdrawn(client):
     """The floor the snooze, defer and decline routes stand on: an audit decision lives in
     the self-audit report, not as a record, so there is nothing to withdraw."""

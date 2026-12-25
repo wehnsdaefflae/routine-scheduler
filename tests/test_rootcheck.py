@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_for
-from rsched.config import MachineConfig
+from rsched.config import MachineConfig, changelog
 from rsched.config.decisions import DecisionEndpointConfig
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import Decision, DecisionAnswer
@@ -21,7 +21,7 @@ from rsched.engine.observations.render import format_observation
 from rsched.machines import privilege
 from rsched.permissions import rootmodes
 from rsched.secrets import store as secrets
-from rsched.web.questions.root_check_answer import apply_general
+from rsched.web.questions.config_writes import save_root_check
 
 TS = "20261123-120000"
 
@@ -185,14 +185,19 @@ def test_a_child_cannot_ask_so_a_risky_call_is_refused(make_routine, monkeypatch
 
 
 def test_from_now_on_is_written_by_the_web_and_for_this_run_is_not(tmp_path):
-    (tmp_path / "routine.yaml").write_text("name: x\n", encoding="utf-8")
+    routine = tmp_path / "x"
+    routine.mkdir()
+    (routine / "routine.yaml").write_text("name: x\n", encoding="utf-8")
     record = {"type": "command-approval"}
-    assert apply_general(None, record, tmp_path, rootmodes.option("off", "run")) == {}
-    assert apply_general(None, {"type": "question"}, tmp_path,
-                         rootmodes.option("off", "general")) == {}
-    saved = apply_general(None, record, tmp_path, rootmodes.option("any", "general"))
+    assert save_root_check(None, record, routine, rootmodes.option("off", "run")) == {}
+    assert save_root_check(None, {"type": "question"}, routine,
+                           rootmodes.option("off", "general")) == {}
+    assert changelog.rows(tmp_path) == []
+    saved = save_root_check(None, record, routine, rootmodes.option("any", "general"))
     assert saved == {"root_check_saved": "any"}
-    assert "root_check: any" in (tmp_path / "routine.yaml").read_text(encoding="utf-8")
+    assert "root_check: any" in (routine / "routine.yaml").read_text(encoding="utf-8")
+    [row] = changelog.rows(tmp_path, "x")        # the change log covers every config write
+    assert row["changes"] == {"root_check": {"from": None, "to": "any"}}
 
 
 def test_a_root_machines_key_reaches_only_the_call_the_check_sees(make_routine, monkeypatch):

@@ -23,8 +23,8 @@ import { loadQuestions } from "/static/questions-store.js";
 
 /** The receipt for an answered closing ask: what you said, and a way to change it.
  *
- * Posts to the SAME `/revise` route the Decisions page uses (`web/api_questions.revise_question_
- * answer`), which rewrites an answer still queued in the inbox and re-queues one a run already
+ * Posts to the SAME `/revise` route the Decisions page uses (`web/questions/answering.revise_
+ * question_answer`), which rewrites an answer still queued in the inbox and re-queues one a run already
  * read, so the next run reads the amendment instead of the original. No second route and no
  * second answer shape: this surface only offers the affordance where the reader already is.
  */

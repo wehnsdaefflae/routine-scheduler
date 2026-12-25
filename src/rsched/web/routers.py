@@ -16,7 +16,7 @@ from fastapi import FastAPI
 
 
 def include_api_routers(app: FastAPI, deps: list) -> None:
-    from . import api_hooks, settings
+    from . import api_hooks, questions, settings
     from .conversations import (
         api_background,
         api_branches,
@@ -41,14 +41,6 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
     )
     from .library import api_playbooks, api_workflows
     from .pending import api_pending, api_recipe_revision
-    from .questions import (
-        api_a2ui,
-        api_patch_applied,
-        api_question_decline,
-        api_question_deliver,
-        api_question_withdraw,
-        api_questions,
-    )
     from .routines import (
         api_finishline,
         api_gate,
@@ -104,15 +96,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    api_credential_names,
                    api_credential_screen,   # D296: the VALUE-level counterpart of the names
                    # route — the comparison the export's sandbox cannot make for itself
-                   api_questions,
-                   api_question_deliver,   # /questions/{qid}/deliver|settle — an UNDELIVERED answer
-                   api_patch_applied,   # /questions/{qid}/patch-applied — R2778's record fix
-                   api_question_decline,   # /questions/{qid}/decline — R2197's first-class "no"
-                   api_question_withdraw,   # /questions/{qid}/retract|supersede — F943: the
-                   # ASKING routine's two dispositions, the pair reports already had
-                   api_a2ui,   # GET /questions/{qid}/a2ui — D310: the same decision as an A2UI
-                   # createSurface envelope. A literal suffix like the three above, so its
-                   # position here shadows nothing; it is a READ and answers nothing.
+                   questions,
                    api_audit,
                    api_items, api_messages,
                    # before api_pending: /pending-creations/{pid}/revise is D200's own

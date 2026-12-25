@@ -154,7 +154,7 @@ def test_a_server_patch_applies_to_the_instance_config(ui, ui_page):
     card.get_by_role("button", name="approve & apply").click()
     # The FILE is the claim, not the card's receipt: answering re-renders the card through the
     # settled branch, which rebuilds the proposal from the server record — where
-    # `config_patch_applied` is always False (api_questions.py:233, since the answer route never
+    # `config_patch_applied` is always False (web/questions/answering.py: the answer route never
     # applies a patch). So the transient "applied to the instance" note is gone by then, exactly
     # as it is for the routine surface above. What proves the apply is config.yaml itself.
     expect(card).to_contain_text("approved & applied the proposed config change")

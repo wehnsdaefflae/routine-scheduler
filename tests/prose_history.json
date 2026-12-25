@@ -14,8 +14,6 @@
     "src/rsched/web/files/servable.py": 1,
     "src/rsched/web/held_accepts.py": 2,
     "src/rsched/web/pending/api_owed_obligation.py": 1,
-    "src/rsched/web/questions/api_question_deliver.py": 1,
-    "src/rsched/web/questions/api_questions.py": 2,
     "src/rsched/web/routers.py": 1,
     "src/rsched/web/routines/api_routine_edit.py": 1,
     "src/rsched/web/routines/api_routine_files.py": 2,

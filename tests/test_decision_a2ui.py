@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.core.paths import atomic_write_json
-from rsched.web.questions import a2ui_decision
+from rsched.web.questions import a2ui
 from servers import authed_client, make_test_server
 
 
@@ -39,11 +39,11 @@ def test_the_envelope_is_one_create_surface_message_the_store_accepts():
     agent's streamed one are indistinguishable to the renderer: exactly one envelope key, a
     surfaceId, a declared catalog, and a component with id `root` (the child of the implicit
     Surface container)."""
-    surface = a2ui_decision.decision_surface(FULL)
+    surface = a2ui.decision_surface(FULL)
     assert set(surface) == {"version", "createSurface"}
     body = surface["createSurface"]
     assert body["surfaceId"] == f"decision:{FULL['qid']}"
-    assert body["catalogId"] == a2ui_decision.BASIC_CATALOG_ID
+    assert body["catalogId"] == a2ui.BASIC_CATALOG_ID
     assert "root" in _by_id(surface), "no component with id `root` — nothing would mount"
 
 
@@ -54,7 +54,7 @@ def test_every_component_is_a_basic_catalog_type():
     declared = {"Text", "Image", "Icon", "Video", "AudioPlayer", "Row", "Column", "List", "Card",
                 "Tabs", "Modal", "Divider", "Button", "TextField", "CheckBox", "ChoicePicker",
                 "Slider", "DateTimeInput"}
-    used = {c["component"] for c in a2ui_decision.decision_surface(FULL)["createSurface"]["components"]}
+    used = {c["component"] for c in a2ui.decision_surface(FULL)["createSurface"]["components"]}
     assert used <= declared, f"components no catalog declares: {sorted(used - declared)}"
 
 
@@ -63,7 +63,7 @@ def test_the_options_are_a_filterable_chip_picker_not_a_row_of_buttons():
     already use. We need to improve to UI/UX with new elements!" The console's card draws one
     button per option, which stops being usable around six and cannot be narrowed; this is a
     mutually-exclusive chip picker, bound to the answer being composed."""
-    pick = _by_id(a2ui_decision.decision_surface(FULL))["pick"]
+    pick = _by_id(a2ui.decision_surface(FULL))["pick"]
     assert pick["component"] == "ChoicePicker"
     assert pick["displayStyle"] == "chips"
     assert pick["variant"] == "mutuallyExclusive"
@@ -75,17 +75,17 @@ def test_a_long_option_list_offers_a_filter_and_a_short_one_does_not():
     """Filterable is a property of the DECISION, not a constant: a filter over four options is one
     more control between the reader and a choice he can see whole, and a filter over twenty is the
     difference between usable and not."""
-    many = dict(FULL, options=[f"option {n}" for n in range(a2ui_decision.FILTER_FROM + 2)])
+    many = dict(FULL, options=[f"option {n}" for n in range(a2ui.FILTER_FROM + 2)])
     few = dict(FULL, options=["a", "b"])
-    assert _by_id(a2ui_decision.decision_surface(many))["pick"]["filterable"] is True
-    assert _by_id(a2ui_decision.decision_surface(few))["pick"]["filterable"] is False
+    assert _by_id(a2ui.decision_surface(many))["pick"]["filterable"] is True
+    assert _by_id(a2ui.decision_surface(few))["pick"]["filterable"] is False
 
 
 def test_the_without_an_answer_sentence_is_a_modal_the_console_has_no_equivalent_for():
     """What happens without an answer is material while deciding whether to answer now, and
     clutter the rest of the time — which is what a modal is for. The console draws that sentence
     always or never, having no modal at all."""
-    components = _by_id(a2ui_decision.decision_surface(FULL))
+    components = _by_id(a2ui.decision_surface(FULL))
     modal = components["without"]
     assert modal["component"] == "Modal"
     assert modal["trigger"] == "without_trigger" and modal["content"] == "without_body"
@@ -99,7 +99,7 @@ def test_the_shape_follows_the_record_rather_than_a_fixed_template():
     record: a decision with no options composes without a picker (and then the typed answer is
     REQUIRED, or the surface would offer no way to answer at all), and one with no default
     composes without the modal."""
-    bare = a2ui_decision.decision_surface({"qid": "q-2", "question": "Say anything"})
+    bare = a2ui.decision_surface({"qid": "q-2", "question": "Say anything"})
     components = _by_id(bare)
     assert "pick" not in components, "a decision with no options drew a picker"
     assert "without" not in components, "a decision with no default drew the modal"
@@ -107,7 +107,7 @@ def test_the_shape_follows_the_record_rather_than_a_fixed_template():
     assert components["body"]["children"] == ["heading", "ask", "text", "controls"]
     # And with options the typed field is NOT required: a chip alone is a complete answer, and
     # demanding prose beside it would make the picker decorative.
-    assert "@checks" not in _by_id(a2ui_decision.decision_surface(FULL))["text"]
+    assert "@checks" not in _by_id(a2ui.decision_surface(FULL))["text"]
 
 
 def test_the_submit_is_an_agent_event_carrying_the_answer_as_context():
@@ -115,7 +115,7 @@ def test_the_submit_is_an_agent_event_carrying_the_answer_as_context():
     option and the typed text as bindings, which the renderer resolves to values. A bespoke POST
     body composed in the surface would be a second answer shape, and the inbox has exactly one
     writer."""
-    send = _by_id(a2ui_decision.decision_surface(FULL))["send"]
+    send = _by_id(a2ui.decision_surface(FULL))["send"]
     assert send["component"] == "Button"
     event = send["action"]["event"]
     assert event["name"] == "answer_decision"
@@ -129,7 +129,7 @@ def test_the_data_model_carries_the_answer_in_progress_as_empty_rather_than_abse
     so the first resolution of a bound input reads "" instead of undefined — otherwise every
     input is drawn as a loading state for one frame, which the spec's progressive-rendering note
     tells renderers to expect and a composer need not cause."""
-    model = a2ui_decision.decision_surface(FULL)["createSurface"]["dataModel"]
+    model = a2ui.decision_surface(FULL)["createSurface"]["dataModel"]
     assert model["picked"] == [] and model["text"] == ""
     assert model["question"] == FULL["question"]
     assert model["routine"] == FULL["routine"]
@@ -139,7 +139,7 @@ def test_a_record_with_nothing_in_it_still_composes_a_mountable_surface():
     """A composer that raised on a thin record would make one malformed question break the page
     it is drawn on. Absent fields are empty strings, not None: a `DynamicString` bound to null
     renders as "" anyway, and the surface stays mountable."""
-    surface = a2ui_decision.decision_surface({})
+    surface = a2ui.decision_surface({})
     assert surface["createSurface"]["surfaceId"] == "decision:"
     assert "root" in _by_id(surface)
     assert surface["createSurface"]["dataModel"]["question"] == ""

@@ -1075,7 +1075,7 @@ by a test, by the engine, or by a past incident.
   `any`, `off`) picks the calls `engine/asks/rootcheck.py` puts to the decision model with the five
   before it, from `actionroute.dispatch_checked`; P(risky) ≥ 0.5 or NO verdict holds the call for
   a blocking `command-approval` whose options also switch the mode for the run or from now on
-  (the web writes the latter, `web/questions/root_check_answer.py`), and a child or detached run is
+  (the web writes the latter, `web/questions/config_writes.py`), and a child or detached run is
   refused. Invariants: who is root is PROBED on the box (`rsched/machines/privilege.py`, keyed to
   host+user+port), never inferred from a user name; never probed counts as root; what the check
   read (calls made, a switch chosen) comes from the run's own transcript, so a resumed leg
@@ -1268,7 +1268,7 @@ by a test, by the engine, or by a past incident.
   400-turn ceiling (R2778), and a run told "NOT APPLIED" about a patch that IS live would plan
   the same way round.
   **A decision can also be DECLINED** — `POST /api/questions/{qid}/decline`
-  (`web/questions/api_question_decline.py`, vocabulary in `rsched/messages/decline.py`). Answering closed an item
+  (`web/questions/answering.py`, vocabulary in `rsched/messages/decline.py`). Answering closed an item
   only by SAYING something, a snooze is noise control that leaves it open in every run's digest
   and a defer releases a parked run without deciding, so a refusal was prose and nothing else
   (R2197). The decline writes the ORDINARY answer payload — same consumption path, same archive
@@ -1278,7 +1278,7 @@ by a test, by the engine, or by a past incident.
   grant overlay, so an access request's "no" stays `deny_now`/`deny_forever` and the decline
   route refuses that record with a 400 naming them.
   **And the ASKING ROUTINE can take its own card back** — `POST /api/questions/{qid}/retract`
-  and `POST /api/questions/{qid}/supersede` (`web/questions/api_question_withdraw.py`, vocabulary in
+  and `POST /api/questions/{qid}/supersede` (`web/questions/withdrawal.py`, vocabulary in
   `rsched/messages/withdraw.py`). Every operation above is the OPERATOR acting, and none was available
   to the run that FILED the card, which is where a premise usually breaks: a routine filed a
   decision, disproved its own premise within the hour, and could only file a SECOND card
@@ -1297,7 +1297,9 @@ by a test, by the engine, or by a past incident.
   verb that releases the run onto its default), a record whose answer is already QUEUED (409 —
   the operator has spoken and withdrawing would delete the one copy of his words), and a
   supersession whose carrier is not itself an open record (400 — a retraction may leave the
-  matter with no card, a supersession must not). The engine holds the other end: neither
+  matter with no card, a supersession must not). A card already WITHDRAWN takes no further
+  act — answer, decline or a second withdrawal is a 409: its archive row is the one account of the
+  withdrawal, and no run would read the answer. The engine holds the other end: neither
   `revise_answer` nor the late-answer recovery path (`questions._reanswered`) will
   re-queue a withdrawn record, which would otherwise put the card back on the page as open and
   overwrite the withdrawal row with `answered: true`.
@@ -1307,7 +1309,7 @@ by a test, by the engine, or by a past incident.
   writes the same `superseded_by` move from the engine. It is asymmetric by design: the asking
   routine's OWN named cards are withdrawn at filing, but ANOTHER routine's are only named, and
   withdrawn when the operator ACCEPTS the replacement — an option picked or its patch applied,
-  never a decline, an ask-back or free text (`web/questions/decision_supersede.py`). One routine never
+  never a decline, an ask-back or free text (`web/questions/withdrawal.py`). One routine never
   takes another's question off the page on its own judgment, and the operator never declines a
   card by hand because a correction asked them to: before this, config-optimizer filed four
   "please DECLINE q-…" cards, three of them correcting routine-improver's. Both cards show the

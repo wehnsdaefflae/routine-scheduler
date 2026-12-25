@@ -1,44 +1,21 @@
-"""One open decision, composed as an A2UI surface — the step that makes the protocol real.
+"""One open decision as an A2UI surface: the `createSurface` message, and the route serving it.
 
-D310's first three steps built the renderer; this is what SENDS it something. The operator's
-order was `use https://a2ui.org/ for all decision / ask elements`, corrected to
-`We shouldn't be fixated on the controls we already use. We need to improve to UI/UX with new
-elements!` — so this composes a decision out of the Basic Catalog's vocabulary rather than
-describing the card the console already draws.
-
-WHAT MAKES IT RICHER THAN THE CARD IT STANDS BESIDE, element by element, because that is the
-whole claim being made:
-
-- the options are a `ChoicePicker` with `displayStyle: "chips"` and `variant:
-  "mutuallyExclusive"`, filterable once there are enough of them to search. The console's card
-  draws one button per option, which stops being usable somewhere around six and offers no way
-  to narrow them.
-- the free-text answer is a `TextField` with `variant: "longText"`, carrying a `@checks` rule
-  that an answer must be present — validation the renderer evaluates, which the card has no
-  concept of.
-- the whole thing sits in a `Card` with a heading `Text`, and what-happens-without-an-answer is
-  a `Modal`: on the page today that sentence is either always visible or absent, and a modal is
-  an element the console does not have at all.
-- the submit is a `Button` whose action is an AGENT EVENT (`answer_decision`) carrying the
-  picked option and the typed text as resolved context — so the answer travels the protocol's
-  own channel instead of a bespoke POST body.
-
-WHAT THIS MODULE DOES NOT DO. It does not answer anything: the surface's event is routed by the
-console to the one answer route every other surface posts through (`api_questions.answer`), and a
-second writer of the inbox's answer shape is exactly what `answerfile.write` exists to prevent.
-It also holds no renderer knowledge beyond the catalog ids — it emits JSON the protocol defines.
-
-THE DATA MODEL carries the answer being composed (`/picked`, `/text`) and the decision's own
-facts (`/question`, `/default`, `/routine`). Two-way binding means the renderer writes the first
-two as the user works, and the event's context reads them back out — so the composer never has to
-describe how an input reaches a submit button.
+It is served as the MESSAGE an agent would stream, so the renderer cannot tell the console's
+surface from a routine's own. The shape follows the record: no options means no picker, no default
+means no modal. Nothing here answers — the submit is an agent EVENT the console posts to the one
+answer route — and the data model carries the answer in progress (`/picked`, `/text`), which the
+renderer writes and the event's context reads back.
 """
 
 from __future__ import annotations
 
-#: The Basic Catalog, as the spec publishes it. A surface declares its default here and every
-#: component below resolves against it; the scheduler's own catalog rides the same surface by
-#: naming itself on a component, which is the mechanism mixable catalogs exist for.
+from fastapi import APIRouter, HTTPException, Request
+
+from rsched.readmodels.decisions.catalog import find_question
+
+router = APIRouter()
+
+#: The Basic Catalog, as the spec publishes it — what every component below resolves against.
 BASIC_CATALOG_ID = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 
 #: Above this many options the picker offers a filter. Below it, a filter is one more control
@@ -47,10 +24,8 @@ FILTER_FROM = 6
 
 
 def _components(question: dict) -> list[dict]:
-    """The adjacency list for one decision: ids and components, in the order a reader meets them.
-
-    Flat, as the protocol streams it — a component names its children by id rather than nesting
-    them, which is what lets a validator check the tree and an update replace one node.
+    """One decision's components, in the order a reader meets them — a flat list whose entries
+    name their children by id, as the protocol requires.
     """
     options = [o for o in (question.get("options") or []) if str(o).strip()]
     body: list[str] = ["heading", "ask"]
@@ -104,8 +79,7 @@ def _components(question: dict) -> list[dict]:
     ]
 
     if question.get("default"):
-        # A MODAL, which the console has no equivalent for: what happens without an answer is
-        # material when you are deciding whether to answer now, and clutter the rest of the time.
+        # What happens without an answer matters only while deciding whether to answer now.
         components += [
             {"id": "without", "component": "Modal",
              "trigger": "without_trigger", "content": "without_body"},
@@ -123,13 +97,8 @@ def _components(question: dict) -> list[dict]:
 
 
 def decision_surface(question: dict) -> dict:
-    """The `createSurface` message for one decision record, ready to hand to a renderer.
-
-    `question` is a row of `GET /api/questions` (or a closing ask's payload): `qid`, `question`,
-    and optionally `options`, `default`, `routine`. Missing fields are absent rather than wrong:
-    a decision with no options composes without a picker, and one with no default composes
-    without the modal — the shape follows the record, which is what keeps this one composer able
-    to serve every ask the instance makes.
+    """The `createSurface` message for one decision row. A missing field composes a smaller
+    surface, never a broken one.
     """
     qid = str(question.get("qid") or "")
     return {
@@ -152,3 +121,12 @@ def decision_surface(question: dict) -> dict:
             "components": _components(question),
         },
     }
+
+
+@router.get("/questions/{qid}/a2ui")
+def decision_as_a2ui(request: Request, qid: str) -> dict:
+    """The surface for one decision; 404 when no record carries the qid."""
+    match = find_question(request.app.state.server, qid)
+    if match is None:
+        raise HTTPException(404, f"no question {qid!r}")
+    return decision_surface(match)
