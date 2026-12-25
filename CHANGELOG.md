@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.782.0] — 2026-12-25
+
+### Fixed
+- A gate stamp's identity is read BEFORE the first stage and re-checked at the end: 0.780.0
+  read the commit, the dirty list and the script hash afterwards, so a commit made while the
+  gate ran — or a dirty start committed meanwhile — was recorded as "this clean head was
+  gated" and the merge would land bytes no stage saw. A tree that moves under a running gate
+  is now a red naming what moved.
+- An unreadable `git status` records `dirty: null` and the merge refuses it: unknown is not
+  clean. `_tree_dirty(root) or ()` had turned "I could not look" into "nothing to see".
+- A verdict records `stages_run`, and the merge reads that instead of the mode word:
+  `release --from ui` carries mode `release` while only the browser stage ran, and a `tests`
+  stamp covers one selection. Prose owes no stage, a leaf test module owes `quality`, anything
+  reaching every test owes all three.
+- Three refusals 0.780.0 introduced and should not have: a retry after a failed push now lands
+  (the renumber commit left behind carries that stamp in its own trailer, so it is identified
+  rather than guessed at); a torn `result.json` is a refusal naming the re-gate rather than a
+  JSONDecodeError; and the refusal over what main gained names the remedy a caller can reach
+  (rebase, re-gate, merge with that stamp) instead of a tiered answer needing a second stamp.
+- Prose the SUITE READS as data — `docs/prompt-anatomy.md`, `docs/designs.md`, `docs/limits.md`,
+  `docs/items.md`, `CLAUDE.md` — is no longer classed as "can change no test outcome": tests
+  open those files.
+- The digest's artifacts line no longer calls a store empty when its deliverables sit in
+  subdirectories. `dir_listing` names top-level files only, so three live routines
+  (deficit-coach, moltbook-heartbeat, vodafone-outage-claims — 162, 58 and 2 files) were told
+  "artifacts/ is empty" on every run since 0.780.0. It now says what the listing knows: no file
+  directly here, and how many are below.
+- The merge's own guards are pinned THROUGH `merge`, not through `stamp_covers` alone:
+  replacing that call with `{}` left all 56 tests passing before, and now fails five.
+
 ## [0.781.0] — 2026-12-25
 
 ### Changed
