@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from rsched.scheduling import firetimes
-from rsched.web.routines.api_schedule import _cron_fires
+from rsched.web.routines.schedule import _cron_fires
 
 BERLIN = "Europe/Berlin"
 

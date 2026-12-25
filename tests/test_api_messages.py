@@ -78,19 +78,19 @@ def test_an_edit_racing_the_drain_never_resurrects_the_consumed_message(client, 
     edit into a 404, not a rewrite: `atomic_write` CREATES a missing path, so the old
     resolve-then-write re-queued the consumed message and the run received it twice."""
     from rsched.messages import inbox as inbox_mod
-    from rsched.web.routines import routines_common
+    from rsched.web.routines import queued_messages
 
     c, tmp = client
     rdir = tmp / "routines" / "apir"
     mid = c.post("/api/routines/apir/messages", data={"text": "once"}).json()["id"]
-    resolve = routines_common.queued_message
+    resolve = queued_messages.queued_message
 
     def resolve_then_drain(*args, **kwargs):
         found = resolve(*args, **kwargs)
         inbox_mod.drain_messages(rdir, rdir / "runs" / "r1" / "consumed")   # the run boots
         return found
 
-    monkeypatch.setattr(routines_common, "queued_message", resolve_then_drain)
+    monkeypatch.setattr(queued_messages, "queued_message", resolve_then_drain)
     r = c.put(f"/api/routines/apir/messages/{mid}", json={"text": "edited"})
     assert r.status_code == 404
     assert list((rdir / "inbox").glob("msg-*.json")) == []        # not re-queued

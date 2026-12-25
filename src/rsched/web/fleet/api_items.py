@@ -4,7 +4,7 @@ self-audit report's header; the ways work leaves that index; and the summaries' 
 
 `GET /items` is the one place holding the whole merged id set, so serving it is also what
 records when each item was first seen (`items/firstseen.py`). Feedback on an item is
-`api_audit`'s write, free-form text `api_messages`'s.
+`api_audit`'s write, free-form text `routines/messages`'s.
 """
 
 from __future__ import annotations

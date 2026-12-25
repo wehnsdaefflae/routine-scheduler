@@ -481,7 +481,7 @@ entry for what you are about to touch.
   `RSCHED_SKIP_REVIEW_LEG` (conftest), and `tests/test_review_leg.py` clears it. The operator's file endpoint agrees about the files the engine owns:
   `PUT /api/routines/{slug}/file` refuses `routine.yaml`, `state/finish-line.json`,
   `.memory/INDEX.md`, `LEDGER.md`, `.ledger/`, `.git/`, `runs/`, `inbox/` and `questions/` BY NAME
-  (`api_routine_files.NOT_EDITABLE_HERE`), each refusal naming the endpoint or owner that holds
+  (`routines/files.NOT_EDITABLE_HERE`), each refusal naming the endpoint or owner that holds
   it — the operator's own `.memory/` notes stay editable there.
   **`read_rule` / `write_rule` are the general-rules layer** — ONE library copy per rule
   (`<library>/rules/`), never a per-routine fork. A rule may also declare **`assists:`** —

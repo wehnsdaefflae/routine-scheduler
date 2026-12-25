@@ -58,7 +58,7 @@ def test_each_surface_vocabulary_is_exactly_its_patch_model():
     from typing import get_type_hints
 
     from rsched.web.conversations.api_conversation_config import patch_conversation
-    from rsched.web.routines.api_routine_patch import patch_routine
+    from rsched.web.routines.patch import patch_routine
 
     routine_body = get_type_hints(patch_routine)["patch"]
     conversation_body = get_type_hints(patch_conversation)["patch"]

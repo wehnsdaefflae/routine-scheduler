@@ -2,7 +2,7 @@
 
 Two halves of one mechanism, in `web/` because both ends belong to the web layer: the refusal
 is an endpoint's, and the apply goes through the one validated config writer this layer owns
-(`api_settings.apply_settings` → `api_routine_patch.apply_updates`). A second writer in
+(`routines/settings.accept` → `routines/patch.apply_updates`). A second writer in
 `daemon/` or the engine would be the "second legitimate-looking route to the same boundary"
 R2702 warns about — so `rsched/settings/pending_accepts.py` holds the RECORD (web-free, the spool
 vocabulary) and this performs.
@@ -14,10 +14,10 @@ list and the goal document; a live run keeps the configuration it booted with, s
 accept is neither the old settings nor the new. What this adds is the rest of the ANSWER —
 when it can land, and a record the page renders — not an auto-apply.
 
-**Replay goes through the endpoint, not around it.** `drain_one` calls `apply_settings` with
-the held changes and a request shim (`autoapply_drain`'s idiom: the call path reaches
-`request.app.state` and nothing further), so a held accept and an immediate one are validated
-by the same code and land identically. Nothing re-implements the accept.
+**Replay goes through the endpoint's own function, not around it.** `drain_one` calls
+`routines/settings.accept` with the held changes, exactly as the route does, so a held accept
+and an immediate one are validated by the same code and land identically. Nothing
+re-implements the accept.
 
 **It EXPIRES rather than overwrite a newer decision.** The record keeps the `base` each
 changed field held when the accept was pressed. If a field's stored value is no longer that
@@ -34,11 +34,14 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 
+from rsched.config import ServerConfig
 from rsched.core.ids import parse_run_id
 from rsched.runs import registry
 from rsched.settings import fields, pending_accepts
+from rsched.web.routines.busy import run_is_active
+from rsched.web.routines.lookup import find_routine
 
 log = logging.getLogger("rsched.web.held_accepts")
 
@@ -53,15 +56,7 @@ def when_words(ends: str | None) -> str:
     return f"{date} {rest[:5]}" if rest else date
 
 
-def _active(request, info: registry.RoutineInfo) -> bool:
-    from rsched.web.routines.routines_common import (
-        run_is_active,  # D247: one home-keyed liveness predicate
-    )
-
-    return bool(info.active_run or run_is_active(request, info))
-
-
-def hold_or_refuse(request, info: registry.RoutineInfo, *, changes: dict,
+def hold_or_refuse(app: FastAPI, info: registry.RoutineInfo, *, changes: dict,
                    pattern: str | None, base: dict) -> None:
     """While a run is active: persist the accept and raise the 409 that SAYS so. No-op when
     the routine is idle, so the caller falls through to applying the accept now.
@@ -77,7 +72,7 @@ def hold_or_refuse(request, info: registry.RoutineInfo, *, changes: dict,
     read by `tests/test_pending_accepts.py` and by anything driving it directly — and the
     banner composes its own from the held record (`static/components/held-accept.js`).
     """
-    if not _active(request, info):
+    if not run_is_active(app, info):
         return
     run = info.active_run
     run_id, ends = "", None
@@ -88,7 +83,7 @@ def hold_or_refuse(request, info: registry.RoutineInfo, *, changes: dict,
             ts = ""
         run_id = run.run_id
         ends = pending_accepts.expected_end(ts, info.cfg.budgets) if ts else None
-    home = request.app.state.server.routines_home
+    home = app.state.server.routines_home
     pending_accepts.hold(home, info.slug, changes=changes, pattern=pattern, base=base,
                          run_id=run_id, ends=ends)
     words = when_words(ends)
@@ -99,7 +94,7 @@ def hold_or_refuse(request, info: registry.RoutineInfo, *, changes: dict,
                              + ". You need not click again.")
 
 
-def held(request, slug: str) -> dict | None:
+def held(server: ServerConfig, slug: str) -> dict | None:
     """The held accept as the settings payload carries it, or None.
 
     Pruned like a pending proposal (`settings/drafts.prune`): a change the stored settings now
@@ -107,13 +102,11 @@ def held(request, slug: str) -> dict | None:
     otherwise an accept that landed would go on claiming to be waiting. `expected_end_words`
     is the rendered time, so the page keeps no second copy of that formatting.
     """
-    from rsched.web.routines.routines_common import _info, _state
-
-    home = _state(request).server.routines_home
+    home = server.routines_home
     rec = pending_accepts.read(home, slug)
     if rec is None:
         return None
-    info = _info(request, slug)
+    info = find_routine(server, slug)
     saved = fields.snapshot(info.cfg)
     left = {k: v for k, v in (rec.get("changes") or {}).items()
             if k in fields.BY_KEY and not fields.equal(k, saved.get(k), v)}
@@ -132,10 +125,6 @@ def drain_one(app, slug: str) -> list[dict]:
     Returns one row (empty list when nothing is held, or the routine is still running). Never
     raises: a drain that can take the background loop down is worse than a late apply.
     """
-    from rsched.web.routines.routines_common import (
-        request_shim,  # the one definition both drains reuse
-    )
-
     server = app.state.server
     home = server.routines_home
     rec = pending_accepts.read(home, slug)
@@ -146,7 +135,7 @@ def drain_one(app, slug: str) -> list[dict]:
         pending_accepts.clear(home, slug)
         log.warning("held accept dropped: no routine %r", slug)
         return [{"slug": slug, "ok": False, "error": f"no routine {slug!r}"}]
-    if _active(request_shim(app), info):
+    if run_is_active(app, info):
         # Still running — keep waiting, but keep the WHEN honest: a run that STARTED after the
         # accept was held makes the stored expected end another run's, and a time that lies is
         # the harm F668 recorded.
@@ -166,11 +155,12 @@ def drain_one(app, slug: str) -> list[dict]:
         pending_accepts.expire(home, slug, stale)
         log.info("held accept for %s expired: %s moved under it", slug, ", ".join(stale))
         return [{"slug": slug, "ok": False, "expired": stale}]
-    from rsched.web.routines.api_settings import ApplyBody, apply_settings
+    # deferred: that module imports this one, to hold an accept it refuses
+    from rsched.web.routines.settings import ApplyBody, accept
 
     body = ApplyBody(changes=dict(rec.get("changes") or {}), pattern=rec.get("pattern"))
     try:
-        result = apply_settings(request_shim(app), slug, body)
+        result = accept(app, slug, body)
     except (HTTPException, OSError, ValueError) as exc:
         detail = getattr(exc, "detail", None) or str(exc)
         pending_accepts.expire(home, slug, [], error=str(detail))

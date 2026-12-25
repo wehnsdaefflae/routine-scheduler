@@ -220,7 +220,7 @@ def test_hook_to_daemon_handoff(api_client, make_routine):
 
 # -- editing: the routine page's one accept ------------------------------------------------
 # The Triggers card is a field of the settings page (0.369.0): a trigger is added, re-bounded or
-# removed in the draft and lands with the page's one accept (web/api_settings). What the server
+# removed in the draft and lands with the page's one accept (web/routines/settings). What the server
 # mints is IDENTITY — the id, and a webhook's token, the hook's only auth.
 
 WEBHOOK = {"type": "webhook", "cooldown_s": 120}

@@ -18,7 +18,8 @@ from rsched.engine.asks.grantoverlay import DECISION_PHRASES, DECISIONS
 from rsched.permissions import entities, grants_apply, rootmodes
 from rsched.runs import registry
 from rsched.settings.configflow import ADOPTABLE
-from rsched.web.routines.routines_common import _git_commit, signal_config_change
+from rsched.web.routines.config_write import commit_config
+from rsched.web.routines.live_signal import signal_config_change
 
 
 def decide_access(request: Request, match: dict, routine_dir: Path, decision: str) -> dict:
@@ -59,16 +60,17 @@ def save_root_check(request: Request, match: dict, routine_dir: Path, text: str)
     after = {**before, "root_check": mode}
     message = f"root command check set to {mode} at a warning"
     atomic_write_yaml(path, after)
-    _git_commit(request, routine_dir, message)
+    commit_config(request.app.state.server, routine_dir, message)
     changelog.record(routine_dir.parent, routine_dir.name, fields=["root_check"],
                      before=before, after=after, via="root command warning", message=message)
     return {"root_check_saved": mode}
 
 
 def _persist_grant(request: Request, routine_dir: Path, ids: list[str], decision: str) -> dict:
+    server = request.app.state.server
     before = read_yaml(routine_dir / "routine.yaml", {})
-    fields = grants_apply.apply_forever(request.app.state.server, routine_dir, ids, decision)
-    _git_commit(request, routine_dir, f"grant decision via web ({decision}: {', '.join(ids)})")
+    fields = grants_apply.apply_forever(server, routine_dir, ids, decision)
+    commit_config(server, routine_dir, f"grant decision via web ({decision}: {', '.join(ids)})")
     request.app.state.scheduler.rescan()
     _tell_live_run(request, routine_dir, before)
     return fields

@@ -1,6 +1,6 @@
 """Shared conversation-endpoint plumbing: home/info lookups, streamed attachment
 saving, and the list-item shaping — used by the conversation routers, by api_run_control,
-whose run-page messages save their attachments the same way, and by api_messages, whose
+whose run-page messages save their attachments the same way, and by routines/messages, whose
 routine-page inbox composer does too (D275).
 
 `_save_attachments` is therefore the ONE saver for every channel that takes a file: its

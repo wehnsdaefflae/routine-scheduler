@@ -37,7 +37,7 @@ from rsched.runs.registry import TERMINAL_STATES, load_config
 from rsched.runs.rewind import reply_opening, rewind_transcript
 from rsched.runs.transcript import read_events
 from rsched.settings.config_fields import validate_models
-from rsched.web.routines.routines_common import merge_control
+from rsched.web.routines.live_signal import merge_control
 from rsched.web.runs.api_runs import _run_dir, run_state
 
 router = APIRouter(tags=["refusal-flag"])

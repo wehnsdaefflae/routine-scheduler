@@ -30,7 +30,7 @@ from rsched.daemon import active_runs
 from rsched.daemon.engine_process import abort_process
 from rsched.runs import abortmark
 from rsched.runs.registry import TERMINAL_STATES
-from rsched.web.routines.routines_common import merge_control
+from rsched.web.routines.live_signal import merge_control
 
 from .api_runs import _run_dir, require_active, require_terminal, run_state
 

@@ -1,11 +1,11 @@
 """A web-side config edit commits the config files it wrote and nothing else
-(`web/routines_common._git_commit`)."""
+(`web/routines/config_write.commit_config`)."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 from rsched.git import libgit
-from rsched.web.routines.routines_common import _git_commit
+from rsched.web.routines.config_write import commit_config
 
 
 def test_a_config_edit_commits_only_the_config_never_the_runs_files(tmp_path):
@@ -19,9 +19,7 @@ def test_a_config_edit_commits_only_the_config_never_the_runs_files(tmp_path):
     (d / "routine.yaml").write_text("slug: r\nrules: [x]\n", encoding="utf-8")
     (d / "state").mkdir()
     (d / "state" / "samples.jsonl").write_text("{}\n", encoding="utf-8")
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        server=SimpleNamespace(routines_home=tmp_path))))
-    _git_commit(request, d, "routine.yaml edit via web (rules)")
+    commit_config(SimpleNamespace(routines_home=tmp_path), d, "routine.yaml edit via web (rules)")
     changed = libgit.git(d, "show", "--name-only", "--format=", "HEAD").stdout.split()
     assert changed == ["routine.yaml"]
     assert libgit.git(d, "status", "--porcelain").stdout.strip() == "?? state/"

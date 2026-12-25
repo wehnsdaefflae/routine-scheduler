@@ -5,7 +5,7 @@
 > both the design rationale and the shipped design. Code: `src/rsched/scheduling/schedule_once.py`
 > (spool), `src/rsched/daemon/managers/schedule_once.py` (`OneShotManager`), the `schedule_run` action
 > (`engine/actions/actions.py` + `engine/actions/admin_handlers.py`), the `scheduling` permission
-> (`library-seed/permissions/scheduling.md`), the API (`web/routines/api_schedule.py`), the routine
+> (`library-seed/permissions/scheduling.md`), the API (`web/routines/schedule.py`), the routine
 > page's *Schedule once* card (`static/components/schedule-once.js`) and the week strip's
 > one-shot points, with `tests/test_schedule_once.py` and `tests/ui/test_schedule_once.py`.
 > Where the shipped code departs from the original spec below, the text says what shipped.
@@ -159,7 +159,7 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
 
 ## API + UI
 
-- **API** (web layer, sibling of `api_schedule.py` / `api_hooks.py` — the web layer already
+- **API** (web layer, sibling of `routines/schedule.py` / `api_hooks.py` — the web layer already
   writes `.control/`):
   - `POST /api/routines/<slug>/schedule-once` `{fire_at, reason}` → writes a req (user/UI path).
   - `GET /api/routines/<slug>/schedule-once` → armed one-shots + fire ledger (a
@@ -171,7 +171,7 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
   one-shots with a Cancel button + last-fired ledger. Arming is an action, not a setting: it
   lands at once rather than waiting for the page's accept.
 - **Dashboard** — armed one-shots surface as single future points in the week strip
-  (`api_schedule.schedule_week`), so the operator sees them alongside cron fires.
+  (`routines/schedule.schedule_week`), so the operator sees them alongside cron fires.
 
 ## Testing plan (as built: `tests/test_schedule_once.py`, `tests/ui/test_schedule_once.py`)
 

@@ -35,4 +35,4 @@ published from the routine's git remote).
 **Archiving does not remove a site.** routine-web serves every folder present, so an archived
 routine's page stays reachable until its folder goes. Archiving names that folder — it is the
 routine's own granted root — in the toast and in `external_residue`
-(`web/api_routine_edit.EXTERNAL_SURFACES`), as the operator's to remove.
+(`web/routines/lifecycle.EXTERNAL_SURFACES`), as the operator's to remove.

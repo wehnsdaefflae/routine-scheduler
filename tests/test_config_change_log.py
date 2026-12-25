@@ -153,3 +153,22 @@ def test_a_native_key_and_a_grant_row_are_both_named_in_one_decision(tmp_path):
     assert row["fields"] == ["grants", "machines"]
     assert row["changes"]["machines"] == {"from": None, "to": ["gpu-box"]}
     assert row["changes"]["grants"]["to"] == {"secret:FAU_USER": True}
+
+
+def test_a_rules_patch_records_the_set_it_replaced(api_client, make_routine):
+    """The "before" is read from the file at the write, so nothing may have put the new rules
+    there earlier: the row would then read as a change from the new set to itself.
+    """
+    c, tmp = api_client
+    make_routine(slug="bina")
+    rules_home = tmp / "library" / "rules"
+    rules_home.mkdir(parents=True, exist_ok=True)
+    for slug in ("alpha", "beta"):
+        (rules_home / f"{slug}.md").write_text(f"# rule: {slug} — a rule\n\nbody\n",
+                                               encoding="utf-8")
+    for held in (["alpha"], ["alpha", "beta"]):
+        r = c.patch("/api/routines/bina", json={"rules": held})
+        assert r.status_code == 200, r.text
+    row = changelog.provenance(tmp / "routines", "bina", "rules")
+    assert row is not None
+    assert row["changes"]["rules"] == {"from": ["alpha"], "to": ["alpha", "beta"]}

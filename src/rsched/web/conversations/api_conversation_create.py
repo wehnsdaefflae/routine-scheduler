@@ -30,12 +30,10 @@ from rsched.endpoints.window import model_window_problem
 from rsched.library import workflows
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import validate_efforts, validate_models, validate_roots
-from rsched.web.routines.api_routine_edit import (
+from rsched.web.routines.authority import (
     PermissionsBody,
-    resolve_permission_layers,
-)
-from rsched.web.routines.routines_common import (
     permission_layers_detail,
+    resolve_permission_layers,
 )
 
 from .conversations_common import (
@@ -323,8 +321,6 @@ def conversation_defaults(request: Request) -> dict:
     the first reply fires on create, so a post-hoc toggle would miss it. Registered above
     the /conversations/{slug} routes so "defaults" never resolves as a slug.
     """
-    from types import SimpleNamespace
-
     from rsched.library import reads
     from rsched.permissions.declarations import library_requires
 
@@ -335,7 +331,7 @@ def conversation_defaults(request: Request) -> dict:
     lib = library_requires(server.permissions_home)
     caps = conv_mod.starting_capabilities(active, lib)
     permissions, capabilities = permission_layers_detail(
-        server, SimpleNamespace(permissions=active, capabilities=caps),
+        server, active, caps,
         routine_only=conv_mod.ROUTINE_ONLY_PERMISSIONS)
     # F339: the RULES surface too — which library rules exist (slug + summary, for the
     # picker) and which a new conversation holds by default: reply #1 boots with what is

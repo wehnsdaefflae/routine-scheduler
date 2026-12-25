@@ -1,7 +1,7 @@
 """The goal model: a routine's FINISH LINE (`runs/finishline.py`), what one run delivers (the
 recipe's `## Done when`, `library/donewhen.py`), the finish ACCOUNTING that answers for both
 (`engine/finish/accounting.py`), the digest block that says so at boot (`engine/prompt/finish_digest.py`) and
-the routine page's endpoint (`web/routines/api_finishline.py`).
+the routine page's endpoint (`web/routines/finishline.py`).
 """
 
 from __future__ import annotations

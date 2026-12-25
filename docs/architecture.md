@@ -774,11 +774,11 @@ merge). The exposure gate therefore subtracts a routine's own names before decid
 turn requesting what it already holds. Both scopes stay under the declared-only rule. Write
 surface: Settings → Secrets for the central store, the *Own secrets* section for the scoped
 one — on the routine page and, since D216 rank 1, in a conversation's capabilities panel, one
-router for both (`web/routines/api_scoped_secrets.py`); values write-only in both scopes, names only on
+router for both (`web/routines/secrets.py`); values write-only in both scopes, names only on
 the way out. A conversation's slug keys the scoped store exactly as a routine's does, so the
 engine always injected `secrets.d/<conversation-slug>.env` — the parity that was missing was the
 write surface, each home resolving its slug through its own registry rather than a widening of
-`routines_common._info` across homes. Scoped stores live under the CONFIG dir, never in the routine dir, which is
+`routines/lookup.routine_info` across homes. Scoped stores live under the CONFIG dir, never in the routine dir, which is
 `git add -A` autocommitted and auto-pushed; archiving a routine drops its store, so a
 credential never outlives its owner or is inherited by a slug's reuse.
 
@@ -832,7 +832,7 @@ connect (paramiko `RejectPolicy` — no TOFU in a headless run). Pieces:
   gets); the setup WIZARD's routes are `web/settings/machine_access.py` — `key` (the daemon
   generates the login key into Secrets, `machines/access.py`), `install-command` (the one line to
   paste) and `install` (that line over a one-time password login with the pinned host key,
-  `access.run_with_password`, system `ssh` + askpass); routine-page binding via `api_routines` PATCH `machines` (catalog-validated). `STRIP_VARS`
+  `access.run_with_password`, system `ssh` + askpass); routine-page binding via `routines/patch` PATCH `machines` (catalog-validated). `STRIP_VARS`
   now also scrubs `SSH_AUTH_SOCK`/`SSH_AGENT_PID` so a forwarded agent can't bypass the binding;
   `~/.ssh` stays sandbox-invisible (keys come from Secrets, not disk). The operator helper
   `deploy/setup-remote-agent-user.sh` provisions a hardened login on the remote host (no sudo,
@@ -1691,17 +1691,17 @@ meet. A conversation's spine is its own **working plan**
   `<conv>/attachments/` and ride the message text as an `[attached files]` block; vision util for
   images, `read_file`'s Markdown conversion for a PDF or an Office document). The same upload
   path serves a ROUTINE: the run page's injection (`api_run_control`) and a routine-page queued
-  inbox message (`api_messages`, D275) are multipart too, saved by the one saver
+  inbox message (`routines/messages`, D275) are multipart too, saved by the one saver
   (`conversations_common._save_attachments`) into the ROUTINE dir's `attachments/` — the run's
   own working dir, so the recorded rels resolve for `read_file`/`view_image` — and served back
-  by `api_routine_files` `/attachment` (that dir and nothing else) for the Messages panel.
+  by `routines/files` `/attachment` (that dir and nothing else) for the Messages panel.
   **Artifacts**:
   deliverables the model `write_file`s into a DELIVERABLE DIR —
   `artifacts/`, `reports/` or `output/` (`web/files/artifacts.py` `ARTIFACT_DIRS`, one list governing
   listing, serving and deletion; R339/F336 — scanning `artifacts/` alone left the panel empty for
   a run that committed a verified `reports/*.pdf`, with no way to register it) — are listed/served
   here and rendered in the chat's side panel (html sandboxed, md/img/pdf/csv/json
-  inline); routines get the SAME panel on the run view (`api_routine_files` `/artifacts` + `/artifact`,
+  inline); routines get the SAME panel on the run view (`routines/files` `/artifacts` + `/artifact`,
   `components/artifacts.js` with `base: "routines"`), with the phase-graph card on top.
   A file fetched for the panel or the files card is a blob URL, and a blob URL carries the
   console's ORIGIN — so a new tab opens one as itself only when its type cannot carry script
@@ -1733,7 +1733,7 @@ meet. A conversation's spine is its own **working plan**
   narration, the brief and the result, read off the row at click time because the observation
   lands an event later than the action. 🐞 opens a pre-filled, editable message and queues it to
   the routine that owns the run through `POST /api/routines/{slug}/messages` — the operator's own
-  inbox channel (`api_messages.create_message`), read at that routine's next run. There is NO
+  inbox channel (`routines/messages.create_message`), read at that routine's next run. There is NO
   report-filing route and this did not add one: a `report` is a RUN's utterance and a person's is
   a message (docs/messages.md), so the control files the message a person would have written. No
   routine on the mount (a conversation's work fold) means no inbox to reach, so the 🐞 is absent
@@ -2134,11 +2134,11 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
 ## Ownership, concurrency, restart (daemon/)
 
 - The **engine subprocess** owns `runs/<ts>/*`, `status.json` (atomic, single writer), and git commits in
-  its routine dir. The web's own routine-file editor (`web/routines/api_routine_files.py`,
+  its routine dir. The web's own routine-file editor (`web/routines/files.py`,
   `PUT /api/routines/{slug}/file`) edits the RECIPE and the routine's own notes and REFUSES
   `routine.yaml`, `state/finish-line.json`, `.memory/INDEX.md`, `.git/`, `runs/`, `inbox/` and
   `questions/` by name, each refusal naming the endpoint or
-  owner that holds the file (`api_routine_files.NOT_EDITABLE_HERE`); the shared config-field validators (models with the
+  owner that holds the file (`routines/files.NOT_EDITABLE_HERE`); the shared config-field validators (models with the
   window-fit refusal, connections, machines, folder roots, tags) are `settings/config_fields.py`,
   called by both the routine and the conversation PATCH, whose request models (budgets and the
   schedule patch among them) are `settings/patchmodels.py`.
@@ -2496,7 +2496,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (`rsched/settings/autoapply.py`, the spool idiom of `pending.py`/`pending_edits.py`) and tells the
   asking run on that turn, so it never waits for an answer that is not coming; the WEB layer
   drains the spool in a background loop of its own lifespan (`web/autoapply_drain.maintain`)
-  and applies through `api_routine_patch.apply_updates`, the one validated writer — so
+  and applies through `routines/patch.apply_updates`, the one validated writer — so
   `daemon/` still imports nothing from `web/`. The dial is read AGAIN at that boundary from
   the routine's current config: a request queued while the dial permitted it does not apply
   once the dial is down. Four things are never autonomous whatever the dial says: the SEALED
@@ -2507,7 +2507,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   applied nor asked is the one state this surface must never reach.
   `"outcome": null` clears the outcome contract: `patch_routine` keeps that one explicit null,
   which its `exclude_none` dump would otherwise read as "not sent".
-  Both PATCH handlers call `routines_common.signal_config_change`, which writes a
+  Both PATCH handlers call `routines/live_signal.signal_config_change`, which writes a
   `config_change` signal into the live run's `control.json` (the seam that already exists for
   reaching a running run); `engine/switches.apply_config_change` adopts the live half at the next
   turn boundary and appends ONE `ENGINE NOTE` naming EVERY changed field and which half it is in,
@@ -2544,7 +2544,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     be reached, plus an optional `until` date after which it stops either way. Every outcome
     names its JUDGE — `date` (the calendar decides, no run involved), `run` (a run claims `met`
     with evidence, checked against its transcript) or `you` (a run reports the distance and may
-    never claim it). The web (`web/routines/api_finishline.py`, the settings page's one accept) is its only
+    never claim it). The web (`web/routines/finishline.py`, the settings page's one accept) is its only
     writer for what a person sets; no run writes the file (`engine/files/seals.py` seals it by path). The
     engine stamps only what a run's finish reported: a distance per open outcome, `met` on an
     outcome the run proves.

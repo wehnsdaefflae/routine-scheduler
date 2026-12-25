@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from rsched.web.files import artifacts
-from rsched.web.routines import api_routine_files
+from rsched.web.routines import files
 from run_builders import mk_run
 
 SECRET = "token: the-operator-primary-token\n"
@@ -64,7 +64,7 @@ def test_a_recipe_file_swapped_out_after_its_check_is_not_read(api_client, make_
                                                                 monkeypatch, outside):
     c, _ = api_client
     d = _bait(make_routine(slug="racer"), "notes")
-    _swap_after(monkeypatch, api_routine_files, "resolve_rel", d, outside)
+    _swap_after(monkeypatch, files, "resolve_rel", d, outside)
     r = c.get("/api/routines/racer/file", params={"path": "notes/d/config.yaml"})
     assert SECRET not in r.text
     assert r.status_code == 404

@@ -2,7 +2,7 @@
 routine's inbox (`messages/audit_feedback.py`), and the edit of one while it is still queued.
 
 Only tagged feedback lives here, because its text is re-formatted from fields. Free-form text,
-and withdrawing ANY queued message, is `api_messages`'s. A message gone from the inbox was
+and withdrawing ANY queued message, is `routines/messages`'s. A message gone from the inbox was
 consumed and is immutable.
 """
 
@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from rsched.core.ids import now_iso
 from rsched.items.records import SELF_AUDIT_SLUG
 from rsched.messages import audit_feedback as feedback
-from rsched.web.routines.routines_common import rewrite_queued_message
+from rsched.web.routines.queued_messages import rewrite_queued_message
 
 router = APIRouter(tags=["audit"])
 

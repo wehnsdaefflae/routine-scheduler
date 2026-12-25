@@ -74,6 +74,19 @@ def test_two_roles_dropped_in_one_edit_are_two_rows(api_client, make_routine):
     assert [r["role"] for r in rows] == ["tool_call", "uncensored"]
 
 
+def test_a_patch_refused_over_another_field_files_nothing(api_client, make_routine):
+    """All or nothing covers the event too: a patch whose LATER field is refused cleared no role,
+    so a row saying it did would send its reader after a loss that never happened."""
+    c, tmp = make_routine_client(api_client, make_routine)
+    _store_models(tmp / "routines", "testr", {"main": "m", "uncensored": "m"})
+
+    r = c.patch("/api/routines/testr", json={"models": {"main": "m"}, "pattern": "no-such"})
+    assert r.status_code == 400
+    raw = yaml.safe_load((tmp / "routines" / "testr" / "routine.yaml").read_text())
+    assert raw["models"] == {"main": "m", "uncensored": "m"}
+    assert health_events(tmp / "routines", event="model_role_cleared") == []
+
+
 def test_an_edit_that_keeps_every_role_files_nothing(api_client, make_routine):
     c, tmp = make_routine_client(api_client, make_routine)
     _store_models(tmp / "routines", "testr", {"main": "m", "uncensored": "m"})

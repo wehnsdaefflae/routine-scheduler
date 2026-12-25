@@ -11,7 +11,7 @@ from rsched.engine.oversight.ladder import ladder_settings, oversight_turns_for
 from rsched.settings import fields
 from rsched.settings.patch_merge import apply_ladder, validate_tuning
 from rsched.settings.patchmodels import RoutinePatch
-from rsched.web.routines.api_routine_patch import TUNING_FIELDS
+from rsched.web.routines import patch
 
 LADDER_FIELDS = ("ladder", "ladder_turn_interval", "oversight_turns")
 
@@ -36,10 +36,10 @@ def test_every_ladder_setting_is_in_the_settings_vocabulary():
 
 
 def test_the_patch_model_declares_every_tuning_key():
-    """The import-time assert in api_routine_patch, restated as a test: a tuning key missing
+    """The import-time assert in routines/patch, restated as a test: a tuning key missing
     from RoutinePatch is dropped by pydantic before `apply_updates` sees it, and the page
     reports success for a save that did nothing."""
-    assert set(TUNING_FIELDS) == set(TUNING_KEYS)
+    assert set(patch.TUNING_KEYS) == set(TUNING_KEYS)
     assert not set(TUNING_KEYS) - set(RoutinePatch.model_fields)
 
 

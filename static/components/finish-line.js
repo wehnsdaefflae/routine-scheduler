@@ -21,7 +21,7 @@ const EMPTY = "This routine runs until you switch it off. Add a finish line if i
   + "scheduling stops and a Decisions card asks you to confirm retiring it.";
 
 // The day a date outcome is judged against is the SCHEDULER's own local day, served as
-// `today` by the finish-line read (api_finishline.payload → engine/finishline.today). It is
+// `today` by the finish-line read (routines/finishline.payload → engine/finishline.today). It is
 // never computed here: a day taken from the VIEWER's clock is a different day for the hours
 // between the two midnights, so a console open in another zone called an outcome reached — or
 // not — against the verdict of the party that actually retires the routine (D252).

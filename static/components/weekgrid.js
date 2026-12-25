@@ -82,7 +82,7 @@ function text(x, y, str, cls, anchor = "start") {
 // A 5-run MOVING AVERAGE of wall-clock runtime (F210): mean elapsed_s over the routine's most
 // recent runs that recorded a real elapsed_s, capped to MOVING_AVG_RUNS — so the bar tracks
 // RECENT runtime and isn't dragged by stale runs still in the heartbeat window. recent_runs is
-// NEWEST-FIRST (api_routines: info.runs[:HEARTBEAT_RUNS_N]), so the most recent are the HEAD.
+// NEWEST-FIRST (routines/cards: info.runs[:HEARTBEAT_RUNS_N]), so the most recent are the HEAD.
 // null when none recorded a real elapsed_s — the bar is then a nub.
 const MOVING_AVG_RUNS = 5;
 function avgRuntime(card) {

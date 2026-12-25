@@ -13,7 +13,8 @@ the payload is never echoed back, and every rejection is logged (never the paylo
 
 `hooks_router` is wired in app.py WITHOUT the auth dependency. The trigger list itself is a
 field of the settings page: added, re-bounded and removed in the draft and landed by its one
-accept (api_settings), which asks `settings/patch_merge.reconciled_triggers` what the new list is.
+accept (routines/settings), which asks `settings/patch_merge.reconciled_triggers` what the new
+list is.
 """
 
 from __future__ import annotations

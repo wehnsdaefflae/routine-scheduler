@@ -42,19 +42,22 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
     from .library import api_playbooks, api_workflows
     from .pending import api_pending, api_recipe_revision
     from .routines import (
-        api_finishline,
-        api_gate,
-        api_jobs,
-        api_messages,
-        api_routine_cards,
-        api_routine_edit,
-        api_routine_files,
-        api_routine_patch,
-        api_routines,
-        api_schedule,
-        api_scoped_secrets,
-        api_settings,
+        cards,
+        detail,
+        files,
+        finishline,
+        gate,
+        jobs,
+        lifecycle,
+        messages,
+        patch,
+        patterns,
+        recipe,
+        reminders,
+        schedule,
     )
+    from .routines import secrets as own_secrets
+    from .routines import settings as routine_settings
     from .runs import api_run_claims, api_run_control, api_run_undo, api_runs
     from .system import (
         api_credential_names,
@@ -67,12 +70,8 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
     )
 
     for module in (api_push,
-                   api_routine_cards,   # the dashboard GRID: mounted before api_routines so
-                   # the exact /routines path is matched ahead of /routines/{slug}. Its own
-                   # module since D304 put the attention classes on the card and api_routines
-                   # crossed the house size bar
-                   api_routines, api_jobs, api_routine_edit, api_routine_patch,
-                   api_routine_files, api_scoped_secrets, api_settings, api_gate,
+                   cards, detail, recipe, jobs, lifecycle, reminders, patch,
+                   files, own_secrets, routine_settings, patterns, gate,
                    api_conversation_create,   # before api_conversations: its
                    # /conversations/defaults must be matched before /{slug}
                    api_conversations,
@@ -89,7 +88,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    # page's panel reads. A literal suffix, so its position shadows nothing; it
                    # is its own module because api_runs is at the house size bar and the read
                    # parses the whole transcript, which the detail poll should not pay for
-                   api_schedule, api_stats, api_changes, api_health, api_finishline,
+                   schedule, api_stats, api_changes, api_health, finishline,
                    api_judge_evals,   # D259: the claim judge's past calls, labelled by a person
                    api_hook_activity,   # the hook stream's two readings: what fires next, and
                    # who spoke into which run — operator-only, like the other fleet reads
@@ -98,7 +97,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    # route — the comparison the export's sandbox cannot make for itself
                    questions,
                    api_audit,
-                   api_items, api_messages,
+                   api_items, messages,
                    # before api_pending: /pending-creations/{pid}/revise is D200's own
                    # approval (it resumes a run, it does not write config) and must be
                    # matched before that module's sibling {pid} routes

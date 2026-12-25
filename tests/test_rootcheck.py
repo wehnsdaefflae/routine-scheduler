@@ -193,7 +193,9 @@ def test_from_now_on_is_written_by_the_web_and_for_this_run_is_not(tmp_path):
     assert save_root_check(None, {"type": "question"}, routine,
                            rootmodes.option("off", "general")) == {}
     assert changelog.rows(tmp_path) == []
-    saved = save_root_check(None, record, routine, rootmodes.option("any", "general"))
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        server=SimpleNamespace(routines_home=tmp_path))))
+    saved = save_root_check(request, record, routine, rootmodes.option("any", "general"))
     assert saved == {"root_check_saved": "any"}
     assert "root_check: any" in (routine / "routine.yaml").read_text(encoding="utf-8")
     [row] = changelog.rows(tmp_path, "x")        # the change log covers every config write

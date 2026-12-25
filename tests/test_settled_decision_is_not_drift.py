@@ -19,7 +19,7 @@ from surface_builders import _by_id, _cfg, _server
 def _holder_grants(routines, grants: dict) -> None:
     """The operator's own answer, where an accepted settings save leaves it: `grants:` in the
     holder's routine.yaml. Nothing else in the system writes a `false` row — the web save
-    (`web/api_routine_patch`) and a decline-forever on an access request are the only two
+    (`web/routines/patch`) and a decline-forever on an access request are the only two
     writers, and both are him.
     """
     (routines / "holder" / "routine.yaml").write_text(yaml.safe_dump(

@@ -26,8 +26,12 @@ from rsched.messages import inbox
 from rsched.runs import conversations as conv_mod
 from rsched.runs import registry
 from rsched.web.files import artifacts
-from rsched.web.routines.api_messages import MessageBody, rewrite_queued, withdraw_queued
-from rsched.web.routines.routines_common import guard_not_active
+from rsched.web.routines.busy import guard_not_active
+from rsched.web.routines.queued_messages import (
+    MessageBody,
+    rewrite_queued,
+    withdraw_queued,
+)
 
 from .api_background import teardown_background
 from .conversations_common import (

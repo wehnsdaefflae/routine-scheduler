@@ -128,7 +128,7 @@ def test_the_pattern_writer_refuses_invalid_vocabulary(tmp_path, settings, named
 
 def test_following_a_pattern_that_carries_invalid_vocabulary_is_refused_at_the_click(
         api_client, make_routine):
-    """The "follow this pattern" seam (`web/api_settings.propose_pattern`): it copied a
+    """The "follow this pattern" seam (`web/routines/settings.propose_pattern`): it copied a
     pattern's values into the draft unvalidated, so the refusal arrived on the ACCEPT — the one
     click where it costs the person every other change in the draft. The pattern is written
     straight to the library file here, which is what a pattern stored before `patterns.create`

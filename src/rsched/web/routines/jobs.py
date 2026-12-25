@@ -1,13 +1,9 @@
-"""A routine's JOBS on its page (rsched/fleet/jobs.py, docs/jobs.md): the list as the store holds
-it, what the current or last run owed and did, and the operator's hand on a job's state.
+"""A routine's JOBS on its page (docs/jobs.md): the list with what the current or last run owed and
+did, and the operator's hand on one job.
 
-Read anywhere a routine is read. The ONE write — pausing, resuming, finishing a job, setting
-its wake date or quiet limit, rewording it, recording the routine it was before a merge
-(`origin`) — is the operator's and lands only between runs: a
-live run holds the ledger it decided at boot, and the gate that holds its finish reads the store,
-so an edit landing mid-run would change what the run owes under it (409, like every other
-between-runs edit, `guard_not_active`). Creating and deleting jobs is the run's job, done with
-the `job` action as work comes up; the page is where a person steers the list, not keeps it.
+Creating and deleting jobs is the run's, through its `job` action; here a person steers the list.
+An edit lands only between runs, because a live run decided at boot what it owes and the gate on
+its finish reads the store.
 """
 
 from __future__ import annotations
@@ -17,23 +13,25 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from rsched.config import RoutineConfig
 from rsched.core.ids import now_iso
 from rsched.fleet import jobs
 from rsched.permissions.capabilities import effective_settings, normalize_capabilities
 
-from .routines_common import _info, _state, guard_not_active
+from .busy import guard_not_active
+from .lookup import routine_info, server_of
 
 router = APIRouter(tags=["routines"])
 
 
-def layer_on(cfg) -> bool:
+def layer_on(cfg: RoutineConfig) -> bool:
     """Does this routine keep jobs — the setting, read the way the run policy reads it."""
     return effective_settings(normalize_capabilities(cfg.capabilities)[0])["jobs"] == "on"
 
 
 @router.get("/routines/{slug}/jobs")
 def routine_jobs(request: Request, slug: str) -> dict:
-    info = _info(request, slug)
+    info = routine_info(request, slug)
     doc = jobs.load(info.cfg.dir)
     ledger = doc.get("run") or {}
     due = {d.get("id"): d.get("why") or [] for d in ledger.get("due") or []}
@@ -64,7 +62,7 @@ class JobPatch(BaseModel):
 
 @router.patch("/routines/{slug}/jobs/{tid}")
 def patch_job(request: Request, slug: str, tid: str, body: JobPatch) -> dict:
-    info = _info(request, slug)
+    info = routine_info(request, slug)
     guard_not_active(request, info)
     if body.state is not None and body.state not in jobs.STATES:
         raise HTTPException(422, f"state is one of {', '.join(jobs.STATES)}")
@@ -74,7 +72,7 @@ def patch_job(request: Request, slug: str, tid: str, body: JobPatch) -> dict:
         except ValueError:
             raise HTTPException(422, "wake is a date YYYY-MM-DD, or empty to clear it") from None
     if body.origin:
-        home = _state(request).server.routines_home
+        home = server_of(request).routines_home
         if body.origin == slug or not (home / body.origin / "routine.yaml").is_file():
             raise HTTPException(422, f"origin names the routine this job was before a merge — "
                                      f"{body.origin!r} is not another routine here")
@@ -89,24 +87,13 @@ def patch_job(request: Request, slug: str, tid: str, body: JobPatch) -> dict:
                 changed.append(field)
         if body.state in ("paused", "done"):
             job.pop("carry", None)        # nothing is owed by a job you set aside
-        if body.wake is not None:
-            if body.wake:
-                job["wake"] = body.wake
-            else:
-                job.pop("wake", None)
-            changed.append("wake")
-        if body.quiet_days is not None:
-            if body.quiet_days:
-                job["quiet_days"] = body.quiet_days
-            else:
-                job.pop("quiet_days", None)
-            changed.append("quiet_days")
-        if body.origin is not None:
-            if body.origin:
-                job["origin"] = body.origin
-            else:
-                job.pop("origin", None)
-            changed.append("origin")
+        for field in ("wake", "quiet_days", "origin"):
+            if (value := getattr(body, field)) is not None:
+                if value:
+                    job[field] = value
+                else:
+                    job.pop(field, None)
+                changed.append(field)
         if changed:
             job["updated"] = now_iso()
     return {"ok": True, "id": tid, "changed": changed}

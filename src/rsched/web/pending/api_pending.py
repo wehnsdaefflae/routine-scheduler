@@ -213,7 +213,7 @@ def _materialize_goal_reached(request: Request, rec: dict) -> dict:
     those questions.
     """
     from rsched.settings.patchmodels import RoutinePatch
-    from rsched.web.routines.api_routine_patch import patch_routine
+    from rsched.web.routines.patch import patch_routine
 
     slug = str(rec.get("routine") or "")
     out = patch_routine(request, slug, RoutinePatch(enabled=False))

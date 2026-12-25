@@ -1,4 +1,4 @@
-"""The routine page's job routes (web/routines/api_jobs.py): the list as the store holds it, and the
+"""The routine page's job routes (web/routines/jobs.py): the list as the store holds it, and the
 operator's one write — here, recording the routine a job WAS before a merge (`origin`), which
 is what points a report for that switched-off routine at this job (rsched/runs/recipients.py).
 """

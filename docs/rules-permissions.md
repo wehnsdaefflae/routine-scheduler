@@ -436,7 +436,7 @@ declare, improve or streamline (over its size budget).
 
 `routine.yaml` `rules:` IS the state; nothing derives a copy of it — the state digest reads
 it at every boot. The **user** binds or unbinds a conversation's from its header, through
-`POST /conversations/{slug}/rules` (`api_routine_edit.apply_rule_edit`). Nothing is copied
+`POST /conversations/{slug}/rules` (`routines/authority.apply_rule_edit`). Nothing is copied
 anywhere: binding records a slug. The routine page's *General rules* panel edits the same list as part of that page's ONE accept
 (0.369.0) — which, like every multi-field routine config edit, waits for an active run to end
 (409) and so lands at the next run. That accept is no longer lost when it is refused: it is

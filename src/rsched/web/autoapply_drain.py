@@ -1,7 +1,7 @@
 """The APPLY half of D191 step 3: drain the autonomous-apply spool through the one
 validated config writer.
 
-This lives in `web/` because the writer does: `api_routine_patch.apply_updates` validates
+This lives in `web/` because the writer does: `routines/patch.apply_updates` validates
 every field, writes `routine.yaml` atomically, commits under the repo lock, rescans the fire
 table and tells a live run what changed (F337). A second writer anywhere else would be the
 "second legitimate-looking route to the same boundary" R2702 warns about — so the engine
@@ -69,11 +69,10 @@ def drain_one(app, slug: str) -> list[dict]:
                 _file_card(server, slug, rec, refusals[0])
                 rows.append({"slug": slug, "ok": False, "refused": refusals[0]})
             else:
-                from rsched.web.routines.api_routine_patch import apply_updates
-                from rsched.web.routines.routines_common import request_shim
+                from rsched.web.routines.patch import apply_updates
 
                 result = apply_updates(
-                    request_shim(app), info, dict(patch),
+                    app, info, dict(patch),
                     message=f"routine.yaml autonomous apply ({', '.join(sorted(patch))}) "
                             f"— config_confirm: {level}")
                 rows.append({"slug": slug, "ok": True,

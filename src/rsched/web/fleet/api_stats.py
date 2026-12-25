@@ -39,6 +39,6 @@ def routines_token_pace(request: Request) -> dict:
     projection once the month is far enough along to extrapolate from (None before that).
 
     The fleet's sum is its own reading because every routine spends one subscription window;
-    a routine's own pace rides its card (`api_routine_cards`).
+    a routine's own pace rides its card (`routines/cards`).
     """
     return {"fleet": fleet_pace(monthly_spend(request.app.state.server))}

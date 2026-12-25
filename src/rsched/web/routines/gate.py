@@ -1,12 +1,9 @@
-"""The run gate's two page surfaces: the check VOCABULARY the gate editor renders its forms
-from and "Test the gate now" — the same admission a scheduled fire would get, answered without
-starting a run.
+"""The run gate on the routine page: the check vocabulary its editor renders from, and "Test the
+gate now".
 
-A test goes through exactly the path a fire takes (`admission.decide`: the same jails, the same
-baseline, the same secrets) with a throwaway run directory, so what the button says is what the
-next fire would do — a separate "preview" implementation would be a second gate to keep honest.
-Nothing about a test is recorded as a run. Its fingerprints are discarded: a baseline is
-what an ADMITTED run saw; a test admits nothing.
+A test goes through the path a scheduled fire takes (`admission.decide`), so what it says is what
+the next fire would do. It starts no run and leaves no trace: its run directory is thrown away,
+and with it the fingerprints only an ADMITTED run may leave as the baseline.
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ from rsched.daemon.active_runs import ActiveRun
 from rsched.scheduling.gates import admission
 from rsched.scheduling.gates import checks as gate_checks
 
-from .routines_common import _info, _state
+from .lookup import routine_info, server_of
 
 router = APIRouter(tags=["gate"])
 
@@ -44,9 +41,14 @@ class TestBody(BaseModel):
     run_gate: dict | None = None
 
 
+def _stderr_tail(run_dir: Path) -> str:
+    path = run_dir / "gate-stderr.txt"
+    return path.read_text(encoding="utf-8")[-2000:] if path.is_file() else ""
+
+
 @router.post("/routines/{slug}/gate/test")
 async def test_gate(request: Request, slug: str, body: TestBody) -> dict:
-    info = _info(request, slug)
+    info = routine_info(request, slug)
     cfg = info.cfg.model_copy(deep=True)
     if body.run_gate is not None:
         try:
@@ -58,28 +60,22 @@ async def test_gate(request: Request, slug: str, body: TestBody) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="gate-test-"))
     run = ActiveRun(slug=slug, run_id=f"{slug}:gate-test", run_ts="gate-test", run_dir=tmp)
     meta: dict = {}
-    # Every component the gate CONSISTS of, in the order shown. The gate stops at the first
-    # component that finds work, so its answer list is routinely shorter than this — and a
-    # component silently absent from the page reads as one that passed. Sent so the page can
-    # show it as not asked instead.
+    # Every check the gate consists of. It stops at the first that finds work, so the page needs
+    # this to show the rest as not asked rather than as absent.
     asked_of = [str(c.get("kind")) for c in cfg.run_gate.checks if c.get("kind")]
     try:
         async with asyncio.timeout(cfg.run_gate.timeout_s):
-            decision = await admission.decide(run, cfg, _state(request).server, "test", meta)
-        stderr = (tmp / "gate-stderr.txt").read_text(encoding="utf-8") if (
-            tmp / "gate-stderr.txt").is_file() else ""
+            decision = await admission.decide(run, cfg, server_of(request), "test", meta)
         return {"decision": decision["decision"], "reason": decision["reason"],
                 "checks": meta.get("checks") or [], "asked_of": asked_of,
-                "stderr": stderr[-2000:]}
+                "stderr": _stderr_tail(tmp)}
     except TimeoutError:
         return {"decision": "error", "checks": [], "asked_of": asked_of,
                 "reason": f"the gate did not answer within {cfg.run_gate.timeout_s}s — a "
                           "scheduled fire would be ADMITTED unjudged, costing a whole run"}
     except Exception as exc:
-        stderr = (tmp / "gate-stderr.txt").read_text(encoding="utf-8") if (
-            tmp / "gate-stderr.txt").is_file() else ""
         return {"decision": "error", "checks": meta.get("checks") or [], "asked_of": asked_of,
                 "reason": f"a scheduled fire would be ADMITTED unjudged: {exc}",
-                "stderr": stderr[-2000:]}
+                "stderr": _stderr_tail(tmp)}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

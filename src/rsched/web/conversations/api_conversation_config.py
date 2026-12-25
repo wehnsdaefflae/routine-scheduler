@@ -33,17 +33,14 @@ from rsched.settings.config_fields import (
 )
 from rsched.settings.patch_merge import apply_ladder, apply_tuning
 from rsched.settings.patchmodels import ConversationPatch
-from rsched.web.routines.api_routine_edit import (
+from rsched.web.routines.authority import (
     PermissionsBody,
     RulesBody,
     apply_rule_edit,
+    permission_layers_detail,
     resolve_permission_layers,
 )
-from rsched.web.routines.routines_common import (
-    active_run_dir,
-    permission_layers_detail,
-    signal_config_change,
-)
+from rsched.web.routines.live_signal import active_run_dir, signal_config_change
 
 from .api_background import list_background_rows
 from .conversations_common import (
@@ -67,7 +64,8 @@ def detail(request: Request, slug: str) -> dict:
     info = conversation_info(request, slug)
     server = request.app.state.server
     permissions, capabilities = permission_layers_detail(
-        server, info.cfg, routine_only=conv_mod.ROUTINE_ONLY_PERMISSIONS)
+        server, info.cfg.permissions, info.cfg.capabilities or {},
+        routine_only=conv_mod.ROUTINE_ONLY_PERMISSIONS)
     return {
         **_item(info),
         "description": info.cfg.description,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import yaml
 
-from rsched.web.routines import api_routine_edit as edit
+from rsched.web.routines import lifecycle
 
 SITE_ROOT = "/srv/routine-web/sites/{slug}"
 
@@ -25,7 +25,7 @@ def test_a_site_publisher_is_recognised_from_the_config_it_already_carries(make_
     from rsched.config import load_routine
 
     cfg, _ = load_routine(d)
-    residue = edit.external_residue(cfg)
+    residue = lifecycle.external_residue(cfg)
     assert residue, "a routine holding a routine-web site root publishes there"
     assert [item["locator"] for item in residue] == ["/srv/routine-web/sites/pubr"], \
         "the residue must name WHERE it is, not merely that it exists"
@@ -37,7 +37,7 @@ def test_the_named_owner_is_someone_who_can_actually_remove_it():
     """An owner who cannot perform the removal is the silence this inventory exists to end.
     An archived routine holds no write path any more, so the row names the OPERATOR, never a
     routine — a slug here reads as "someone else will handle it" and nothing ever does."""
-    for surface in edit.EXTERNAL_SURFACES:
+    for surface in lifecycle.EXTERNAL_SURFACES:
         assert "operator" in surface["owner"], surface["surface"]
 
 
@@ -46,7 +46,7 @@ def test_a_routine_that_publishes_nothing_external_reports_no_residue(make_routi
     from rsched.config import load_routine
 
     cfg, _ = load_routine(d)
-    assert edit.external_residue(cfg) == [], \
+    assert lifecycle.external_residue(cfg) == [], \
         "an ordinary routine must not be given phantom cleanup work"
 
 

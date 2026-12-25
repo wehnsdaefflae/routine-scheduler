@@ -25,7 +25,7 @@ def pause_scheduling(request: Request) -> dict:
     # Only runs active at this click inherit the hold. A later explicit Run now
     # remains an override; children read their root run's control file too.
     from rsched.runs import registry
-    from rsched.web.routines.routines_common import merge_control
+    from rsched.web.routines.live_signal import merge_control
 
     roots = {run.dir for info in registry.scan(server).values()
              for run in info.runs if run.state in registry.ACTIVE_STATES}

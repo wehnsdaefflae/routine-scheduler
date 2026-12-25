@@ -27,7 +27,7 @@ const LABEL = {
   active: "still running",
 };
 
-// runs: the card's recent_runs (newest first, ≤15) — see api_routines HEARTBEAT_RUNS_N.
+// runs: the card's recent_runs (newest first, ≤15) — see routines/cards HEARTBEAT_RUNS_N.
 export function heartbeat(runs) {
   const shown = (runs || []).slice(0, SLOTS).reverse();   // render oldest → newest
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "heartbeat", role: "img",

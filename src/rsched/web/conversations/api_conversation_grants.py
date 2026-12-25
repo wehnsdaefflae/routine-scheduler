@@ -34,8 +34,8 @@ why conversations were excluded — because nothing was: the exclusion was an om
 
 Two shapes were available and this is the narrower one:
 
-* A parallel ROUTER rather than a widening of `routines_common._info` across homes — the same
-  split D216 rank 1 made for a conversation's own secrets (`api_scoped_secrets.py`).
+* A parallel ROUTER rather than a widening of `routines/lookup.routine_info` across homes — the same
+  split D216 rank 1 made for a conversation's own secrets (`routines/secrets.py`).
   Widening the lookup would admit conversations to every `/routines/{slug}/*` surface at once.
 * CLEAR ONE ENTITY rather than a wholesale `grants` replace (which is what the routine page's
   PATCH does). The routine page can replace the mapping safely because it is a DRAFT the
@@ -66,7 +66,7 @@ from pydantic import BaseModel, ConfigDict
 
 from rsched.core.paths import atomic_write_yaml, read_yaml
 from rsched.permissions.entities import parse_entity
-from rsched.web.routines.routines_common import signal_config_change
+from rsched.web.routines.live_signal import signal_config_change
 
 from .conversations_common import conversation_info
 

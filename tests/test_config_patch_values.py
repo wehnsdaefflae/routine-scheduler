@@ -68,7 +68,7 @@ def test_the_refusal_distinguishes_the_two_catalogs():
 
 
 def test_what_the_apply_accepts_is_never_refused_here():
-    """THE standing property. Each line is something `api_routine_patch` would have applied."""
+    """THE standing property. Each line is something `routines/patch` would have applied."""
     assert outcome_value({"outcome": _outcome(MAX_MEASURES)}) == ""
     assert outcome_value({"outcome": None}) == ""        # the one spelling of "clear it"
     assert outcome_value({"budgets": {"max_turns": 9}}) == ""

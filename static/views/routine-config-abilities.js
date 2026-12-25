@@ -75,7 +75,7 @@ export function abilitiesGroup(ctx) {
       // Binding and unbinding both reach a LIVE run when they are sent through the rules
       // endpoint (control.json add_rules / drop_rules, engine/loop/switches.py) — the conversation
       // header's picker does that. This page sends neither: a rule set here rides the one
-      // accept, which the server refuses while a run is active (api_settings.apply_settings).
+      // accept, which the server refuses while a run is active (routines/settings.accept).
       ...settingsSection({ title: "General rules", id: "general-rules" },
         ["the rules this routine reads before the situations they govern. Each states a ",
          "principle the run applies to its own case; the prose lives once in the library, so ",

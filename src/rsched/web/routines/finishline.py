@@ -1,14 +1,9 @@
-"""The routine page's GOAL: its finish line (editable) and what a finished run delivers (read).
+"""The routine page's GOAL: its finish line, which the operator edits here, and what each finished
+run delivers, which the recipe's `## Done when` owns and this only shows.
 
-The finish line is the operator's (`runs/finishline.py`): this PUT is its only writer for
-what a person sets; a run can never write the file. Saving an outcome only the operator
-judges as reached, or a date that has already passed, completes the finish line at once — so
-the save queues the same retirement card a run or the calendar would; a save that makes a reached
-finish line open again withdraws that card.
-
-What a finished run delivers is the recipe's `## Done when`: shown here read-only, beside the
-verdicts the last runs gave each line, because the recipe owns it and is changed where the
-recipe is (Recipe, Revise recipe).
+This PUT and the settings page's accept are the only writers of what a person sets; a run can
+never write the file. A save that completes the finish line queues the same retirement card a run
+or the calendar would, and one that reopens it withdraws that card.
 """
 
 from __future__ import annotations
@@ -18,13 +13,15 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from rsched.config import ServerConfig
 from rsched.core.ids import now_iso
 from rsched.core.paths import read_json
 from rsched.engine.finish import accounting
 from rsched.library import donewhen
 from rsched.runs import finishline, retirement
 
-from .routines_common import _info, active_run_dir
+from .live_signal import active_run_dir
+from .lookup import routine_info, server_of
 
 router = APIRouter(tags=["finish-line"])
 
@@ -33,9 +30,8 @@ VERDICT_RUNS = 10
 
 
 class Outcome(BaseModel):
-    """One outcome as the operator sets it. The engine's fields (distance, evidence, which run)
-    are deliberately not accepted: a save carries them forward, so a client can neither invent
-    a verdict nor erase one by editing an outcome's text.
+    """One outcome as the operator sets it. The engine's own fields (distance, evidence, which
+    run) are refused: a save carries them forward, so no client can invent or erase a verdict.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -71,22 +67,19 @@ def verdict_history(routine_dir: Path, limit: int = VERDICT_RUNS) -> list[dict]:
 
 
 def payload(routine_dir: Path) -> dict:
+    """The finish line as the page shows it, with the Done-when lines and their verdicts."""
     doc = finishline.load(routine_dir)
     return {**doc, "reached": finishline.reached(doc),
-            # `today` is the SCHEDULER's own local day (`finishline.today`) — the day the party
-            # that actually judges a date outcome and retires the routine is on. The editor
-            # renders what this says instead of computing a day on the viewer's clock: for the
-            # hours between two midnights those are different days, so a console open in
-            # another zone called a date outcome reached against the scheduler's verdict (D252).
+            # The SCHEDULER's local day, because the scheduler judges a date outcome: a viewer in
+            # another zone may already be on a different one.
             "today": finishline.today().isoformat(),
             "done_when": donewhen.read(routine_dir),
             "verdicts": verdict_history(routine_dir)}
 
 
 def checked(body: dict) -> dict:
-    """The operator's document as `finishline.normalize` reads it — or the 400 naming what is
-    wrong with it. Apart from `save` because the settings page's one accept must refuse a bad
-    finish line BEFORE it writes the fields it carries beside it, not after.
+    """The operator's document as `finishline.normalize` reads it, or the 400 naming what is
+    wrong. Apart from `save` so the settings accept can refuse a bad one before it writes anything.
     """
     doc = finishline.normalize(body)
     if body.get("until") and not doc["until"]:
@@ -99,11 +92,9 @@ def checked(body: dict) -> dict:
     return doc
 
 
-def save(server, routine_dir: Path, slug: str, name: str, body: dict) -> dict:
-    """Validate and write the operator's finish line; queue the retirement card when this save
-    is what completes it. Shared by this route and the settings page's one accept.
-
-    `server` is what the queue writer judges its record against (`pending.queue`, D229).
+def save(server: ServerConfig, routine_dir: Path, slug: str, name: str, body: dict) -> dict:
+    """Validate and write the operator's finish line, then queue or withdraw the retirement card
+    it calls for.
     """
     finishline.save(routine_dir, checked(body), now=now_iso())
     retirement.propose(server, slug, name)
@@ -113,14 +104,14 @@ def save(server, routine_dir: Path, slug: str, name: str, body: dict) -> dict:
 
 @router.get("/routines/{slug}/finish-line")
 def get_finish_line(request: Request, slug: str) -> dict:
-    return payload(_info(request, slug).cfg.dir)
+    return payload(routine_info(request, slug).cfg.dir)
 
 
 @router.put("/routines/{slug}/finish-line")
 def set_finish_line(request: Request, slug: str, body: FinishLineBody) -> dict:
-    """Not guarded by an active run: no run writes this file, so the web is its only writer
-    and there is no two-writer race. A run already going keeps what it booted with.
+    """Not guarded by an active run: no run writes this file. One already going keeps what it
+    booted with.
     """
-    info = _info(request, slug)
-    out = save(request.app.state.server, info.cfg.dir, slug, info.cfg.name, body.model_dump())
+    info = routine_info(request, slug)
+    out = save(server_of(request), info.cfg.dir, slug, info.cfg.name, body.model_dump())
     return {"ok": True, **out, "live_run": active_run_dir(info) is not None}
