@@ -217,3 +217,14 @@ def test_an_unreadable_backup_record_turns_the_whole_command_red(monkeypatch, cl
     assert f"{FAIL}  backup-freshness" in out
     assert "ABSENCE" in out
     assert f"{PASS}  served-identity" in out    # and the rest of the checklist still reported
+
+
+def test_a_stale_backup_names_its_last_attempt_from_the_servers_own_home(healthy, monkeypatch,
+                                                                         capsys):
+    """The attempts record lies under the CONFIGURED routines home, so the command passes it on."""
+    seen = {}
+    monkeypatch.setattr("rsched.readmodels.backup_state.staleness",
+                        lambda **kw: seen.update(kw) or ("ok", "fresh"))
+    cli_postdeploy.cmd_postdeploy(_args(no_record=True))
+    capsys.readouterr()
+    assert seen == {"routines_home": healthy.routines_home}
