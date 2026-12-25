@@ -1326,7 +1326,7 @@ and the capabilities digest's catalog listing):
   blocking decision that decides nothing — on ANY of them: a plain question, a util, rule or
   curated-reminder approval, an access request, the secret-exposure request. It ends the wait
   at once (a plain non-settling reply is held instead, D38) and reaches the run on the
-  observation of the action that asked, in one wording (`asks.dialog_reply`): the
+  observation of the action that asked, in one wording (`observations.asks.dialog_reply`): the
   operator's words, and the instruction to answer them and re-submit that action. Nothing is
   written, granted or run on it. The record stays open, and the re-submission SUPERSEDES it as
   the next decision filed for the same SUBJECT (`interact.handle_ask`; `loop.dialog_qids` keyed

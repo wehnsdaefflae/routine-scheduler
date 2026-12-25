@@ -8,7 +8,7 @@ reaches the next run. Waiting time is credited back to the wall-clock budget.
 
 An ASK BACK (an `intermediate` answer) decides nothing: it ends the wait at once and comes back
 as a DIALOG result that the asking action's observation carries (`askback.still_pending`,
-worded by `asks.dialog_reply`). The record stays open until the re-submission for the
+worded by `observations.asks.dialog_reply`). The record stays open until the re-submission for the
 same SUBJECT supersedes it; nothing is written, granted or run on its strength.
 """
 

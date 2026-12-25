@@ -18,6 +18,31 @@ SENTINEL = "E-7f3a: the action could not do what it was asked"
 #: The identity keys real error observations carry (fsops, fileops, memops, executor, subruns).
 IDENTITY = {"path": "state/x.md", "name": "x", "handle": "bg-1", "slug": "x", "n": 1}
 
+# ---- the renderer table --------------------------------------------------------------------
+
+
+def test_the_renderer_table_names_real_kinds_and_no_kind_twice():
+    """The family tables are merged by key, so a kind two of them claim would silently lose one
+    wording, and a misspelled one would read as raw JSON."""
+    from rsched.engine.actions.renamedkinds import RETIRED
+    from rsched.engine.observations import (
+        asks,
+        children,
+        commands,
+        files,
+        library,
+        memory,
+        reports,
+        retired,
+        routines,
+    )
+
+    families = (asks, children, commands, files, library, memory, reports, retired, routines)
+    claimed = [kind for family in families for kind in family.RENDERERS]
+    assert len(claimed) == len(set(claimed))
+    assert set(render.RENDERERS) == {"do_nothing", *claimed} <= set(KINDS) | set(RETIRED)
+
+
 # ---- floor 1: an error result, for every action kind --------------------------------------
 
 

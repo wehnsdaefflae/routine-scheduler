@@ -348,7 +348,7 @@ entry for what you are about to touch.
   with a second hardcoded list, and never stricter than the accept. Teach the RENDERERS about
   the queue, not only
   the handlers — one shared branch checked before any kind's success wording
-  (`routines.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
+  (`observations.routines.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
   payload (R1200/R1183). The two handlers live in `engine/actions/admin_handlers.py` beside that
   renderer; `interact.py` is the ASK protocol alone. `create_routine` carries what the
   clarification settled beside the task, each in the user's own words and never folded into the

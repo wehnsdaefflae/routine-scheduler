@@ -16,8 +16,8 @@ The layer boundary this module keeps:
   the definitions to replay; output is a plain report. It opens nothing, so it is importable
   from the suite, which may not read the live instance's homes (`tests/production_guard`).
 - it REPLAYS the engines rather than restating them. The match target of an action is
-  `actionschema.canon`, of an observation `render.format_observation`; a pattern is tested
-  through `reminders.matching`; a declared output's path is matched with
+  `actionschema.canon`, of an observation `observations.render.format_observation`; a pattern is
+  tested through `reminders.matching`; a declared output's path is matched with
   `exitchecks.matches_path` and read from the same per-observation parse the run's own file
   record uses (`readmodels/fileactivity.touched`). A second implementation of any of those would
   make the replay agree with yesterday's engine and nothing else.

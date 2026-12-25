@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 def still_pending(ask: dict) -> dict:
     """The fields an UNSETTLED decision puts on the observation of the action that asked: it is
     pending under its record — and after an ask-back the operator's words ride along, for the
-    renderer to put in front of the model (`asks.dialog_reply`). ONE shape for every
+    renderer to put in front of the model (`observations.asks.dialog_reply`). ONE shape for every
     consumer, so no renderer can find the words under one key and miss them under another.
     """
     out: dict = {"pending_approval": True, "qid": ask.get("qid")}
