@@ -57,6 +57,13 @@ def test_the_other_forms_are_untouched(tmp_path):
     assert canon(writeform.stamp(util, ctx)) == "write_util name=u mode=install"
 
 
+def test_a_name_the_disk_cannot_answer_for_is_left_unstamped(tmp_path):
+    """The stamp runs before the action is validated, so a name too long to be a file reaches the
+    disk check: it must leave the action unmarked, never raise out of the judge and end the run."""
+    action = {**CREATE, "name": "n" * 300}
+    assert writeform.stamp(action, _ctx(tmp_path)) is action
+
+
 def test_an_edit_that_also_carries_content_is_not_marked_as_creating(tmp_path):
     """The one case the `content is None` check cannot catch: an action carrying BOTH an anchor
     and content is an EDIT (`write_mode` reads the anchor first), so marking it as a creation

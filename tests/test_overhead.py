@@ -198,7 +198,7 @@ def test_a_kept_transcript_reads_the_same_plain_or_rotated(tmp_path: Path, rotat
 
 
 def test_the_bar_sits_in_the_measured_gap():
-    """The module docstring's calibration: the highest healthy median 0.263, the lowest flagged
+    """The calibration (docs/run-analytics.md): highest healthy median 0.263, the lowest flagged
     0.277 — a bar outside that gap would re-label a routine the measurement already judged."""
     assert 0.263 < overhead.THRESHOLD <= 0.277
     assert overhead.MIN_RUNS <= overhead.WINDOW

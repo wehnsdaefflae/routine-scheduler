@@ -714,7 +714,7 @@ by a test, by the engine, or by a past incident.
   routine is told to remove bookkeeping it no longer has — except that the newest 3 runs of ANY
   recipe all over the bar, one of them under the current recipe, are over whatever the recipe
   history: a routine revised more often than every third run was otherwise never judged) against `overhead.THRESHOLD` (0.27 —
-  CALIBRATED against that hand count, table in the module docstring; never move it without
+  CALIBRATED against that hand count, table in `docs/run-analytics.md`; never move it without
   re-running that calibration), read by ONE read model off the usage stream
   (`measures/overhead_reading.py`, no transcript fallback — a one-shot backfill measured the
   kept runs once). Over the bar it reaches three places: `process_overhead_high` on the

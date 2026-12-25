@@ -24,8 +24,8 @@ from rsched.runs.usage_stream import stream_path, usage_runs
 TASK, PROCESS, FRICTION, BY_RULE = "task", "process", "friction", "by_rule"
 
 #: The fleet bar: a routine whose median `process_share` reaches this is dominated by its own
-#: process. It is CALIBRATED against a hand classification of the fleet's runs (the classifier's
-#: module docstring) — never move it without re-running the calibration.
+#: process. It is CALIBRATED against a hand classification of the fleet's runs (the table is in
+#: docs/run-analytics.md) — never move it without re-running the calibration.
 THRESHOLD = 0.27
 #: Newest measured runs read, and how many to judge at all — one long run is no habit. PINNED to
 #: the regression heuristic's window and floor (tests/test_overhead_window_pin.py).

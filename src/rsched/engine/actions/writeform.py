@@ -50,14 +50,14 @@ def _note_path(work: Path, name: str) -> Path:
 def stamp(action: dict, ctx: Any) -> dict:
     """`action` marked as creating its target when it does, else `action` unchanged.
 
-    Best-effort: a context without a routine dir, or a dir that cannot be read, leaves the
-    action unstamped and its rendering `mode=replace`.
+    Best-effort: a context without a routine dir, or a note path the disk cannot answer for (a
+    name too long to be a file), leaves the action unstamped and its rendering `mode=replace`.
     """
     try:
-        work = work_dir(ctx)            # a lighter context stand-in carries it too
+        creating = creates(action, work_dir(ctx))   # a lighter context stand-in carries it too
     except (AttributeError, OSError, TypeError):
         return action
-    return eventmarks.mark(action, **{CREATES_KEY: True}) if creates(action, work) else action
+    return eventmarks.mark(action, **{CREATES_KEY: True}) if creating else action
 
 
 def is_stamped(action: dict) -> bool:
