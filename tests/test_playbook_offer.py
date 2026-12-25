@@ -47,7 +47,7 @@ def test_a_short_exchange_is_not_nagged():
 
 def test_a_live_conversation_waits_for_its_reply():
     """A run with no summary has not finished its reply; offering mid-work would distil half
-    a procedure. `latest_with_summary` falls back to the newest run of any state, so the
+    a procedure. `first_with_summary` falls back to the newest run of any state, so the
     summary-less case is reachable and must be handled here rather than relied upon there."""
     o = offer(_info(_run(40, summary="")), bound_playbook=None)
     assert o["show"] is False

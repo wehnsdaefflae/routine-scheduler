@@ -48,9 +48,8 @@ def test_the_deferral_orphans_come_from_the_stream_with_the_file_gone(tmp_path):
     list below it did not show — and a banner built from a half-written rewrite describes work
     that never left the ledger.
     """
-
     home, rd = _home(tmp_path)
-    # The shape `find` looks for: a row that DEFERS to a carrier, and a carrier that CLOSED
+    # The shape `deferrals` looks for: a row that DEFERS to a carrier, and a carrier that CLOSED
     # without its closure naming the deferred row.
     records.observe(home, _report(
         [{"id": "F324", "status": "addressed", "title": "the panel",

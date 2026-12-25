@@ -408,3 +408,10 @@ def test_a_row_that_was_folded_belongs_to_the_carriers_target(audit_home):
          "by": "R3", "to": "global-utils-review"}])
     card = _by_id(index.build(audit_home / "self-audit", audit_home))["R1"]
     assert card["to"] == "global-utils-review"
+
+
+def test_two_items_one_changelog_row_names_are_listed_in_a_fixed_order():
+    """They share a moment and may share a number, so the index's order is the order the join
+    first names them in — which a set would make different in every process."""
+    row = {"ts": "2026-07-27T10:00:00+00:00", "items": ["R5", "F5", "D5", "F40", "D7"]}
+    assert list(changelog.addressed_by_id([row])) == ["D5", "D7", "F40", "F5", "R5"]

@@ -69,7 +69,8 @@ def addressed_by_id(rows: list[dict]) -> dict[str, list[dict]]:
                  "run_id": str(row.get("run_id") or ""),
                  "summary": str(row.get("summary") or ""),
                  "title": str(row.get("title") or ""), "link": link}
-        for item_id in ids:
+        # Sorted, because the index breaks its ties by the order ids first appear here.
+        for item_id in sorted(ids):
             out[item_id].append(entry)
     for entries in out.values():
         entries.sort(key=lambda e: moment(e["ts"]), reverse=True)
