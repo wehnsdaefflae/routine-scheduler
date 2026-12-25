@@ -1350,6 +1350,68 @@ def test_a_browser_selection_runs_in_the_uitest_container():
     _run(_uitest_checks, _load())
 
 
+def _stamp_identity_checks(mod, ok):
+    """A verdict must IDENTIFY what it judged: the head commit of the tree, and which copy of
+    the gate script produced it — the merge step refuses a stamp that cannot say either, so a
+    gate that stopped recording them would silently stop every merge. The unreadable cases
+    fall to None (never a guess), the way `_tree_dirty` already falls open.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / 'repo'
+        repo.mkdir()
+        run = lambda *a: subprocess.run(['git', '-C', str(repo), *a], capture_output=True,  # noqa: E731
+                                        text=True, check=True, timeout=60)
+        run('init', '--quiet', '--initial-branch=main')
+        run('config', 'user.email', 't@t')
+        run('config', 'user.name', 't')
+        (repo / 'f.txt').write_text('x')
+        run('add', '-A')
+        run('commit', '--quiet', '-m', 'one')
+        head = run('rev-parse', 'HEAD').stdout.strip()
+        ok('tree_commit_reads_the_head', mod._tree_commit(repo) == head,
+           f'{mod._tree_commit(repo)!r} != {head!r}')
+        ok('a_tree_git_cannot_read_answers_none_not_a_guess',
+           mod._tree_commit(Path(tmp) / 'not-a-repo') is None)
+        identity = mod._script_identity()
+        ok('the_script_identity_names_the_copy_that_ran',
+           identity.get('path', '').endswith('candidate_gate.py')
+           and len(identity.get('sha256') or '') == 64, repr(identity))
+        evidence = Path(tmp) / 'ev'
+        evidence.mkdir()
+        summary = mod._record_attached(evidence, '7000', repo,
+                                       _stage('tests', exit_code=0))
+        ok('an_attached_verdict_records_commit_and_gate_script',
+           summary.get('commit') == head
+           and summary.get('gate_script', {}).get('sha256') == identity['sha256'],
+           repr({k: summary.get(k) for k in ('commit', 'gate_script')}))
+        written = json.loads((evidence / '7000.result.json').read_text())
+        ok('the_result_file_carries_both_fields',
+           written.get('commit') == head and 'gate_script' in written, repr(written))
+
+
+def _torn_ledger_checks(mod, ok):
+    """A progress row cut off mid-write is by construction possible (the plugin appends with no
+    transaction), and a reader that raises on one turns a diagnostic into a dead gate.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Path(tmp) / 'p.jsonl'
+        whole = json.dumps(dict(event='report', worker='gw0', nodeid='t.py::t',
+                                outcome='failed', phase='call')) + '\n'
+        torn = '{"event": "rep'
+        ledger.write_text(whole + torn)
+        folded = mod._progress(ledger)
+        ok('a_torn_row_is_skipped_and_the_whole_rows_still_count',
+           folded['failed'] == ['t.py::t'], repr(folded))
+
+
+def test_a_verdict_identifies_the_commit_and_the_gate_that_judged_it():
+    _run(_stamp_identity_checks, _load())
+
+
+def test_a_progress_row_cut_off_mid_write_is_absent_evidence_never_a_crash():
+    _run(_torn_ledger_checks, _load())
+
+
 def test_the_evidence_fold_reads_a_release_back_from_the_gates_own_directory(tmp_path):
     """The fold runs as a script beside the gate and has no evidence default of its own, so with
     no `--evidence` it must find what a release left where the gate was told to write it."""

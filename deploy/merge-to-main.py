@@ -204,8 +204,58 @@ def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
                            f"lease is taken only by a candidate that passed")
     if Path(str(summary.get("root") or "")).resolve() != tree.resolve():
         raise MergeRefused(f"gate {stamp} ran over {summary.get('root')}, not {tree}")
-    summary["stamp_written_at"] = result.stat().st_mtime
     return summary
+
+
+#: The gate modes, in ascending tier: what a cheaper mode proved, a dearer one proved too.
+MODE_TIER = {"quality": 0, "tests": 1, "release": 2}
+
+#: The stamp tier each delta class owes, `Delta.owes` said as a mode: prose can change no test
+#: outcome, a leaf test module answers for itself, anything else answers for the whole suite.
+OWED_MODE = {"prose": "quality", "tests": "tests", "source": "release"}
+
+
+def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
+    """Refuse a stamp that does not identify and cover the bytes this merge would land.
+
+    Three checks, each named in its refusal. (1) CLEANLINESS: a tree with uncommitted paths
+    at gate time was not the tree the branch holds. (2) COMMIT: the verdict must record the
+    head it gated, and that head must be the branch's — or every commit since must be prose,
+    which can change no test outcome. (3) MODE: the stamp's tier must be at least what the
+    candidate's own delta class owes, so a ten-second quality stamp no longer qualifies a
+    source merge. A stamp missing a field is refused, never guessed green: only the gate in
+    deploy/gate/ records these, so a private copy's stamp names its own remedy.
+    """
+    if summary.get("dirty") or "dirty" not in summary:
+        raise MergeRefused(
+            f"gate {stamp} ran over a tree that was not clean "
+            f"(dirty: {list(summary.get('dirty') or ()) or 'unrecorded'}): commit everything, "
+            f"re-gate, and merge with that stamp")
+    gated = summary.get("commit")
+    if not gated:
+        raise MergeRefused(
+            f"gate {stamp} records no commit, so nothing says which bytes it covered: re-gate "
+            f"with deploy/gate/candidate_gate.py, which records the gated head")
+    head = git(repo, "rev-parse", branch)
+    since = Delta()
+    if gated != head:
+        files = [f for f in git(repo, "diff", "--name-only", f"{gated}..{head}").splitlines()
+                 if f]
+        since = classify(files)
+        if since.kind != "prose":
+            raise MergeRefused(
+                f"gate {stamp} covered {gated[:12]}, but {branch} is at {head[:12]} and the "
+                f"{len(since.files)} files since are {since.kind}: owed is {since.owes}")
+    base = git(repo, "merge-base", branch, "main")
+    mine = classify([f for f in git(repo, "diff", "--name-only",
+                                    f"{base}..{branch}").splitlines() if f])
+    mode, owed = str(summary.get("mode") or ""), OWED_MODE[mine.kind]
+    if MODE_TIER.get(mode, -1) < MODE_TIER[owed]:
+        raise MergeRefused(
+            f"gate {stamp} is a {mode or 'mode-less'} stamp, and this candidate's delta is "
+            f"{mine.kind}, which owes a {owed}-tier gate: re-gate at that tier")
+    return {"gated_commit": gated, "commits_since": since.kind if gated != head else "none",
+            "stamp_mode": mode, "owed_mode": owed}
 
 
 def lease(wait_s: int = LEASE_WAIT_S):
@@ -260,14 +310,13 @@ def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = Fa
     if on != "main":
         raise MergeRefused(f"the main checkout has {on} checked out, not main: the fast-forward "
                            "would land on the wrong branch")
+    covered = stamp_covers(repo, verdict, branch, stamp)
     ahead = plan(repo, tree, branch)
     delta = classify(ahead["delta"]["files"])
-    head_at = float(git(repo, "show", "-s", "--format=%ct", branch) or 0)
-    covered = verdict["stamp_written_at"] > head_at
-    if delta.kind != "prose" and not covered:
+    if delta.kind != "prose":
         raise MergeRefused(
             f"main gained {delta.kind} changes this candidate never gated ({len(delta.files)} "
-            f"files) and {stamp} predates its head: owed is {delta.owes}")
+            f"files): owed is {delta.owes}")
     held = lease()
     try:
         git(tree, "rebase", "main")

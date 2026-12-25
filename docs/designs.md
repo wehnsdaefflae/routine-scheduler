@@ -35,28 +35,6 @@ names. Hold every line written to CLAUDE.md § Standards (what, invariant, one-l
 run ids or history in source; a test docstring is one paragraph; a module is never split to pay
 a size ratchet). One entry is one release.
 
-## The merge takes only a gate stamp that covers the candidate it merges
-
-**Problem.** `deploy/merge-to-main.py` decides a candidate is gated from evidence that does not
-identify it. `gate_verdict` accepts any green or flaky stamp whatever its mode, so a `quality`
-stamp (ten seconds, no test run) qualifies a release merge. "Covered" compares the result file's
-modification time with the commit time: the stamp records no commit, and a tree that was dirty
-when it was gated passes. Nothing records which copy of the gate produced a stamp (the repo's
-`deploy/gate/candidate_gate.py` or a routine's private copy). `gate_progress` raises on a ledger
-row that was cut off mid-write.
-
-**Shape.** A stamp's result records the head commit it gated, whether the tree was clean, its
-mode, and the path and content hash of the gate script that ran. The merge accepts a stamp only
-when its commit is the candidate's head, or every commit since is in a class that owes nothing,
-by the classification the merge already computes; when its mode is at least the tier that class
-owes; and when its tree was clean. A refusal names which of the three failed. A torn last ledger
-row is skipped, never raised.
-
-**First increment.** The commit, cleanliness and mode in the result file and the refusal in
-`merge`, with tests beside `tests/test_candidate_gate.py` and the merge's own. The command lines,
-exit codes, verdict words and stamp id format do not change: deploy scripts and two routines read
-them.
-
 ## Every module imports alone
 
 **Problem.** A module that only imports after another one has been imported is a cycle waiting

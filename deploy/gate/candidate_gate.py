@@ -269,6 +269,36 @@ def _tree_dirty(root):
     return tuple(sorted(ln[3:].strip() for ln in done.stdout.splitlines() if ln[3:].strip()))
 
 
+def _tree_commit(root):
+    """The HEAD commit of `root`, or None if git cannot say.
+
+    Recorded into every verdict so a merge can check that a stamp covers the BYTES it is
+    about to land: a verdict that names no commit identifies a tree only by path, and a
+    path's content moves. None (never a guess) when unreadable, for `_tree_dirty`'s reason.
+    """
+    try:
+        done = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+                              capture_output=True, text=True, check=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() or None
+
+
+def _script_identity():
+    """This gate script's own path and content hash, recorded into every verdict.
+
+    Candidate worktrees each hold a copy of this file, so WHICH copy produced a verdict is
+    otherwise unknowable afterwards; the hash also tells a doctored or stale copy apart from
+    the one the repo ships.
+    """
+    me = Path(__file__).resolve()
+    try:
+        digest = hashlib.sha256(me.read_bytes()).hexdigest()
+    except OSError:
+        digest = None
+    return {'path': str(me), 'sha256': digest}
+
+
 def _open_reds(evidence, root):
     """Every RED verdict over THIS tree since its newest green release, newest first, as
     (stamp, summary) pairs — release, tests and quality alike.
@@ -549,7 +579,10 @@ def _progress(path):
     """
     active, failures, passed = set(), [], {}
     for line in path.read_text().splitlines() if path.exists() else []:
-        row = json.loads(line)
+        try:
+            row = json.loads(line)
+        except ValueError:      # a row cut off mid-write is absent evidence, never a crash
+            continue
         key = (row['worker'], row.get('nodeid'))
         if row['event'] == 'start':
             active.add(key)
@@ -1341,7 +1374,10 @@ def _status(evidence, stamp, wait=0):
     finished = 0
     for progress in seen:
         for line in progress.read_text().splitlines():
-            finished += 1 if json.loads(line)['event'] == 'finish' else 0
+            try:
+                finished += 1 if json.loads(line)['event'] == 'finish' else 0
+            except ValueError:  # a row cut off mid-write is absent evidence, never a crash
+                continue
     # R3167 (scheduler-builder, 2026-11-02): the stage the gate is IN is the one whose LOG is
     # newest. A log is opened when a stage STARTS; a progress file appears only once pytest has
     # begun reporting tests. Naming the newest PROGRESS file therefore named the last stage
@@ -1442,8 +1478,10 @@ def _run_release(root, env, evidence, stamp, args):
                    # `mode`, `root` and `dirty` are what `_restore_gate` keys on: WHICH tree
                    # this verdict was about, and exactly which paths it was given. Written on
                    # every verdict, not only red, so the record never depends on the gate
-                   # having predicted its own outcome.
-                   mode='release', root=str(root), dirty=(_tree_dirty(root) or ()))
+                   # having predicted its own outcome. `commit` and `gate_script` are what
+                   # the merge keys on: WHICH bytes this verdict covered, judged by which gate.
+                   mode='release', root=str(root), dirty=(_tree_dirty(root) or ()),
+                   commit=_tree_commit(root), gate_script=_script_identity())
     if notes:
         summary['crash_note'] = ' | '.join(notes)
     for stage in stages:
@@ -1466,7 +1504,8 @@ def _record_attached(evidence, stamp, root, stage, verdict=None, deliberate=Fals
     """
     summary = dict(stage, verdict=verdict or ('red' if stage['exit_code'] else 'green'),
                    stages=[stage], mode=stage['stage'], root=str(root),
-                   dirty=(_tree_dirty(root) or ()), deliberate=deliberate)
+                   dirty=(_tree_dirty(root) or ()), deliberate=deliberate,
+                   commit=_tree_commit(root), gate_script=_script_identity())
     (evidence / f'{stamp}.result.json').write_text(json.dumps(summary, indent=2))
     return summary
 

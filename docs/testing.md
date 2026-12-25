@@ -174,7 +174,13 @@ CLAUDE.md's Commands section is the short form.
   the merged bytes go into the merge commit's trailer, so which verdict covers which bytes stays
   answerable later. A stamp is accepted only when its own result says it was green (or `flaky`,
   which only the gate may declare) over THIS tree: a sibling campaign's verdict says nothing
-  about these bytes. `plan` answers all of it without writing anything.
+  about these bytes. And a stamp must IDENTIFY the bytes it judged: its result records the head
+  commit it gated, the tree's cleanliness and its mode, so the merge refuses a stamp over a
+  dirty tree, one whose gated commit is not the branch's head (unless everything since is
+  prose), and one whose mode is below the tier the candidate's own delta owes — a ten-second
+  `quality` stamp no longer qualifies a source merge. A stamp missing those fields is refused
+  with the remedy named: re-gate with `deploy/gate/candidate_gate.py`, the copy that records
+  them. `plan` answers all of it without writing anything.
   What makes the queue BIND rather than merely exist is `deploy/post-commit`: it warns when a
   commit advanced `main` without that trailer, because a path every writer MAY take orders
   nobody. The discrimination is the point — a release lands as a fast-forward, which makes no
