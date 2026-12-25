@@ -159,7 +159,7 @@ no children pays nothing for it.
 
 **Three landing places, one implementation.** `from-sub-<n>` is the in-engine modes';
 `from-branch-<slug>` is a branch's (`branches.hand_back`) and `from-bg-<taskid>` a detached
-task's delivery (`daemon/detached_delivery`). A detached task is not a MODE — its budget never
+task's delivery (`daemon/background/delivery`). A detached task is not a MODE — its budget never
 folds back (§ Process model) — so the three nouns are their own table in `runs/handback.py`
 rather than keys of the mode vocabulary; what they share is the copy, the namespacing and the
 wording. Every one of them tells the parent the landed PATHS: the branch and the background
@@ -279,7 +279,7 @@ so a resume replays them untouched. Children are **threads** in the parent proce
 interrupted with children still running finds them dead on resume — the engine marks each aborted
 in the transcript and adds an ENGINE NOTE listing them, so the model re-issues what it needs
 instead of `wait`-ing forever for a child that can never finish. The daemon's own
-restart-recovery note (`daemon/reap/reap_resume.py`) says the same thing from the other side, and it
+restart-recovery note (`daemon/reap/resume.py`) says the same thing from the other side, and it
 too is READ rather than asserted: `daemon/reap/deadchildren.py` walks `run.dir/sub/*/transcript.jsonl`
 and gives one line per child with turns and no finish — its label (from the parent's
 `child_start`), the turn it reached, the `say` of that turn, and the transcript path to read.

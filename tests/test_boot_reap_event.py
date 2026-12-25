@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import datetime as dt
 import json
 
-from rsched.daemon.reap import containerbirth
+from helpers import tmp_server
+from rsched.daemon import restart
+from rsched.daemon.events import EventBus
+from rsched.daemon.reap import boot_event, resume
+from rsched.daemon.runner import Runner
+from rsched.daemon.scheduler import Scheduler
+from run_builders import mk_run
 
 
 def _events(home) -> list[dict]:
@@ -19,8 +27,8 @@ def test_a_boot_that_reaped_files_one_event_with_both_counts(tmp_path):
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
 
-    containerbirth.log_boot_reap(home, orphans=3, resumed=2,
-                                 why="daemon restart (release 0.523.1 at 2026-11-09T02:00:00)")
+    boot_event.log_boot_reap(home, orphans=3, resumed=2,
+                             why="daemon restart (release 0.523.1 at 2026-11-09T02:00:00)")
 
     rows = [r for r in _events(home) if r.get("event") == "boot_reaped"]
     assert len(rows) == 1, f"expected exactly one boot_reaped row, got {rows}"
@@ -34,7 +42,7 @@ def test_the_event_carries_pid1s_start_so_a_recreate_is_distinguishable(tmp_path
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
 
-    containerbirth.log_boot_reap(home, orphans=1, resumed=1, why="cause unrecorded")
+    boot_event.log_boot_reap(home, orphans=1, resumed=1, why="cause unrecorded")
 
     row = next(r for r in _events(home) if r.get("event") == "boot_reaped")
     # pid1_started reads this container's own /proc, so the test asserts the FIELD is carried
@@ -50,7 +58,7 @@ def test_a_boot_that_reaped_nothing_files_nothing(tmp_path):
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
 
-    containerbirth.log_boot_reap(home, orphans=0, resumed=0, why="")
+    boot_event.log_boot_reap(home, orphans=0, resumed=0, why="")
 
     assert [r for r in _events(home) if r.get("event") == "boot_reaped"] == []
 
@@ -63,7 +71,7 @@ def test_the_emitter_never_raises_into_the_boot_path(tmp_path):
     missing = tmp_path / "not-a-home"          # no .control, not creatable as a file tree
     (tmp_path / "not-a-home").write_text("this is a FILE where a directory must be")
 
-    containerbirth.log_boot_reap(missing, orphans=2, resumed=0, why="x")   # must not raise
+    boot_event.log_boot_reap(missing, orphans=2, resumed=0, why="x")   # must not raise
 
 
 def test_the_scheduler_boot_calls_it_with_both_counts(tmp_path, monkeypatch):
@@ -78,3 +86,32 @@ def test_the_scheduler_boot_calls_it_with_both_counts(tmp_path, monkeypatch):
     assert "log_boot_reap" in src, "the boot does not emit the event at all"
     assert src.index("log_boot_reap") < src.index("clear_shutdown_mark"), (
         "the mark's reason must be read BEFORE clear_shutdown_mark consumes it")
+
+
+async def test_the_boots_event_names_the_restart_its_reap_already_consumed(
+        make_routine, tmp_path, monkeypatch):
+    """The reap CONSUMES the shutdown mark at its first orphan, so an event that looked for the
+    mark afterwards filed every deliberate restart as "cause unrecorded" — contradicting the
+    orphans' own rows from the same boot."""
+    server = tmp_server(tmp_path, create=False)
+    mk_run(make_routine(slug="booted"), "20260701-070000", "running", pid=999999)
+    restart.mark_deliberate_shutdown(server, "external shutdown (SIGTERM)")
+    scheduler = Scheduler(server, Runner(server, EventBus()), EventBus())
+    monkeypatch.setattr(resume, "resume_all", lambda runner, orphans: len(orphans))
+    reached = asyncio.Event()
+
+    async def stop_here():
+        reached.set()
+        await asyncio.Future()
+    monkeypatch.setattr(scheduler.detached, "reconcile", stop_here)
+    boot = asyncio.create_task(scheduler.run_forever())
+    try:
+        await asyncio.wait_for(reached.wait(), timeout=5)
+    finally:
+        boot.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await boot
+    row = next(r for r in _events(server.routines_home) if r.get("event") == "boot_reaped")
+    assert (row["orphans"], row["resumed"]) == (1, 1)
+    assert "daemon restart (external shutdown (SIGTERM) at " in row["detail"]
+    assert "cause unrecorded" not in row["detail"]

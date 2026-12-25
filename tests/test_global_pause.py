@@ -131,7 +131,7 @@ def test_pause_holds_the_reaps_post_finish_wake(tmp_path, monkeypatch):
     """The reap's stranded-message wake is an AUTOMATIC run leg, so a pause holds it."""
     from types import SimpleNamespace
 
-    from rsched.daemon.reap import reap_resume
+    from rsched.daemon.reap import resume
     from rsched.scheduling import pause
 
     server = SimpleNamespace(routines_home=tmp_path)
@@ -140,7 +140,7 @@ def test_pause_holds_the_reaps_post_finish_wake(tmp_path, monkeypatch):
                              resume_terminal=lambda *a, **k: None)
     cfg = SimpleNamespace(slug="uir", dir=tmp_path / "uir")
 
-    reap_resume.resume_for_stranded(runner, cfg)
+    resume.resume_for_stranded(runner, cfg)
     assert len(spawned) == 1, "unpaused: the wake is spawned"
     for coro in spawned:
         coro.close()                       # never awaited in this test
@@ -148,11 +148,11 @@ def test_pause_holds_the_reaps_post_finish_wake(tmp_path, monkeypatch):
     spawned.clear()
     pause.set_paused(server, True)
     assert pause.paused(server)
-    reap_resume.resume_for_stranded(runner, cfg)
+    resume.resume_for_stranded(runner, cfg)
     assert spawned == [], "paused: no run leg may be started"
 
     pause.set_paused(server, False)
-    reap_resume.resume_for_stranded(runner, cfg)
+    resume.resume_for_stranded(runner, cfg)
     assert len(spawned) == 1, "resumed: the wake happens after the pause lifts"
     for coro in spawned:
         coro.close()

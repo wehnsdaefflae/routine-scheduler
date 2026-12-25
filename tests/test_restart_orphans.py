@@ -12,7 +12,7 @@ from rsched.config import ServerConfig, load_routine
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import restart, runner_reap
 from rsched.daemon.events import EventBus
-from rsched.daemon.reap import reap_resume
+from rsched.daemon.reap import resume
 from rsched.daemon.runner import Runner
 from rsched.runs.registry import read_run, run_index, scan
 from rsched.scheduling import pause
@@ -112,7 +112,7 @@ def test_a_run_parked_on_a_human_is_not_re_opened(make_routine, tmp_path, state)
     re-ask the operator something he is already looking at, so the close-out stands."""
     d = _orphan(make_routine, f"parked-{state}", state=state)
     run = run_index(d, f"parked-{state}")[0]
-    assert "parked" in (reap_resume.restart_resume_blocker(run) or "")
+    assert "parked" in (resume.restart_resume_blocker(run) or "")
 
 
 def test_the_resume_is_capped_so_a_boot_loop_cannot_storm(make_routine, tmp_path):
@@ -121,10 +121,10 @@ def test_the_resume_is_capped_so_a_boot_loop_cannot_storm(make_routine, tmp_path
     lives in the run dir and is read back."""
     d = _orphan(make_routine, "looped")
     run = run_index(d, "looped")[0]
-    assert reap_resume.restart_resume_blocker(run) is None
+    assert resume.restart_resume_blocker(run) is None
     atomic_write_json(run.dir / "restart-resume.json",
-                      {"resumes": reap_resume.RESTART_RESUMES})
-    assert "already re-opened" in (reap_resume.restart_resume_blocker(run) or "")
+                      {"resumes": resume.RESTART_RESUMES})
+    assert "already re-opened" in (resume.restart_resume_blocker(run) or "")
 
 
 async def test_resume_asks_the_runner_and_leaves_the_leg_a_note(make_routine, tmp_path):
@@ -141,7 +141,7 @@ async def test_resume_asks_the_runner_and_leaves_the_leg_a_note(make_routine, tm
         asked.append((c.slug, ts, kw.get("reason")))
         return f"{c.slug}:{ts}"
     runner.resume = _resume          # type: ignore[method-assign]
-    assert reap_resume.resume_after_restart(runner, cfg, run, "daemon restart (deploy)")
+    assert resume.resume_after_restart(runner, cfg, run, "daemon restart (deploy)")
     await asyncio.sleep(0)
     assert asked == [("noted", "20260701-070000", "restart-resume")]
     notes = [p.read_text(encoding="utf-8") for p in (d / "inbox").glob("msg-*.json")]
@@ -164,7 +164,7 @@ async def test_a_global_pause_holds_the_restart_resume(make_routine, tmp_path):
     runner = Runner(server, EventBus())
     run = run_index(d, "held")[0]
     runner.resume = lambda *a, **kw: pytest.fail("a paused instance must start nothing")  # type: ignore[method-assign]
-    assert not reap_resume.resume_after_restart(runner, cfg, run, "daemon restart")
+    assert not resume.resume_after_restart(runner, cfg, run, "daemon restart")
     assert not list((d / "inbox").glob("msg-*.json"))
 
 
@@ -185,7 +185,7 @@ async def test_resume_all_drives_every_row_independently(make_routine, tmp_path)
         if c.slug == "first":
             raise OSError("run dir refuses the write")
     runner.resume = _resume          # type: ignore[method-assign]
-    assert reap_resume.resume_all(runner, rows) == 2
+    assert resume.resume_all(runner, rows) == 2
     await asyncio.sleep(0)
     assert calls == ["first", "second"]
 
@@ -294,7 +294,7 @@ async def test_the_boot_re_opens_what_the_restart_killed(make_routine, tmp_path,
     restart.mark_deliberate_shutdown(server, "external shutdown (SIGTERM)")
     scheduler = Scheduler(server, Runner(server, EventBus()), EventBus())
     woken: list = []
-    monkeypatch.setattr(reap_resume, "resume_all",
+    monkeypatch.setattr(resume, "resume_all",
                         lambda runner, rows: woken.extend(r[1].run_id for r in rows))
     reached = asyncio.Event()
 

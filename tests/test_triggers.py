@@ -2,6 +2,7 @@
 spool, and the TriggerManager's coalesce/cooldown/fire pass. FakeRunner mirrors
 tests/test_detached.py — on-disk fixtures, no subprocess, asyncio_mode=auto."""
 
+import pytest
 import yaml
 
 from helpers import tmp_server
@@ -217,6 +218,19 @@ async def test_cooldown_defers_the_fire(tmp_path):
                                        {"last_fired": "2026-01-01T00:00:00+00:00",
                                         "events": 1}}})
     await mgr.tick(registry.scan(server))
+    assert runner.fired == [("webby", "trigger")]
+
+
+@pytest.mark.parametrize("row", ["broken", {"last_fired": "2026-01-01T00:00:00", "events": 1}])
+async def test_a_hand_broken_ledger_row_never_silences_the_trigger(tmp_path, row):
+    """The ledger is derived state: a row that is no mapping, or a stamp without an offset,
+    raised on every tick, so the routine's events waited for as long as the file stood."""
+    server = tmp_server(tmp_path)
+    _routine(server, trig=[{**WEBHOOK, "cooldown_s": 3600}])
+    triggers.write_state(server.routines_home, "webby", {"triggers": {"t-aaaa1111": row}})
+    triggers.write_event(server.routines_home, "webby", trigger_id="t-aaaa1111", payload="x")
+    runner = FakeRunner()
+    await TriggerManager(server, runner).tick(registry.scan(server))
     assert runner.fired == [("webby", "trigger")]
 
 

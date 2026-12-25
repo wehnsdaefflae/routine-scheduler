@@ -1561,7 +1561,7 @@ record instead of living in the operator's head. When a restart lands anyway, th
 lifespan's shutdown half writes the deliberate-shutdown mark on ANY graceful SIGTERM
 (`restart.mark_graceful_exit`) — without it the next boot reaped every live run as
 `cause: unknown`, 79 runs over 50 boots and not one ever attributed to a restart — and the boot
-RE-OPENS what the restart killed instead of closing it `aborted` (`daemon/reap/reap_resume.py`,
+RE-OPENS what the restart killed instead of closing it `aborted` (`daemon/reap/resume.py`,
 capped at `RESTART_RESUMES` so a boot loop cannot storm; a parked run keeps its durable
 question, and a crash or an OOM is never resumed here). An in-flight CHILD run does not survive
 either way, and the recovery note says so by READING the dead children off `run.dir/sub/*/`

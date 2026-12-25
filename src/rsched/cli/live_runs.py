@@ -96,7 +96,7 @@ def cmd_drain(args: argparse.Namespace) -> int:
           "`rsched drain --resume`", file=sys.stderr)
     if parked := active_runs(server):
         print(f"not waited for (parked on a person, doing no work): {', '.join(parked)}"
-              "\nthe restart re-opens them at the next boot (daemon/reap/reap_resume.py)",
+              "\nthe restart re-opens them at the next boot (daemon/reap/resume.py)",
               file=sys.stderr)
     return 0
 

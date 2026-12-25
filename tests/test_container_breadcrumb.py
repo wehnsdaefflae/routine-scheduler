@@ -2,101 +2,116 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import time
 from datetime import datetime, timedelta
-from types import SimpleNamespace
+from pathlib import Path
 
-from rsched.daemon.reap import containerbirth
+import pytest
 
-HZ = 100
+from rsched.core.pidident import started_at
+from rsched.daemon.reap import orphan_cause
+from rsched.runs.registry import RunInfo
 
-
-def _proc(tmp_path, *, boot: datetime, pid1_after_boot_s: float):
-    """A /proc stand-in carrying just the two files the measurement reads."""
-    root = tmp_path / "proc"
-    (root / "1").mkdir(parents=True)
-    (root / "stat").write_text(f"cpu  1 2 3\nbtime {int(boot.timestamp())}\n", encoding="utf-8")
-    ticks = int(pid1_after_boot_s * HZ)
-    # proc(5) numbers `starttime` field 22, and the first token AFTER the comm is field 3
-    # (state) — so exactly 18 fillers stand between them. Written out rather than sliced
-    # because getting this count wrong is the one way to mis-read the file, and the first
-    # version of this fixture did: it wrote 19 and the parser faithfully read the filler.
-    # The comm itself contains a space and a dash (the real pid 1 here is
-    # `docker-init -- docker-entrypoint.sh`), which is what breaks a naive whitespace split.
-    fields = [str(n) for n in range(4, 22)]      # fields 4..21
-    (root / "1" / "stat").write_text(
-        f"1 (docker-init -- sh) S {' '.join(fields)} {ticks} 0 0\n", encoding="utf-8")
-    return root
+BOOT = datetime(2026, 10, 26, 16, 0, 0).astimezone()
 
 
-def test_pid1_start_time_is_read_through_a_comm_containing_spaces(tmp_path):
-    boot = datetime(2026, 10, 26, 10, 0, 0).astimezone()
-    proc = _proc(tmp_path, boot=boot, pid1_after_boot_s=600)
-    assert containerbirth.pid1_started(proc) == boot + timedelta(seconds=600)
+@pytest.fixture
+def pid1(monkeypatch):
+    """Set when this container's init started — None for a /proc that will not answer."""
+    def _set(started: datetime | None) -> None:
+        def answer(pid):
+            assert pid == 1, "the container's init is the only process that answers this"
+            return started.timestamp() if started else None
+        monkeypatch.setattr(orphan_cause, "started_at", answer)
+    return _set
 
 
-def test_a_container_recreated_under_the_run_is_named_with_both_timestamps(tmp_path):
+def _run(updated: str = "") -> RunInfo:
+    return RunInfo(run_id="r:20261026-160000", ts="20261026-160000", dir=Path("/nowhere"),
+                   updated=updated)
+
+
+def test_a_process_start_time_is_read_through_a_comm_containing_spaces(tmp_path):
+    """The real pid 1 may be `docker-init -- docker-entrypoint.sh`: a space or a parenthesis in
+    the comm must not shift the fields the start time is read from."""
+    odd = tmp_path / "a) b (c"
+    shutil.copy(shutil.which("sleep"), odd)
+    odd.chmod(0o755)
+    before = time.time()
+    proc = subprocess.Popen([str(odd), "30"])
+    try:
+        assert started_at(proc.pid) == pytest.approx(before, abs=5)
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_pid1s_start_is_an_aware_moment(pid1):
+    pid1(BOOT + timedelta(seconds=600))
+    assert orphan_cause.pid1_started() == BOOT + timedelta(seconds=600)
+
+
+def test_a_container_recreated_under_the_run_is_named_with_both_timestamps(pid1):
     """The measured case: pid 1 is YOUNGER than the run's last sign of life."""
-    boot = datetime(2026, 10, 26, 16, 0, 0).astimezone()
-    proc = _proc(tmp_path, boot=boot, pid1_after_boot_s=23 * 60 + 11)   # 16:23:11
-    last_turn = boot + timedelta(minutes=22, seconds=17)                # 16:22:17
-    recreated, sentence = containerbirth.recreated_under(last_turn, proc)
-    assert recreated is True
+    pid1(BOOT + timedelta(minutes=23, seconds=11))                      # 16:23:11
+    last_turn = BOOT + timedelta(minutes=22, seconds=17)                # 16:22:17
+    cause, sentence = orphan_cause.infer(last_turn)
+    assert cause == "container_recreated"
     assert "CONTAINER was recreated" in sentence
     assert "16:23:11" in sentence and "16:22:17" in sentence
     assert "54s AFTER" in sentence
     assert "only the host can say which" in sentence      # what is genuinely not ours
 
 
-def test_a_daemon_that_died_inside_a_living_container_is_a_different_cause(tmp_path):
+def test_a_daemon_that_died_inside_a_living_container_is_a_different_cause(pid1):
     """pid 1 OLDER than the run: the container lived and the daemon alone went. Named, because
     it is a genuinely different investigation and must not wear the container's verdict.
     """
-    boot = datetime(2026, 10, 26, 16, 0, 0).astimezone()
-    proc = _proc(tmp_path, boot=boot, pid1_after_boot_s=5)              # 16:00:05
-    recreated, sentence = containerbirth.recreated_under(
-        boot + timedelta(minutes=30), proc)
-    assert recreated is False
+    pid1(BOOT + timedelta(seconds=5))
+    cause, sentence = orphan_cause.infer(BOOT + timedelta(minutes=30))
+    assert cause == "daemon_died"
     assert "NOT recreated" in sentence
 
 
-def test_an_unanswerable_measurement_says_nothing_at_all(tmp_path):
-    """No last sign of life, or a /proc that will not answer: `(False, "")`, so the caller keeps
+def test_an_unanswerable_measurement_says_nothing_at_all(pid1):
+    """No last sign of life, or a /proc that will not answer: no inference, so the caller keeps
     the verdict it had. The honest silence is the point — see the module docstring.
     """
-    boot = datetime(2026, 10, 26, 16, 0, 0).astimezone()
-    proc = _proc(tmp_path, boot=boot, pid1_after_boot_s=60)
-    assert containerbirth.recreated_under(None, proc) == (False, "")
-    assert containerbirth.recreated_under(boot, tmp_path / "nothing-here") == (False, "")
-    assert containerbirth.pid1_started(tmp_path / "nothing-here") is None
+    pid1(BOOT)
+    assert orphan_cause.infer(None) is None
+    pid1(None)
+    assert orphan_cause.infer(BOOT) is None
+    assert orphan_cause.pid1_started() is None
 
 
-def test_the_run_record_supplies_its_last_sign_of_life_leniently():
+def test_the_run_record_supplies_its_last_sign_of_life(pid1):
     """`RunInfo.updated` is the last status write — the closest thing to a time of death the box
-    keeps. A missing or half-written stamp yields None rather than failing the boot reap that is
-    trying to close the orphan out.
-    """
-    stamp = "2026-10-26T16:22:17+02:00"
-    assert containerbirth.last_sign_of_life(
-        SimpleNamespace(updated=stamp)) == datetime.fromisoformat(stamp)
-    assert containerbirth.last_sign_of_life(SimpleNamespace(updated="")) is None
-    assert containerbirth.last_sign_of_life(SimpleNamespace(updated="not a stamp")) is None
-    assert containerbirth.last_sign_of_life(SimpleNamespace()) is None
+    keeps — so it is what pid 1's start is held against, per run."""
+    pid1(datetime.fromisoformat("2026-10-26T16:23:11+02:00"))
+    cause, why = orphan_cause.refine(_run("2026-10-26T16:22:17+02:00"), "unknown", "unrecorded")
+    assert cause == "container_recreated" and "54s AFTER" in why
+    cause, _ = orphan_cause.refine(_run("2026-10-26T16:30:00+02:00"), "unknown", "unrecorded")
+    assert cause == "daemon_died"
 
 
-def test_a_shutdown_mark_outranks_the_inference():
+def test_a_shutdown_mark_outranks_the_inference(pid1):
     """A mark is a statement of intent by the process that performed the stop. The breadcrumb
     only ever refines `unknown` — the word that read as "nobody can know" and sent three runs
     looking outside the container for something readable from inside it.
     """
-    run = SimpleNamespace(updated="2026-10-26T16:22:17+02:00")
-    assert containerbirth.read_breadcrumb(run, "daemon_restart", "daemon restart (requested)") \
+    pid1(datetime.fromisoformat("2026-10-26T16:23:11+02:00"))
+    run = _run("2026-10-26T16:22:17+02:00")
+    assert orphan_cause.refine(run, "daemon_restart", "daemon restart (requested)") \
         == ("daemon_restart", "daemon restart (requested)")
-    assert containerbirth.read_breadcrumb(run, "oom_kill", "the kernel") == ("oom_kill",
-                                                                            "the kernel")
+    assert orphan_cause.refine(run, "oom_kill", "the kernel") == ("oom_kill", "the kernel")
 
 
-def test_an_unknown_cause_with_nothing_measurable_stays_unknown():
-    """The boot reap's own fallback survives: `unknown` plus its sentence, unchanged."""
-    run = SimpleNamespace(updated="")      # no last sign of life -> nothing to infer from
-    assert containerbirth.read_breadcrumb(run, "unknown", "cause unrecorded") == (
+@pytest.mark.parametrize("updated", ["", "not a stamp"])
+def test_an_unknown_cause_with_nothing_measurable_stays_unknown(pid1, updated):
+    """The boot reap's own fallback survives: `unknown` plus its sentence, unchanged. A missing
+    or half-written stamp must not fail the boot reap that is trying to close the orphan out."""
+    pid1(BOOT)
+    assert orphan_cause.refine(_run(updated), "unknown", "cause unrecorded") == (
         "unknown", "cause unrecorded")

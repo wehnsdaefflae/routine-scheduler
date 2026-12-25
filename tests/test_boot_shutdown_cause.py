@@ -7,7 +7,7 @@ import yaml
 
 from rsched.daemon import restart
 from rsched.daemon.events import EventBus
-from rsched.daemon.reap import reap_resume
+from rsched.daemon.reap import resume
 from rsched.daemon.runner import Runner
 from rsched.daemon.scheduler import Scheduler
 from run_builders import mk_run
@@ -33,7 +33,7 @@ async def test_one_boot_attributes_orphans_in_all_three_homes(tmp_path, monkeypa
     # about ATTRIBUTION across three homes with one slug, so the wake is stubbed out: left live
     # it spawns three real engine processes and the production guard refuses them.
     reopened: list = []
-    monkeypatch.setattr(reap_resume, "resume_all",
+    monkeypatch.setattr(resume, "resume_all",
                         lambda runner, rows: reopened.extend(r[1].run_id for r in rows))
     recovered = asyncio.Event()
 

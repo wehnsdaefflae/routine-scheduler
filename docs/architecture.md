@@ -1633,7 +1633,7 @@ meet. A conversation's spine is its own **working plan**
   (`dirname` / `collect` / `text`): three landing places
   (`from-sub-<n>`, `from-branch-<slug>`, `from-bg-<id>`), one copy, one wording, each naming the
   landed paths rather than a count. The same delivery shape as a detached background task
-  (`daemon/detached_delivery.deliver_one`),
+  (`daemon/background/delivery.deliver`),
   which is the point — a hand-back is the child-run result and the parent already knows how to read
   one. It does not wake the parent; its next reply drains the message. Both ends are explicit user
   actions (`POST …/branch`, `POST …/handback`, with `GET …/lineage` for the family in both
@@ -2621,7 +2621,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   instead of losing the run's summary, and the usage fold reads the leg's `leg: "revise"` row as
   spend only. A D198 invitation and the run view's checkbox keep the full leg. The APPROVAL
   itself is not consumed by the arming (`runs/revise.py`, shaped like
-  `daemon/reap/reap_resume.py`): the approved lines — the operator's own wording where he edited them
+  `daemon/reap/resume.py`): the approved lines — the operator's own wording where he edited them
   — are written to a durable record in the proposing run's dir BEFORE the resume is asked for,
   the card stays on the Decisions page, and only a finish the LEG AUTHORED drops it. A card
   already RENDERED when the row leaves the store retires itself on the route's 404 (F986,
@@ -2828,7 +2828,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   of eating a run. The after-half is two things: the app lifespan's shutdown half writes the
   deliberate-shutdown mark on ANY graceful SIGTERM (`restart.mark_graceful_exit`, leaving a more
   specific self-update reason alone), and the boot RE-OPENS a run that mark attributes to a
-  restart (`daemon/reap/reap_resume.py`) rather than closing it `aborted`. Capped at
+  restart (`daemon/reap/resume.py`) rather than closing it `aborted`. Capped at
   `RESTART_RESUMES`, held by a global pause, never applied to a parked run (its question is
   durable) nor to a crash or an OOM — nothing is restarted on a cause nobody established.
   Orphaned runs claiming to be alive are still closed out at boot;
@@ -2838,7 +2838,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   reached, the `say` of that turn, and the transcript path — so the resumed leg reads what each
   child left rather than re-issuing work that is sitting in the same run dir.
   **Where no mark exists, the boot reap still answers a narrower question than "why"**
-  (`daemon/reap/containerbirth.py`, R2928): WAS this process tree replaced while the run was alive?
+  (`daemon/reap/orphan_cause.py`, R2928): WAS this process tree replaced while the run was alive?
   pid 1's start time (`/proc/stat`'s `btime` plus `/proc/1/stat`'s `starttime`) against the run's
   last status write decides it — YOUNGER means the whole CONTAINER was recreated, which is why no
   mark was written, since nothing in this tree performed the stop; OLDER means the container

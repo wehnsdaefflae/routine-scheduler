@@ -139,7 +139,7 @@ EVENTS: dict[str, Event] = {
         "row per failure EPISODE, cleared by the next success.",
         blocked="a scheduler tick raised — whatever that tick owed is late"),
     "boot_reaped": Event(
-        "A boot closed out runs whose engine process was gone (`daemon/reap/containerbirth`). "
+        "A boot closed out runs whose engine process was gone (`daemon/reap/boot_event`). "
         "routine = `(daemon)`; `orphans` how many were closed, `resumed` how many of those "
         "were re-opened, `pid1_started` when this process tree's init started — what tells a "
         "replaced container from a daemon that died inside a living one. A boot that reaped "

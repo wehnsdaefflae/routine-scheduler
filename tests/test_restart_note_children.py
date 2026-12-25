@@ -8,7 +8,7 @@ import json
 from helpers import tmp_server
 from rsched.config import load_routine
 from rsched.daemon.events import EventBus
-from rsched.daemon.reap import deadchildren, reap_resume
+from rsched.daemon.reap import deadchildren, resume
 from rsched.daemon.runner import Runner
 from rsched.runs.registry import run_index
 from run_builders import mk_run
@@ -135,7 +135,7 @@ async def test_the_filed_recovery_note_carries_the_read_clause(make_routine, tmp
     async def _resume(c, ts, **kw):
         return f"{c.slug}:{ts}"
     runner.resume = _resume          # type: ignore[method-assign]
-    assert reap_resume.resume_after_restart(runner, cfg, run, "daemon restart (deploy)")
+    assert resume.resume_after_restart(runner, cfg, run, "daemon restart (deploy)")
     await asyncio.sleep(0)
     note = next(iter((d / "inbox").glob("msg-*.json"))).read_text(encoding="utf-8")
     assert "AUTOMATIC RECOVERY" in note

@@ -8,7 +8,7 @@ That is the half where the awkward cases live. A run killed by the OOM killer (r
 auto-resumed ONCE from a marker, because a kernel kill is not the run's fault and a silent
 retry loop would be worse than either (D99/F348). The reap's OTHER automatic resumes — the
 post-finish wake for a stranded message, and F746's boot re-open of a run a daemon restart
-killed — live in `reap_resume.py`, which this file drives. Config edits refused while
+killed — live in `reap/resume.py`, which this file drives. Config edits refused while
 the run was active are applied here, at the only moment the two-writer race is impossible. And
 `recover_orphans` handles the boot case: a run whose pid is gone but whose status still claims
 it is alive. It used to call that "the daemon restart" and write the same sentence into every
@@ -34,7 +34,7 @@ from rsched.daemon.reap.closeout import aclose_out, close_out
 from rsched.runs import registry, retention
 from rsched.runs.deathcause import classify_cause
 
-from .reap import containerbirth, reap_resume
+from .reap import orphan_cause, resume
 from .runner_state import (
     ActiveRun,
     _last_vm_hwm_kb,
@@ -90,7 +90,7 @@ async def _reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> No
         # peak near the host's RAM is the kernel-OOM signature.
         hwm = _last_vm_hwm_kb(run.run_dir)
         hwm_note = f"; peak memory VmHWM={hwm} kB" if hwm else ""
-        await aclose_out(runner, run.run_dir, run.run_id,
+        await aclose_out(runner.server.routines_home, run.run_dir, run.run_id,
                         f"engine exited rc={rc} without a finish "
                         f"({stderr.decode('utf-8', 'replace')[-400:].strip() or 'no stderr'}"
                         f"{hwm_note})",
@@ -130,7 +130,7 @@ async def _reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> No
     if (info.state == "finished" and info.outcome != "skipped"
             and stranded_input(cfg.dir, run.home)):
         log.info("post-finish inbox sweep: user input stranded — resuming %s", run.slug)
-        reap_resume.resume_for_stranded(runner, cfg)
+        resume.resume_for_stranded(runner, cfg)
     # D78-A: a web routine edit made WHILE this run was active was held in the durable
     # pending-edit spool (the git index was contended). The reap is the one seam that
     # always follows a run, and the run is now out of `runner.active`, so no writer
@@ -226,7 +226,7 @@ def apply_pending_edits(runner, cfg: RoutineConfig, slug: str) -> None:
 
 
 def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
-                    resumable: list | None = None) -> int:
+                    resumable: list[resume.RestartOrphan] | None = None) -> int:
     """At boot: any run dir claiming to be alive whose pid is dead gets closed out.
 
     The boot reap knows ONE fact — the pid is gone — and until F480 it reported a second one
@@ -240,7 +240,7 @@ def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
     `daemon_restart` when the mark says this exit was asked for. Where no mark exists, the
     container's own init still answers a narrower question than "why" — WAS this process tree
     replaced while the run was alive — so `unknown` is refined into `container_recreated` or
-    `daemon_died` (R2928, `daemon/reap/containerbirth.py`). `unknown` survives only where neither
+    `daemon_died` (R2928, `daemon/reap/orphan_cause.py`). `unknown` survives only where neither
     /proc nor the status stamp answers: an inference resting on nothing is worse than silence.
     """
     from . import restart
@@ -260,7 +260,7 @@ def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
             return
         mark = restart.read_shutdown_mark(runner.server.routines_home)
         if mark is None:
-            cause, why = "unknown", "cause unrecorded (no deliberate-shutdown mark)"
+            cause, why = "unknown", orphan_cause.UNRECORDED
         else:
             cause = "daemon_restart"
             why = f"daemon restart ({mark.get('reason') or 'requested'} at {mark.get('ts')})"
@@ -271,13 +271,13 @@ def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
             if r.state in registry.ACTIVE_STATES \
                     and not _pid_alive(r.pid):
                 _resolve()
-                r_cause, r_why = containerbirth.read_breadcrumb(r, cause, why)   # R2928
+                r_cause, r_why = orphan_cause.refine(r, cause, why)   # R2928
                 # ABORTED, not failed (R1512/R1514): the daemon stopped this run by
                 # restarting, so a `failed` here is a failure the routine never had.
                 # Each orphan on its own: one run dir that refuses the write stays open for
                 # the next boot instead of stranding every orphan after it.
                 try:
-                    close_out(runner, r.dir, r.run_id,
+                    close_out(runner.server.routines_home, r.dir, r.run_id,
                               f"orphaned: process gone at daemon boot — {r_why}",
                               status="aborted", cause=r_cause)
                 except OSError as exc:
@@ -293,5 +293,5 @@ def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
                 # Only `daemon_restart`: a crash, a recreated container or an unexplained
                 # death is exactly where the daemon knows too little to start anything again.
                 if resumable is not None and r_cause == "daemon_restart":
-                    resumable.append((info.cfg, r, r_why))
+                    resumable.append(resume.RestartOrphan(info.cfg, r, r_why))
     return fixed

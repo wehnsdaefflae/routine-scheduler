@@ -81,7 +81,7 @@ def test_a_live_leg_sees_exactly_what_its_drain_would_consume(tmp_path):
 
 
 def test_a_resumed_leg_drains_the_one_shot_that_woke_it(tmp_path):
-    """A conversation's "remind me in 3 days" fires by RESUMING it (daemon/schedule_once), and
+    """A conversation's "remind me in 3 days" fires by RESUMING it (daemon/managers/schedule_once), and
     a resumed leg drains only LIVE_MESSAGE_VIAS. With the one-shot's text off that set the
     leg ran without the reminder and the file stayed in the inbox forever — a conversation
     never boots fresh, so nothing else would ever consume it.

@@ -17,7 +17,7 @@ Both invariants hold only for the restart THIS module asks for. An EXTERNAL shut
 `systemctl restart`, a container replacement) delivers SIGTERM from outside and no drain can
 hold it: uvicorn bounds its graceful shutdown to 10 s and a run lasts hours. So that exit gets
 the other two halves of F746 instead — `mark_graceful_exit` leaves the breadcrumb on the way out
-(the next boot then knows a restart, not a crash, killed the run) and `daemon/reap/reap_resume.py`
+(the next boot then knows a restart, not a crash, killed the run) and `daemon/reap/resume.py`
 re-opens the run at the next boot rather than closing it `aborted`.
 
 `restart_action` is a pure decision function so the state machine is unit-tested without

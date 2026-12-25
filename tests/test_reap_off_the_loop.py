@@ -49,25 +49,25 @@ class _Run:
 def writes(monkeypatch):
     """Which thread each close-out write ran on, and its order against the pop."""
     record: dict = {"threads": [], "order": []}
-    real = closeout._write
+    real = closeout.close_out
 
     def watched(*a, **kw):
         record["threads"].append(threading.current_thread().name)
         record["order"].append("close_out")
         return real(*a, **kw)
 
-    monkeypatch.setattr(closeout, "_write", watched)
+    monkeypatch.setattr(closeout, "close_out", watched)
     return record
 
 
 async def test_the_close_out_writes_run_off_the_loop_thread(tmp_path, make_routine, writes):
     """The ruling itself: the writes happen on a worker thread, never the loop's own."""
     d = make_routine(slug="reaped")
-    runner = Runner(make_test_server(tmp_path), EventBus())
+    server = make_test_server(tmp_path)
     run_dir = mk_run(d, "20260708-110000", "running", turn=2)
 
     loop_thread = threading.current_thread().name
-    await runner_reap.aclose_out(runner, run_dir, "reaped:20260708-110000",
+    await runner_reap.aclose_out(server.routines_home, run_dir, "reaped:20260708-110000",
                                  "engine exited rc=-9 without a finish", status="aborted")
 
     assert writes["threads"], "the close-out never ran"
@@ -82,10 +82,10 @@ async def test_the_boot_path_still_closes_out_synchronously(tmp_path, make_routi
     working and reach the same bytes.
     """
     d = make_routine(slug="orphaned")
-    runner = Runner(make_test_server(tmp_path), EventBus())
+    server = make_test_server(tmp_path)
     run_dir = mk_run(d, "20260708-120000", "running", turn=5)
 
-    runner_reap.close_out(runner, run_dir, "orphaned:20260708-120000",
+    runner_reap.close_out(server.routines_home, run_dir, "orphaned:20260708-120000",
                           "orphaned: process gone at daemon boot",
                           status="aborted", cause="daemon_restart")
 
@@ -99,13 +99,13 @@ def test_close_out_needs_no_running_loop(tmp_path, make_routine):
     event loop at all, so `close_out` may never require one.
     """
     d = make_routine(slug="booted")
-    runner = Runner(make_test_server(tmp_path), EventBus())
+    server = make_test_server(tmp_path)
     run_dir = mk_run(d, "20260708-130000", "running", turn=1)
 
     with pytest.raises(RuntimeError):
         asyncio.get_running_loop()          # proving there is none here
-    runner_reap.close_out(runner, run_dir, "booted:20260708-130000", "no loop needed",
-                          status="aborted")
+    runner_reap.close_out(server.routines_home, run_dir, "booted:20260708-130000",
+                          "no loop needed", status="aborted")
     assert read_json(run_dir / "status.json")["state"] == "aborted"
 
 
@@ -142,7 +142,7 @@ async def test_active_is_released_even_when_the_close_out_raises(tmp_path, make_
     def boom(*a, **kw):
         raise OSError("disk full")
 
-    monkeypatch.setattr(closeout, "_write", boom)
+    monkeypatch.setattr(closeout, "close_out", boom)
     run = _Run("failing", run_dir, "20260708-150000")
     runner.active[("routines", "failing")] = run
     cfg, _ = load_routine(d)

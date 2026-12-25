@@ -36,7 +36,7 @@ from . import firemiss, pause_skip, restart, runner_reap
 from .events import EventBus
 from .lane_runs import LaneRunManager
 from .oauth_refresh import OAuthRefreshManager
-from .reap import containerbirth, reap_resume
+from .reap import boot_event, orphan_cause, resume
 from .runner import Runner
 
 log = logging.getLogger("rsched.scheduler")
@@ -171,7 +171,7 @@ class Scheduler:
         except Exception:   # the guard itself must never take the loop down
             pass
 
-    def _recover_orphans(self, resumable: list | None = None) -> int:
+    def _recover_orphans(self, resumable: list[resume.RestartOrphan] | None = None) -> int:
         """Close out every run the previous process left claiming to be alive. Routines,
         conversations and background tasks go through ONE reap pass so all three read the same
         shutdown evidence (restart.read_shutdown_mark); home-qualified keys keep a slug that
@@ -198,13 +198,15 @@ class Scheduler:
                 await asyncio.to_thread(registry.scan, self.server, home)
         except Exception as exc:
             self._log_loop_failure("boot rescan", exc)
-        fixed, resumable = 0, list[tuple]()
+        fixed, resumable = 0, list[resume.RestartOrphan]()
         try:
             fixed = self._recover_orphans(resumable)
         except Exception as exc:     # a full disk at boot is exactly when orphans exist
             self._log_loop_failure("boot orphan recovery", exc)
-        woke = reap_resume.resume_all(self.runner, resumable)   # F746: a restart is not an abort
-        containerbirth.log_boot_reap(self.server.routines_home, fixed, woke)   # F799
+        woke = resume.resume_all(self.runner, resumable)   # F746: a restart is not an abort
+        # the reap CONSUMED the shutdown mark, so its reason comes off the orphans it was written on
+        why = resumable[0].why if resumable else orphan_cause.UNRECORDED
+        boot_event.log_boot_reap(self.server.routines_home, fixed, woke, why)   # F799
         restart.clear_shutdown_mark(self.server.routines_home)   # a mark is ONE exit's evidence
         await self.detached.reconcile()
         from rsched.machines.mounts import (
@@ -289,7 +291,7 @@ class Scheduler:
                 self._refresh_limits()
                 self._refresh_machine_queues()
                 # detached tasks — pause held per phase in the manager, not the guard below (F721)
-                await self.detached.tick(now)
+                await self.detached.tick()
                 # one-shots: a due request fires ONCE; one due while paused is SKIPPED (D237)
                 await self.oneshots.tick(self.catalog, paused=is_paused)
                 if not is_paused:

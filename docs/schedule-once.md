@@ -108,7 +108,7 @@ the `Scheduler` after the cron loop and beside `triggers.tick` (`daemon/schedule
    **nothing can re-fire it** — this IS the non-repeating guarantee (no `routine.yaml`
    rewrite, no self-disabling cron).
 4. A req whose routine is missing, switched off or RETIRED (its finish line reached) is dropped
-   with a log line (like `TriggerManager._drop`).
+   with a log line (`core/spool.drop`, as for a trigger event).
 
 **Missed is skipped** (D237, operator 2026-11-05: *"yes, skip missed one-shots too"*). A request
 nobody was there to fire is consumed UNFIRED and filed as `oneshot_skipped` (`reason`: `down` or

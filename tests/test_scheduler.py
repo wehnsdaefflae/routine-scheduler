@@ -269,8 +269,7 @@ def test_a_crashed_engine_is_still_closed_out_as_failed(make_routine, tmp_path):
     atomic_write_json(run_dir / "status.json",
                       {"run_id": "crasher:20260701-070000", "state": "running", "pid": 999999})
     (run_dir / "transcript.jsonl").write_text(json.dumps({"type": "header"}) + "\n")
-    runner = Runner(_server(tmp_path), EventBus())
-    runner_reap.close_out(runner, run_dir, "crasher:20260701-070000",
+    runner_reap.close_out(_server(tmp_path).routines_home, run_dir, "crasher:20260701-070000",
                           "engine exited rc=-9 without a finish", rc=-9)
     info = read_run(run_dir, "crasher")
     assert info.state == "failed" and "rc=-9" in info.summary
@@ -883,8 +882,7 @@ def test_close_out_records_the_cause_as_a_filterable_health_field(make_routine, 
     run_dir.mkdir(parents=True)
     atomic_write_json(run_dir / "status.json",
                       {"run_id": "oomer:20260701-070000", "state": "running", "pid": 999999})
-    runner = Runner(_server(tmp_path), EventBus())
-    runner_reap.close_out(runner, run_dir, "oomer:20260701-070000",
+    runner_reap.close_out(_server(tmp_path).routines_home, run_dir, "oomer:20260701-070000",
                           "engine exited rc=-9 without a finish", rc=-9)
     assert _health_causes(tmp_path) == ["oom_kill"]
 
@@ -1036,10 +1034,10 @@ def test_one_orphan_that_cannot_be_closed_does_not_strand_the_rest(make_routine,
                                                     "state": "running", "pid": 999999})
     real = runner_reap.close_out
 
-    def refuses_one(runner, run_dir, run_id, message, **kw):
+    def refuses_one(home, run_dir, run_id, message, **kw):
         if run_id.startswith("a-stuck:"):
             raise OSError(13, "Permission denied")
-        return real(runner, run_dir, run_id, message, **kw)
+        return real(home, run_dir, run_id, message, **kw)
 
     monkeypatch.setattr(runner_reap, "close_out", refuses_one)
     assert runner_reap.recover_orphans(Runner(server, EventBus()), scan(server)) == 1
