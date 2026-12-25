@@ -171,6 +171,18 @@ def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them(mon
     assert asked == list(rungs.RUNG_KEYS)
 
 
+def test_the_ladder_keeps_its_order():
+    """The gate walks the table, so the table's order IS which objection a run reads first — and
+    it is written out here because nothing else holds it. A user's message outranks everything;
+    a reply declares itself final before it is asked to account; due jobs come before the
+    accounting they feed; the free sensors come before the judge that costs a model call.
+    """
+    assert rungs.RUNG_KEYS == (
+        "pending_user_input", "asked_back", "final_undeclared", "jobs_owed", "accounting",
+        "recipe_verdict", "open_tabs", "assist", "no_actions", "unbacked_claims",
+        "checks_failed", "claims_unsupported")
+
+
 def test_a_rung_that_may_not_be_asked_of_this_finish_is_skipped_by_the_walk(monkeypatch):
     """The walk asks the declared policy before the question, so a child is put only the one
     rung declared for any depth.

@@ -302,7 +302,6 @@ def _claims_unsupported(finish: Finish) -> Deferral | None:
     return None
 
 
-
 def rebuild(loop: Any, events: list[dict]) -> None:
     """Re-seed the rungs' once-per-scope ledgers from the deferrals recorded inside the guard
     scope (engine/loop/guardscope.py), so a resumed leg does not re-argue a line already

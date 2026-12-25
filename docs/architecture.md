@@ -469,7 +469,8 @@ the limits (single-writer status.json preserved).
   rungs (`RUNGS`, keyed by the name each one records on its deferral) with the question each
   asks and the access policy each carries — top-level only, skipped on the reserved finish turn,
   asked on a revise leg — and `gate.check_finish` walks that table in order, asking
-  `eligible(loop, ctx, key)` instead of writing that policy out again. `guard` is the mechanism's name in `points.MECHANISMS`. What it removed: five
+  `eligible(loop, ctx, key)` instead of writing that policy out again. `guard` is the
+  mechanism's name in `points.MECHANISMS`. What it removed: five
   hand-written copies of `ctx.depth == 0 and not loop._finish_reserved`, one per rung, where a
   copy that dropped the reserved half would silently lose a budget-exhausted run the authored
   summary the reserve exists for — plus a second vocabulary, a hand-copied eight-key list of

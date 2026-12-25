@@ -18,11 +18,11 @@ from rsched import __version__
 from rsched.config import RoutineConfig
 from rsched.measures import frictions
 
+from . import accounting, rungs
+
 if TYPE_CHECKING:
     from rsched.config.models import ModelRef
     from rsched.engine.loop.run_context import RunContext
-
-from . import accounting, rungs
 
 #: Every RoutineConfig field is in exactly one of these two sets (tests/test_runrecord.py fails
 #: on a field in neither, so a new field is DECIDED, never hashed by default). BEHAVIOUR is what
