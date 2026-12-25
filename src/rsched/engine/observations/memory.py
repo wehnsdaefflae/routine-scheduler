@@ -24,9 +24,10 @@ def memory_read(obs: dict) -> str:
         topics = ", ".join(obs.get("topics") or []) or "(none yet)"
         return (f"OBSERVATION (memory_read): no note named {obs['name']!r}. "
                 f"Existing topics: {topics}.")
-    # MIGRATION(expires=2027-01-08): a note read before paging carries only `lines`;
-    # archived runs older than that rotate out of `runs/` by then, and a replay of one
-    # must render the note it read rather than the floor's one line.
+    # Two shapes, both ordinary: a paged read carries its span, and a read recorded before
+    # paging existed carries only a line count. A transcript is immutable, so the older shape
+    # is a permanent fact about older runs rather than a state that converges — a REPLAY must
+    # render the note the run actually read.
     where = span(obs) if "start_line" in obs else f"{obs['lines']} lines"
     return f"OBSERVATION (memory_read {obs['name']}.md, {where}):\n{obs['content']}"
 

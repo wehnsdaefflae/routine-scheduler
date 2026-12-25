@@ -185,17 +185,16 @@ children under-reported its tree by up to 40% (R3112, two causes, both closed:
 `history.prior_usage` rebuilt a resumed leg's cumulative base without summing `child_end`, so
 children collected in an earlier leg vanished at the resume boundary; an orphaned child's spend
 was written as `usage: {}` with the real figure left in `sub/<n>/transcript.jsonl`). Runs from
-0.494.0 on are sound, but **the stream on disk still carries the older understated rows**, and
-a 5-run window straddling the fix compares two different quantities — reported as one median it
-reads as a cost improvement nobody made. Detection is therefore ARITHMETIC, not a hard-coded
-release date (which would be wrong on every other instance and unfalsifiable here): a parent's
-usage folds its children in and a child reports under `<parent>#sub<n>` at depth > 0, so a
-depth-0 run reporting LESS volume than its own child rows sum to is understated whatever wrote
-it (`readmodels/costs/accounting.py`; `UNDERSTATEMENT_SLACK` = 2% keeps rounding out of it; the
-measured R3112 case was 40%).
-`integrity` counts those runs and says so in prose; `mixed_accounting` names the side —
-`["baseline"]`, `["recent"]`, or both — whose rows are contaminated. **A consumer that renders
-these medians without reading `mixed_accounting` is rendering a mixture as one quantity.**
+0.494.0 on are sound, but **the stream on disk still carries the older understated rows**, and a
+window straddling the fix would compare two different quantities — reported as one median it
+would read as a cost improvement nobody made. **Every reading here is therefore BOUNDED to
+recent runs**: `typical` covers the routine's last `TYPICAL_WINDOW` runs (`readmodels/costs/
+per_run.py`) as the trend's own pair already did, so a figure answers for how the routine
+behaves now rather than for every release it has ever had — and the old rows leave each window
+as the routine runs. The profile serves `typical_window` and `typical.runs` beside `runs`, so a
+consumer can say how much of the history a median rests on. Measured 2026-12-25 across the live
+stream: three routines still carry an understated run and the shallowest sits 15 runs back, well
+outside a 10-run window.
 
 **Where it is read.** `GET /api/changes/<slug>/cost` serves the profile (`web/fleet/api_changes.py`,
 behind the same `_routine_home` guard as that view's other per-routine read models — a 404 for

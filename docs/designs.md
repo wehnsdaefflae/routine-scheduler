@@ -24,29 +24,3 @@ backlog. An entry headed by an item id answers that Messages-page finding; an en
 decided in conversation before any finding exists says so and carries none.
 
 ---
-
-The entries below were decided in the 1.0 rework session on the operator's order to hand
-bounded tooling work to the builder; none carries a finding id. For each of them: the source tree
-was reorganized into layered packages in 0.775.0 to 0.779.0 (`tests/test_layers.py` `LAYERS`,
-`docs/architecture.md`), so a path in a recipe, a memory note or `.codemap/` that predates it is
-stale; regenerate the map and trust the tree. The rework is still in flight in `src/rsched/web/`,
-`src/rsched/engine/actions/`, `static/` and across `docs/`: edit there only what the entry itself
-names. Hold every line written to CLAUDE.md § Standards (what, invariant, one-line why; no dates,
-run ids or history in source; a test docstring is one paragraph; a module is never split to pay
-a size ratchet). One entry is one release.
-
-## Converged migrations are deleted before their markers expire
-
-**Problem.** Two `MIGRATION(expires=…)` markers run out in January 2027, in the observation
-renderer for memory kinds (`engine/observations/`, 2027-01-08) and in the cost read model's
-accounting check (`readmodels/costs/accounting.py`, 2027-01-15); the health stream already files
-`migration_due_soon` for both. On the day, every release gate on this host reds.
-
-**Shape.** For each: establish from the live data under the routines home that nothing still
-needs the migration (count what it would still convert, and say the count in the commit message);
-then delete the migration code, its marker, its tests and any key that existed only for it. If
-something has not converged, converge it in the same release and then delete.
-
-**First increment.** Both, one release.
-
-

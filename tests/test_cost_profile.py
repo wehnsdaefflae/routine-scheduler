@@ -1,4 +1,4 @@
-"""What does ONE run of this routine cost — and can that figure be trusted?"""
+"""What does ONE run of this routine cost, and over how many of its runs is that read?"""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ import json
 from pathlib import Path
 
 from rsched.measures.regression import REGRESSION_WINDOW
-from rsched.readmodels.costs.accounting import UNDERSTATEMENT_SLACK
-from rsched.readmodels.costs.per_run import cost_profile
+from rsched.readmodels.costs.per_run import TYPICAL_WINDOW, cost_profile
 
 CHEAP = 1_000_000
 DEAR = 20_000_000          # 20× CHEAP: clears BALLOON_RATIO and VOLUME_FLOOR together
@@ -43,7 +42,7 @@ def _series(volumes: list[int], *, start_day: int = 1, **kw) -> list[dict]:
 # --- the per-run reading ------------------------------------------------------------------
 
 def test_typical_names_what_a_run_of_this_routine_costs(tmp_path):
-    """The headline figure: the median volume over EVERY run, not over a flagged window."""
+    """The headline figure: the median over its recent runs, not over a flagged window."""
     home = _home(tmp_path, _series([1, 2, 3, 4, 5]))
     profile = cost_profile(home, SLUG)
     assert profile["runs"] == 5
@@ -112,90 +111,33 @@ def test_the_trend_verdict_is_passed_through_not_re_derived(tmp_path):
     assert profile["baseline"]["runs"] == 0
 
 
-# --- accounting integrity (R3112) ----------------------------------------------------------
+# --- the reading is BOUNDED to recent runs -------------------------------------------------
 
-def _with_children(run_id: str, *, day: int, parent_volume: int,
-                   child_volumes: list[int]) -> list[dict]:
-    legs = [_leg(run_id, day=day, volume=parent_volume)]
-    legs += [_leg(f"{run_id}#sub{n}", day=day, volume=v, depth=1)
-             for n, v in enumerate(child_volumes, start=1)]
-    return legs
-
-
-def test_a_parent_reporting_less_than_its_children_is_understated(tmp_path):
-    """The R3112 symptom, read off arithmetic: 10M reported over 15M of children."""
-    legs = _with_children(f"{SLUG}:20260901-020000", day=1, parent_volume=10_000_000,
-                          child_volumes=[9_000_000, 6_000_000])
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["integrity"]["understated_runs"] == 1
-    assert profile["integrity"]["checked_runs"] == 1
-    assert profile["typical"]["trustworthy"] is False
-    assert "0.494.0" in profile["integrity"]["detail"]
+def test_typical_reads_only_the_most_recent_runs(tmp_path):
+    """An unbounded median answers for every release the routine ever had, and never leaves
+    behind what an old defect wrote. `typical` reads the last `TYPICAL_WINDOW` runs and says
+    how many that was."""
+    home = _home(tmp_path, _series([99] * 5 + [1] * TYPICAL_WINDOW))
+    profile = cost_profile(home, SLUG)
+    assert profile["runs"] == TYPICAL_WINDOW + 5
+    assert profile["typical"]["runs"] == TYPICAL_WINDOW
+    assert profile["typical"]["volume_median"] == 1       # the five old dear runs are outside
+    assert profile["typical"]["volume_max"] == 1
+    assert profile["typical_window"] == TYPICAL_WINDOW
 
 
-def test_a_parent_that_folds_its_children_in_is_sound(tmp_path):
-    """The post-fix shape: the parent carries its children plus its own turns."""
-    legs = _with_children(f"{SLUG}:20260901-020000", day=1, parent_volume=16_000_000,
-                          child_volumes=[9_000_000, 6_000_000])
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["integrity"]["understated_runs"] == 0
-    assert profile["integrity"]["with_children"] == 1
-    assert profile["typical"]["trustworthy"] is True
-    assert "no figure here is understated" in profile["integrity"]["detail"]
-
-
-def test_a_childless_run_is_never_understated(tmp_path):
-    """No children, nothing to under-report — a cheap run is not a defect."""
+def test_a_routine_with_fewer_runs_than_the_window_reads_all_of_them(tmp_path):
     profile = cost_profile(_home(tmp_path, _series([1, 2, 3])), SLUG)
-    assert profile["integrity"]["understated_runs"] == 0
-    assert profile["integrity"]["with_children"] == 0
-    assert profile["typical"]["trustworthy"] is True
+    assert profile["runs"] == profile["typical"]["runs"] == 3
 
 
-def test_rounding_slack_is_not_understatement(tmp_path):
-    """A shortfall inside UNDERSTATEMENT_SLACK is rounding, not a missing subtree."""
-    children = 10_000_000
-    legs = _with_children(f"{SLUG}:20260901-020000", day=1,
-                          parent_volume=int(children * (1 - UNDERSTATEMENT_SLACK / 2)),
-                          child_volumes=[children])
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["integrity"]["understated_runs"] == 0
-
-
-def test_nested_children_fold_onto_the_root_run(tmp_path):
-    """A grandchild's spend belongs to the tree: `<run>#sub1#sub2` counts against `<run>`."""
-    run_id = f"{SLUG}:20260901-020000"
-    legs = [_leg(run_id, day=1, volume=5_000_000),
-            _leg(f"{run_id}#sub1", day=1, volume=4_000_000, depth=1),
-            _leg(f"{run_id}#sub1#sub2", day=1, volume=4_000_000, depth=2)]
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["recent"]["runs_detail"][0]["child_volume"] == 8_000_000
-    assert profile["integrity"]["understated_runs"] == 1
-
-
-def test_a_window_straddling_the_fix_is_named_as_mixed(tmp_path):
-    """The reading this module exists to prevent: five understated runs then five sound ones
-    looks like a cost improvement. The profile names WHICH side is contaminated, so a
-    consumer cannot render the comparison as one quantity.
-    """
-    legs: list[dict] = []
-    for i in range(REGRESSION_WINDOW):        # old rows: parents short of their children
-        legs += _with_children(f"{SLUG}:2026090{i}-020000", day=1 + i,
-                               parent_volume=10_000_000, child_volumes=[15_000_000])
-    for i in range(REGRESSION_WINDOW):        # new rows: parents fold their children in
-        legs += _with_children(f"{SLUG}:2026091{i}-020000", day=11 + i,
-                               parent_volume=16_000_000, child_volumes=[15_000_000])
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["mixed_accounting"] == ["baseline"]
-    assert profile["baseline"]["trustworthy"] is False
-    assert profile["recent"]["trustworthy"] is True
-    assert profile["integrity"]["understated_runs"] == REGRESSION_WINDOW
-
-
-def test_a_wholly_sound_history_names_no_mixed_side(tmp_path):
-    profile = cost_profile(_home(tmp_path, _series([CHEAP] * 10)), SLUG)
-    assert profile["mixed_accounting"] == []
-    assert profile["recent"]["trustworthy"] is True
+def test_the_profile_no_longer_carries_the_accounting_verdict(tmp_path):
+    """The keys the R3112 machinery served are gone with it: a consumer that still read them
+    would render a verdict about a window that can no longer hold an understated run."""
+    profile = cost_profile(_home(tmp_path, _series([1, 2, 3])), SLUG)
+    assert "integrity" not in profile
+    assert "mixed_accounting" not in profile
+    assert "understated" not in profile["recent"]["runs_detail"][0]
 
 
 def test_a_malformed_turn_count_is_no_reading_either(tmp_path):

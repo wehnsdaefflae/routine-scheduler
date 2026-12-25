@@ -85,13 +85,13 @@ def routine_outcome(request: Request, slug: str, weeks: int = DEFAULT_WEEKS) -> 
 
 @router.get("/changes/{slug}/cost")
 def routine_cost(request: Request, slug: str) -> dict:
-    """What ONE run of the routine costs (`readmodels/costs/per_run.py`): `typical` over every
-    run, the `baseline`/`recent` window pair behind the flag with their `runs_detail`, and the
-    `trend`.
+    """What ONE run of the routine costs (`readmodels/costs/per_run.py`): `typical` over its
+    last `typical_window` runs, the `baseline`/`recent` window pair behind the flag with their
+    `runs_detail`, and the `trend`.
 
-    `mixed_accounting` and `integrity` are NOT optional for a consumer: a window holding
-    understated rows compares two different quantities, and its median alone shows a cost
-    improvement nobody made.
+    Every figure is BOUNDED to recent runs, so none of them answers for a release the routine
+    no longer runs; `typical.runs` against `runs` says how much of its history the median rests
+    on.
     """
     return cost_profile(_routine_home(request, slug), slug)
 
