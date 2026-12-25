@@ -452,7 +452,9 @@ def _launch_preflight(root, env, evidence, stamp, python):
     back to the newest installed build: a preflight that cannot start a browser the stage then
     starts fine is a false red, the one thing a preflight must never produce.
     """
-    launch = ('import sys; sys.path.insert(0, "tests"); '
+    # The gate that judges a candidate is the one `main` holds, so for the release that moves the
+    # suite's builders it has to find them where either tree keeps them.
+    launch = ('import sys; sys.path[:0] = ["tests/support", "tests"]; '
               'import browsersource; '
               'from playwright.sync_api import sync_playwright; '
               'p=sync_playwright().start(); '

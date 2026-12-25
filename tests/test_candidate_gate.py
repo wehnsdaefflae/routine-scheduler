@@ -1581,3 +1581,42 @@ def test_a_git_call_out_of_time_is_terminated_and_its_answer_is_unknown(tmp_path
     _code, summary = _gated(mod, tmp_path, repo, 'quality')
     assert (summary['commit'], summary['dirty']) == (None, None)
     assert (tmp_path / 'signals').read_text().split() == ['TERM'] * 4
+
+
+#: A `playwright` that starts nothing, and a browser builder that records where it was found.
+STUB_PLAYWRIGHT = """
+class _Anything:
+    def __call__(self, *a, **k): return self
+    def __getattr__(self, name): return self
+sync_playwright = _Anything()
+"""
+STUB_BUILDER = """
+class _Page:
+    def set_content(self, html): pass
+    def title(self): return "Gate preflight"
+class _Browser:
+    def new_context(self): return self
+    def new_page(self): return _Page()
+    def close(self): pass
+def acquire(playwright, who):
+    print("builder:", __file__)
+    return _Browser()
+"""
+
+
+@pytest.mark.parametrize('builders', [('tests',), ('tests', 'support')], ids=['flat', 'support'])
+def test_the_browser_preflight_finds_the_builders_in_either_layout(tmp_path, builders):
+    """The gate that judges a release is the one `main` already holds, so its preflight finds
+    the candidate's own browser builder at the root of tests/ and in its support folder."""
+    mod, tree = _load(), tmp_path / 'tree'
+    home = tree.joinpath(*builders)
+    home.mkdir(parents=True)
+    (home / 'browsersource.py').write_text(STUB_BUILDER)
+    (tree / 'playwright').mkdir()
+    (tree / 'playwright' / '__init__.py').write_text('')
+    (tree / 'playwright' / 'sync_api.py').write_text(STUB_PLAYWRIGHT)
+    mod._uitest = lambda env, extra: []
+    code, text = mod._launch_preflight(tree, dict(os.environ), tmp_path, '1', sys.executable)
+    assert code == 0, (tmp_path / '1.preflight.log').read_text()
+    found = text.split('builder: ')[1].splitlines()[0]
+    assert (tree / found).resolve() == (home / 'browsersource.py').resolve()

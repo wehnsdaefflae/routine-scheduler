@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.789.0] — 2026-12-25
+
+### Changed
+
+- **The release gate's browser preflight finds the suite's builders in either tests layout**: in
+  `tests/` itself, and in `tests/support/`. A candidate that moves the builders there is gated by
+  the script `main` holds, whose preflight could not import them and read the candidate as red.
+
 ## [0.788.0] — 2026-12-25
 
 ### Changed
