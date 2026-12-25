@@ -3,6 +3,7 @@ transcripts, subruns), incremental refresh, retention pruning, cache rebuild, qu
 escaping/injection safety, and the /api/search endpoint.
 """
 
+import asyncio
 import gzip
 import json
 import shutil
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write_json
-from rsched.readmodels.search import SearchIndex
+from rsched.readmodels.search import SearchIndex, maintainer
 from rsched.readmodels.search.index import MARK_END, MARK_START, _escape_query
 from rsched.readmodels.search.sources import extract, iter_sources
 from servers import authed_client, make_test_server
@@ -457,3 +458,29 @@ def test_api_limit(client):
     resp = client.get("/api/search?q=the&limit=1")
     assert resp.status_code == 200
     assert len(resp.json()["hits"]) == 1
+
+
+def test_the_maintainer_survives_a_failed_pass_and_drains_a_backlog_without_the_idle_pause(
+        monkeypatch):
+    """A pass that raises is retried after the idle pause, a pass that leaves files pending is
+    followed at once, and neither ends the loop: only the lifespan's cancel does."""
+    passes = iter([OSError("disk"), {"pending": 3}, {"pending": 0}])
+    pauses = []
+
+    class Index:
+        def refresh(self, _budget_s):
+            outcome = next(passes)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    async def pause(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(maintainer.asyncio, "sleep", pause)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(maintainer.maintain(Index()))
+    assert pauses == [maintainer.IDLE_INTERVAL_S, maintainer.BACKLOG_INTERVAL_S,
+                      maintainer.IDLE_INTERVAL_S]

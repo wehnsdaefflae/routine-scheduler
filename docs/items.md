@@ -437,7 +437,7 @@ where it threw on a field deferrals have and it does not.
 
 Both the banner and this page's `unroutable` count answer one question — can anything ever drain
 this row? — so since F768 they answer it with ONE predicate: the fleet as `registry.scan` keys it
-(`web/api_items._fleet`), handed to `lost_work.undelivered` as `installed` and reported per row as
+(`web/fleet/api_items._fleet`), handed to `lost_work.undelivered` as `installed` and reported per row as
 `target_installed`. The banner used to probe `<home>/<target>/routine.yaml` by hand instead, which
 keys the fleet by DIRECTORY NAME while `scan` keys it by the slug inside each file: wherever those
 differ — a reported problem rather than a refusal — the banner could call a row deliverable while

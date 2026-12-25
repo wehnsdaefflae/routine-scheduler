@@ -1,5 +1,5 @@
-"""LANES — the temporal axis: the store (rsched.fleet.lanes), its CRUD API (web.api_lanes), the lane
-schedule (D71), the whole-lane pause, and the member-record shape.
+"""LANES — the temporal axis: the store (rsched.fleet.lanes), its CRUD API (web.fleet.api_lanes), the
+lane schedule (D71), the whole-lane pause, and the member-record shape.
 """
 
 from __future__ import annotations

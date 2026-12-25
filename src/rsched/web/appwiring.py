@@ -120,9 +120,9 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # Full-text search: keep the FTS index warm in the background (bounded passes in a
         # thread) so query-time freshness top-ups stay cheap. The index is a pure cache
         # under <routines_home>/.control/ — this process is its only writer.
-        from .fleet import api_search
+        from rsched.readmodels.search import maintainer
 
-        search_task = asyncio.create_task(api_search.maintain(app.state.search))
+        search_task = asyncio.create_task(maintainer.maintain(app.state.search))
         _observe(search_task, "search maintainer")
         # D191 step 3: apply the config patches a routine's own `config_confirm` dial permits.
         # A run cannot write config, so it queues the request (rsched/settings/autoapply.py) and

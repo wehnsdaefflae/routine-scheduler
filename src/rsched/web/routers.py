@@ -38,7 +38,6 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
         api_lanes,
         api_search,
         api_stats,
-        api_token_pace,
     )
     from .library import api_playbooks, api_workflows
     from .pending import api_pending, api_recipe_revision
@@ -79,7 +78,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    api_routine_cards,   # the dashboard GRID: mounted before api_routines so
                    # the exact /routines path is matched ahead of /routines/{slug}. Its own
                    # module since D304 put the attention classes on the card and api_routines
-                   # crossed the house size bar — the same split api_token_pace took
+                   # crossed the house size bar
                    api_routines, api_jobs, api_routine_edit, api_routine_patch,
                    api_routine_files, api_scoped_secrets, api_settings, api_gate,
                    api_conversation_create,   # before api_conversations: its
@@ -90,8 +89,6 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    api_conversation_grants,   # F783 + D216: a conversation's `grants:` rows —
                    # the deny tombstones, the grants it holds, and (part a) the shared-store
                    # exposure dial; only the routine page had any of the three
-                   api_token_pace,   # the fleet's token pace — its own module: api_routines
-                   # is at the house size bar, and this answers a different question
                    api_background, api_branches, api_desktops, api_runs,
                    api_run_control, api_run_undo,   # D269's ⤺ lives apart: undoing a FINISHED
                    # run's work is not steering a live one, and api_run_control is at its bar

@@ -12,8 +12,6 @@
     "src/rsched/web/diagnostics/slowsample.py": 3,
     "src/rsched/web/files/artifacts.py": 2,
     "src/rsched/web/files/servable.py": 1,
-    "src/rsched/web/fleet/api_changes.py": 1,
-    "src/rsched/web/fleet/api_items.py": 1,
     "src/rsched/web/held_accepts.py": 2,
     "src/rsched/web/pending/api_owed_obligation.py": 1,
     "src/rsched/web/questions/api_question_deliver.py": 1,

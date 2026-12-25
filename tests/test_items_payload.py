@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.web.fleet.api_items import CHANGELOG_SUMMARY_CHARS, _light_changelog
+from rsched.web.fleet.api_items import CHANGELOG_SUMMARY_CHARS, changelog_headlines
 
 LONG_SUMMARY = (
     "F999 — the headline a reader scans.\n"
@@ -18,7 +18,7 @@ LONG_SUMMARY = (
 def test_the_changelog_carries_the_first_line_the_page_actually_renders():
     rows = [{"ts": "2026-10-19T00:00:00Z", "commit": "abc123", "run_id": "r1",
              "items": ["F999"], "summary": LONG_SUMMARY}]
-    light = _light_changelog(rows)
+    light = changelog_headlines(rows)
     assert light[0]["summary"].startswith("F999 — the headline a reader scans."), light[0]
     assert "filler that nobody" not in light[0]["summary"], (
         "the whole release summary is still riding along; the page renders one line of it")
@@ -27,7 +27,7 @@ def test_the_changelog_carries_the_first_line_the_page_actually_renders():
 def test_a_clipped_row_says_its_prose_continues():
     """A truncation a reader cannot see is worse than the weight: it reads as the whole entry."""
     rows = [{"summary": LONG_SUMMARY}]
-    assert "…" in _light_changelog(rows)[0]["summary"], (
+    assert "…" in changelog_headlines(rows)[0]["summary"], (
         "nothing marks the clip, so a reader takes the first line for the entire change")
 
 
@@ -36,7 +36,13 @@ def test_a_short_summary_is_passed_through_untouched():
     would be a lie about the archive, in the direction nobody checks.
     """
     rows = [{"ts": "t", "commit": "c", "summary": "one line and that is all"}]
-    assert _light_changelog(rows)[0]["summary"] == "one line and that is all"
+    assert changelog_headlines(rows)[0]["summary"] == "one line and that is all"
+
+
+def test_blank_lines_around_a_complete_entry_are_not_a_continuation():
+    """A summary written with a trailing newline or a leading blank line is still one line."""
+    rows = [{"summary": "the whole entry\n"}, {"summary": "\nthe whole entry\n\n"}]
+    assert [r["summary"] for r in changelog_headlines(rows)] == ["the whole entry"] * 2
 
 
 def test_every_other_key_of_a_changelog_row_survives():
@@ -45,7 +51,7 @@ def test_every_other_key_of_a_changelog_row_survives():
     """
     row = {"ts": "t", "commit": "c", "run_id": "r", "items": ["D1"], "repo": "x",
            "version": "0.1.0", "done": ["D1"], "summary": "s"}
-    light = _light_changelog([row])[0]
+    light = changelog_headlines([row])[0]
     assert {k: v for k, v in light.items() if k != "summary"} == \
            {k: v for k, v in row.items() if k != "summary"}
 
@@ -53,7 +59,7 @@ def test_every_other_key_of_a_changelog_row_survives():
 def test_the_clip_is_bounded_even_for_a_single_enormous_line():
     """A run that writes its whole summary as ONE line must not defeat the measure."""
     rows = [{"summary": "x" * 5000}]
-    clipped = _light_changelog(rows)[0]["summary"]
+    clipped = changelog_headlines(rows)[0]["summary"]
     assert len(clipped) <= CHANGELOG_SUMMARY_CHARS + 1, len(clipped)
 
 
@@ -64,7 +70,7 @@ def test_sixty_rows_of_real_shaped_prose_fit_in_a_fraction_of_the_old_payload():
     rows = [{"ts": "t", "commit": "c" * 40, "run_id": "r" * 15, "items": ["D1", "F2"],
              "summary": LONG_SUMMARY} for _ in range(60)]
     before = len(json.dumps(rows))
-    after = len(json.dumps(_light_changelog(rows)))
+    after = len(json.dumps(changelog_headlines(rows)))
     assert after < before / 3, (
         f"{before} -> {after} bytes is not a fraction: every reader of /api/items still has to "
         f"spill the answer to a file before it can be read")

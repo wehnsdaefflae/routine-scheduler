@@ -1,10 +1,10 @@
-"""The judge eval set on the console (D259 item 2): its cases, a person's label on each, and what
-each judge model scored (`rsched/measures/judgeevals.py`). Operator-only — a case holds another
-run's transcript text, so a routine token never reads it (`app.ROUTINE_TOKEN_DENIED_READS`).
+"""The judge eval set on the console: its cases, a person's label on each, and what each judge
+model scored (`rsched/measures/judgeevals.py`). Operator-only — a case holds another run's
+transcript text, so a routine token never reads it (`app.ROUTINE_TOKEN_DENIED_READS`).
 
 A case is served WITHOUT its transcript tail and action record: the person labels from the
-claim, the objection, the run's summary and what the run did next, and opens the run itself at
-the deferral's turn when that is not enough. The full inputs stay where the scorer reads them.
+claim, the objection, the run's summary and what the run did next, and opens the run itself
+when that is not enough. The full inputs stay where the scorer reads them.
 """
 
 from __future__ import annotations
@@ -15,10 +15,14 @@ from pydantic import BaseModel, ConfigDict
 from rsched.measures import judgeevals
 
 router = APIRouter(tags=["judge-evals"])
+
+#: How much of a run's summary a case carries: enough to label from.
 SUMMARY_CHARS = 1200
 
 
 class LabelBody(BaseModel):
+    """Who was right in one case, and optionally why."""
+
     model_config = ConfigDict(extra="forbid")
     case: str
     label: str
@@ -39,9 +43,8 @@ def judge_evals(request: Request) -> dict:
              "label": (labels.get(c["id"]) or {}).get("label", "")} for c in cases]
     counts = {"cases": len(rows), **{k: sum(1 for r in rows if r["label"] == k)
                                      for k in judgeevals.LABELS}}
-    scores: dict[str, dict] = {}
-    for row in judgeevals.read_scores(home):
-        scores[str(row.get("model"))] = row          # newest last, so newest wins
+    # the file is oldest first, so each model keeps its newest row
+    scores = {str(row.get("model")): row for row in judgeevals.read_scores(home)}
     return {"cases": rows, "counts": counts, "scores": list(scores.values()),
             "pass": {"agreement": judgeevals.PASS_AGREEMENT,
                      "min_labelled": judgeevals.MIN_LABELLED}}
