@@ -64,9 +64,9 @@ either: the version mismatch throws the file away and the next pass rebuilds it 
 
 Two triggers keep it warm:
 
-- a **maintainer task** in the daemon (`rsched/readmodels/search/maintainer.py`) runs a bounded refresh pass in a worker thread
-  (back-to-back while a backlog remains, then once a minute; a long pass commits every 50
-  files, so readers see its progress as it goes), and
+- a **maintainer task** in the daemon (`rsched/readmodels/search/maintainer.py`) runs a
+  bounded refresh pass in a worker thread (back-to-back while a backlog remains, then once a
+  minute; a long pass commits every 50 files, so readers see its progress as it goes), and
 - every **query** tops up freshness with a ~2s budget first, so results never show a
   deleted run and always include the latest finished one — unless the maintainer is
   mid-pass, in which case the query does not queue behind it (a pass may hold the writer for
