@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.780.0] — 2026-12-25
+
+### Changed
+- A gate stamp now identifies what it judged: every `<stamp>.result.json` records the HEAD
+  commit of the gated tree and the path+sha256 of the gate-script copy that ran, and
+  `deploy/merge-to-main.py` accepts a stamp only when the tree was clean, the gated commit is
+  the branch's head (or everything since is prose), and the stamp's mode is at least the tier
+  the candidate's delta owes — a ten-second `quality` stamp no longer qualifies a source merge;
+  each refusal names which check failed and the re-gate that remedies it. Two progress-ledger
+  readers skip a row cut off mid-write instead of dying on it. (designs.md: "The merge takes
+  only a gate stamp that covers the candidate it merges"; command lines, exit codes, verdict
+  words and stamp ids unchanged.)
+- The state digest's artifacts line is unconditional (D351): an empty or absent `artifacts/`
+  still names the directory as the primary surface for deliverable files, so a run that never
+  wrote one is told it exists — berlin-flat-hunt handed over bare prose paths believing it had
+  no artifact surface at all. A non-empty directory keeps the full listing line unchanged.
+
 ## [0.779.0] — 2026-12-25
 
 ### Changed
