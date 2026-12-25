@@ -94,7 +94,7 @@ ACTION_SCHEMA: dict = {
                            "shell: seconds before the command is killed (default 120) · "
                            "wait: max seconds to block (default 600)",
         },
-        # D118's flag, in its own module (this file is over the size bar).
+        # Defers this one call; its clause names the kinds that may (`schema/properties.py`).
         "background": properties.BACKGROUND_FIELD,
         "command": {
             "type": "string",
