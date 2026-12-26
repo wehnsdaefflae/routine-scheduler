@@ -39,7 +39,7 @@ from rsched.redaction import commandscreen
 from . import archival, construct, finishreserve, hold, repetition
 from .boot import boot
 from .control import POLL_S, RunAborted, abort_requested, pause_gate
-from .feeds import announce_finished_subruns, announce_started_subruns, drain_injections
+from .feeds import announce_finished_children, announce_started_children, drain_injections
 from .repetition import REPEAT_FAIL
 from .run_context import RunContext
 from .switches import (
@@ -52,7 +52,7 @@ from .switches import (
 
 if TYPE_CHECKING:
     from rsched.engine.background.calls import BackgroundCalls
-    from rsched.engine.children.subruns import SubrunManager
+    from rsched.engine.children.manager import ChildRuns
     from rsched.engine.reminders.layer import ReminderState
     from rsched.permissions.grantpolicy import GrantPolicy
 
@@ -85,7 +85,7 @@ class EngineLoop:
     # --- the conversation and the turn state ---
     messages: list[dict]
     turn_records: list[dict]
-    subruns: SubrunManager
+    children: ChildRuns
     consumed_dir: Path
     final_summary: str
     util_reminder: str
@@ -216,8 +216,8 @@ class EngineLoop:
         apply_rule_drop(self)
         apply_config_change(self)
         drain_injections(self)
-        announce_finished_subruns(self)
-        announce_started_subruns(self)   # the `spawn` assist point: once per child
+        announce_finished_children(self)
+        announce_started_children(self)   # the `spawn` assist point: once per child
         assist.at_boundary(self)     # rule assists whose moment arrived, as ENGINE NOTEs
         archival.collect(self)       # a background archival landed since the last turn
         self.background.collect()    # backgrounded actions whose observation has landed

@@ -33,15 +33,7 @@ UNCHECKED_SUBJECT = {
 NOT_IN_THIS_REPO = {
     "encrypted_key": "a key in Chrome's own `Local State` file (browser-sessions.md)",
     "logged_out": "a flag every `job-inbox` source reports — the util library, not this repo",
-    "withheld_coverage": "a field the `rsched` util's export reports — the util library",
-    "walk_files": "a function inside the `code-search` util, which lives in the util library",
     "feedback_cursor": "a Steward-hub state key, quoted in curated-rules.md's provenance table",
-    "wall_clock_min": "quoted as the tail of the budget key `max_wall_clock_min`, in a list of "
-                      "ceilings ('max_turns / total_tokens / wall_clock_min')",
-    "frontier_llm": "a safety-classifier category an upstream API returns in `stop_details`",
-    "reasoning_extraction": "a safety-classifier category an upstream API returns",
-    "cache_ttl": "a per-model knob endpoints.md argues AGAINST having; absent by decision",
-    "lossless_only": "a flag of headroom-ai's `SmartCrusher`, named in order to call it inert",
     "NNTP_SERVER": "a secret NAME in the central store, read by the `usenet` util",
     "NNTP_FROM": "a secret NAME in the central store, read by the `usenet` util",
     "Range.selectNodeContents": "a DOM API, named in testing.md because measuring a label's own "
@@ -214,7 +206,7 @@ def test_the_identifier_finder_is_not_vacuous() -> None:
     """Pinned so a broken regex cannot quietly empty the pass above."""
     claims = _symbol_claims()
     tokens = {token for _n, _l, token in claims}
-    assert len(claims) > 1500, f"only {len(claims)} identifier claims found — did `_TICKED` break?"
+    assert len(claims) > 1000, f"only {len(claims)} identifier claims found — did `_TICKED` break?"
     # One per SPELLING, not per symbol: a bare name, a module-qualified one (written with the
     # file, `core/actionkinds.BACKGROUNDABLE_KINDS`) and a function call with its parens. Each
     # of the last two was a whole claim class this finder silently dropped once.

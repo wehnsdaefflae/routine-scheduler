@@ -76,8 +76,8 @@ def message_payload(body: Feedback, ts: str, edited: str | None = None) -> dict:
 
 
 def _record_decision_answer(routine_dir: Path, decision_id: str) -> None:
-    """Mark this decision answered, durably. A mid-run delivery consumes the message at once,
-    and a decision the report still lists open would then be presented, and answered, again.
+    """Mark this decision answered, durably. Once a run has consumed the message, a decision
+    the report still lists open would be presented, and answered, again.
     Under the file's lock: answers arrive on worker threads, and two unlocked
     read-modify-writes keep one marker.
     """

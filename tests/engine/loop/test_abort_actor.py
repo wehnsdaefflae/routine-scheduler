@@ -228,9 +228,9 @@ def test_a_killed_child_names_its_parent(make_routine, scripted, monkeypatch):
     """The actor that is knowable in-process: the parent's `kill` sets the child's own event
     with the reason on it, and the child's close-out reads it from there.
     """
-    from rsched.engine.children import subruns
+    from rsched.engine.children import manager
 
-    monkeypatch.setattr(subruns, "KILL_JOIN_S", 4.0)
+    monkeypatch.setattr(manager, "KILL_JOIN_S", 4.0)
     released = threading.Event()
 
     def sleepy():

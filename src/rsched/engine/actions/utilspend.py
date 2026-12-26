@@ -18,15 +18,15 @@ from pathlib import Path
 #: utils read it env-first, like every other engine-injected value.
 SINK_VAR = "RSCHED_USAGE_SINK"
 
-#: the keys a reading may carry, mapped to the usage shape the run's meter folds (`fold_usage`).
-#: Both spellings are accepted because both are in the house: the engine's own
-#: `Completion.usage` uses `in`/`out`, and an OpenAI-compatible provider answers
-#: `prompt_tokens`/`completion_tokens`, which is what a util has in hand.
+#: the keys a reading may carry, mapped to the usage shape the run's meter folds
+#: (`endpoints.usage.TOKEN_KEYS`: a target outside it would be read here and dropped there).
+#: Several spellings are accepted because a util has them in hand: the engine's own
+#: `Completion.usage` uses `in`/`out`/`cached_in`, an OpenAI-compatible provider answers
+#: `prompt_tokens`/`completion_tokens`.
 _FIELDS: dict[str, str] = {
     "in": "in", "out": "out",
     "prompt_tokens": "in", "completion_tokens": "out",
-    "cache_read": "cache_read", "cache_write": "cache_write",
-    "reasoning": "reasoning",
+    "cached_in": "cached_in", "cache_read": "cached_in", "cache_write": "cache_write",
 }
 
 

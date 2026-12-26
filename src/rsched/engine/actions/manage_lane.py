@@ -121,7 +121,7 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
     # no user in the loop → a MUTATING verb becomes a proposal; `list` still answers directly
     if ctx.depth > 0 and verb not in READ_ONLY_VERBS:
         return _reject(
-            "manage_lane cannot CHANGE anything from inside a child run — a sub-workflow must "
+            "manage_lane cannot CHANGE anything from inside a child run — a child must "
             "not reshape the fire order of other routines as a side effect. Report what you "
             "would change in your finish summary and let the run that started you decide.")
     if not is_root_conversation(ctx) and verb not in READ_ONLY_VERBS:

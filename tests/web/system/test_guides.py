@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from rsched.web.system.guides import (
+    GUIDE_ORDER,
     build_docs,
     ensure_docs,
     guide_title,
@@ -86,3 +87,9 @@ def test_ensure_docs_honors_skip_env(tmp_path, monkeypatch):
     monkeypatch.delenv("RSCHED_SKIP_DOCS_BUILD")
     guides.ensure_docs(tmp_path)
     assert len(calls) == 1, "without the env the boot path builds"
+
+
+def test_every_shipped_guide_has_a_place_in_the_reading_order():
+    """A guide the order does not name lists after the reference pages, where nobody looks."""
+    shipped = {p.stem for p in (Path(__file__).resolve().parents[3] / "docs").glob("*.md")}
+    assert shipped == set(GUIDE_ORDER)

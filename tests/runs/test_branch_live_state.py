@@ -15,6 +15,7 @@ import json
 import pytest
 
 from rsched.core.paths import atomic_write_json
+from rsched.messages import inbox
 from rsched.runs import branches
 from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
@@ -45,10 +46,10 @@ def _handback(tmp_path, parent: str, branch: str, *, consumed_run: str = "") -> 
     """A hand-back message where one really lands: queued in the parent's inbox, or archived
     under one of its runs once a reply consumed it."""
     base = tmp_path / "conversations" / parent
-    where = (base / "runs" / consumed_run / "consumed") if consumed_run else (base / "inbox")
-    where.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(where / f"branch-{branch}-20261124-150000.json",
-                      {"text": "what the branch concluded", "via": "branch"})
+    inbox.file_message(base, "what the branch concluded", via="branch",
+                       name=f"branch-{branch}-20261124-150000")
+    if consumed_run:
+        inbox.drain_messages(base, base / "runs" / consumed_run / "consumed")
 
 
 def test_a_queued_hand_back_is_read_as_handed_back(tmp_path):
@@ -69,15 +70,34 @@ def test_a_consumed_hand_back_is_still_read_as_handed_back(tmp_path):
     assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is True
 
 
+def test_the_hand_back_a_branch_really_files_is_recognised(server):
+    """Through `hand_back` itself, queued and then consumed: a message written by hand here could
+    carry a name no writer produces, and the reader would agree with the test instead."""
+    parent = conv_mod.create_conversation(server, slug="c-root", first_message="do it")
+    run = parent / "runs" / "20261124-140000"
+    run.mkdir(parents=True)
+    (run / "transcript.jsonl").write_text(
+        json.dumps({"type": "header", "run_id": "c-root:20261124-140000"}) + "\n"
+        + json.dumps({"type": "assistant_action", "turn": 1, "payload": {"kind": "say"}}) + "\n"
+        + json.dumps({"type": "observation", "turn": 1, "payload": {"kind": "say"}}) + "\n",
+        encoding="utf-8")
+    made = branches.fork_conversation(server, parent_dir=parent, parent_slug="c-root", at_turn=1)
+    assert branches.handed_back(parent, made["slug"]) is False
+
+    branches.hand_back(server, branch_dir=made["dir"], slug=made["slug"], summary="B wins")
+    assert branches.handed_back(parent, made["slug"]) is True
+
+    inbox.drain_messages(parent, run / "consumed")
+    assert branches.handed_back(parent, made["slug"]) is True
+
+
 def test_another_vias_message_is_not_a_hand_back(tmp_path):
     """The parent's inbox carries everybody's freight — a user injection, a detached task's
     delivery, another routine's report. Matching on the name alone would make any of them read as
     a branch handing back, so the `via` is what decides."""
     _conv(tmp_path, "parent")
-    inbox = tmp_path / "conversations" / "parent" / "inbox"
-    inbox.mkdir(parents=True)
-    atomic_write_json(inbox / "branch-kid-20261124-150000.json",
-                      {"text": "not a hand-back", "via": "background"})
+    inbox.file_message(tmp_path / "conversations" / "parent", "not a hand-back",
+                       via="background", name="branch-kid-20261124-150000")
     assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is False
 
 
@@ -92,9 +112,9 @@ def test_an_unreadable_message_is_skipped_rather_than_raised(tmp_path):
     """A half-written or hand-edited file in that directory must not take the page down — the
     filing is an atomic rename, but an operator can put anything there."""
     _conv(tmp_path, "parent")
-    inbox = tmp_path / "conversations" / "parent" / "inbox"
-    inbox.mkdir(parents=True)
-    (inbox / "branch-kid-20261124-150000.json").write_text("{not json", encoding="utf-8")
+    queue = tmp_path / "conversations" / "parent" / "inbox"
+    queue.mkdir(parents=True)
+    (queue / "msg-branch-kid-20261124-150000.json").write_text("{not json", encoding="utf-8")
     assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is False
 
 

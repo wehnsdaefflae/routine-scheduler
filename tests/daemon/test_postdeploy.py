@@ -111,7 +111,7 @@ def test_a_stale_backup_says_the_instance_is_unprotected_now():
 
     assert check.verdict == FAIL
     assert "UNPROTECTED right now" in check.detail
-    assert "F602" in check.detail and "19 nights" in check.detail
+    assert "whichever night it broke" in check.detail
 
 
 def test_a_fresh_backup_passes_with_the_watchs_own_words():

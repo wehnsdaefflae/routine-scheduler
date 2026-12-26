@@ -192,7 +192,8 @@ def checks_by_job(checks: list[dict]) -> dict[str, list[str]]:
 
 def clock_reasons(job: dict, *, today: date, now: datetime, watched: bool) -> list[str]:
     """Why `job` is due by its OWN clock — nothing a gate check measured. Empty = not due by
-    clock. `watched` says whether any run-gate check carries this job.
+    clock. `watched` says whether any run-gate check carries this job; one with no check, no
+    wake date and no quiet limit is due every run, because nothing says it may rest.
     """
     if job.get("state", "active") != "active":
         return []
@@ -212,7 +213,7 @@ def clock_reasons(job: dict, *, today: date, now: datetime, watched: bool) -> li
             out.append("it has never been processed")
         elif idle >= quiet:
             out.append(f"not processed for {idle} day(s) — its quiet limit is {quiet}")
-    if not watched and (wake is None or wake <= today) and not out:
+    if not watched and not quiet and (wake is None or wake <= today) and not out:
         out.append("no run-gate check watches it, so every run is its run (set a wake date "
                    "or quiet days, or give it a gate check, to let it rest)")
     return out

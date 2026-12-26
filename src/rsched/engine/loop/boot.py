@@ -32,7 +32,7 @@ from rsched.setup.surface import BOOT_SEVERITIES, routine_surface
 from . import enginenote, freightnote, guardscope, history, unknownoutcome
 from .feeds import inject_user_message, run_user_command
 
-_SUBRUN_DIGEST = "(subrun — no routine state digest; everything you need is in the instruction)"
+_CHILD_DIGEST = "(child run — no routine state digest; everything you need is in the instruction)"
 
 #: What an authored finish's follow-up leg is told. Re-authored every leg, never replayed.
 _FOLLOW_UP = ("this run already ENDED (status {status}) — the conversation "
@@ -59,7 +59,7 @@ def boot(loop) -> None:
     if ctx.depth == 0:
         msgs, digest = _drain_and_digest(loop, events, resuming=resuming)
     else:
-        msgs, digest = [], _SUBRUN_DIGEST
+        msgs, digest = [], _CHILD_DIGEST
     # queued slash commands EXECUTE at boot; only prose becomes MESSAGES sections, and an
     # addressed report gets its own section rather than reading as the user speaking
     prose = [] if resuming else [m for m in msgs if not m.get("command")]
@@ -225,7 +225,7 @@ def _resume(loop, system: dict, events: list[dict], msgs: list[dict]) -> None:
 def _mark_orphans_dead(ctx, orphans: list[dict]) -> None:
     """Record every child that did not survive the interruption, with WHAT IT SPENT.
 
-    The payload shape is `subruns._collect`'s, so every `child_end` consumer reads one shape.
+    The payload shape is `manager._collect`'s, so every `child_end` consumer reads one shape.
     Spend and turns come from the child's OWN transcript (`children/orphans.py`): an uncollected
     child was never folded into the parent's counter. What the disk records, never an estimate
     — `{}` means "nothing recorded there".

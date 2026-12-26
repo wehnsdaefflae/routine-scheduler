@@ -1,14 +1,17 @@
 # Settings patterns
 
-A routine's settings — its schedule and run gate, what it may do, which general rules it
-practises, its budgets, roots, models and finish line — are mostly the settings of its KIND of
-work. A **settings pattern** is that kind written down once: a library document every routine of
-the kind starts from and is read against. The instruction stays the task alone; a pattern is
-where the rest of what a routine is comes from.
+A routine's settings — its schedule and run gate, what it may do, which general rules it practises,
+its budgets, roots, models and finish line — are mostly the settings of its kind of work. A
+**settings pattern** is that kind written down once: a library document that routines of the kind
+start from and are read against. The instruction stays the task alone; the pattern holds the rest.
+
+A pattern is a reference, never a layer. The routine's own `routine.yaml` holds every value, and
+nothing is resolved from the pattern at run time.
 
 ## What a pattern is
 
-One YAML file per pattern, `<library>/patterns/<slug>.yaml` (`rsched/library/patterns.py`):
+One YAML file per pattern, `<library>/patterns/<slug>.yaml`. `src/rsched/library/patterns.py` knows
+the files; `src/rsched/settings/patterns.py` knows what a document may say.
 
 ```yaml
 title: Watcher
@@ -18,7 +21,7 @@ when: The job is to keep an eye on sources … and report what is new
 asks:                             # what creation must ask when the task does not answer it
   - field: run_gate
     question: Where does new material arrive — which mailbox and senders, which feed …?
-settings:                         # every governed value (rsched/settings/fields.py)
+settings:                         # the governed values (src/rsched/settings/fields.py)
   schedule: {friendly: {frequency: daily, time: "07:00"}}
   run_gate: {enabled: false, timeout_s: 30, checks: []}
   permissions: [util-authoring]
@@ -31,16 +34,14 @@ settings:                         # every governed value (rsched/settings/fields
   …
 ```
 
-Every shipped pattern carries `models: {}` as boilerplate, and that used to mean a routine built
-on one was born with no `uncensored` role and so no target for a classifier refusal to be
-re-driven on. It is harmless: an unset role takes the instance's `system_uncensored_model`, and on an instance
-without one `authoring/uncensored_default.py` fills the role at creation whenever nothing named it, so a pattern leaving
-`models` empty says "no opinion", not "no refusal recovery". A pattern that DOES name a model
-still wins — the fill only ever closes a gap.
+`title`, `summary`, `workflow` and at least one setting are required. `created` is stamped when the
+pattern is written, and `from_routine` names the routine it was saved from.
 
-A pattern is **immutable**: it is created, never overwritten, and deleted only as a whole. A
-routine that should differ from its pattern differs in its own file (an OVERRIDE); a new kind
-of work is a new pattern. The library ships twelve, each built on one abstract workflow:
+A pattern is **immutable**: it is created, read and deleted, never edited, because an edit in place
+would change what every follower is compared with without any of them changing. A routine that
+should differ from its pattern differs in its own file; a new kind of work is a new pattern.
+
+The library ships twelve, each built on one abstract workflow:
 
 | pattern | workflow | for |
 |---|---|---|
@@ -57,191 +58,152 @@ of work is a new pattern. The library ships twelve, each built on one abstract w
 | `mirror-sync` | `sync-a-mirror` | keeping a copy in step with its source |
 | `one-job` | `do-one-job` | one dated piece of work, then done |
 
-One library workflow deliberately has **no settings pattern**: `supervise-a-run`, one rung of the
-escalation ladder. No person and no run ever chooses it — the engine starts a rung on it when a
-routine's `ladder.enabled` is true and an escalation is due — so there is nothing for a settings
-pattern to govern. It exists as a pattern because the recipe is the truth of what a run is, and a
-run whose output BINDS another run must be instructed in what a dispatch is and what it may
-answer; `engine/oversight/ladder.py` SKIPS the rung outright when the pattern is absent from the library
-rather than letting an unknown slug degrade to the builtin fallback recipe.
+The other shipped workflows have no settings pattern:
 
-`curate-and-act` has none either: its `radar` pattern was removed, so a routine built on that
-workflow carries its settings as its own, read against no reference. So does
-`autoresearch-a-method`: what a hill-climb needs governed is the machine it submits to and the
-split it may not read, and until a second routine of the kind exists there is no settled answer
-to copy — the first one's own file is the reference.
+- `supervise-a-run` is one rung of the escalation ladder. No person and no run chooses it: the
+  engine starts it when a routine's `ladder.enabled` is true and an escalation is due
+  (`src/rsched/engine/oversight/ladder.py`).
+- `converse` is a conversation's workflow, and a conversation follows no pattern.
+- `curate-and-act`, `autoresearch-a-method` and `general-task` are workflows a routine may be built
+  on. Such a routine is offered every pattern, and its workflow does not decide which one fits.
 
-That is about the RUNG's own workflow, not about being watched. A **watched** routine's pattern may
-carry the ladder's three settings like any other governed field — `ladder` (its on/off switch and
-`rung_height`, the ladder's height in rungs, config) plus `ladder_turn_interval` and
-`oversight_turns` (tuning) are all in the
-settings vocabulary, so "routines of this kind are supervised, a rung every 30 turns" is exactly
-the sort of thing a pattern says, and the routine page marks a departure from it as an override.
+### What a pattern carries that is easy to miss
 
-## A routine follows a pattern — it does not inherit from one
+- **A run gate.** A pattern for work that often has nothing to do can carry the checks that tell
+  ([run gates](run-gates.md)); its `asks` collect the specifics, such as which mailbox or feed.
+- **Shared reminders.** `reminders` lists the curated reminders that belong to its kind of work
+  (reach `listed`, [reminders](reminders.md)); a follower's `shared_reminders` holds them.
+- **A finish line**, when the kind of work ends. It is usually empty with an `asks` entry, because
+  the finish line is the routine's own.
+- **All the rules a follower holds**, the default ones included: creation replaces the default list
+  with the pattern's.
+- **Whether routines of this kind are supervised.** `ladder` (on or off, and its `rung_height`),
+  `ladder_turn_interval` and `oversight_turns` are governed settings like any other.
+- **No opinion on models.** The shipped patterns leave `models` empty. An unset `uncensored` role
+  takes the instance's `system_uncensored_model`; without one, creation fills the role from what the
+  instance's other routines use (`src/rsched/authoring/uncensored_default.py`). A role a pattern
+  does name is never replaced.
 
-`routine.yaml` names it (`pattern: watcher`) and holds **every value itself**: the pattern's
-values were copied in when the routine was created, or when it started following the pattern.
-Nothing is layered at run time; the file says what the routine IS. The pattern is the
-reference the routine page reads it against:
+## A routine follows a pattern, and does not inherit from one
 
-- an **override** is a governed field whose value differs from the pattern's
-  (`fields.overrides`); the page marks each one. A routine in a scheduled lane runs on the
-  lane's clock, so its own schedule is neither an override nor compared.
-- **Identity** fields are the routine's alone and never governed: name, description, a
-  webhook trigger's token. Tags are the routine's too, though a pattern may
-  carry a starting set.
+`routine.yaml` names it (`pattern: watcher`) and holds every value itself: they were copied in when
+the routine was created, or accepted when it began to follow the pattern. The routine page reads the
+routine against the pattern:
 
-`GET /api/routines/{slug}/settings` returns the routine's values (`fields`), the field
-vocabulary (`meta`), its pattern, the overrides, the pending changes (`draft`) and which
-patterns already carry exactly these values (`identical`).
+- An **override** is a governed field whose value differs from the pattern's (`fields.overrides`),
+  and the page marks each one. A routine in a scheduled lane runs on the lane's clock, so its own
+  schedule is not compared.
+- **Never governed**: the name and description, which make one routine that routine, and the
+  operator's own switches `chain_actions` and `root_check`. A trigger's id and webhook token are
+  identity, so two routines that each hold a webhook trigger hold the same setting.
+
+`GET /api/routines/{slug}/settings` returns the routine's values (`fields`), the field vocabulary
+(`meta`), its pattern, the `overrides`, the pending changes (`draft`), an accept waiting for a run to
+end (`held_accept`) and the patterns that already carry exactly these values (`identical`).
 
 ## Pending changes and the one accept
 
-Nothing proposes a change by writing it. A proposal — from creation, from "recommend for this
-routine", from following another pattern, from the one-shot migration — is a DRAFT
-(`.control/settings-drafts/<slug>.json`, `rsched/settings/drafts.py`): per field, the proposed
-value and one sentence of reason, under a message the page leads with ("check the changes i
-recommend."). The page shows each pending value in place, highlighted against the saved one;
-the person keeps or drops each, edits any other value, and presses ONE **accept changes**
-(`POST /api/routines/{slug}/settings`, `{changes, pattern?}`). Every kept change lands in one
-validated write — the routine.yaml fields through the PATCH writer, the triggers and the finish
-line through their own owners — and the draft is cleared. `DELETE …/settings/draft` discards
-the whole proposal. Accepting is refused while a run is active: a live run keeps the
-configuration it booted with. The attempt is not lost, though — it is HELD (D178): the settings
-page shows the accept waiting with its changes and when the run is expected to end, and at run
-end it is replayed through the same accept endpoint. That banner is the WHOLE answer to the
-click — a held accept is a state, not a failure, so no error toast goes with it (F761): the
-same refusal rendered through the error channel read as a failed click, and the traces show
-three presses in 18 seconds. It EXPIRES
-instead of applying if one of its fields was decided elsewhere while it waited — an accept
-lands whole or not at all, and an older click does not overwrite a newer decision; the page
-then says which field moved and the changes are still there to accept again.
+Nothing proposes a change by writing it. A proposal — from creation, from "Recommend for this
+routine", or from following another pattern — is a **draft**: one document per routine,
+`.control/settings-drafts/<slug>.json` (`src/rsched/settings/drafts.py`), with a proposed value and a
+reason per field under one message. It lives outside the routine's own directory because a run can
+write there, and could otherwise author its own grant and wait for a click.
 
-A proposed value is validated at the WRITER, before it is stored — a proposal the accept button
-would refuse is not a proposal. `rsched/settings/validate.py` is the one judge, and
-`drafts.write` calls it on every change: an invalid value is REFUSED there (the `ValueError`
-names the offending key and the vocabulary it wanted; the two settings-page routes turn it into
-a 422), so nothing invalid can reach the operator's click. The same judge validates a pattern's
-VALUES in `settings/patterns.problems`, because a pattern's settings become a new routine's values and its
-pending changes. That check used to live in the recommender alone, so "follow this pattern" and
-the pattern-diff half of "recommend for this routine" stored values the accept refuses and the
-refusal arrived on the click — whole-draft, taking every other kept change with it (F610;
-`budgets: {max_minutes: …}` and `connections: {"fau-mail": …}` are the measured cases).
+The page shows each pending value in place against the saved one. The person keeps or drops each,
+edits any other value, and presses one **accept changes** (`POST /api/routines/{slug}/settings` with
+`{changes, pattern?}`):
 
-Each field is checked for SHAPE against the accept's own patch model; a field named in
-`validate.semantic_checks()` is then checked for MEANING with the exact validator the accept
-route runs —
-for the two folder grants that is `fsroots.normalize_roots`, the pure function
-`config_fields.validate_roots` wraps (absolute once `~`/`$VARS` expand, never a credential
-store), so the writer refuses with the very sentence the accept's 400 would carry. It is called
-with no current list: a proposal is a NEW grant and never re-asserts a store the loader is
-asking the operator to narrow. Before 0.562.0 both fields were `GAP` entries, and
-feeld-webui-maintainer's creation draft proposed `fs_write_roots: ["work"]` — stored, then
-refused on the accept, taking every other kept change with it. A field in
-`validate.whole_field_checks()` answers for itself instead of that pair: `finish_line` and
-`triggers` are not patch fields at all — the accept routes them to `runs/finishline.py` and
-`patch_merge.reconciled_triggers` — so their own owners are the only judges that apply, and
-judging them by the patch model would refuse every value, including the empty ones all 12
-shipped patterns carry. `grants` left the `GAP` list the same way the folder grants did: the
-judge asks `entities.normalize_grants`, because a creation draft proposed
-`grants: {"secrets": ["FAU_USER"]}` — a plural bucket holding bare names where a
-`<class>:<name>` entity id belongs — which the patch model takes as "a dict", and the
-whole-draft accept then 400d, leaving that routine on its pattern's DEFAULT cadence with its
-schedule, permissions and rules unapplied behind the one row nobody could edit out. A draft
-stored with that row is still readable: the reader judges each stored row the same way, so the
-bad row falls away and the changes beside it accept. Every other field the accept judges by
-meaning is judged here by the same function (D335 closed the last nine): `capabilities`
-(`capabilities.normalize_capabilities`), the tuning floors (`patch_merge.validate_tuning`), `keep_runs`,
-`ladder` (judged over the default block, as the loader reads a stored one), `run_gate` (the
-accept's own `RunGateConfig`; "an enabled gate needs a check" is applied only when the proposal
-names `checks`, which replaces the stored list), the friendly `schedule`, and — with a server —
-library membership for `rules` and shared `reminders`. Only four fields are offered on their
-shape alone, each named with its reason in `validate.NO_SEMANTIC_CHECK`: nothing on the accept
-route can refuse them beyond the patch model. `tests/settings/test_recommend_coverage.py` holds that
-split to a ratchet: a new governable field must be checked, never excused.
-`tests/settings/test_proposal_validation.py` pins the refusal per seam, and that every shipped pattern
-is still proposable whole. A value needing instance state (a catalog model, a machine) keeps
-its semantic half for the click: a filing check stricter than the accept would refuse a
-proposal that works — the same line `settings/config_bridge.py` draws for a run's `config_patch`,
-which validates its own filing because the engine may not import the web layer.
+- The accept lands whole or not at all: the config fields, the triggers and the finish line are each
+  checked before the first is written, and each goes through the writer that already owns it.
+- A value the routine already holds is dropped, so an accept never commits a change that is none.
+- The draft is cleared. `DELETE /api/routines/{slug}/settings/draft` discards it without applying.
+
+**While a run is active** the accept is refused and held, because a live run keeps the configuration
+it booted with. The settings page shows it waiting, with its changes and when the run is expected to
+end, and it is applied through the same function when the run ends. A held accept **expires** instead
+if one of its fields was changed while it waited: an older click does not overwrite a newer decision.
+The page then names the field that moved.
+
+### A proposal the accept would refuse is never stored
+
+`src/rsched/settings/validate.py` is the one judge. `drafts.write` asks it about every value, and an
+invalid one raises an error naming the key and what was allowed (the settings routes answer 422).
+The accept is whole-draft, so one bad value stored would take every other kept change down with it.
+The same judge validates a pattern's values, which become a new routine's, and a stored draft is read
+through it, so one bad row falls away and the rest can still be accepted.
+
+A field is judged in one of three ways, and every governed field is in exactly one:
+
+| where | how |
+|---|---|
+| `validate.semantic_checks()` | the shape against the accept's own patch model, then the meaning with the very function the accept runs |
+| `validate.whole_field_checks()` | `finish_line` and `triggers` are not patch fields, so their owners judge the whole value |
+| `validate.NO_SEMANTIC_CHECK` | the shape alone, each field with the reason nothing more can refuse it |
+
+Machines, models, rules and shared reminders are checked against the instance's catalogs, and only
+where the caller has them: a missing catalog is no evidence that a value is bad. The judge is never
+stricter than the accept, since a stricter one would refuse a proposal that works.
+`tests/settings/test_recommend_coverage.py` keeps the split complete, and
+`tests/settings/test_proposal_validation.py` pins the refusals.
 
 ## Where patterns meet a routine
 
-**Creation.** The creation conversation settles the task, then the pattern: the draft
-observation lists the patterns built on the chosen workflow with the questions each asks
-(`asks`); every question the task does not already answer is put to the person as a
-decision. Their answers ride `create_routine` as `setup`; what one finished run leaves behind
-rides as `done_when`, when the routine is done for good as `finish_line`, what a run must never
-do as `never`, and what it exists to produce — its outcome contract, required — as `produces`,
-which is written into routine.yaml as declared rather than proposed (docs/run-analytics.md,
-"Outcomes"). The routine is saved with its pattern's values; what is specific to it — the
-setup answers turned into settings (folders, a mailbox watch list for the gate, a cadence), the
-finish line, whatever else the recommender finds — waits as pending changes under "check the
-changes i recommend." (`settings/recommend.at_creation`). So does the pattern's own `grants`:
-an ask-first field is never saved without the person's click, because a pattern deciding which
-secrets a routine receives would be a pattern granting them.
+**Creation.** The preview of a `create_routine` draft lists the patterns built on the chosen workflow
+with the questions each asks, and every question the task does not answer is put to the person. The
+answers come back in the action's own fields:
 
-**Recommend for this routine** (`POST …/settings/recommend`). The system model picks the pattern
-that fits the routine as it now is — the one built on its workflow when there is exactly one —
-and proposes what this routine needs beyond it; switching patterns proposes the new pattern's
-values as well. A proposal, never a write.
+| field | carries | lands |
+|---|---|---|
+| `setup` | the answers to the pattern's questions | proposed as settings, where the recommender finds one |
+| `done_when` | what one finished run leaves behind | the recipe's Done when |
+| `finish_line` | when the routine is done for good | a pending change |
+| `never` | what a run must never do | the recipe |
+| `produces` | what it exists to produce, required | `outcome:` in `routine.yaml` ([run analytics](run-analytics.md)) |
 
-What the recommender is told decides what it proposes, so two parts of its prompt
-(`settings/recommend._prompt`) exist because a creation draft got them wrong (2026-11-20):
+The routine is saved with its pattern's values. What is specific to it waits as pending changes
+(`recommend.at_creation`), and so do the pattern's `grants`: that field is ask-first, because a
+pattern that decided which secrets a routine receives would be granting them.
 
-- **Folder grants are absolute paths OUTSIDE the routine's own directory.** The prompt names
-  that directory and says every run already reads and writes inside it, so a root there — or a
-  relative one, which can only mean one — grants nothing. `recommend.without_own_dir` also drops
-  such entries from a proposed list before the judge sees it (a root the routine already holds
-  is kept), so a model that writes one anyway loses that entry rather than the whole field.
-- **A permission is read by its `effect:` lines, not its summary.** Each is listed with its WITH,
-  WITHOUT and WHEN lines, and proposed only for something the WITH line adds that the WITHOUT
-  line does not already allow — the draft proposed `android-actuation` "for observe/navigate",
-  which that doc's WITHOUT line says needs no permission. A permission whose `requires.utils`
-  names a util VERB (`android:act`, `signal:send`, `mail:send`, …) is marked `RESERVES`: holding
-  it pre-approves every such call for good, where without it each call is asked for and approved
-  once, so it is proposed only when the task says those calls are pre-approved.
+**Recommend for this routine** (`POST /api/routines/{slug}/settings/recommend`). The system model
+picks the pattern that fits the routine now and proposes what the routine needs beyond it. Where
+exactly one pattern is built on the routine's workflow, that one is taken without asking a model;
+where no usable pick comes back, `one-job` is. Switching patterns proposes the new pattern's values
+too. Two parts of its prompt (`recommend._prompt`) keep a proposal from granting too much:
 
-**Follow another pattern** (`POST …/settings/follow`, `{pattern}`). Its governed values that
-differ from the routine's become pending changes; accepting them with `pattern` set makes the
+- **Folder grants are absolute paths outside the routine's own directory.** Every run already reads
+  and writes inside it, so a root there grants nothing. `recommend.without_own_dir` also removes such
+  an entry from a proposed list, which costs that entry rather than the whole field.
+- **A permission is read by its `effect:` lines.** It is proposed only for something its `with` line
+  adds that its `without` line does not already allow. One whose `requires.utils` names a util verb
+  is marked `RESERVES`: holding it approves every such call for good, so it is proposed only when the
+  task says those calls are approved in advance.
+
+Triggers, the name and the description are never proposed by the recommender.
+
+**Follow another pattern** (`POST /api/routines/{slug}/settings/follow` with `{pattern}`). The
+pattern's values that differ from the routine's become pending changes; accepting them makes the
 routine follow it.
 
-**Save as new pattern** (`POST …/patterns`, `{title, summary, when?, workflow?, fields?}`).
-Offered exactly when the routine's values match no existing pattern: they become a new library
-pattern (committed to the library repo) and the routine follows it. Refused, naming the
-pattern, when one already carries exactly these values.
+**Save as new pattern** (`POST /api/routines/{slug}/patterns` with
+`{title, summary, when?, workflow?, fields?}`). The routine's values become a new library pattern,
+committed to the library repo, which the routine then follows. It is offered when the values match no
+existing pattern, and refused by name when one already carries them. A routine that follows no
+pattern leaves out by default the fields that name its own resources: schedule, roots, connections,
+machines and grants.
 
-**Deleting a pattern** (`DELETE /api/patterns/{slug}`). Its followers keep every value they
-hold — those were always their own — and stop naming it, in the same operation. A pattern file
-that no longer parses (which `rsched lint` names, below) is deleted the same way. The Library tab
-lists every pattern with its followers (`GET /api/patterns`).
-
-## What a pattern carries that is easy to miss
-
-- **A run gate.** A pattern for a kind of work that often has nothing to do carries the checks
-  that tell (`docs/run-gates.md`); its `asks` collect the specifics (which mailbox, which feed).
-- **Shared reminders.** `reminders` lists the curated reminders that belong to its kind of work
-  (reach `listed`, `docs/reminders.md`); a follower's `shared_reminders` holds them.
-- **A finish line**, when the kind of work ends — usually empty, with an `asks` entry, because
-  the finish line is the routine's own.
-- **The rules of its kind** on top of the defaults every routine holds.
+**Delete a pattern** (`DELETE /api/patterns/{slug}`). Its followers stop naming it in the same
+operation and keep every value they hold. A file that no longer parses is deleted the same way.
+`GET /api/patterns` lists every pattern with its followers, which is what the Library tab shows.
 
 ## The library
 
-`rsched lint` checks every pattern (`lint/library.lint_patterns`): a sound document naming
-only rules, permissions and a workflow the library holds — a pattern pointing at a deleted rule
-would hand every follower a binding to nothing — and no instance credential store among its
-folder grants. Creation copies a pattern's roots into the new routine past the guard the routine
-page applies, so such a root is never written there either, and "Save as new pattern" refuses a
-routine's values that hold one. A file in `patterns/` that is no pattern at all
-(it does not parse, is not a mapping, or is not named by a slug) is reported there and passed
-over by every page and flow that lists patterns, so one broken file never takes them down.
-Patterns ride the library repo's sync like
-rules and permissions; the seed sync only adds a pattern a library lacks, never overwrites one.
-That is why a corrected SHIPPED pattern does not reach a live instance: these files are
-operator-editable, so an overwrite would discard his wording. A shipped value that must change
-on a live library is carried by a one-shot migration instead (D283's `max_total_turns` / ladder / `outcome-first`
-convergence was one), which converts only the keys it names against the pattern's own seed
-twin and leaves a list the operator narrowed as he left it — a migration that widened one back
-would be the silent discard the add-only rule exists to prevent.
+`rsched lint` checks every pattern (`lint_patterns` in `src/rsched/lint/library.py`): it is a sound
+document, its values are ones the accept would take, it grants no folder that holds a credential
+store, and every rule, permission and workflow it names is in the library. A file in `patterns/` that
+is no pattern at all is reported there and passed over by everything that lists patterns, so one
+broken file never takes a page down.
+
+Patterns travel with the library repo like rules and permissions. The seed sync installs a shipped
+pattern the library lacks and never overwrites one, nor brings back one the operator deleted. So a
+corrected shipped pattern does not reach a library that already holds it: a value that must change
+there is carried by a one-shot migration, which converts only the keys it names.

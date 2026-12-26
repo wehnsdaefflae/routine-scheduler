@@ -70,11 +70,11 @@ POINTS: dict[str, Point] = {
         ("reminder",), "engine/reminders/layer.py (trigger kind `turn:error`)"),
     "spawn": Point(
         "a child run was started", ("note", "remind", "action"), "engine_note", ("rule",),
-        "engine/loop/feeds.py::announce_started_subruns (assist.at_spawn)"),
+        "engine/loop/feeds.py::announce_started_children (assist.at_spawn)"),
     "child-exit": Point(
         "a child run finished and its hand-back landed", ("note", "remind", "action"),
         "engine_note", ("rule",),
-        "engine/loop/feeds.py::announce_finished_subruns (assist.at_child_exit)"),
+        "engine/loop/feeds.py::announce_finished_children (assist.at_child_exit)"),
     # The last two reach the NEXT leg: `state/notes.md` rides the next state digest. `restart`
     # alone is fired from OUTSIDE a run, by the daemon that is exiting.
     "run-end": Point(

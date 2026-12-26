@@ -1,134 +1,109 @@
 # Revise recipe
 
-Change a routine's **recipe** in natural language, straight from a finished run — the moment you've
-seen it do the wrong thing is the moment you have the most context to fix it.
+A routine's **recipe** is `main.md`, its `stages/` modules and `tuning.yaml`: what the routine does,
+in what order, how it words things and how much it deliberates. An ordinary run cannot edit its own.
+Revising a recipe unlocks it for one leg of one run, so the run that saw what went wrong makes the
+change.
 
-## Using it
+There are three ways in:
 
-On a finished routine run's page, the message box has a mode selector. Pick
-**"→ revise this routine's recipe"**, type the change, and send:
+| who asks | where | who edits |
+|---|---|---|
+| you | the message box of a finished run | that run, resumed as a full leg |
+| the run itself, at its finish | a card on the **Decisions** page | that run, resumed as a narrow leg |
+| another routine | a card on the **Decisions** page | the target routine's next ordinary run |
+
+A change takes effect on the routine's next run. A conversation has no revise mode: its recipe is
+the shared `converse` workflow.
+
+## Asking for a change yourself
+
+On a finished routine run's page, tick **editable recipe** beside the message box, type the change
+and send:
 
 - *"make the report shorter — three bullets, no preamble"*
 - *"stop re-checking sources you already verified this run"*
 - *"add a step that emails me the summary at the end"*
 
-The run **resumes with its full transcript rehydrated** (it just executed, so it knows exactly what
-happened) and edits its OWN recipe files — `main.md`, the `stages/` modules, and
-`tuning.yaml` — with its normal `read_file` / `edit_file` / `write_file` tools. It verifies the edit,
-says what it changed in its finish summary (which the engine files in `LEDGER.md`), and finishes. The engine commits the change; it takes effect on the
-routine's **next run**.
+**Change through Revise recipe** on the routine's page opens its last finished run with the box
+already ticked.
+
+The run resumes with its whole transcript, so it knows what happened. It edits its recipe files with
+`read_file`, `edit_file` and `write_file`, says what it changed in its finish summary, and the engine
+commits the change. This leg is a full one: what you type may ask for more than an edit.
 
 ## When the run proposes it first
 
-Every finishing run is asked whether its own recipe should change, and what it answers becomes one
-**recipe revision** card on the **Decisions** page — in the run's own words, at most eight lines.
-You have three dispositions there, and the proposing routine is told which one you picked, because
-its next run reasons from that:
+Every finishing routine run owes a verdict on its own recipe, and the changes it names become one
+**recipe revision** card on the Decisions page, in the run's words, at most eight lines
+(`src/rsched/engine/finish/recipeproposal.py`). A run that already holds `recipe-authoring` edits
+its recipe directly instead.
 
-- **apply it** — resume that run with its recipe writable, to make the edit it proposed. It is
-  **withheld while that run is live** — recipe editing unlocks on a *finished* run, so the card
-  says "unlocks when the run finishes" instead of offering a click the server refuses. The state
-  is read fresh every time the band loads, so the button is back the next time you open the
-  Decisions page after that run has ended. If retention has already **pruned** the run there is no leg
-  to resume at all, and the card says so: make the change from the routine's own recipe editor
-  and discard the proposal.
-  The card is **not** spent by the click: it stays on the page until that leg reports a finish
-  it authored itself, so a leg that dies before it edits anything — its first model call failing
-  through the whole fallback chain, say — leaves your approval exactly where it was, with its
-  lines, ready to arm another leg. The run's own result says so in as many words. Three such
-  attempts is the limit (`runs/revise.py`): past it the card says to make the change from
-  the routine's own recipe editor, because something is failing before the leg can work at all.
-  If you had **edited** the wording, the next `apply it` sends *your* text, not the lines the run
-  originally proposed.
-- **edit** — reword the lines first. The proposal is prose, not a patch, so editing it *is*
-  rewording what the resumed run is told to do: the box is prefilled with the run's own lines (one
-  per line), and `apply edited` sends yours instead. The run is told plainly that the wording is
-  **yours**, so it implements your version rather than restoring its own phrasing.
-- **discard** — pick why: *the change is not wanted*, or *I have made this change myself*. The
-  second exists because the first was once sent for both, and a routine told its revision "was not
-  wanted" after you implemented it by hand will propose it again, or reason from a recipe it thinks
-  it never got.
+The card offers three answers:
 
-### What an approved card's leg is — an edit, not another run
+- **apply it** resumes that run with its recipe writable, to make the edit it proposed.
+- **edit** lets you reword the lines first; **apply edited** sends yours. The proposal is prose, not a
+  patch, so its wording is what the resumed run is told to do. The run is told that the words are
+  yours, so it implements your version rather than restoring its own.
+- **discard** asks why: the change is not wanted, or you have made it yourself. The routine is told
+  which, and its next run reasons from it, so the answer has to be the true one.
 
-Applying a card resumes the proposing run as a **narrow revise leg** (`engine/finish/reviseleg.py`),
-because you approved an edit, not a second run of the task. Before it, each such leg was a whole
-run — it re-oriented, re-read its stages, owed the recipe's Done-when accounting again, fired the
-rules' pre-finish assists, wrote ledger entries — and measured over the 34 legs on disk on
-2026-11-06 a leg took a median 7 turns and up to 26, where the edit itself was 3-8. The engine
-now shapes the leg, so none of this is left to the model:
+**The card can refuse.** Applying is withheld while the run is live or its process is still ending,
+and the card says it unlocks when the run finishes. If retention has pruned the run, there is no leg
+to resume: change the recipe in the routine's own editor and discard the card.
 
-- **Tools** — only `read_file`, `edit_file`, `write_file`, `finish` and `report`, inside the
-  same one-leg recipe unlock. No shell, utils, scripts, memory, jobs or child runs.
-- **Orientation** — because it holds no search, the leg's note carries a **heading-and-line
-  index** of the files it may edit (`main.md`, every `stages/*.md`, `tuning.yaml`'s length), so
-  one `read_file` lands on the span the approved edit names instead of range-reading toward it
-  (D334 — three runs in one day reached for a search capability inside a leg and were refused;
-  the index was chosen over permitting one, as it costs no kind and no tool access). Headings
-  inside fenced blocks are not offered, and a recipe with more than 90 headings says how many
-  were cut rather than truncating silently.
-- **Budget** — a 12-turn backstop for the leg's window (or the routine's own `max_turns`, if
-  smaller), never a pace; the reserved finish turn is unchanged, so a leg that overruns still
-  authors its summary. Independent edits may ride one reply.
-- **Finish** — owes no Done-when, goal or outcome accounting, no job checkpoint and no `met`
-  verification, and no rule assist fires on the leg: the proposing leg answered for the run.
-- **Record** — the run keeps the verdict its proposing leg recorded (status, the usage row's
-  status, the health stream: no new not-ok row and no correction claiming the task was redone),
-  the outcome script and per-run telemetry are not re-run, and the leg's summary is **appended**
-  to `result.md` as a `**Recipe revision leg** (<status>): …` line instead of replacing the run's
-  own summary. The leg's own status rides its finish event (`revise_leg`), and its usage row is
-  marked `leg: "revise"` so the per-run fold adds its spend and nothing else.
+**The card is not spent by the click.** It stays until the leg reports a finish it authored itself. A
+leg that dies earlier leaves the approval and its lines standing, your edited wording included, and
+the run's result says so. One approval can arm three legs (`MAX_ARMS` in
+`src/rsched/runs/revise.py`); a leg that never took a turn is not counted. Past the limit the card
+sends you to the recipe editor, because something is failing before the leg can work.
 
-The run view's **"→ revise this routine's recipe"** mode is NOT narrow — what you type there may
-ask for more than an edit — and neither is a revision another routine proposed (below), which
-rides that routine's next ordinary run.
+### The narrow leg
 
-## What it can and can't change
+You approved an edit, not a second run of the task, so the engine shapes the leg to be only that
+(`src/rsched/engine/finish/reviseleg.py`):
 
-- **Recipe** (main.md / stages / tuning.yaml) — edited directly. This is the routine's
-  *behaviour*: what it does, in what order, how it words things, how much it deliberates.
-- **Config** (`routine.yaml` — schedule, budgets, models, permissions/capabilities, filesystem
-  roots) — a run can **never** edit this; config is yours. If your request is a config change, the
-  revise run instead files it as a **decision** carrying the exact proposed change. Open the
-  **Decisions** page and click **"approve & apply"** — it applies the change to the routine and
-  closes the decision. (You can also just make the change yourself on the routine page.)
+- **Actions.** `read_file`, `edit_file`, `write_file`, `finish`, `report` and the always-available
+  `list_models`. No shell, utils, scripts, memory, jobs or child runs.
+- **Orientation.** The leg cannot search, so its opening note carries an index of the files it may
+  edit: every heading of `main.md` and `stages/*.md` with its line number, and the length of
+  `tuning.yaml`. Headings inside code fences are left out. Past 90 headings the index says how many
+  were cut.
+- **Budget.** A backstop of 12 turns, or the routine's own `max_turns` if that is smaller. The
+  reserved finish turn applies as usual.
+- **Finish.** It owes no accounting for the task, no job checkpoint and no recipe verdict, and no
+  rule assist fires: the proposing leg already answered for the run.
+- **Waiting answers.** Answers in the routine's inbox are named to the leg but not consumed. It could
+  not act on them, and marking them read would lose them for the next run.
+- **Record.** The run keeps the status its proposing leg recorded. The leg's summary is appended to
+  `result.md` as `**Recipe revision leg** (<status>): …`, and its spend is added to the run's usage in
+  a row marked `leg: "revise"`.
 
-## When ANOTHER routine proposes the revision
+## When another routine proposes the revision
 
-A routine that holds **recipe-authoring** can also propose a revision for a *different* routine's
-recipe — `create_routine` with `revises: true`, whose `prompt` carries the change one line per
-change, in prose, exactly as a run's own proposal does. That is the path for a routine whose job is
-watching how others run (the routine-improver is the case it was built for), and it replaces the
-only route that existed before: a routine holding both recipe-authoring and a write root over
-`~/routines` could already rewrite another routine's `main.md` with `edit_file` — silently, with no
-record and no dial, and invisible to the routine whose instructions changed.
+A routine that holds **recipe-authoring** can propose a revision to a different routine's recipe:
+`create_routine` with `revises: true` and the target's slug, its `prompt` carrying one change per
+line, at most eight (`src/rsched/engine/actions/create_routine/revise.py`). It suits a routine whose
+job is to watch how others run. A child run cannot propose one, and a routine cannot aim it at itself.
 
-**You approve it, always**: the proposal becomes one decision card for you, and nothing reaches
-the recipe until you approve it.
+You approve it, always: the proposal is one card, and nothing reaches the recipe before you approve.
 
-The **edit is made by a run of the routine that owns the recipe**, under the same
-one-leg unlock below — never by the proposer. Its next ordinary fire boots with the lines as its
-instruction, told plainly whose words they are, and it may refuse a line that is wrong about what
-its runs actually do, saying so in its summary instead. That run is a FULL run, not the narrow
-leg above, on purpose: it is the routine's scheduled fire and does its task as well, so its finish
-owes that task's accounting and it keeps its tools and budget. (A narrow leg that boots while an
-invitation waits leaves it for that next fire.) `routine.yaml` stays yours at every level.
+The edit is then made by a run of the routine that owns the recipe, never by the proposer. The lines
+wait as an invitation (`src/rsched/messages/recipe_invitations.py`, at most eight per routine), and
+the target's next run boots with its recipe unlocked and the lines in its inbox, told whose they are.
+It may refuse a line that is wrong about what its runs do, and says so in its summary. This is a full
+run: it does the routine's task as well, so it keeps its tools, its budget and its accounting.
+
+## What a revision cannot change
+
+`routine.yaml` — schedule, budgets, models, permissions, filesystem roots — stays sealed on every leg.
+If a request needs a config change, the run files it as a decision carrying the exact change, and
+**approve & apply** on the Decisions page applies it. You can also change it on the routine's page.
 
 ## How the unlock works
 
-A revise run is granted recipe self-write for **that one leg only** — a marker
-(`runs/revise.py`) the endpoint drops in the run dir, which the turn loop reads once and then
-clears. The card's marker carries `leg: "edit"`, which is what makes its leg narrow; the run view's
-carries none. There is no persisted grant: every ordinary run stays recipe-sealed, exactly as before, and
-`routine.yaml` stays sealed even during a revise. This is the same enforcement the routine-improver
-relies on, pointed at a single routine on demand.
-
-## Revise vs. the routine-improver
-
-The **routine-improver** is the scheduled, cold, comprehensive sweep across every routine. **Revise
-recipe** is the on-demand, warm, single-routine, user-directed edit. They share the recipe-write
-mechanism; use revise when you have a specific change in mind and the evidence fresh in front of
-you.
-
-Conversations have no revise mode — their recipe is the fixed `converse` workflow, not a
-routine-specific recipe.
+The web route drops a marker, `revise.json`, in the finished run's directory before it resumes the
+run (`src/rsched/runs/revise.py`). The loop reads it once at the start and clears it, so the unlock
+covers that leg alone and no grant is stored. The card's marker carries `leg: "edit"`, which makes its
+leg narrow. If the resume is refused, the marker is taken back, so no later leg inherits an unlock
+nobody approved for it.

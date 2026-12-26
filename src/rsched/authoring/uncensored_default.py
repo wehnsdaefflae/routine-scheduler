@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import Counter
 
 from rsched.config import ServerConfig
+from rsched.config.base import UNCENSORED_OFF
 
 from .siblings import routine_configs
 
@@ -23,9 +24,12 @@ _MARKERS = ("uncensored", "abliterated", "unfiltered")
 
 def with_uncensored(models: dict, server: ServerConfig) -> dict:
     """`models` with the gap filled, if there is one: a role already named is never touched,
-    and an instance default answers for an unset role by itself (and may later change).
+    and an instance default answers for an unset role by itself (and may later change). A bare
+    YAML `uncensored: off` arrives as False and names the role: switched off.
     """
     out = dict(models)
+    if out.get("uncensored") is False:
+        out["uncensored"] = UNCENSORED_OFF
     if server.system_uncensored_model or str(out.get("uncensored") or "").strip():
         return out
     if standard := fleet_standard(server):

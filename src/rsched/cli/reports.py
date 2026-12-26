@@ -33,8 +33,8 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     """Register `reports`."""
     parser = sub.add_parser("reports", help="read the report ledger")
     parser.add_argument("--wrongly-settled", action="store_true", required=True,
-                        help="list the rows a NON-OWNER disposed of (D182/R3246): id, sender, "
-                             "date, title — a READ, so no row re-opens")
+                        help="list the rows a NON-OWNER disposed of: id, sender, date, title "
+                             "— a READ, so no row re-opens")
     parser.add_argument("--json", action="store_true",
                         help="one JSON document instead of lines")
     parser.set_defaults(fn=cmd_reports)

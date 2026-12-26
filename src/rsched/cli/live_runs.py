@@ -108,7 +108,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     abort.set_defaults(fn=cmd_abort)
 
     drain = sub.add_parser("drain", help="pause scheduling and wait for in-flight runs, so a "
-                                         "deploy restart interrupts nothing (F746)")
+                                         "deploy restart interrupts nothing")
     drain.add_argument("--timeout", type=int, default=1800,
                        help="seconds to wait before giving up (default 1800); exit 1 names what "
                             "is still running, so `rsched drain && docker compose up -d` stops")

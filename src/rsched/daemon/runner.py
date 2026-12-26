@@ -122,7 +122,7 @@ class Runner:
             return
         if cause == "stale_role":
             detail = (f"{reason} fire refused — {why}; no run started, so there is no "
-                      f"half-booted run to explain (F643)")
+                      f"half-booted run to explain")
         else:
             detail = (f"scheduled fire refused ({cause}) — no run started this fire; "
                       f"a routine refused across several fires is going dark")

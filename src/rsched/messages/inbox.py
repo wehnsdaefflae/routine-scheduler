@@ -52,6 +52,16 @@ def queued(routine_dir: Path) -> Iterator[tuple[Path, dict | None]]:
         yield path, obj if isinstance(obj, dict) else None
 
 
+def named(directory: Path, prefix: str) -> Iterator[dict]:
+    """The records in `directory` — an inbox, or a run's `consumed/` — that were filed under a
+    `name` starting with `prefix`. An unreadable file is passed over; nothing is consumed.
+    """
+    for path in directory.glob(f"msg-{prefix}*.json"):
+        obj = read_json(path)
+        if isinstance(obj, dict):
+            yield obj
+
+
 def optional_freight(obj: dict) -> dict:
     """The OPTIONAL keys a message record carries when it has them — `attachments` and the
     `report` id of a delivered report — in one spelling, for every reader of the shape.
@@ -72,6 +82,8 @@ def _delivered(obj: dict) -> dict:
     """One drained record as its consumer receives it (`drain_messages`)."""
     item: dict = {"text": str(obj["text"]), "via": str(obj.get("via") or ""),
                   "attachments": [str(a) for a in (obj.get("attachments") or [])]}
+    if obj.get("source"):
+        item["source"] = str(obj["source"])
     if obj.get("command"):
         item["command"] = True
     for key in ("handback", "refusal_flag"):
@@ -92,7 +104,8 @@ def drain_messages(routine_dir: Path, consumed_dir: Path,
 
     With `vias` only messages on those channels are taken and everything else stays queued,
     untouched, for the next fresh run's boot (`vias=None`), which drains all. Each item is
-    `{"text", "via", "attachments": [rel, ...]}` plus the keys its channel added: `command` (a
+    `{"text", "via", "attachments": [rel, ...]}` plus `source` where the writer
+    named one and the keys its channel added: `command` (a
     slash command the engine executes instead of injecting), `handback` (`{slug, name, paths}`
     of a branch or detached task), `refusal_flag` (a reply the operator re-sent as a refusal),
     and for a delivered report `report` (its id), `from` (the sender) and its `closes` /

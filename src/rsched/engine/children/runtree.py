@@ -19,7 +19,7 @@ from rsched.messages import inbox
 if TYPE_CHECKING:
     from rsched.engine.loop.loop import EngineLoop
 
-    from .build import Subrun
+    from .build import ChildRun
 
 #: The delivery channel, one of `channels.MACHINE_VIAS`: a message from another run is never
 #: counted as the user talking to this one.
@@ -68,12 +68,12 @@ def resolve(loop: EngineLoop, target: str) -> tuple[Path | None, str, str]:
     target = str(target or "").strip()
     if target == PARENT:
         if ctx.depth == 0:
-            return None, "", ("`parent` addresses the run that spawned this one, and this is a "
+            return None, "", ("`parent` addresses the run that started this one, and this is a "
                               "top-level run — it has no parent. A problem for another routine "
                               "is `target: <slug>`; one for triage is no target at all.")
         return parent_dir(ctx.run_dir), hook_addressee("parent"), ""
     label = _child_label(target)
-    subs = list(getattr(loop.subruns, "subruns", {}).values())
+    subs = list(getattr(loop.children, "children", {}).values())
     if not label:
         return None, "", ("`child:` needs a label — the one you passed to `child`. "
                           + _live_labels(subs))
@@ -91,7 +91,7 @@ def resolve(loop: EngineLoop, target: str) -> tuple[Path | None, str, str]:
     return sub.ctx.routine.dir, hook_addressee("child", label), ""
 
 
-def _live_labels(subs: list[Subrun]) -> str:
+def _live_labels(subs: list[ChildRun]) -> str:
     live = [s.label for s in subs if not s.done.is_set()]
     if not live:
         return "This run has no child still running."

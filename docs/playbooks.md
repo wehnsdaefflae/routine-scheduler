@@ -1,121 +1,85 @@
 # Playbooks
 
-A **playbook** is a saved, generalized **conversation brief** — the proven spec of a kind of
-work, captured from a conversation that went well and reused to one-shot the same kind of work
-next time. Playbooks turn a good one-off conversation into a repeatable capability without
-copy-pasting instructions.
+A **playbook** is a saved, generalized conversation brief: the procedure of a conversation that went
+well, kept so the next conversation of the same kind starts from it.
 
-They are the interactive-session analog of two moves you already make by hand: "do this again the
-way it worked last time" (reuse) and "that was right — remember how to do it" (capture).
-
-## What a playbook is — and isn't
-
-- A playbook is a **brief**, not a workflow. Every conversation runs on the same `converse`
-  harness; a playbook only changes the *instruction* the conversation starts from. It never
-  changes how the agent loops, what it's allowed to do, or its schedule.
-- It is **generalized**. A playbook isn't a frozen recording of one conversation — it's the
-  *pattern* behind it, with the specifics that should change between uses turned into parameters.
-- It lives in the **library** (Library tab), git-versioned and synced alongside workflows, rules,
-  permissions, and utils — so a playbook you save on one instance travels with the rest.
+- It is a **brief**, not a workflow. Every conversation runs on the same `converse` workflow; a
+  playbook changes the instruction it starts from. It may also propose settings, and none of them
+  takes effect before you confirm it.
+- It is **generalized**: the pattern behind a conversation, not a recording of it. What changes
+  between uses is a parameter.
+- It lives in the **library**, versioned in git beside the workflows, rules and permissions, and
+  travels with it when instances sync.
 
 ## The three moves
 
-| Move | Where | What happens |
+| move | where | what happens |
 |---|---|---|
-| **Reuse** | The playbook **picker** above the message box on the *new conversation* screen — a search box, the shared tags as chips, and one row per playbook with its *when*, its tags and the permissions it asks for | The playbook's brief seeds the conversation; your first message just *specializes* it (and can be left empty). |
-| **Capture** | Under the **last reply** of a finished conversation — *"This conversation is done — save it as a playbook?"* — and, at any time, the **save as playbook** button under the composer | The system model reads the conversation — your intent plus the procedure that satisfied it — and writes a new, generalized playbook to the library. |
-| **Refine** | **Update playbook** button (only when the conversation was started from a playbook) | The same distillation, but folded back into the playbook you started from — so it absorbs the corrections you made this time. |
+| **Reuse** | the picker above the message box of a new conversation | the playbook's brief seeds the conversation; your first message narrows it, or stays empty |
+| **Capture** | **＋ save as playbook** under the composer, or the offer under a final reply | the system model reads the conversation and writes a new playbook |
+| **Refine** | **⟳ update playbook**, in a conversation started from one | the same distillation, folded back into the playbook it came from |
 
-All three are one click. Capture and Refine commit straight to the library; there's no approval
-gate — you edit or roll back afterwards (every save is a git commit).
+Capture and refine commit straight to the library. There is no approval step: edit the playbook
+afterwards, or restore it from git.
 
 ## Reuse: start a conversation from a playbook
 
-1. Open **Conversations → + new**.
-2. **Start from a playbook** sits folded above the message box, its one line naming every
-   playbook in the library (and the picked one first). Open it and the library is a list of
-   **rows** in the library's order: title, a **needs …** badge when its setup proposes a
-   permission (`needs shell`), its tags, and its one-line *when*. Type in the **search box** to
-   narrow the rows — every word must match the title, the *when*, the axis or a tag — and press
-   Enter to pick the first row left; a **tag chip** (a tag two or more playbooks share) narrows
-   to that tag. Click a row to pick it: it opens to its whole *when* and its *generalization
-   axis* (what varies), and **start fresh instead** under it undoes the pick. A search never
-   hides the row already picked, and the rows scroll in their own box, so the message box does
-   not move. With no playbooks in the library there is no picker.
-3. If the playbook declares a **setup** (see below), it appears under the card you picked:
-   everything it needs — the permissions it is about, the general rules it practises, the project
-   directory and folder access — **pre-filled and ticked, and applied to nothing yet**. Read it,
-   untick anything you do not want, then click **confirm this setup** — or **skip this setup**
-   to start with none of it. Until you confirm, selecting the playbook has changed no setting:
-   it seeds the brief and nothing else. Pressing start while the proposal is still unanswered
-   HOLDS the start and says so beside the two buttons, so a playbook's access is never dropped
-   without a word. Unticking a value leaves it out entirely, and "start fresh instead" takes
-   the whole proposal away with the selection. A playbook names the **provider** a connection needs and never an account — bind
-   the account yourself under *Connections*.
-4. Optionally type a first message to **specialize** it — the topic, the file, the specific ask.
-   You can leave it empty; the playbook's brief is enough, and the agent will ask you for any
-   parameters it needs.
-5. Start. The playbook's brief becomes the conversation's working instruction, and your first
-   message is layered on as "this conversation's specific request". What you confirmed travels
-   the composer's own fields, so it passes exactly the checks any other conversation's settings
-   pass — confirming a `shell` playbook grants what *holding the shell permission* grants, no
-   more.
+1. Open **Conversations → + new** and unfold **Start from a playbook**. The folded line names every
+   playbook, with the picked one first. An empty library shows no picker.
+2. Find the one you want. The search box matches every word against the title, the slug, the *when*,
+   the axis and the tags, and Enter picks the first row left. A tag that two or more playbooks share
+   is also a chip. A row shows the title, a **needs …** badge when its setup proposes a permission,
+   the tags and the *when*; the picked row also shows what varies, and **start fresh instead** undoes
+   the pick.
+3. If the playbook declares a [setup](#the-setup-a-playbook-proposes), read it, untick what you do not
+   want, and **confirm this setup** or **skip this setup**. Starting while it is unanswered is held,
+   so a proposal is never dropped without a word.
+4. Type a first message to narrow the brief, or leave it empty.
+5. Start. The brief becomes the conversation's instruction, with your message as this conversation's
+   specific request. What you confirmed goes through the same fields and checks as any other
+   conversation's settings, so it grants no more than setting them by hand would.
 
-The conversation remembers which playbook it came from, which is what enables **Update playbook**
-later.
+The conversation remembers its playbook, which is what makes **update playbook** possible.
 
 ## Capture: save a conversation as a playbook
 
-When a conversation reached a good result, click **＋ save as playbook** at the bottom. The system
-model distills the whole conversation — the first message, your later messages, and the steps the
-agent actually took — into a generalized playbook:
+The system model reads the first message, your later messages, and the steps and replies of the
+agent (the newest part, when the conversation is very long), and writes a playbook:
 
-- it infers your **true intent** (including course-corrections you made mid-way — the corrected
-  instruction wins, the superseded one is dropped),
-- it captures the **procedure** that worked as imperative steps,
-- it picks a **generalization axis** and turns the things that should vary into `{{parameters}}`,
-- and it writes a one-line **when** (when to reach for this playbook) and a few **tags**.
+- your **final intent**: where you corrected the course, the correction wins;
+- the **procedure** that worked, as imperative steps;
+- the **axis**, with what should vary turned into `{{parameters}}`;
+- a one-line **when** and a few **tags**.
 
-The console asks for itself at the two moments it is worth asking, and never at both: when a
-conversation **has ended** — the reply that declares itself final — the offer renders under that
-last reply, *"This conversation is done — save it as a playbook?"*, with the save button beside
-it; and when a conversation **did substantial work** (eight turns or more, finished) but may yet
-do more, the prompt appears above the composer button instead: *"This conversation did real
-work — 23 turns — distil the procedure that satisfied it into a playbook?"* One prompt at the
-right moment, not a nag on every conversation. Started from a playbook, both offer the
-refinement instead. The server decides which (`src/rsched/readmodels/playbook_offer.py`); the ghost
-button under the composer stays for the conversations neither reason covers.
+The settings the conversation ran with are kept as the playbook's setup, connection accounts removed.
 
-Save always creates a **new** playbook (the slug is suffixed if it collides). A toast tells you the
-slug and the axis it chose. If the axis or steps aren't quite right, open the playbook in the
-Library tab and edit `MAIN.md` directly.
+The console offers a save in two cases, one at a time (`src/rsched/readmodels/playbook_offer.py`):
+under a reply that ended the conversation, and above the save button once a conversation has done
+eight turns or more. A conversation started from a playbook is offered the update instead. The save
+button is always there.
 
-## Refine: fold this conversation's changes back in
+A save always creates a new playbook, its slug suffixed on a collision. The message that confirms it
+names the slug and the axis; correct either in the Library tab.
 
-If you started the conversation *from* a playbook and then adjusted course — corrected the intent,
-added a better step, dropped one — click **⟳ update playbook**. It re-distills the same way, but
-revises the **source** playbook instead of making a new one, keeping what still holds and changing
-only what this conversation showed should change. This is how a playbook gets better every time you
-use it.
+## Refine: fold a conversation back in
 
-## The generalization axis — the important idea
+If you started from a playbook and changed course — corrected the intent, added a step, dropped one —
+**⟳ update playbook** revises that playbook. It keeps what still holds and changes what this
+conversation showed should change. If the playbook has been deleted since, save a new one instead.
 
-The whole value of a playbook is getting one balance right: **specific enough to one-shot the
-result, general enough to apply across the cases it's for.** The *axis* names what varies.
+## The generalization axis
 
-> Example — a playbook saved from "clean up `sales.csv` and chart revenue by month":
-> the **axis** is *the dataset and the chart* (those become `{{dataset}}` / `{{chart}}`
-> parameters), while the *method* — load, clean, validate, chart, save to `artifacts/` — stays
-> fixed and concrete.
+A playbook has to be specific enough to get the result in one go and general enough to serve every
+case it is for. The **axis** names what varies.
 
-When you Save, the model proposes the axis; you see it in the toast and can correct it by editing
-the playbook. A good axis is the difference between a playbook that works for one case and one that
-works for a whole family.
+> Saved from "clean up `sales.csv` and chart revenue by month", the axis is *the dataset and the
+> chart*, which become `{{dataset}}` and `{{chart}}`. The method — load, clean, validate, chart, save —
+> stays fixed and concrete.
 
 ## Anatomy of a playbook
 
-Each playbook is a subfolder in the library, `playbooks/<slug>/`, holding an always-loaded
-`MAIN.md` plus optional on-demand detail files. `MAIN.md` is front matter followed by the brief:
+A playbook is a folder, `playbooks/<slug>/`, with a `MAIN.md` that is always loaded and optional
+detail files (`src/rsched/library/playbooks.py`):
 
 ```markdown
 ---
@@ -141,51 +105,48 @@ updated: 2026-07-14
 - Recency matters: write "as of <date>" for anything that changes over time.
 ```
 
-- **`when`** is the one-line catalog entry — it's what you see in the picker and the Library list,
-  and what the picker's search reads first.
-- **`axis`** states the generalization axis.
-- **`setup`** (optional) declares what the procedure presumes: `permissions` and `rules` by
-  library slug, `workdir`, `fs_write_roots`, `fs_read_roots`, `connections` (provider names) and
-  a `note` explaining the risky part. It is a **proposal a person confirms**, never an
-  application: pick the playbook and it is shown pre-filled; nothing lands until the
-  confirmation, and only what is still ticked. A `{{placeholder}}` path is listed as yours to
-  fill rather than pre-filled, a slug the library does not hold is named as not offered, and a
-  key outside that list is dropped — a playbook cannot switch a capability on, because the only
-  door to one is holding the permission doc that requires it. A playbook **never carries
-  credential material**: `connections` names providers, and a playbook saved from a conversation
-  records its providers with the accounts stripped.
-- **Parameters** use `{{named}}` placeholders for what varies; everything else stays concrete.
-- **Instructions** are imperative steps for a future agent, not a narrative of what happened.
-- **Detail files** (optional) hold long material — examples, schemas, references — that `MAIN.md`
-  points to with a one-line "read `<name>.md` when you need X". `MAIN.md` stays lean (loaded every
-  time); details are pulled in only when a step calls for them. When you start a conversation from
-  a playbook that has detail files, they're copied into the conversation so the agent can read them
-  on demand.
+- `when` is the catalog line the picker and the Library list show.
+- **Instructions** are steps for a future agent, not an account of what happened.
+- **Detail files** hold long material that `MAIN.md` points to with a line such as "read `<name>.md`
+  when you need X". They are copied into the conversation, where the agent reads them on demand.
 
-## Managing playbooks in the Library tab
+### The setup a playbook proposes
 
-The **Library → Playbooks** section lists every playbook with its `when`, tags, and any lint
-issues. Open one to edit its `MAIN.md` (front matter + body); saving is lint-gated (it must keep a
-kebab `slug`, a `title`, a one-line `when`, an `axis`, at least one tag, and an `## Instructions`
-section) and commits to the library. Delete removes the subfolder — recoverable from git history.
+`setup:` is an optional front-matter block that says what the procedure presumes
+(`src/rsched/library/playbook_setup.py`):
 
-## Where playbooks live and how they travel
+| key | holds |
+|---|---|
+| `permissions`, `rules` | slugs of library documents |
+| `workdir` | the project directory, which becomes the first write root |
+| `fs_write_roots`, `fs_read_roots` | folders |
+| `connections` | provider names, never an account; you bind the account under *Connections* |
+| `note` | what a person should know before confirming |
 
-Playbooks are part of the one library repo (`~/.local/share/routine-scheduler-libraries/`), so
-they're git-versioned and ride the same instance sync as everything else. The app ships a set of
-starter playbooks for the kinds of work conversations are actually used for — research and
-reporting, mail, chat history, websites, machine jobs, code revision, building a routine, grant
-and LaTeX writing, evaluating an AI-text detector, working through a research paper, and
-changing **this scheduler itself** (`scheduler-change`): a problem you saw diagnosed from the
-live records, fixed in a worktree with a red-first test, release-gated, merged through
-`deploy/merge-to-main.py` and the daemon restarted — asking you before the merge and again
-before the restart. Each one
-that an instance's library does not already hold lands there automatically at the next daemon
-restart; a playbook already present is never overwritten, so your edits stand.
+The block is untrusted input, so what reaches the page is limited:
+
+- A key outside this table is dropped and named. A playbook cannot switch a capability on, only
+  propose the permission that carries it.
+- A slug the library does not hold is named as not offered.
+- A `{{placeholder}}` path is listed for you to fill in, because offered as a value it would grant a
+  folder nobody meant.
+- It never carries credential material, since anyone who can read the library can read a playbook.
+
+## Managing playbooks
+
+**Library → Playbooks** lists every playbook with its lint problems, and opens `MAIN.md` for editing.
+A save is refused unless it has a kebab-case `slug`, a `title`, a one-line `when`, an `axis`, at least
+one tag and an `## Instructions` section. Detail files are written by the distillation and are not
+edited there. Deleting removes the folder; git history keeps it.
+
+The app ships starter playbooks for common kinds of work: research, mail, chat history, websites,
+machine jobs, revising code, turning a need into a routine, funding proposals and manuscripts,
+evaluating an AI-text detector, working through a paper, and changing the scheduler itself. A daemon
+start installs each one the library lacks. It never overwrites one, and does not bring back one you
+deleted.
 
 ## See also
 
-- **Conversations** — how interactive sessions work; playbooks seed, and are saved from, them.
-- **Rules, permissions & capabilities** — the other library docs, and how a conversation's conduct and
-  capability are set.
-- **Getting started** — the pieces around routines and conversations.
+- [Conversations](conversations.md): how interactive sessions work.
+- [Rules and permissions](rules-permissions.md): how conduct and capability are set.
+- [Getting started](getting-started.md): the pieces around routines and conversations.

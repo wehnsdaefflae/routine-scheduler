@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from rsched.core.ids import now_iso
 from rsched.items.records import SELF_AUDIT_SLUG
 from rsched.messages import audit_feedback as feedback
+from rsched.messages import channels
 from rsched.web.routines.queued_messages import rewrite_queued_message
 
 router = APIRouter(tags=["audit"])
@@ -35,8 +36,8 @@ def write_feedback(routine_dir: Path, body: feedback.Feedback) -> str:
 
 def _delivery(request: Request) -> str:
     """When the routine reads what was just filed."""
-    active = request.app.state.runner.is_active("routines", SELF_AUDIT_SLUG)
-    return "mid-run" if active else "next-run"
+    return channels.delivery(feedback.VIA, live=request.app.state.runner.is_active(
+        "routines", SELF_AUDIT_SLUG))
 
 
 @router.post("/audit/feedback")

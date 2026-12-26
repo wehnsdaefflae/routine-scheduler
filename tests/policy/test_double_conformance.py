@@ -215,7 +215,7 @@ def test_the_detector_catches_the_f644_shape() -> None:
     bad = sorted(a for d in found for a in d.attrs if a not in surface("loop"))
     assert bad == ["subs"], (
         "this checker must report `subs` — the attribute `engine/oversight/ladder.py` dispatched through "
-        f"for months while the real one was `subruns`. It reported: {bad}")
+        f"for months while the real one is `children`. It reported: {bad}")
 
 
 def test_the_detector_catches_the_f803_shape() -> None:
@@ -258,9 +258,7 @@ def test_the_detector_catches_the_f766_shape() -> None:
 
 def test_the_real_loop_surface_pins_f644_both_ways() -> None:
     real = surface("loop")
-    # D241 renames the model-facing VOCABULARY; `loop.subruns` is an internal attribute and is
-    # the second increment's business (with the budget keys and the event names).
-    assert "subruns" in real, "the real child-run manager attribute"
+    assert "children" in real, "the real child-run manager attribute"
     assert "subs" not in real, "F644's misreading must never become real"
     assert "_recipe_unlocked" in real, (
         "set only at engine/loop/construct.py — if this drops out, the surface is being read "

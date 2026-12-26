@@ -285,7 +285,7 @@ class RunContext(RunMetering):
 
     @property
     def root_run_dir(self) -> Path:
-        """The top-level run dir (status/control/inbox live there, even for subruns)."""
+        """The top-level run dir (status/control/inbox live there, even for child runs)."""
         d = self.run_dir
         while d.name.isdigit() and d.parent.name == "sub":
             d = d.parent.parent
@@ -377,10 +377,10 @@ class RunContext(RunMetering):
         self.schema_forcefails += 1
 
     def child_budgets(self, *, overrides: dict | None = None) -> Budgets:
-        """A subrun/subtask's budgets: each consumable resource is HALF the parent's remainder
+        """A child run's budgets: each consumable resource is HALF the parent's remainder
         (an unlimited time/token/cost budget stays unlimited); the conversation-life cap
         (max_total_turns) is NOT inherited, structural knobs are copied. `overrides` pins a
-        resource to an absolute limit — a subtask's explicit `turns` cap. Uses the unified
+        resource to an absolute limit — a sequential child's explicit `turns` cap. Uses the unified
         allocator (BudgetLedger.allocate).
         """
         alloc = self.budgets.ledger().allocate(self.meter(), fraction=0.5, overrides=overrides)
@@ -412,7 +412,7 @@ class RunContext(RunMetering):
         return self._stage_coverage
 
     def write_status(self, state: str | None = None, question: dict | None = _UNSET) -> None:
-        """Update status.json (root runs only — subruns report through the parent transcript)."""
+        """Update status.json (root runs only — child runs report through the parent transcript)."""
         if state is not None:
             self.state = state
         if question is not _UNSET:

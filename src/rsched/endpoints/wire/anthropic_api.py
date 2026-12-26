@@ -229,8 +229,8 @@ class AnthropicEndpoint:
         parsed = objects[0] if calls and isinstance(calls[0], dict) else None
         rest = objects[1:] if parsed is not None else []
         if rest:
-            log.info("%s: a reply chained %d action calls despite the one-call choice — all of "
-                     "them run, in wire order (F754)", self.name, len(objects))
+            log.info("%s: a reply chained %d action calls — all of them run, in wire "
+                     "order", self.name, len(objects))
         stop = str(data.get("stop_reason") or "")
         # the API fills stop_details only on a "refusal"; it says WHY a classifier declined
         raw = data.get("stop_details")

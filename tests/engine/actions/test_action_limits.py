@@ -41,7 +41,7 @@ class _Sub:
 
 class _Subs:
     def __init__(self) -> None:
-        self.subruns = {1: _Sub()}
+        self.children = {1: _Sub()}
         self.exit_event = threading.Event()
         # depth 1: a child run does not drain the routine inbox, so no state home is needed
         self.parent = SimpleNamespace(ctx=SimpleNamespace(depth=1),

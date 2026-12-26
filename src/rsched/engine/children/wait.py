@@ -20,24 +20,24 @@ from rsched.messages import channels, inbox
 from . import orphans
 
 if TYPE_CHECKING:
-    from .subruns import SubrunManager
+    from .manager import ChildRuns
 
 #: How long a `wait` blocks when the action names no `timeout_s`; the console reads it through
 #: `engine/actions/limits.py`.
 WAIT_DEFAULT_TIMEOUT_S = 600
 
 
-def wait(subs: SubrunManager, action: dict, *, poll_s: float,
+def wait(subs: ChildRuns, action: dict, *, poll_s: float,
          aborted: Callable[[], bool]) -> dict:
     """Block per the module docstring; the observation names what finished and what runs on."""
     ctx, background = subs.parent.ctx, subs.parent.background
     n = action.get("n")
     want_all = bool(action.get("all"))
     deadline = time.monotonic() + float(action.get("timeout_s") or WAIT_DEFAULT_TIMEOUT_S)
-    if n is not None and int(n) not in subs.subruns:
+    if n is not None and int(n) not in subs.children:
         return {"kind": "wait", "error": orphans.no_such_child(ctx.run_dir, int(n))}
-    if n is None and not subs.subruns and not background.pending:
-        return {"kind": "wait", "error": "nothing to wait for: no child runs have been spawned "
+    if n is None and not subs.children and not background.pending:
+        return {"kind": "wait", "error": "nothing to wait for: no child runs have been started "
                                          "and no background call is in flight"}
 
     def bg_landed() -> list[str]:
@@ -47,16 +47,16 @@ def wait(subs: SubrunManager, action: dict, *, poll_s: float,
         return [p.handle for p in background.pending if not p.done]
 
     def satisfied() -> bool:
-        children = subs.subruns.values()
+        children = subs.children.values()
         if n is not None:
-            return subs.subruns[int(n)].done.is_set()
+            return subs.children[int(n)].done.is_set()
         if want_all:
             return all(s.done.is_set() for s in children) and not bg_running()
         return (any(s.done.is_set() and not s.announced for s in children) or bool(bg_landed())
                 or (all(s.done.is_set() for s in children) and not bg_running()))
 
     def still_running() -> list[int]:
-        return [s.n for s in subs.subruns.values() if not s.done.is_set()]
+        return [s.n for s in subs.children.values() if not s.done.is_set()]
 
     def answer(**extra) -> dict:
         out = {"kind": "wait", **extra, "finished": subs.finished_rows(

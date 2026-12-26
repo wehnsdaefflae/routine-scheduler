@@ -93,7 +93,7 @@ def test_the_mismatch_sentence_names_both_sides_and_the_cause():
     line = buildskew.describe(PolicyFromTheOldBuild(), "jobs_on")
 
     assert "PolicyFromTheOldBuild" in line and "jobs_on" in line
-    assert "build" in line and "F677" in line
+    assert "build mismatch" in line and "a release landed mid-run" in line
     assert len(line) <= 260          # it rides a health detail capped at 500 with the frame
 
 

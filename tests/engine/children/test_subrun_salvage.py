@@ -7,7 +7,7 @@ import threading
 from types import SimpleNamespace
 
 from rsched.engine.background.calls import BackgroundCalls
-from rsched.engine.children import subruns
+from rsched.engine.children import manager
 from rsched.engine.observations.children import children
 
 
@@ -18,7 +18,7 @@ def _ctx(run_dir):
 def _mgr(run_dir):
     loop = SimpleNamespace(ctx=_ctx(run_dir))
     loop.background = BackgroundCalls(loop)
-    return subruns.SubrunManager(loop)
+    return manager.ChildRuns(loop)
 
 
 def _child_dir(run_dir, n, *, label="worker", workflow="general-task", artifacts=()):
@@ -73,7 +73,7 @@ def test_a_live_child_is_not_duplicated_by_its_own_directory(tmp_path):
     """A running child HAS a directory; it must be reported once, from the live registry."""
     _child_dir(tmp_path, 1)
     mgr = _mgr(tmp_path)
-    mgr.subruns[1] = SimpleNamespace(
+    mgr.children[1] = SimpleNamespace(
         n=1, label="live", workflow="general-task", mode="parallel",
         done=threading.Event(), status="running", summary="",
         ctx=SimpleNamespace(turn=7), started_mono=0.0, ended_mono=3.0)
@@ -89,7 +89,7 @@ def test_live_and_orphaned_children_are_ordered_by_number(tmp_path):
     for n in (1, 2):
         _child_dir(tmp_path, n)
     mgr = _mgr(tmp_path)
-    mgr.subruns[3] = SimpleNamespace(
+    mgr.children[3] = SimpleNamespace(
         n=3, label="live", workflow="general-task", mode="parallel",
         done=threading.Event(), status="running", summary="",
         ctx=SimpleNamespace(turn=1), started_mono=0.0, ended_mono=1.0)

@@ -1,332 +1,138 @@
-# Detached background tasks — long fire-and-forget in conversations
+# Background work — detached tasks and backgrounded actions
 
-A within-reply `child` run is a **thread** in the reply's process: it keeps a conversation
-live *while a child runs within a reply*, but it dies when the reply's process exits (a conversation
-is finish-per-reply / process-per-reply). That can't cover the one case a chat most wants: **kick off
-a long job (a 20-minute scrape), keep having a normal back-and-forth about other things, and get told
-when it lands.** For that the job must survive across *multiple visible replies* — so it runs as its
-**own daemon-managed process**, detached from any single reply.
+There are two ways to let something slow happen without sitting through it, at opposite ends of the scale:
 
-That is the `detach` action. Naming: the *concept* is a "detached background task"; the *word*
-"background" already means the within-reply non-blocking subtask, so the action is the verb `detach`.
+| | What it is | Lives in | Survives the reply | Answers with |
+|---|---|---|---|---|
+| `detach` | a whole job for a conversation | its own process, started by the daemon | yes | a message in the conversation |
+| `background: true` | one slow read or fetch | a thread of the same run | no | its observation, at a later turn |
 
-## The `detach` action
+A [child run](child-runs.md) sits between them: it decomposes a run's work and ends with it. Use `detach` only
+for a job that is long and independent. Use `background: true` when the step belongs in this run and only the
+waiting is the problem.
+
+## Detached tasks: the `detach` action
+
+A conversation's reply is one run, and everything inside it ends with it. A twenty-minute job that should run
+while the conversation goes on needs a process of its own.
 
 ```json
 {"say": "Kicking off the scrape in the background.",
  "kind": "detach",
- "prompt": "<self-contained brief — the task can't ask you blocking questions>",
- "workflow": "general-task",   // optional: a library pattern for the job (default general-task)
- "label": "scrape"}            // optional: the name shown in the conversation rail
+ "prompt": "<a self-contained brief>",
+ "workflow": "general-task",
+ "label": "scrape"}
 ```
 
-`detach` is only valid from a **root conversation** (depth 0, under `conversations_home`): a scheduled
-routine has no waiting user to relay a result to, and a within-reply child (or a detached task itself)
-must not spawn further detaches — so the engine rejects it elsewhere. No permission grants it:
-it is STRUCTURAL, added to a root conversation's policy at setup (`engine/loop/construct`) and to
-nothing else, so a routine's schema never shows it.
+`workflow` and `label` are optional. The run then finishes its reply, the conversation continues, and the result
+arrives as a message.
 
-The handler does almost nothing in-process: it writes an intent file to `background_home/.requests/`
-and returns. The assistant then `finish`es the reply ("started it — I'll report back") and the
-conversation continues normally.
+Only a **top-level conversation** can detach. A scheduled routine has nobody waiting for the result, and a child or a
+detached task must not start more of them. No permission grants it; other runs never see the action.
 
-## Lifecycle (the daemon owns it)
+A person starts one too: the composer's **⇥ background** control sends the message box as the task's
+brief and starts no reply.
 
-A **detached task** is a routine-shaped dir with a unique slug under a NEW `background_home` (a config
-peer to `routines_home` / `conversations_home`), whose `routine.yaml` records `owner: {slug, dir}` (the
-spawning conversation). The daemon's **`DetachedManager`** (`daemon/background/detached.py`, the SINGLE writer of
-`background_home`, ticked from the scheduler after the cron-fire loop) runs the whole lifecycle, all on
-disk so it is restart-safe:
+### The task's lifecycle
 
-1. **intake** — drains `.requests/*.json`, materializes the task dir (`build.materialize_to_disk`),
-   writes its `routine.yaml` (owner + permissions/capabilities/models/fs-roots copied from the owner —
-   the folders the person ALLOWED the conversation for its run included, which the `detach` intent
-   carries as `granted_roots` because they live in the run's grant overlay, not its config; never a
-   once-armed one — a background-sized budget — NOT the owner's 10-turn reply window — and `write_util`/`memory_*`/`detach`
-   stripped), then `runner.fire`s it on a dedicated `BACKGROUND_SLOTS` pool. Idempotency is keyed on
-   **run existence**, so a crash between materialize and fire is recoverable.
-2. **deliver** (guarded by a `delivered.json` marker + a deterministic message filename, so delivery is
-   exactly-once across restarts) — on the task's terminal status it copies its `artifacts/` into
-   `<owner>/artifacts/from-bg-<taskid>/` (namespaced, never clobbering the conversation's own artifacts)
-   and writes a durable `[background task finished] …` message into the owner's `inbox/`.
-3. **wake** — if the owner conversation is idle (its last run is terminal), `runner.resume`s it so the
-   result reaches an away user; if a reply is live, the message rides its next turn boundary. This wake
-   is state-driven (terminal owner + a pending message), so it also catches the race where the owner
-   finishes a reply just after the message was written. It counts only the messages a RESUMED leg
-   drains (`channels.LIVE_MESSAGE_VIAS`: the user's own, a background result, a branch hand-back,
-   a one-shot's fire text) —
-   anything else waiting is a fresh run's freight, and waking for it consumed nothing, so every tick
-   woke the owner again. Nothing pings anywhere else: the durable message in the conversation IS the
-   delivery, and the console surfaces it.
-4. **digest** — rebuilds `<owner>/state/background.json`, which the composer inlines into each reply's
-   state digest ("Background tasks you launched: …") so the assistant can answer "how's the scrape
-   going?" and knows to relay a newly-finished result.
-5. **gc** — removes a delivered task dir a grace window after the owner has drained its message.
+A detached task is a routine-shaped directory under `background_home`, and its `routine.yaml` names the conversation
+that owns it. `DetachedManager` (`daemon/background/detached.py`) is the only writer there and runs every phase on the
+scheduler's tick. All state is on disk, so a restart needs no recovery of its own.
 
-A detached task **holds the restart drain gate like any other run**: the daemon restarts once nothing
-has been active for ten seconds, and a running task counts as active. It has to. The child spawns with
-its own session, which was once read as surviving the daemon's SIGTERM — it does not, on either
-deployment. Under Docker the daemon's exit ends tini (PID 1) and the kernel SIGKILLs the whole PID
-namespace; under the systemd unit the default `KillMode=control-group` kills everything left in the
-cgroup. A new session is neither. An excluded task was therefore killed at rc=-9 by the very drain that
-exists to protect a run, closed `aborted` at the next boot and delivered to its owner as
-"[background task was cancelled]".
+1. **Intake.** The action left a request file in `background_home/.requests/`. The manager writes the task's directory and
+   starts it; up to two tasks run at a time. The request is removed only once a run exists, so a crash in between is
+   retried.
+2. **Deliver.** When the task ends, its `artifacts/` are copied to the owner's `artifacts/from-bg-<taskid>/` and
+   one message goes into the owner's inbox. The message has a fixed name, so a crash cannot deliver it twice.
+3. **Wake.** An idle owner is resumed to relay the result. An owner in the middle of a reply reads the message at
+   its next turn boundary.
+4. **Digest.** The owner's `state/background.json` lists its tasks, and every reply sees them in its prompt.
+5. **Clean up.** The task's directory is removed an hour after delivery, once the owner has read the message.
 
-The wait that costs a deploy is bounded twice: a task's own budget caps it at 60 minutes, and detached
-tasks use **deferred asks only** (coerced in `handle_ask`), so one can never park in `waiting_user` and
-hold a restart with no deadline. What survives a restart regardless is the WORK ALREADY DONE — delivery
-is idempotent and driven from disk, so a task that finished just before the exit is delivered after it.
+The task inherits the owner's models, permissions, capabilities and folders, including folders allowed for the
+current run. It has its own budget: the default one with 60 minutes of wall clock. It cannot write or remove utils, use
+memory, or detach. It cannot wait for a person, so its questions are filed as deferred ones.
+
+A running task holds a pending restart like any other run, because the daemon's exit would kill it. Its wall-clock
+budget bounds that wait. A task that ended just before a restart is delivered after it.
+
+### Watching and cancelling
+
+The conversation's rail has a **background** card with one row per task: its state, elapsed time, whether the result was
+delivered, a link to its run page and the files it landed. The routes are in `web/conversations/background.py`:
+
+| Route | Effect |
+|---|---|
+| `GET /api/conversations/{slug}/background` | the tasks, including requests not taken up yet (`queued`) |
+| `POST /api/conversations/{slug}/background` | asks for one, as the composer does |
+| `POST /api/conversations/{slug}/background/{taskid}/cancel` | stops one, or withdraws its request; 409 when nothing was running |
+
+Deleting a conversation stops and removes its tasks.
 
 ## What the global pause holds
 
-The operator's global pause (D34, `scheduling/pause.py`) promises that **the scheduler starts nothing
-on its own**. This lifecycle starts runs at exactly two points, and the pause is enforced
-per-phase inside `DetachedManager.tick` — not by its caller:
+Under the global pause the scheduler starts nothing by itself (`scheduling/pause.py`). For detached tasks the check
+sits in `DetachedManager.tick`, phase by phase, so the pass made at boot obeys it too:
 
-| phase | paused | why |
-| --- | --- | --- |
-| **intake** (`runner.fire`) | **HELD** | it starts a run. The intent file stays in `.requests/` unconsumed, so the task fires on the first tick after the resume — the promise one-shot intake already makes ("never consumed unfired"). |
-| **deliver** (artifacts + inbox message) | **proceeds** | it starts nothing: a copy and a durable message in the owner's `inbox/`, which the owner reads whenever it next runs. |
-| **wake** (`runner.resume_terminal`) | **HELD** | a resumed leg IS a run. `wake` is state-driven (a `delivered.json` marker plus a pending message), so the first tick after the resume wakes the owner — nothing is lost by waiting. |
-| **digest** (`state/background.json`) | **proceeds** | a pure derivation of what is on disk. |
-| **gc** | **proceeds** | it only removes task dirs the owner has already drained. |
+| Phase | Under a pause | Why |
+|---|---|---|
+| intake | **held** | it starts a run; the request stays on disk and is taken up when the pause lifts |
+| deliver | proceeds | it starts nothing, and the work is already paid for |
+| wake | **held** | a resumed reply is a run; the message waits in the inbox and the first tick after the pause wakes the owner |
+| digest, clean up | proceed | they only read or tidy what is on disk |
 
-**Why delivery is not held, and the wake is.** The two look like one step in prose — "hand the
-result back" — and they differ on the only axis the pause cares about. A delivery's work is
-already paid for: the task ran, it finished, and copying its artifacts next to a message changes
-nothing about what is RUNNING. Holding it would also lose something real, because `gc` removes a
-task dir a grace window after delivery: a pause lifted days later would hand back a message
-whose artifacts had meanwhile been collected. The wake is the opposite — `resume_terminal` starts
-a run leg, and such a leg is **not** caught by the engine's own pause gate
-(`engine/control.pause_gate`), which holds only runs MARKED at the pause click
-(`web/control/pause.py` stamps `scheduling_pause` into each then-active run's `control.json`).
-A freshly resumed leg carries no mark and would run to completion under a pause the operator
-believes stopped everything. So the pause holds it, and the delivery waits in the inbox — which
-is exactly where an undelivered result waits anyway while its owner is busy.
+The wake must be held here because the engine's own pause check stops only runs that were active when the pause was
+switched on; a freshly resumed one would run to its end. Held work is late, not lost, so it files no health event.
 
-**Why the gate is in the manager and not in the scheduler's `if not is_paused:` block.** `_boot`
-calls `detached.reconcile()` (`daemon/scheduler.py`) before the tick loop's pause guard ever runs,
-so a guard at the tick's call site would still have let a restart under a pause fire every
-undelivered task — which is what F721 found. `reconcile()` is a `tick()`, so one gate covers both.
+What the pause does to everything else that starts a run:
 
-**Neither hold files a health event**, deliberately. `health.vocab.BLOCKED_EVENTS` means WORK
-THAT WAS DUE DID NOT HAPPEN; these are deferrals with their own durable record on disk (the
-request file, the delivered marker + the pending message), exactly like trigger and one-shot
-intake, which file nothing either. They log at DEBUG: the tick runs every 5 s, so an INFO line
-per held tick would be hours of noise for one standing fact the dashboard's `paused` banner
-already shows. A dropped fire is different and does file one — `fire_paused` / `lane_fire_paused`
-(`daemon/missed_fires.py`), because a dropped fire leaves nothing else behind.
+| Path | Under a pause |
+|---|---|
+| a routine's or a [lane](lanes-tags.md)'s scheduled fire | skipped and recorded |
+| a [one-shot](schedule-once.md) that comes due | skipped and recorded |
+| [trigger](triggers.md) events | held, and fired when the pause lifts |
+| a lane's chain already under way | held |
+| the wake for a message that arrived too late for a finished run | held |
+| re-opening the runs a restart cut off | held |
+| the single retry of a run the system killed | goes ahead |
+| **run now** | goes ahead; it is the operator's own act |
 
-Pinned by `tests/daemon/background/test_global_pause.py` (intake, boot `reconcile`, and the delivery-vs-wake split).
+## One action in the background: `background: true`
 
-## Monitor + cancel
+A read or a fetch marked `background: true` returns at once with a handle such as `bg1`. Its real observation is appended
+at a later turn boundary, tagged with that handle. Every run can use it, scheduled ones included.
 
-- The conversation rail (`static/views/conversations/bg-tasks.js`, mounted by `static/views/conversations/rail.js`)
-  shows a **background** card per task: its state chip and label, a cancel button while it runs,
-  the time it has been running, and — once terminal — whether its result reached this
-  conversation (`delivered` / `awaiting delivery`), a link to the task's own run page, and each
-  file it landed under `artifacts/from-bg-<taskid>/` as a link into the artifacts panel (D308).
-  It refreshes when the conversation wakes (a completion) and on the `run_started` /
-  `run_finished` bus events of the runs it owns — NOT on a timer. The 15 s content-armed poll it
-  replaced asked that endpoint about a list nothing could fill (`#/conversations` is the default
-  route, so an idle tab polled it forever); the only timer left ticks a live row's elapsed time
-  in the DOM and asks the server nothing.
-- **Starting one by hand.** The composer's "⇥ background" control (`static/views/conversations/bg-start.js`)
-  takes the message box as the task's prompt, offers its first line as the label in a one-field
-  dialog, and posts it. The conversation's own reply is NOT started — a person delegating a job
-  is not a person asking the assistant something.
-- API (`web/conversations/background.py`): `GET /conversations/{slug}/background` lists them,
-  `POST …/background` drops an intent (the human/composer/test analog of the engine action),
-  `POST …/background/{id}/cancel` aborts one (`runner.abort` + a pid fallback for a task that outlived a
-  restart), or withdraws its request while the manager has not taken it up. Deleting a
-  conversation tears down its detached jobs. A row carries `started` (the
-  run's ts, which is what elapsed time is counted from), `delivered`, and `files` — the landed
-  paths, relative to the conversation dir, so the panel can address them. A task whose
-  `.requests/<taskid>.json` the manager has not taken up yet is a row too, in state `queued`:
-  intake is a tick away, and a control whose result appeared five seconds later read as one
-  that did nothing.
-- A detached run's transcript / sub-run tree resolve on the generic `/api/runs/{run_id}` endpoints
-  (`web/runs/lookup.find_run` searches `background_home` too).
+**Which actions.** `util`, `script`, `shell`, `websearch`, `code_search`, `read_file`, `view_image`, `memory_read` and
+`read_rule` (`core/actionkinds.py`, `BACKGROUNDABLE_KINDS`). Every file, memory, util and rule write is refused, since a later action
+could read state that has not been written yet, and so are the actions that steer the run. A backgrounded `shell`, `script` or `util`
+can still write; ordering what it writes is up to the run.
 
-## A single action in the background — `background: true`
+**The gates run first.** Whatever has to be asked or refused is settled on the starting turn, because a thread has no turn
+in which to wait for a person. Only the work is deferred, never the decision.
 
-The other half of backgrounding, and the opposite end of the scale from `detach`: not a whole job
-deserving its own run, but ONE slow step the run should not sit through. A read or a fetch marked
-`background: true` starts in a thread, returns a *started* observation naming a handle on the same
-turn, and its REAL observation is appended at a later turn boundary, tagged with that handle. The
-context is unchanged — same run, same budget, same conversation — which is precisely what `detach`
-cannot offer.
+**There is no limit on how many may be in flight.** Each result needs a turn to be read, so the run's own turn budget
+is the practical limit.
 
-- **Which kinds.** `core/actionkinds.BACKGROUNDABLE_KINDS`: `util`, `script`, `shell`,
-  `websearch`, `code_search`, `read_file`, `view_image`, `memory_read`, `read_rule` — each a read or a fetch whose
-  only effect is its observation. A control kind (`finish`, `ask_user`, `report`, `child`, `wait`, `kill`) is refused — it either steers the run or is already asynchronous in
-  its own right. So is every WRITE (`write_file`, `edit_file`, `memory_write`, `delete`, `move`,
-  `mkdir`, `write_util`, `write_rule`): a later action must not read state a deferred write has
-  not performed yet. A backgrounded `shell` or `util` CAN write and declares no target, so
-  ordering what it writes stays the run's own.
-- **`wait` COVERS background calls** (`engine/children/wait.py`): the any-mode wait returns on the next
-  child exit OR background landing (naming the handle; the observation itself follows at that
-  turn boundary through `collect`), `all` waits for every child and every call, and with no child
-  at all it waits for the calls instead of refusing. Before, it saw children only: with none it
-  answered "no sub-workflows have been spawned" at once (one run asked 8 times on one
-  backgrounded gate), and with some it never woke on a landing, so a verdict that came back in
-  two minutes sat unread through a 20-minute timeout.
-- **The mechanics** live in `engine/background/calls.py`, shaped on `engine/loop/archival.py` rather than on
-  the detached machinery above: `configure` / `start` / `collect` / `settle`. `route.dispatch_action`
-  intercepts the flagged action; `loop._turn_boundary` calls `collect`, which appends the real
-  observation where every other boundary feed appends; `closeout.finish_run` calls `settle`.
-- **The thread runs the ORDINARY dispatch path for the kind**, read off the same routing table the
-  foreground consults (`engine/background/calls.runner`), so a backgrounded call is the same call it would have
-  been synchronously. Two kinds are NOT `executor.dispatch`: `script` is dispatched by
-  `scriptcall.do_script` (it has no `DISPATCH` entry, on purpose — see the next bullet), and the
-  asymmetry is asserted by `tests/engine/background/test_background_actions.py::test_the_background_runner_matches_the_foreground_routing_table`.
-- **Every CALL-TIME GATE runs on the starting turn, synchronously — the flag defers the work, never
-  the decision** (F633). `util` and `script` are the two backgroundable kinds `route._route`
-  owns rather than `executor.DISPATCH`, because D39 decided secret exposure at call time and the
-  user answers it while the run waits; a thread has no turn to block on, so the gate cannot live
-  there. `route._gate_for_background` runs it before anything starts — from
-  `route._SECRET_GATES`, the one table `_route` gates the foreground call from too — and a refusal or a
-  pending request becomes that turn's observation with nothing backgrounded. Before this, a
-  backgrounded `script` raised `KeyError: 'script'` every time and a backgrounded `util` ran with
-  its exposure gate never asked — an ergonomics flag had relocated a security decision.
-- **Nothing vanishes.** A background call that RAISES delivers an error observation like any other.
-  One that lands with no turn left to read it is recorded with `unread: true`. One still running at
-  run end is recorded `abandoned: true`, its in-flight model calls closed through
-  `instrument.abandon_open_calls`.
-- **And no spend vanishes either — including a CANCELLED call's** (F722).
-  `engine/background/booking.py` is the one place that books what a background call parked, and
-  it also keeps the ledger a cancel needs: a model call parks its reading only once the provider
-  ANSWERS, so a call cancelled while still running had parked nothing at `cancel` time, and the
-  reading that arrived afterwards sat in a parking slot whose `Pending` had already left the live
-  list — which `collect` and `settle` both iterate. Nobody popped it: silent under-accounting,
-  repeatable every turn, against this very promise. Every boundary now sweeps that ledger and
-  records each late booking as an `observation` with `late_booking: true` beside `cancelled`,
-  so the spend and a note of what it was for arrive together. A handle leaves the ledger as soon
-  as it pays (`take_deferred_usage` pops), so a run with five later boundaries still books once;
-  one still owing at run end is given up on, because a thread killed with the interpreter parked
-  nothing. Booking at request time was the alternative and was rejected: it would charge an
-  estimate the provider never confirmed.
-- **And nothing the run never read is silent in `result.md`** (F715, authorized by D195). Both
-  losses reach the summary, in two DELIBERATELY different sentences rendered by
-  `engine/background/wording.settle_note` and appended by `closeout.finish_run`: a still-running
-  call's result *is lost — nothing in this run read them, and nothing recorded them*, while one
-  that *LANDED after this run's last turn and was never read* has a result that is **not** lost —
-  it is in the transcript as an `unread` observation, and only the run's own reading of it is
-  missing. Each line names the count and the handles. A run that read everything gets no line at
-  all, which is what keeps the bracket worth reading. Until F715 only the abandoned case spoke, on
-  the argument that a late landing is the ordinary end of a short run — so a run that backgrounded
-  a call, finished before reading it and drew its conclusions anyway said nothing about that on
-  the one surface the operator and the next run read. D195 is why the fix is mechanical: an
-  honesty instruction lifts flaw-flagging where the model CAN see the flaw, and the paper's single
-  non-improving scenario is the hidden pending tool call — a run cannot flag what it was never
-  shown, so the engine says it. Pinned in `tests/engine/background/test_background_summary.py` (both wordings, and
-  that neither appears when there is nothing to report).
-- **No new transcript event types**: the started record and the real observation are both
-  `observation` events carrying `background` and `handle` (plus `started_turn` on the delivery).
-- **The console renders those payloads in ONE place** — `static/components/transcript/obs-background.js`,
-  which owns every ending a backgrounded call can have (`started`, `cancelled`, `unread`,
-  `abandoned`) and the `kill` confirmation that ends one. Its own module because a background
-  call has four endings where every other kind has one. Each ending has its own row state, and
-  the states are the ones the payload distinguishes rather than a tidier shorter list:
-  `running` (dashed — no verdict exists yet), `lost` (a result nobody read) and `cancelled` (solid — the one ending whose reason is
-  known; `static/styles/obs.css`). F723 is what that costs when it is missing: a cancelled call matched
-  no branch, fell through to the ordinary util branch, and rendered `undefined → exit undefined`
-  with no state at all, while `kill handle=bg1` read **"sub-workflow #undefined terminated"** —
-  the renderer took a sub-workflow NUMBER from an action carrying a HANDLE, so the one
-  confirmation a cancelling run gets named nothing, in the vocabulary of the other namespace.
-  Both are pinned by `tests/ui/transcript/test_cancelled_background_row.py`, which asserts the rendered
-  TEXT: the class was never what was wrong. The terminal renderer had the same bug in its action
-  brief (`cli/render.py`, `tests/cli/test_cli.py`).
+**Waiting.** `wait` returns on the next child exit or background landing, and `all` waits for both kinds. `children` lists
+the calls in flight.
 
-### Phase 4 — the cap, the budget, and who may use it
+**Cancelling.** `kill` with `handle: "bg1"` drops the call at once, and its observation never arrives. Whether the work
+stops depends on the action, and the observation says which happened (`stopped_work`):
 
-Three decisions, answered 2026-10-08 (D166, D167, D168), settle how the feature behaves under
-load, where its spend lands, and who gets it.
+- `util`, `script` and `shell` run as processes, so the whole process group is ended.
+- The others run inside the engine and cannot be interrupted. They run to their end unread.
 
-- **No cap on how many are in flight** (D166, answered **(c) unbounded**: "simplest, and the run's
-  own turn budget is already the practical limit"). Nothing in `route.dispatch_action` counts
-  the live calls; a flagged action meets only the vision steer and the call-time secret gate, both
-  of which are about that call and not about how many others are running. The argument for a cap is
-  real and was heard — every pending call is a live thread whose spend books against the same run's
-  budgets (D167) — and the decision went the other way: a run that fans out more than it has turns
-  left to read pays for that in its own turn budget. `engine/background/calls.py` carries that reasoning as a
-  comment so the cap is not reintroduced as an obvious improvement; reopening it means reopening
-  D166.
+**What it costs is always counted.** Tokens spent by a backgrounded call are booked at a turn boundary, not in the middle of a
+turn. That includes a cancelled call whose answer arrives later, and an abandoned one's as far as it is known when the run ends.
 
-  **0.392.0 shipped the opposite and 0.408.1 removed it — the specimen is worth keeping** (F650).
-  That release built option (a), `MAX_CONCURRENT = 3` with a `refuse_at_capacity` refusal naming the
-  live handles, because the decision row had recorded (a) from an EARLIER delivery of the same
-  question; the operator had since answered it differently, and the code, its test, the CHANGELOG
-  entry and the prompt text every run reads were all built to the option he did not choose. What
-  caught it was comparing each re-delivered answer against its recorded resolution instead of
-  checking only that an answer had arrived — four of the five answers in that batch matched the
-  ledger exactly, so a blanket "stale re-delivery" reading would have buried the one contradiction.
-- **A background call's tokens book ON COLLECTION, not from its thread** (D167). A handler knows
-  nothing about having been backgrounded — a util's model spend is folded through `ctx.add_usage`
-  (`engine/actions/utilspend.py`) like any other — so the deferral lives at the single booking point: `RunContext.add_usage` reads the name of the thread it is running on
-  (`background_parking_key`, matching `BACKGROUND_THREAD_PREFIX`) and PARKS the reading instead of
-  folding it. `background.collect` books it at the turn boundary and records `usage_booked` beside
-  the call, so the spend and the observation that caused it arrive together. Booking from the
-  thread was wrong twice over: `fold_usage` is a read-modify-write over a shared dict, so two
-  folds at once lose a reading; and the spend arrived at an arbitrary moment inside a turn, making
-  the number a turn's budget check reads depend on thread timing. **An abandoned call's spend books
-  too** — the tokens were spent at the provider whether or not the run ever read the answer, and
-  charging only the calls that landed would make "background it and finish" the cheapest way to
-  spend money no budget sees.
-- **Wall-clock needs no accounting machinery** and the reason is worth stating: the run's clock is
-  real elapsed time (`meter()["wall_clock"]` = `elapsed_s()/60`), so twenty parallel fetches cannot
-  outrun a 240-minute ceiling — the run is still running while they do. A test pins that semantics
-  rather than leaving it to be re-derived.
-- **Every run, not only conversations** (D168). Backgrounding was motivated by a human waiting, but
-  a scheduled routine with independent fetches gains exactly the same, so the flag is gated by KIND
-  only (`BACKGROUNDABLE_KINDS`) and never by run kind. There is nothing to configure.
-- **Cancellation: `kill handle=bg1`** (D176 option (a) — `n` stays the sub-workflow namespace, a
-  new optional `handle` addresses a background call; the flat schema gained one field rather than
-  `n` becoming an `integer | string` union, because it is flat on purpose for weak models and
-  Ollama grammars). `background.cancel` drops the Pending from the live list AT ONCE, which is what
-  makes the promise true — `collect` reads that list at every boundary — and frees the cap slot
-  immediately.
-  **What it stops depends on the KIND, and for the slow kinds it really is a kill.** 0.404.0 shipped
-  this as "it stops the DELIVERY, never the work", justified by "a Python thread cannot be
-  interrupted". The operator read that field and said it described a detach rather than a kill, and
-  he was right: the claim holds for the kinds that run inside the interpreter and is FALSE for the
-  three that are actually slow. `util`, `script` and `shell` all reach the host through
-  `process.run_jailed`, which has polled a `cancelled` callable inside the wait it performs anyway
-  and ended the command's whole process group through `procgroup.terminate` since F586 (decided
-  D160-C; 0.370.2 added the SIGKILL backstop for a group that ignores SIGTERM) — and a backgrounded
-  call goes through the ordinary dispatch, so it already received that callable. What stranded the
-  capability was never Python but the intent channel's KEY: `control.cancelled_for_turn` keys the
-  channel by TURN, deliberately, so a cancel clicked as one call ends cannot kill the next one — and
-  a background call outlives its starting turn, so the check could never fire again.
-  - `background.STOPPABLE_KINDS` = `util`, `script`, `shell` — the kinds whose thread is blocked on
-    a subprocess. `Pending.stop` is a `threading.Event` set by `cancel` BEFORE it records, so the
-    process group starts dying while the record is written, and `Pending.stoppable` says which
-    promise a handle carries.
-  - The thread dispatches against `_cancellable_ctx`, a shallow `__getattr__` PROXY of the run
-    context whose only difference is a `background_stop` handle that `cancelled_for_turn` prefers
-    when present. A proxy and not a mutated context, because the real one is shared with the live
-    turn and flipping its cancel check would stop the FOREGROUND call too; a delegate and not a
-    copy, because the transcript, meter and usage lock must stay the SAME objects for the
-    parked-spend booking (D167).
-  - **`stopped_work` rides both observations** — the cancel's own and the collector's — so a real
-    stop and a dropped delivery are never conflated by whoever reads them back.
+**Nothing disappears silently.** A run that ends with calls in flight gives them five seconds to land. Its summary then
+names, in two different sentences, the results it never read:
 
-  For the reads the original ceiling stands unchanged: the work runs to its own
-  end unread. Both promises are stated in the `handle` field's own schema description, because that
-  field is the only documentation a run meets at the moment it decides to cancel. Either way the
-  call is recorded with `cancelled: true` (and `had_landed`, when a finished result was thrown away)
-  rather than `abandoned`: a deliberate drop and a run that ran out of turns are different losses,
-  and the spend books in both. An unknown handle is a correctable error naming what IS in flight.
+| Recorded as | Meaning |
+|---|---|
+| `unread` | it landed after the last turn; the result is in the transcript |
+| `abandoned` | it was still running; the result is lost |
+| `cancelled` | the run dropped it |
 
-## Contrast with subtasks/subruns
-
-| | lives | blocks the reply | reports via | survives reply-finish |
-|---|---|---|---|---|
-| `background: true` (one action) | a thread in the reply | no (the turn returns at once) | the turn-boundary collector | no |
-| `child` (mode sequential) | a thread in the reply | no (you `wait`) | the finished-hook / `wait` | no |
-| `child` (mode parallel) | a thread in the reply | no | the finished-hook | no |
-| `detach` (background) | its OWN daemon process | no (you `finish`) | an inbox message + wake | **yes** |
-
-Reach for `detach` only when a job is genuinely long and independent; anything you can finish within the
-reply should stay a direct step or a sequential `child`. Reach for `background: true` when the step belongs in
-THIS context and only its waiting is the problem.
+These are fields of ordinary `observation` events, together with `background` and `handle`. The code is `engine/background/`:
+`calls.py` for the threads, `booking.py` for the spend and `wording.py` for what the run reads.

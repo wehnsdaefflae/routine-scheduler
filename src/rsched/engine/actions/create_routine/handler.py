@@ -64,13 +64,13 @@ def handle_create_routine(ctx: RunContext, action: dict) -> dict:
 def _outside_a_conversation(ctx: RunContext, design: Design) -> dict | None:
     """What happens when the caller is not a root conversation — None when it IS one.
 
-    A CHILD run is refused (a sub-workflow must not create routines as a side effect); a
+    A CHILD run is refused (it must not create routines as a side effect); a
     top-level SCHEDULED run queues a proposal — it has a user, just not right now, and one click
     on the Decisions page builds the queued design through the same scaffold.
     """
     if ctx.depth > 0:
         return {"kind": "create_routine", "rejected": True,
-                "reason": "create_routine is not available inside a child run — a sub-workflow "
+                "reason": "create_routine is not available inside a child run — a child "
                           "must not create routines as a side effect. Hand the design back in "
                           "your finish summary and let the run that started you decide."}
     if not is_root_conversation(ctx):

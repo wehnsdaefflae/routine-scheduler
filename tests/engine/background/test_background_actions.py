@@ -648,7 +648,7 @@ def test_a_kill_addresses_exactly_one_namespace():
     semantically: `n` alone and `handle` alone are valid, neither and both are refused with a
     message naming what to drop. `n` could not be REQUIRED any more, which is exactly why this
     check has to exist — without it a handle-less, n-less kill would reach
-    `loop.subruns.kill(action["n"])` and raise KeyError."""
+    `loop.children.kill(action["n"])` and raise KeyError."""
     assert validate_action(normalize_action({"say": "x", "kind": "kill", "n": 1})) == []
     assert validate_action(normalize_action(
         {"say": "x", "kind": "kill", "handle": "bg1"})) == []

@@ -251,15 +251,15 @@ def test_deny_names_the_covering_permission(tmp_path):
 
 
 def test_subrun_denial_names_the_child_scope_not_the_routine(tmp_path):
-    """R46: a spawned/subtask child runs with capabilities OFF by design, so a gated-kind
-    denial must attribute the limit to the child sub-workflow (and route to the parent),
+    """R46: a child runs with capabilities OFF by design, so a gated-kind
+    denial must attribute the limit to the child run (and route to the parent),
     never claim the routine lacks the capability — which misled a parent that DOES hold it."""
     home = _lib(tmp_path, {"util-authoring": AUTHORING})
     from dataclasses import replace
     base = load_policy(home, [], {})
-    child = replace(base, is_subrun=True)
+    child = replace(base, is_child=True)
     d_child = child.deny({"kind": "write_util", "name": "x", "content": "y"})
-    assert d_child and "child sub-workflow" in d_child and "PARENT" in d_child
+    assert d_child and "this child run" in d_child and "PARENT" in d_child
     assert "this routine's capabilities" not in d_child
     # a normal (non-subrun) policy keeps the routine-scoped wording + the ask_user route
     d_routine = base.deny({"kind": "write_util", "name": "x", "content": "y"})

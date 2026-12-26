@@ -79,7 +79,7 @@ def test_a_retired_effort_in_the_file_is_named_and_the_row_reads_the_default(ui,
     configure(ui, models={"main": "m"}, efforts={"main": "ultra"})
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
-    expect(ui_page.locator(".panel.err")).to_contain_text("efforts.main: expected a chat role")
+    expect(ui_page.locator(".panel.err")).to_contain_text("efforts.main: 'ultra' — expected a chat role")
     picker = ui_page.locator('select[data-effort-role="main"]')
     expect(picker.locator("option:checked")).to_have_text("effort: provider default")
 

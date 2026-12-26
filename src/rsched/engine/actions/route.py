@@ -130,8 +130,8 @@ _HANDLERS: dict[str, Callable[[Any, dict, Any], dict]] = {
     "goal": lambda loop, a, _ctx: goalops.handle_goal(loop, a),
     # nothing was due: dispatches like any kind, and grounds no finish (donothing.py)
     "do_nothing": lambda _loop, a, _ctx: donothing.handle(a),
-    "children": lambda loop, _a, _ctx: loop.subruns.status_table(),
-    "wait": lambda loop, a, _ctx: loop.subruns.wait(a, poll_s=POLL_S, aborted=loop._aborted),
+    "children": lambda loop, _a, _ctx: loop.children.status_table(),
+    "wait": lambda loop, a, _ctx: loop.children.wait(a, poll_s=POLL_S, aborted=loop._aborted),
 }
 
 
@@ -155,12 +155,12 @@ def _route(loop: EngineLoop, action: dict, ctx: RunContext) -> dict:  # noqa: PL
     if kind == "child":
         # ONE kind, its scheduling in `mode`; parallel and sequential keep two handlers.
         if childfields.mode_of(action) == "sequential":
-            return loop.subruns.subtask(action)
-        return loop.subruns.spawn(action)
+            return loop.children.start_sequential(action)
+        return loop.children.start_parallel(action)
     if kind == "kill":
         # Two namespaces: `handle` is a background call, `n` a sub-workflow; `validate_action`
         # already refused neither-and-both.
         if str(action.get("handle") or "").strip():
             return loop.background.cancel(str(action["handle"]).strip())
-        return loop.subruns.kill(action["n"])
+        return loop.children.kill(action["n"])
     return executor.dispatch(action, ctx)

@@ -104,16 +104,14 @@ def chain_problems(server: ServerConfig, models: dict[str, str] | None) -> list[
         if len(chain) < _MIN_CHAIN:
             out.append(
                 f"models.{role} {name!r} has no reachable fallback — a hard provider failure or "
-                "a classifier refusal on it ends the run (2026-09-14: eight routines dead at "
-                "turn 0; R1492: a refusal with nowhere to go kills the subtask)")
+                "a classifier refusal on it ends the run")
             continue
         domains = [d for m in chain if (d := _domain(server, m)) is not None]
         if domains and (shared := _shared_domain(domains)):
             out.append(
                 f"models.{role} {name!r}: all {len(chain)} chain members "
                 f"({', '.join(chain)}) share ONE failure domain ({shared}) — one host outage or "
-                "one credential expiry takes the whole chain out at once, which is exactly what "
-                "killed eight routines at turn 0 on 2026-09-14")
+                "one credential expiry takes the whole chain out at once")
     return out
 
 

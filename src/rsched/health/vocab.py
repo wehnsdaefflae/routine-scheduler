@@ -429,7 +429,7 @@ EVENTS: dict[str, Event] = {
         fields=("answers",),
         blocked="you answered a decision and NO run will ever read the answer — "
                 "deliver it or settle it on the Decisions page "
-                "(readmodels/answer_pickup)",
+                "(scheduling/answer_pickup)",
         standing=True),
     "hook_stream_diverged": Event(
         "The two readings of which one-shot fires next disagree: the request spool, which the "

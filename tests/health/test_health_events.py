@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 from rsched.health import vocab
@@ -133,3 +134,13 @@ def test_every_payload_key_a_call_site_passes_is_declared_for_its_event():
     assert not undeclared, (
         "payload keys no `vocab.EVENTS` entry declares for the event they ride on:\n  "
         + "\n  ".join(undeclared))
+
+
+def test_every_module_an_event_names_exists():
+    """The text sends a reader to a module: one that has moved sends him nowhere."""
+    text = Path(vocab.__file__).read_text(encoding="utf-8")
+    named = {m for m in re.findall(r"\b((?:[a-z_]+/)+[a-z_]+)", text)
+             if (SRC / m.split("/")[0]).is_dir()}
+    assert named, "no module path was read out of the vocabulary"
+    gone = {m for m in named if not (SRC / f"{m}.py").is_file() and not (SRC / m).is_dir()}
+    assert not gone, gone

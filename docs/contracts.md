@@ -279,7 +279,7 @@ entry for what you are about to touch.
   detached task's delivery all hand back through ONE implementation (`runs/handback.py`:
   `dirname` / `collect` / `text`) — three landing places
   (`from-sub-<n>`, `from-branch-<slug>`, `from-bg-<id>`), one copy, one wording, and every one of
-  them names the paths rather than a count. Collection lives in `subruns._collect`, the child's
+  them names the paths rather than a count. Collection lives in `manager._collect`, the child's
   single finalization point: two paths report an exit (`wait` and the turn boundary), so anything
   that must happen once per child belongs there and not in a reporter. One child-task executor,
   `engine/children/build.py`; a child picks its pattern from the catalog and never drafts one — a

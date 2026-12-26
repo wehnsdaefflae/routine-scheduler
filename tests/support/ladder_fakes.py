@@ -99,7 +99,7 @@ class _Loop:
 
     def __init__(self, ctx, subs, says=(), instruction=""):
         self.ctx = ctx
-        self.subruns = subs
+        self.children = subs
         self.turn_records = [{"say": s} for s in says]
         self.instruction = instruction   # where a child's/conversation's goal text lives (F803)
         self.applied_signals: dict[str, str] = {}   # control.json signals already honoured

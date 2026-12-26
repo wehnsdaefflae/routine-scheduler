@@ -66,7 +66,7 @@ def check_finish_or_stand(loop: Any, action: dict, ctx: RunContext) -> str | Non
             "stood": True,
             **({"build_skew": skew} if skew else {}),
             "note": ("the finish gate raised; the run finished on its own authored summary "
-                     "(F658) — the guards did not run, so nothing was checked"
+                     "— the guards did not run, so nothing was checked"
                      + (f". {skew}" if skew else "")),
         })
         tail = f" — the finish STOOD on its authored summary{'. ' + skew if skew else ''}"

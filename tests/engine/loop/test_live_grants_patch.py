@@ -31,9 +31,9 @@ def test_a_live_grants_patch_keeps_the_recipe_unlock_and_the_admin_leg(tmp_path)
 
 def test_a_live_grants_patch_keeps_a_child_scoped_as_a_child(tmp_path):
     loop = _loop(tmp_path, depth=1)
-    assert loop.base_grants.is_subrun and loop.base_grants.run_history == "none"
+    assert loop.base_grants.is_child and loop.base_grants.run_history == "none"
 
     _adopt(loop, "grants", {})
 
-    assert loop.base_grants.is_subrun, "a child must not inherit the routine's denial wording"
+    assert loop.base_grants.is_child, "a child must not inherit the routine's denial wording"
     assert loop.base_grants.run_history == "none"

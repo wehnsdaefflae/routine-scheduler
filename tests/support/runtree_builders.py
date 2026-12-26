@@ -35,7 +35,7 @@ def _loop(ctx, *, subs=()):
     return SimpleNamespace(
         ctx=ctx, messages=[], consumed_dir=ctx.run_dir / "consumed",
         executed_actions=0,
-        subruns=SimpleNamespace(subruns={s.n: s for s in subs}))
+        children=SimpleNamespace(children={s.n: s for s in subs}))
 
 
 def _sub(n: int, label: str, ctx, *, done: bool = False):

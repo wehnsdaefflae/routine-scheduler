@@ -119,7 +119,7 @@ def build_skew(status: dict | None, checkout_version: str, checkout: str = "") -
         return Check(BUILD_SKEW, FAIL,
                      f"the process booted at build {booted or '(unknown)'} and its checkout is "
                      f"now at {disk or '(unknown)'} — /static is served live from the checkout "
-                     "while every Python object stays at the boot build (F696). Replace the "
+                     "while every Python object stays at the boot build. Replace the "
                      "process: `rsched drain && docker compose up -d`")
     if not checkout_version:
         return Check(BUILD_SKEW, NOTE,
@@ -146,13 +146,12 @@ def backup_freshness(state: str, detail: str) -> Check:
     if state == "stale":
         return Check(BACKUP_FRESHNESS, FAIL,
                      f"{detail} — this instance is UNPROTECTED right now, whichever night it "
-                     "broke (F602: 19 nights, 2026-09-12 to 10-01, nobody saw it)")
+                     "broke")
     if state == "unknown":
         return Check(BACKUP_FRESHNESS, FAIL,
-                     f"{detail} — the ABSENCE of the record is itself the finding: F602's "
-                     "nineteen silent nights were not a broken indicator, they were a missing "
-                     "one. Mount the backup root (or point `RSCHED_MIRROR` at it) and read "
-                     "`journalctl --user -u rsched-backup`")
+                     f"{detail} — the ABSENCE of the record is itself the finding: nothing "
+                     "here can say that a backup has run. Mount the backup root (or point "
+                     "`RSCHED_MIRROR` at it) and read `journalctl --user -u rsched-backup`")
     return Check(BACKUP_FRESHNESS, NOTE,
                  f"backup_state returned an unrecognised state {state!r}: {detail}")
 
@@ -211,10 +210,9 @@ def model_chain_depth(problems: list[str], routines: int, read: bool) -> Check:
     more = f" (+{len(problems) - 3} more)" if len(problems) > 3 else ""
     return Check(MODEL_CHAIN_DEPTH, NOTE,
                  f"{len(problems)} role(s) across {routines} routine(s) cannot fail over: "
-                 f'{shown}{more} — the operator chose this on 2026-11-12 ("No fallbacks", '
-                 "decision D285), so the number is here to be WATCHED, not acted on: a provider "
-                 "failure of a few seconds ends such a run at its first attempt, as it did twice "
-                 "on 2026-11-11, and the count moving is what would be news")
+                 f"{shown}{more} — a provider failure of a few seconds ends such a run at its "
+                 "first attempt. Whether to accept that is your choice, so the number is here to "
+                 "be WATCHED: a count that moved since the last deploy is the news")
 
 
 def exit_code(checks: list[Check]) -> int:

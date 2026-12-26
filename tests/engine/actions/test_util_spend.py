@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from rsched.endpoints.usage import TOKEN_KEYS, fold_usage
 from rsched.engine.actions import utilspend
 
 
@@ -33,8 +34,18 @@ def test_the_provider_spelling_is_read_because_that_is_what_a_util_has(tmp_path)
 
 
 def test_the_engines_own_spelling_is_read_too(tmp_path):
-    got = utilspend.collect(_sink(tmp_path, {"in": 7, "out": 11, "cache_read": 3}))
-    assert got == {"in": 7, "out": 11, "cache_read": 3}
+    got = utilspend.collect(_sink(tmp_path, {"in": 7, "out": 11, "cached_in": 3}))
+    assert got == {"in": 7, "out": 11, "cached_in": 3}
+
+
+def test_every_count_a_util_reports_reaches_the_meter(tmp_path):
+    """Read here under a key the run's meter does not fold, a count is dropped without a word:
+    prompt-cache reads are what a cached util call mostly consists of."""
+    total: dict = {}
+    fold_usage(total, utilspend.collect(_sink(
+        tmp_path, {"in": 7, "out": 11, "cache_read": 300, "cache_write": 5})))
+    assert total == {"in": 7, "out": 11, "cached_in": 300, "cache_write": 5}
+    assert set(utilspend._FIELDS.values()) <= set(TOKEN_KEYS)
 
 
 def test_several_calls_in_one_invocation_are_summed(tmp_path):

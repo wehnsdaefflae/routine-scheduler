@@ -131,4 +131,4 @@ def pending_suffix(question: dict) -> str:
     return ("\n  carries a config_patch, NOT yet applied"
             + (f" ({where} still holds the old value)" if where else "")
             + ' — answering never applies it; only the "approve & apply" button does, on the '
-              "Decisions page or on the question card itself (F807).")
+              "Decisions page or on the question card itself.")

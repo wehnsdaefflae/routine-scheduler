@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from rsched.engine.background.calls import BackgroundCalls, Pending
 from rsched.engine.children import wait
-from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.children.manager import ChildRuns
 from rsched.engine.observations.render import format_observation
 
 
@@ -20,12 +20,12 @@ def _call(release: threading.Event, handle: str = "bg1") -> Pending:
 
 
 def _subs(children: dict | None = None, background: list | None = None):
-    """A SubrunManager's surface as `wait.wait` reads it — children plus the parent loop."""
+    """A ChildRuns's surface as `wait.wait` reads it — children plus the parent loop."""
     parent = SimpleNamespace(ctx=SimpleNamespace(depth=1),
                              background=SimpleNamespace(pending=background or []))
-    subs = SimpleNamespace(subruns=children or {}, exit_event=threading.Event(), parent=parent)
+    subs = SimpleNamespace(children=children or {}, exit_event=threading.Event(), parent=parent)
     subs.take_finished_unannounced = list
-    subs.finished_rows = SubrunManager.finished_rows
+    subs.finished_rows = ChildRuns.finished_rows
     return subs
 
 

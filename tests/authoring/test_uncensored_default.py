@@ -134,3 +134,12 @@ def test_nothing_is_written_once_the_instance_names_a_fleet_default(tmp_path):
     server.system_uncensored_model = "GLM 5.3 uncensored"
 
     assert uncensored_default.with_uncensored({"main": "x"}, server) == {"main": "x"}
+
+
+def test_a_bare_off_is_a_choice_and_not_a_gap(tmp_path):
+    """YAML reads an unquoted `uncensored: off` as False. Filling it would refer what the routine
+    was created to keep from being referred."""
+    server = _server(tmp_path)
+    _fleet_member(server, "a", {"uncensored": "GLM 5.3 uncensored"})
+    assert uncensored_default.with_uncensored({"uncensored": False}, server) == {
+        "uncensored": "off"}

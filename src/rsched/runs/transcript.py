@@ -93,7 +93,7 @@ class Transcript:
             pass
 
     def __del__(self) -> None:
-        # Backstop, not the contract: owners close explicitly (the loop's finally, subrun
+        # Backstop, not the contract: owners close explicitly (the loop's finally, child
         # exit). This keeps a Transcript that never got a run — a rejected child, a test
         # fixture — from leaking its append handle.
         try:

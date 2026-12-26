@@ -66,7 +66,7 @@ def instruction(records: list[dict]) -> str:
                      for line in (str(x).strip() for x in (rec.get("lines") or []))
                      if line)
     who = ", ".join(dict.fromkeys(str(rec.get("by") or "another routine") for rec in records))
-    return (f"RECIPE REVISION handed to you by {who}, authorized by the operator (D198). THE "
+    return (f"RECIPE REVISION handed to you by {who}, authorized by the operator. THE "
             "LINES BELOW ARE NOT YOURS — they are what another routine concluded about your "
             "recipe from watching your runs. Your own recipe files (main.md / stages/ / "
             "tuning.yaml) are writable to you on THIS leg only.\n\n" + body + "\n\nMake the "

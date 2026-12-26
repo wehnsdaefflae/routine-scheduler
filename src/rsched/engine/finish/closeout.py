@@ -130,7 +130,7 @@ def _settle(loop: Any, status: str, summary: str) -> tuple[str, int]:
     """Settle what the run left in flight; `(summary, children killed)`.
 
     Each thing the run could not be shown is said in the SUMMARY, because the run cannot flag
-    evidence it never read: a backgrounded action still running or landed unread, sub-workflows
+    evidence it never read: a backgrounded action still running or landed unread, child runs
     terminated, and a user message that arrived too late to be delivered.
     """
     ctx = loop.ctx
@@ -138,9 +138,9 @@ def _settle(loop: Any, status: str, summary: str) -> tuple[str, int]:
     archival.settle(loop)   # an archive already in flight gets a moment to land
     if unread_note := loop.background.settle():
         summary += "\n" + unread_note
-    killed = loop.subruns.kill_all(reason=f"parent run finished ({status})")
+    killed = loop.children.kill_all(reason=f"parent run finished ({status})")
     if killed:
-        summary += f"\n[{killed} still-running sub-workflow(s) were terminated at run end.]"
+        summary += f"\n[{killed} still-running child run(s) were terminated at run end.]"
     if ctx.depth == 0 and inbox.has_pending_messages(ctx.routine.dir,
                                                      vias=channels.LIVE_MESSAGE_VIAS):
         # Endings the finish gate cannot serve (spent reserved turn, abort, engine failure, a

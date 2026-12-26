@@ -275,10 +275,11 @@ def _scrub_models(cfg: RoutineConfig) -> list[str]:
         problems.append(f"models.{kind}: unknown model kind "
                         f"(expected one of {ROUTINE_MODEL_ROLES}){hint}")
         del cfg.models[kind]
-    for role in [r for r, level in cfg.efforts.items()
-                 if r not in MODEL_KINDS or level not in EFFORT_LEVELS]:
-        problems.append(f"efforts.{role}: expected a chat role ({', '.join(MODEL_KINDS)}) set to "
-                        f"one of {', '.join(EFFORT_LEVELS)} (ignored)")
+    for role, level in [(r, v) for r, v in cfg.efforts.items()
+                        if r not in MODEL_KINDS or v not in EFFORT_LEVELS]:
+        problems.append(f"efforts.{role}: {level!r} — expected a chat role "
+                        f"({', '.join(MODEL_KINDS)}) set to one of "
+                        f"{', '.join(EFFORT_LEVELS)} (ignored)")
         del cfg.efforts[role]
     return problems
 

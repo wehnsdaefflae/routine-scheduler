@@ -86,7 +86,7 @@ GUIDE_ORDER = ["getting-started", "examples", "authoring", "conversations", "pla
                "decision-models",
                "oauth-connections", "remote-machines", "browser-sessions", "desktop-sessions",
                "darknet", "usenet",
-               "output-compression", "revise-recipe",
+               "output-compression", "revise-recipe", "playground",
                "prompt-anatomy", "architecture", "contracts", "testing", "designs", "limits"]
 
 

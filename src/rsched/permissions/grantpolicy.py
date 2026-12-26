@@ -108,7 +108,7 @@ class GrantPolicy:
     current_run_ts: str = ""
     #: A child run. Children run with capabilities OFF whatever the parent holds; this only
     #: reshapes denial WORDING, so a child is never told the routine lacks what it holds.
-    is_subrun: bool = False
+    is_child: bool = False
     #: The util library root, for the reserved-util gate's `calls:` tree and write_util's
     #: create-or-revise split. None skips the tree and reads every write_util as a creation.
     libraries_home: Path | None = None
@@ -119,7 +119,7 @@ class GrantPolicy:
             return self.jobs_on
         if kind == "goal":
             # STRUCTURAL: a goal is what a PERSON asked, and only its parent speaks to a child
-            return not self.is_subrun
+            return not self.is_child
         if self.admin or kind not in GATED_KINDS:
             return True
         if kind == "write_util":
@@ -178,9 +178,9 @@ class GrantPolicy:
         if state == "denied_now":
             return (f"The user declined {eid} for THIS RUN — do not re-request it now; "
                     f"work without it.")
-        if self.is_subrun:
+        if self.is_child:
             # a child cannot file an access request, so the request hint would be a dead end
-            return (f"Sub-workflows cannot request access. If {eid} is essential, name it "
+            return (f"Child runs cannot request access. If {eid} is essential, name it "
                     "in your finish summary so the top-level run can request it.")
         hint = (' with mode "blocking" if you cannot proceed without it (deferred '
                 "otherwise)" if blocking_hint else "")
@@ -272,13 +272,13 @@ class GrantPolicy:
             # STRUCTURAL: pointing at a permission would send the run after a switch that
             # does not exist
             return ("kind=detach starts a job that outlives a conversation's REPLY, so it exists "
-                    "only in a root conversation — no setting switches it on here. Use spawn or "
-                    "subtask for work inside this run.")
+                    "only in a root conversation — no setting switches it on here. Use "
+                    "`child` for work inside this run.")
         srcs = ", ".join(self.kind_sources.get(kind)
                          or [DEFAULT_KIND_SOURCE.get(kind, "util-authoring")])
-        if self.is_subrun:
-            return (f"kind={kind} is not available to this child sub-workflow — spawned "
-                    f"and subtask children run with capabilities switched off (the "
+        if self.is_child:
+            return (f"kind={kind} is not available to this child run — "
+                    f"child runs have their capabilities switched off (the "
                     f"{srcs} permission is enforced on the parent run, not inherited). "
                     f"Do the work that needs {kind} in the PARENT run, or return the "
                     f"material it needs in your finish summary so the parent can.")
@@ -308,7 +308,7 @@ class GrantPolicy:
                     # (a child run) gets here
                     return ("previous runs under runs/ are not readable in this "
                             "scope — a routine reads its own last run by default, "
-                            "but sub-workflows run on their brief alone. "
+                            "but child runs work on their brief alone. "
                             f"{self.request_route('runs:all')}")
             if writes and rel.split("/")[-1] == CONFIG_FILE:
                 return sealtable.CONFIG.worded(path=rel, lexical=True)

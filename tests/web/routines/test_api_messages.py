@@ -8,6 +8,7 @@ import json
 import pytest
 
 from rsched.core.paths import read_json
+from rsched.messages import inbox as inbox_mod
 from rsched.messages.reports import ledger
 from servers import authed_client, make_test_server
 
@@ -50,6 +51,28 @@ def test_inbox_message_create_edit_delete(client):
     # gone = consumed = immutable
     assert c.put(f"/api/routines/apir/messages/{mid}", json={"text": "x"}).status_code == 404
     assert c.delete(f"/api/routines/apir/messages/{mid}").status_code == 404
+
+
+def test_what_waits_for_the_next_run_is_never_promised_to_the_live_one(client, monkeypatch):
+    """A live run takes only its own channels at a turn boundary, so a queued message, a bug
+    report and self-audit feedback answer `next-run` while it works, and editing a message that a
+    live run WILL take answers `mid-run`."""
+    c, tmp = client
+    monkeypatch.setattr(c.app.state.runner, "is_active", lambda home, slug: home == "routines")
+    said = c.post("/api/routines/apir/messages", data={"text": "for the next run"}).json()
+    assert said["delivery"] == "next-run"
+    edited = c.put(f"/api/routines/apir/messages/{said['id']}", json={"text": "reworded"})
+    assert edited.json()["delivery"] == "next-run"
+    bug = c.post("/api/routines/apir/bug-reports", json={"text": "it broke"})
+    assert bug.json()["delivery"] == "next-run"
+
+    (tmp / "routines" / "self-audit").mkdir()
+    noted = c.post("/api/audit/feedback", json={"kind": "general", "text": "look here"})
+    assert noted.status_code == 200 and noted.json()["delivery"] == "next-run"
+
+    live = inbox_mod.file_message(tmp / "routines" / "apir", "to this run", via="web").stem
+    edited = c.put(f"/api/routines/apir/messages/{live}", json={"text": "to this run, now"})
+    assert edited.json()["delivery"] == "mid-run"
 
 
 def test_a_bug_report_is_a_ledger_row_and_one_delivery(client):

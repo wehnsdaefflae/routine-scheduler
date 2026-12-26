@@ -18,7 +18,7 @@ from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.background import calls as background_calls
-from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.children.manager import ChildRuns
 from rsched.engine.finish import finishstands, opentabs, reviseleg
 from rsched.engine.memory import recall
 from rsched.engine.observations import routines
@@ -77,7 +77,7 @@ def _run_state(loop, ctx: RunContext, workflow_body: str, instruction: str,
     # The same check, where the jailed runner can ask it: a util, script or shell command in
     # flight ends with this run (RunContext.aborted, process.run_jailed).
     ctx.aborted = loop._aborted
-    loop.subruns = SubrunManager(loop)
+    loop.children = ChildRuns(loop)
     loop.messages = []
     loop.turn_records = []
     loop.failures = {}       # failure key → how often that call failed this run
@@ -187,7 +187,7 @@ def build_base_policy(loop, grants_map: dict) -> None:
     if loop.ctx.depth > 0:
         # A child: capabilities are off by design, so a denial must name the child scope; and
         # its brief, not the archive, is its context (run_history "none").
-        loop.base_grants = replace(loop.base_grants, is_subrun=True, run_history="none")
+        loop.base_grants = replace(loop.base_grants, is_child=True, run_history="none")
 
 
 def build_util_reminder(loop) -> str:

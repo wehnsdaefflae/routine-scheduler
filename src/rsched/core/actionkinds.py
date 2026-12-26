@@ -60,5 +60,7 @@ SEARCH_FIELD = {"memory_read": "args"}
 
 #: The kinds that write in more than one FORM, whose consequences differ completely: `content`
 #: replaces the whole target, `anchor` edits it in place, `delete`/`path` are their own acts.
-#: The canonical line renders the form as `mode=`, so a reminder can guard the destructive one.
-MODAL_KINDS = ("memory_write", "write_util")
+#: The canonical line renders the form as `mode=`, so a reminder can guard the destructive one;
+#: each kind maps to the forms it can render (`canon.write_mode` derives which one).
+MODAL_KINDS = {"memory_write": ("replace", "edit", "delete", "create"),
+               "write_util": ("replace", "edit", "install")}

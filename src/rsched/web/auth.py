@@ -41,7 +41,7 @@ ROUTINE_TOKEN_DENIED_READS: tuple[str, ...] = (
 #: The tier refusal, which tells a run what to do instead.
 _TIER_REFUSAL = (
     "the routine API token is read-only and reads no wider than the "
-    "sandbox (R94): config-mutating endpoints, the filesystem picker, the "
+    "sandbox: config-mutating endpoints, the filesystem picker, the "
     "settings surface, a routine's secret names, cross-routine search, the "
     "daemon's stacks, the desktop fleet and the relayed screens take the "
     "operator's primary token. A run that needs a "

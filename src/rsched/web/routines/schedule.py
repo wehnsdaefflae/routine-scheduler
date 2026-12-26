@@ -113,7 +113,7 @@ def list_schedule_once(request: Request, slug: str) -> dict:
 def cancel_schedule_once(request: Request, slug: str, req_id: str) -> dict:
     """Cancel one armed one-shot; 404 when it is not armed."""
     home = server_of(request).routines_home
-    if schedule_once.cancel(home, slug, req_id) == 0:
+    if not schedule_once.cancel(home, slug, req_id):
         raise HTTPException(404, f"no armed one-shot {req_id!r} on {slug!r}")
     scheduleproj.record_event(home, hook_id=req_id, event="cancelled",
                               detail=f"cancelled from the routine page ({slug})")

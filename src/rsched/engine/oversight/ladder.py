@@ -176,7 +176,7 @@ def escalate(loop, reason: str, settings: dict) -> None:
                           "since_turn": since, "oversight_turns": turns})
     action = {"prompt": _supervisor_prompt(evidence, rung=rung),
               "workflow": SUPERVISOR_WORKFLOW, "model": "supervisor", "label": f"rung-{rung}"}
-    sub = loop.subruns.start_child(action, mode=child.OVERSIGHT, prefix="rung",
+    sub = loop.children.start_child(action, mode=child.OVERSIGHT, prefix="rung",
                                    overrides={"turns": turns})
     if isinstance(sub, str):   # the reason it did not start, ordinary on a deep or spent tree
         ctx.transcript.event("oversight_skipped", {"rung": rung, "reason": sub})

@@ -423,8 +423,8 @@ A machine is an SSH host a routine may use. The catalog (`machines:` in `config.
 operator's; the list in `routine.yaml` is the grant. The private key lives in Secrets, named by the
 catalog entry's `key_var`, and host keys are pinned.
 
-- **Compute** goes through the `remote` util, behind the `remote-machines` permission, with
-  detached jobs for long work.
+- **Compute** goes through the `remote` util, which reaches only the machines the routine is
+  bound to, with detached jobs for long work.
 - **Files** can be mounted: an entry with `share` appears at `<routine>/mnt/<name>/` for the run.
   The engine mounts it, so the key never enters a util, and a share that did not come up is named
   as not mounted rather than shown empty.

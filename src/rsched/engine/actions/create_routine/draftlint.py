@@ -77,7 +77,7 @@ def warning(found: list[dict]) -> str:
     return (f"RESERVED PATHS NAMED IN THIS DRAFT: {named}. The engine owns these, and a generic "
             "`write_file` / `edit_file` / `delete` on one is REFUSED at run time — which a new "
             "routine discovers on its FIRST run, while seeding state, with no prior state to "
-            "fall back on and its own Done when pointing at a file that cannot exist (D281). "
+            "fall back on and its own Done when pointing at a file that cannot exist. "
             "Nothing is blocked here: reword the recipe before you confirm, or confirm as it "
             "stands and the routine will meet the refusal. Each path's owner: "
             + " · ".join(f"{f['path']} — {f['owned_by']}" for f in found))

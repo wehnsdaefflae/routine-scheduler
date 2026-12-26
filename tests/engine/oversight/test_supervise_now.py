@@ -32,8 +32,8 @@ def test_a_person_can_ask_a_live_run_for_a_rung_while_the_ladder_is_off(tmp_path
     assert "oversight_dispatch" in ctx.transcript.kinds(), (
         "a human request must fire a rung even with ladder.enabled false: "
         f"{ctx.transcript.kinds()}")
-    assert loop.subruns.calls, "no supervisory child was started"
-    assert loop.subruns.calls[0]["action"]["workflow"] == ladder.SUPERVISOR_WORKFLOW
+    assert loop.children.calls, "no supervisory child was started"
+    assert loop.children.calls[0]["action"]["workflow"] == ladder.SUPERVISOR_WORKFLOW
 
 
 def test_the_request_names_the_person_as_the_reason_so_a_reader_can_tell_who_asked(tmp_path):
@@ -62,12 +62,12 @@ def test_one_ask_is_one_rung(tmp_path):
     loop = _Loop(ctx, _Subs(_Sub(summary=json.dumps(_directive()))))
 
     ladder.at_boundary(loop)
-    first = len(loop.subruns.calls)
+    first = len(loop.children.calls)
     ctx.turn += 1
     ladder.at_boundary(loop)
 
     assert first == 1, "the first boundary must fire exactly one rung"
-    assert len(loop.subruns.calls) == 1, (
+    assert len(loop.children.calls) == 1, (
         "the request was honoured twice — one ask must be one rung")
 
 
@@ -84,13 +84,13 @@ def test_an_ask_an_earlier_leg_honoured_is_not_honoured_again_on_resume(tmp_path
     first = _Loop(ctx, _Subs(_Sub(summary=json.dumps(_directive()))))
     switches.configure(first)
     ladder.at_boundary(first)
-    assert len(first.subruns.calls) == 1
+    assert len(first.children.calls) == 1
 
     resumed = _Loop(ctx, _Subs(_Sub(summary=json.dumps(_directive()))))
     switches.configure(resumed)          # what constructing the resumed leg's loop does
     ladder.at_boundary(resumed)
 
-    assert not resumed.subruns.calls, "a resumed leg honoured an ask an earlier leg had consumed"
+    assert not resumed.children.calls, "a resumed leg honoured an ask an earlier leg had consumed"
 
 
 def test_a_missing_supervisor_pattern_still_skips_and_says_so(tmp_path):
@@ -106,7 +106,7 @@ def test_a_missing_supervisor_pattern_still_skips_and_says_so(tmp_path):
 
     skipped = [p for k, p in ctx.transcript.events if k == "oversight_skipped"]
     assert skipped, ctx.transcript.kinds()
-    assert not loop.subruns.calls, "no child may start without the supervisor pattern"
+    assert not loop.children.calls, "no child may start without the supervisor pattern"
 
 
 def test_a_live_run_can_be_asked_for_a_supervisory_rung(api_client, make_routine):
@@ -143,4 +143,4 @@ def test_a_run_with_no_request_is_untouched(tmp_path):
     ladder.at_boundary(loop)
 
     assert ctx.transcript.kinds() == [], ctx.transcript.kinds()
-    assert not loop.subruns.calls
+    assert not loop.children.calls

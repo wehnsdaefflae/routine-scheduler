@@ -88,6 +88,16 @@ def test_carry_and_the_quiet_limit_make_a_watched_job_due_by_its_clock():
     assert _due(doc, _gate()) == ([], ["a", "b"])
 
 
+def test_a_quiet_limit_lets_a_job_no_check_watches_rest():
+    """The limit is the job's own clock: inside it the job rests, past it — or never processed —
+    it is due, whether or not a gate check watches it."""
+    def one(**over):
+        return _due(_doc(_job("c", quiet_days=7, **over)), _gate())
+    assert one(last={"at": (NOW - timedelta(days=2)).isoformat()}) == ([], ["c"])
+    assert one(last={"at": (NOW - timedelta(days=8)).isoformat()}) == (["c"], [])
+    assert one() == (["c"], [])
+
+
 def test_clock_due_is_what_admits_a_fire(tmp_path):
     (tmp_path / "state").mkdir()
     jobs.save(tmp_path, _doc(_job("a", carry="left over"), _job("b")))

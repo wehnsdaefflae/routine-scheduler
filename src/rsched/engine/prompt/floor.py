@@ -90,7 +90,7 @@ def _state_the_loss(loop, info: dict) -> None:
     """Say what the compaction cost, where it is actually read: one engine note reaches both the
     live prompt and the rendered `user_injection`.
     """
-    opening = (f"HARD COMPACTION BEFORE TURN ONE (D223): this thread's composed prompt measured "
+    opening = (f"HARD COMPACTION BEFORE TURN ONE: this thread's composed prompt measured "
                f"{info['floor_tokens']:,} estimated tokens against {info['model']}'s "
                f"{info['window_tokens']:,}-token window, so as it stood it could not have "
                f"completed a single turn.")
@@ -128,7 +128,7 @@ def _file_event(ctx: RunContext, info: dict) -> None:
         ctx.server.routines_home, EVENT, routine=ctx.routine.slug, run_id=ctx.run_id,
         detail=(f"the composed prompt estimated {info['floor_tokens']:,} tokens against "
                 f"{info['model']}'s {info['window_tokens']:,}-token window: the run was started "
-                f"and its middle hard-compacted first (D223) — {info['elided_messages']} "
+                f"and its middle hard-compacted first — {info['elided_messages']} "
                 f"messages elided, {info['clamped_messages']} bodies trimmed, {verdict}. The "
                 f"loss is stated in the run's own prompt and transcript."),
         floor_tokens=info["floor_tokens"], window_tokens=info["window_tokens"],

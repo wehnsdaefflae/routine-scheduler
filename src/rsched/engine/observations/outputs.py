@@ -24,7 +24,7 @@ KEEP_RUNS = 5
 
 def _run_key(ctx: RunContext) -> str:
     """`<run-ts>` for a top-level run, `<run-ts>/sub-<n>` for a child. A child's turn
-    numbering restarts, so without the suffix a subrun's turn 5 would overwrite its
+    numbering restarts, so without the suffix a child's turn 5 would overwrite its
     parent's.
     """
     try:

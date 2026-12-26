@@ -194,7 +194,7 @@ def outcome_note(outcome: OutcomeConfig | None) -> str:
             f"line to `## Done when`, with its d-number: `- dN — {done_when_line(outcome)}`. "
             "Make the stages keep, in `state/`, the dated records each measure is counted "
             "from. The routine is CREATED with a `scripts/outcome.py` STUB derived from these "
-            "lines (D286), which counts every measure out of `state/outcome.json` and carries "
+            "lines, which counts every measure out of `state/outcome.json` and carries "
             "a TODO per measure: say in main that a run replaces that placeholder reading with "
             "real counting from those dated records — standard library only, reading only this "
             "routine's own records, printing ONE JSON object of those ids and their numbers on "

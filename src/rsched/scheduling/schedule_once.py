@@ -100,26 +100,32 @@ def pending_requests(routines_home: Path, slug: str) -> list[Path]:
     return spool.pending(routines_home, _FAMILY, slug, _PREFIX)
 
 
+def request_id(path: Path) -> str:
+    """The one-shot's handle, from its file's name — readable even where the file is not."""
+    return path.stem.removeprefix(f"{_PREFIX}-")
+
+
 def read_request(path: Path) -> dict:
     """One request record, {} when the file is gone or is not a JSON object."""
     record = read_json(path)
     return record if isinstance(record, dict) else {}
 
 
-def cancel(routines_home: Path, slug: str, req_id: str | None = None) -> int:
-    """Delete one armed request by id, or every one on the slug when `req_id` is None.
-    Idempotent; returns how many were removed.
+def cancel(routines_home: Path, slug: str, req_id: str | None = None) -> list[str]:
+    """Delete one armed request by id, or every one on the slug when `req_id` is None, and
+    return the ids removed: each is an ending the caller owes the hook stream
+    (`scheduleproj.record_event`). Idempotent — one that is not armed is not in the answer.
     """
-    if req_id is not None:
-        path = request_path(routines_home, slug, req_id)
-        if path.exists():
-            path.unlink()
-            return 1
-        return 0
-    paths = pending_requests(routines_home, slug)
-    for path in paths:
-        path.unlink(missing_ok=True)
-    return len(paths)
+    ids = [req_id] if req_id is not None else [
+        request_id(path) for path in pending_requests(routines_home, slug)]
+    removed = []
+    for one in ids:
+        try:
+            request_path(routines_home, slug, one).unlink()
+        except FileNotFoundError:   # never armed, or fired meanwhile
+            continue
+        removed.append(one)
+    return removed
 
 
 def slugs_with_requests(routines_home: Path) -> list[str]:

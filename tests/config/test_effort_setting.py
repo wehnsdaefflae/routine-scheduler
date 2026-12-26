@@ -89,6 +89,7 @@ def test_an_effort_the_loader_cannot_use_is_named_and_dropped(make_routine):
     assert cfg is not None and cfg.efforts == {"tool_call": "medium"}
     assert sum("efforts." in p for p in problems) == 2
     assert any("efforts.main" in p and "low, medium, high, xhigh, max" in p for p in problems)
+    assert any("efforts.main" in p and "'ultra'" in p for p in problems), problems
 
 
 def test_an_uncensored_effort_with_no_uncensored_model_is_reported_as_a_lost_role(make_routine):

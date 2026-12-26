@@ -168,7 +168,7 @@ job is OPEN your working directory IS its workspace: relative paths, scripts, sh
 calls and memory_read / memory_write resolve there, and its recipe (main.md + stages/ in the \
 workspace) is authoritative for its work. \
 Create a job when standing work comes up that is not one yet; \
-never let one job's work hide inside another's checkpoint. (These were `task` before 0.416.0.)"""),
+never let one job's work hide inside another's checkpoint."""),
     (("goal",), """- goal: the GOALS of this run — what a PERSON asked of it, each ONE checkable \
 end state (b1, b2, …). You are their scribe, never their author: the engine refuses words it \
 cannot find in what they wrote, and a goal is dropped on their later words that withdraw it — \

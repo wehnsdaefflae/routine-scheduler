@@ -84,7 +84,7 @@ def resume_all(runner: Runner, orphans: Sequence[RestartOrphan]) -> int:
         except Exception:
             log.exception("restart orphan resume of %s failed", run.run_id)
     if woken:
-        log.warning("F746: %d of %d restart-killed runs re-opened at boot", woken, len(orphans))
+        log.warning("%d of %d restart-killed runs re-opened at boot", woken, len(orphans))
     return woken
 
 
@@ -117,7 +117,7 @@ def resume_after_restart(runner: Runner, cfg: RoutineConfig, run: RunInfo,
     async def _wake() -> None:
         rid = await runner.resume(cfg, run.ts, reason="restart-resume")
         if rid:
-            log.warning("restart orphan resumed (F746): %s re-opened as %s", run.run_id, rid)
+            log.warning("restart orphan resumed: %s re-opened as %s", run.run_id, rid)
         else:
             log.warning("restart orphan %s could not be resumed (active/draining/gone) — the "
                         "recovery note stays durable in its inbox", run.run_id)

@@ -14,7 +14,7 @@ from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints import routine_env
 from rsched.endpoints.base import Completion
 from rsched.engine.actions.exec_env import _decision_env, _llm_env, extra_secrets
-from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.children.manager import ChildRuns
 from rsched.engine.models.listmodels import do_list_models
 from rsched.execution import childenv
 from rsched.secrets import store as secrets
@@ -110,7 +110,7 @@ def test_a_child_run_cannot_take_an_endpoint_spec():
     endpoint spec is a name it cannot find at its first turn — refused with the catalog."""
     ctx = SimpleNamespace(registry=_Registry(), routine=SimpleNamespace(models={}, efforts={}),
                           server=_server())
-    mgr = SubrunManager(SimpleNamespace(ctx=ctx))
+    mgr = ChildRuns(SimpleNamespace(ctx=ctx))
     reason = mgr._model_reason({"model": "omen/qwen3-vl-8b-instruct"})
     assert reason and "catalog model name" in reason and "opus" in reason
 

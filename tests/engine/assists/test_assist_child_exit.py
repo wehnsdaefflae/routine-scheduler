@@ -71,7 +71,7 @@ def test_child_exit_is_a_live_point_that_names_its_seam():
     """A point names the engine seam that fires it, the one place to look."""
     point = points.POINTS["child-exit"]
     assert point.fires == ("rule",)
-    assert "announce_finished_subruns" in point.site
+    assert "announce_finished_children" in point.site
 
 
 def test_child_exit_cannot_hold_and_carries_both_free_payloads():

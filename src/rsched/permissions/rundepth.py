@@ -146,7 +146,7 @@ def read_gate(ctx: Any, resolved: Path) -> str | None:
         # only a scope without history gets here (a child run), so the wording must not
         # claim the ROUTINE lacks a permission
         return ("previous runs are not readable in this scope — a routine reads its own "
-                "last run by default, but sub-workflows run without run history; fold "
+                "last run by default, but child runs have no run history; fold "
                 "what the child needs into its brief instead")
     if g.run_history == "last":
         last = last_prior(runs, ctx.root_run_dir.name)

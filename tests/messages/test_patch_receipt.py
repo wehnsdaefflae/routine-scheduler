@@ -124,7 +124,7 @@ def test_a_patch_answered_mid_run_tells_the_live_run_too(make_routine):
                        "config_patch_applied": False, "config_patch_target": "uir"})
     loop = SimpleNamespace(ctx=ctx, messages=[], consumed_dir=d / "consumed",
                            resume=False, executed_actions=1, freight_named=set(),
-                           subruns=SimpleNamespace(subruns={}))
+                           children=SimpleNamespace(children={}))
 
     feeds.drain_injections(loop)
 

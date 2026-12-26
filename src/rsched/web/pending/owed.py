@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from rsched.config import ServerConfig
 from rsched.core.ids import now_iso
-from rsched.core.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, file_lock, read_json
 from rsched.engine.goals import obligations
 from rsched.messages import inbox
 from rsched.messages.reports import ledger
@@ -95,7 +95,12 @@ def decide_obligation(server: ServerConfig, rec: dict, choice: Choice | None) ->
 
 
 def _remember_kept(server: ServerConfig, obligation: dict) -> None:
+    """Under the file's lock: decisions arrive on worker threads, and two unlocked
+    read-modify-writes keep one of them.
+    """
     path = server.routines_home / owed_work.KEPT_FILE
-    stored = read_json(path)
-    kept = stored if isinstance(stored, dict) else {}
-    atomic_write_json(path, {**kept, owed_work.card_key(obligation): now_iso()[:10]})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(path.with_suffix(".lock")):
+        stored = read_json(path)
+        kept = stored if isinstance(stored, dict) else {}
+        atomic_write_json(path, {**kept, owed_work.card_key(obligation): now_iso()[:10]})

@@ -33,7 +33,7 @@ def test_a_chain_whose_every_member_shares_one_credential_is_named():
     assert "ONE failure domain" in line
     assert "Astra high" in line and "Opus high" in line     # the chain is named, not just counted
     assert "CLIPROXY_API_KEY" in line                       # and so is the thing that expires
-    assert "2026-09-14" in line                             # with the evidence a reader can check
+    assert "takes the whole chain out at once" in line      # with what it costs
 
 
 def test_a_chain_across_two_providers_is_clean():
@@ -85,7 +85,7 @@ def test_a_role_with_no_fallback_is_named_as_that_and_not_as_a_shared_domain():
     assert len(problems) == 1
     assert "no reachable fallback" in problems[0]
     assert "ONE failure domain" not in problems[0]
-    assert "R1492" in problems[0]
+    assert "a classifier refusal on it ends the run" in problems[0]
 
 
 def test_the_transitive_walk_is_what_resolve_chain_does():

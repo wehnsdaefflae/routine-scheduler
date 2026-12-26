@@ -44,7 +44,7 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     text += recall.at_observation(loop, action, obs)
     text += recall.at_memory(loop, action, obs)
     # The playground's experimental helper layer, only for a conversation that carries
-    # `playground: true`: "" for every production run, and it never raises.
+    # `playground: {on: true}`: "" for every production run, and it never raises.
     text += playground_runtime.at_observation(loop, action, obs, canon)
     # An `allow once` grant is spent by USE, not attempt — a HELD action never reached the
     # executor, and re-emitting it is the confirmation to proceed.

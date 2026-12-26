@@ -180,7 +180,7 @@ def retry_sigkilled(runner: Runner, run: ActiveRun, cfg: RoutineConfig, hwm: int
     async def _wake() -> None:
         rid = await runner.resume(cfg, run.run_ts, reason="sigkill-retry")
         if rid:
-            log.warning("sigkill auto-resume (D99): %s resumed as %s", run.run_id, rid)
+            log.warning("sigkill auto-resume: %s resumed as %s", run.run_id, rid)
         else:
             log.warning("sigkill auto-resume refused for %s (active/draining/gone) — "
                         "the recovery note stays durable in the inbox", run.run_id)

@@ -119,9 +119,7 @@ def _field_form(kind: str, rest: str) -> str | None:
 
 def _mode_tail(kind: str) -> str:
     """` mode=<form>` for a kind whose canonical line names its write form, else ""."""
-    if kind not in MODAL_KINDS:
-        return ""
-    return " mode=replace|edit|delete" + ("|install" if kind == "write_util" else "")
+    return f" mode={'|'.join(MODAL_KINDS[kind])}" if kind in MODAL_KINDS else ""
 
 
 def reach_problem(reach: object) -> str | None:

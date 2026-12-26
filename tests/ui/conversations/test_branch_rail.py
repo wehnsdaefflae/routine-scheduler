@@ -75,7 +75,7 @@ def test_a_handed_back_branch_says_so(family, ui_page):
     to open it to find that out."""
     inbox = family.conversations / "c-parent" / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
-    (inbox / "branch-c-branch-20261124-150000.json").write_text(
+    (inbox / "msg-branch-c-branch-20261124-150000.json").write_text(
         json.dumps({"text": "what it concluded", "via": "branch"}), encoding="utf-8")
     ui_page.goto(f"{family.url}/#/conversations/c-parent")
     row = ui_page.locator('.branch-row[data-branch="c-branch"]')

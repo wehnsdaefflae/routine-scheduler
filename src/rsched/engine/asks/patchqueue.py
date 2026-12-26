@@ -24,7 +24,7 @@ def _refusals(ctx, patch: dict, *, needs_answer: bool, config_target: str) -> li
                  f"which every routine draws from: `config_confirm` is a per-routine dial and "
                  f"does not speak for the fleet, so it stays the operator's decision.")]
     if ctx.depth > 0:
-        return [("a child run's ask is the routine's decision, not the child's: a sub-run "
+        return [("a child run's ask is the routine's decision, not the child's: a child "
                  "holds no capabilities of its own.")]
     if needs_answer:
         return [("this ask needs an ANSWER as well as a patch (it is blocking, offers options "

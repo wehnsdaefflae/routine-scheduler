@@ -33,7 +33,7 @@ def test_request_denial_ignores_non_requests(tmp_path):
 
 def test_request_denial_blocks_subruns(tmp_path):
     problems = request_denial(_loop(tmp_path, depth=1), _ask("util:discord"))
-    assert problems and "sub-workflows cannot request access" in problems[0]
+    assert problems and "child runs cannot request access" in problems[0]
 
 
 def test_request_denial_teaches_the_grammar_on_a_bad_id(tmp_path):

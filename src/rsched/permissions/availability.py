@@ -53,7 +53,7 @@ def request_denial(loop: Any, action: dict) -> list[str]:
     if action.get("kind") != "ask_user" or not action.get("request"):
         return []
     if loop.ctx.depth > 0:
-        return [("sub-workflows cannot request access — name the need in your finish "
+        return [("child runs cannot request access — name the need in your finish "
                  "summary so the top-level run can request it")]
     problems: list[str] = []
     for raw in request_ids(action):

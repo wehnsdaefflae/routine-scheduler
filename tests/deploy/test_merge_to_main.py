@@ -1148,6 +1148,117 @@ def test_a_push_ended_by_the_same_signal_as_the_tool_is_unknown_too(tmp_path, mo
     assert _git(repo, "rev-parse", "main") == _git(tmp_path / "origin.git", "rev-parse", "main")
 
 
+# ---- a merge that fails with no signal --------------------------------------------------------
+#
+# The same three answers, from the same code: put back, LANDED, UNKNOWN.
+
+#: A push that arrived although git reports a failure, the tracking ref left where it was.
+PUSH_LOOKS_FAILED = """if [ "$verb" = push ]; then
+    "$REAL" "$@"; touch "$SEEN.pushed"
+    "$REAL" -C "$2" update-ref refs/remotes/origin/main main~2; exit 128; fi
+"""
+#: From the push on, origin cannot be asked.
+THEN_ORIGIN_IS_GONE = '[ "$verb" = fetch ] && [ -e "$SEEN.pushed" ] && exit 1'
+
+
+def test_a_failed_push_that_origin_cannot_answer_for_is_unknown(tmp_path, monkeypatch):
+    """The connection that dropped the push drops the question too. Putting main back would
+    report that nothing landed over a release origin holds."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _standin_git(tmp_path, PUSH_LOOKS_FAILED + THEN_ORIGIN_IS_GONE)
+    said = _ended(tmp_path, repo, tree)
+    assert "UNKNOWN" in said and "Read origin's main" in said
+    assert "back at" not in said and "nothing landed" not in said
+    held = _git(tmp_path / "origin.git", "rev-parse", "main")
+    assert _git(repo, "rev-parse", "main") == held == _git(repo, "rev-parse", "audit/cand")
+
+
+def _push_out_of_time(monkeypatch, seconds: float) -> None:
+    """Give the push alone a clock of `seconds`."""
+    real = merge_to_main._run_git
+
+    def timed(repo: Path, args: tuple[str, ...], timeout: float | None = None):
+        return real(repo, args, seconds if args[0] == "push" else timeout)
+
+    monkeypatch.setattr(merge_to_main, "_run_git", timed)
+
+
+def test_a_push_out_of_time_is_put_back_once_origin_says_it_holds_nothing(tmp_path, monkeypatch):
+    """Origin's answer decides, and the caller is told what it cannot rule out: what origin had
+    already received can still finish there."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    before = _where(repo, tree)
+    _script(tmp_path / "origin.git/hooks/pre-receive", "sleep 20")
+    _push_out_of_time(monkeypatch, 1)
+    with pytest.raises(merge_to_main.MergeRefused) as refused:
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    said = str(refused.value)
+    assert "did not finish in" in said and "nothing landed" in said
+    assert "read origin's main before merging again" in said
+    assert _where(repo, tree) == before
+    _lands_now(tmp_path, repo, tree)
+
+
+def test_a_push_out_of_time_with_origin_gone_is_unknown(tmp_path, monkeypatch):
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _script(tmp_path / "origin.git/hooks/pre-receive", f'mv "{tmp_path / "origin.git"}" '
+                                                       f'"{tmp_path / "gone.git"}"; sleep 20')
+    _push_out_of_time(monkeypatch, 1)
+    with pytest.raises(merge_to_main.MergeRefused, match="UNKNOWN") as refused:
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert "nothing landed" not in str(refused.value)
+    assert _git(repo, "rev-parse", "main") == _git(repo, "rev-parse", "audit/cand")
+
+
+def test_a_version_file_that_cannot_be_written_puts_the_candidate_back(tmp_path, monkeypatch):
+    """The disk fills between the two files: the candidate is rebased, half numbered, and
+    nothing is committed. That is undone like every other failure on the way."""
+    repo, tree = _candidate_to_rebase(tmp_path, monkeypatch)
+    before = _where(repo, tree)
+    real = Path.write_text
+
+    def full(self: Path, *args, **kwargs):
+        if self == tree / merge_to_main.VERSION_FILE:
+            raise OSError(28, "No space left on device")
+        return real(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", full)
+        with pytest.raises(merge_to_main.MergeRefused, match=r"No space left.*nothing landed"):
+            merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _where(repo, tree) == before
+    _lands_now(tmp_path, repo, tree)
+
+
+def test_a_push_that_cannot_be_read_back_still_says_the_release_landed(tmp_path, monkeypatch):
+    """Git took the push, so origin holds the release; only the check after it failed."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _standin_git(tmp_path, '[ "$verb" = push ] && touch "$SEEN.pushed"\n' + THEN_ORIGIN_IS_GONE)
+    said = _ended(tmp_path, repo, tree)
+    held = _git(tmp_path / "origin.git", "rev-parse", "main")
+    assert "the release LANDED" in said and held[:12] in said and "back at" not in said
+    assert _git(repo, "rev-parse", "main") == held == _git(repo, "rev-parse", "audit/cand")
+
+
+def test_a_push_on_top_of_the_release_does_not_unland_it(tmp_path, monkeypatch):
+    """Another push may follow before origin is read back: its main is then past the release and
+    still holds it."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    origin = tmp_path / "origin.git"
+    who = "-c user.name=other -c user.email=other@example.invalid"
+    _script(origin / "hooks/post-receive", 'read -r _ new ref\n'
+            f'next=$(git {who} commit-tree "$new^{{tree}}" -p "$new" -m "pushed on top")\n'
+            'git update-ref "$ref" "$next"')
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert out["commit"] == _git(repo, "rev-parse", "main")
+    assert out["origin"] == _git(origin, "rev-parse", "main") != out["commit"]
+
+
 def test_a_second_signal_does_not_cut_the_put_back_short(tmp_path, monkeypatch):
     """Every git call of the put-back is met by another signal and still runs to its end."""
     repo, tree = _landable(tmp_path, monkeypatch)

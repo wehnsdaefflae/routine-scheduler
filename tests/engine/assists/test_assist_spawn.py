@@ -97,7 +97,7 @@ def test_spawn_is_a_live_point_that_names_its_seam():
     """A point names the engine seam that fires it, the one place to look."""
     point = points.POINTS["spawn"]
     assert point.fires == ("rule",)
-    assert "announce_started_subruns" in point.site
+    assert "announce_started_children" in point.site
 
 
 def test_spawn_cannot_hold_and_carries_both_free_payloads():
@@ -152,7 +152,7 @@ def test_a_self_contained_brief_fires_nothing(tmp_path):
 
 class _Manager:
     def __init__(self, subs: dict) -> None:
-        self.subruns = subs
+        self.children = subs
 
 
 def _sub(n: int, brief: str):
@@ -167,11 +167,11 @@ def test_the_point_fires_once_per_child_however_many_boundaries_pass(tmp_path, m
     fires: list[dict] = []
     monkeypatch.setattr(feeds.assist, "at_spawn", lambda _loop, row: fires.append(row))
     loop = _loop(tmp_path, [_assist()])
-    loop.subruns = _Manager({1: _sub(1, "fix the test")})
+    loop.children = _Manager({1: _sub(1, "fix the test")})
     for _ in range(3):
-        feeds.announce_started_subruns(loop)
+        feeds.announce_started_children(loop)
     assert len(fires) == 1, f"the spawn point fired {len(fires)} times for one child"
-    assert loop.subruns.subruns[1].announced_start is True
+    assert loop.children.children[1].announced_start is True
 
 
 def test_every_child_of_a_batch_reaches_the_point_exactly_once(tmp_path, monkeypatch):
@@ -181,9 +181,9 @@ def test_every_child_of_a_batch_reaches_the_point_exactly_once(tmp_path, monkeyp
     fires: list[dict] = []
     monkeypatch.setattr(feeds.assist, "at_spawn", lambda _loop, row: fires.append(row))
     loop = _loop(tmp_path, [_assist()])
-    loop.subruns = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
-    feeds.announce_started_subruns(loop)
-    feeds.announce_started_subruns(loop)
+    loop.children = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
+    feeds.announce_started_children(loop)
+    feeds.announce_started_children(loop)
     assert [row["n"] for row in fires] == [1, 2, 3]
     assert all(row["brief"] == "fix the test" for row in fires)
 
@@ -194,11 +194,11 @@ def test_the_fire_site_appends_nothing_of_its_own(tmp_path):
     no rule at this moment the boundary is silent.
     """
     loop = _loop(tmp_path, [])
-    loop.subruns = _Manager({1: _sub(1, "fix the test")})
-    feeds.announce_started_subruns(loop)
+    loop.children = _Manager({1: _sub(1, "fix the test")})
+    feeds.announce_started_children(loop)
     assert loop.messages == []
     assert loop.ctx.transcript.events == []
-    assert loop.subruns.subruns[1].announced_start is True
+    assert loop.children.children[1].announced_start is True
 
 
 def test_the_once_per_run_guard_covers_a_whole_batch(tmp_path):
@@ -206,7 +206,7 @@ def test_the_once_per_run_guard_covers_a_whole_batch(tmp_path):
     the once-per-run assist budget covers this moment like every other.
     """
     loop = _loop(tmp_path, [_assist()])
-    loop.subruns = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
-    feeds.announce_started_subruns(loop)
+    loop.children = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
+    feeds.announce_started_children(loop)
     notes = [p for k, p in loop.ctx.transcript.events if k == "user_injection"]
     assert len(notes) == 1, f"one line per child instead of one per run: {len(notes)}"

@@ -3,7 +3,7 @@
 One builder for every in-engine mode (`child.py`): they differ only in how the parent schedules
 them and how the budget is sliced. While it runs a child is a real routine under
 `runs/<ts>/sub/<n>/`, so its reads resolve under its own dir and it can itself decompose.
-Starting, watching and collecting it is `subruns.py`'s.
+Starting, watching and collecting it is `manager.py`'s.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def inheritable_resources(granted_now: set[str], granted_once: set[str]) -> set[
 
 
 @dataclass
-class Subrun:
+class ChildRun:
     """One in-engine child run: its context and loop, and what its parent still owes it — an
     exit announced once, a hand-back and usage collected once. `mode` says only how the parent
     SCHEDULES it.
@@ -156,7 +156,7 @@ def materialize_to_disk(server, slug: str, sub_dir: Path, prompt: str, *,
 
 def _model_ref(parent_ctx: RunContext, selector: str):
     """The catalog model a child runs on: a ROLE of the parent's routine, or a catalog name.
-    The caller has already refused a selector nothing can serve (`subruns._model_reason`).
+    The caller has already refused a selector nothing can serve (`manager._model_reason`).
     """
     models, efforts = parent_ctx.routine.models, parent_ctx.routine.efforts
     registry = parent_ctx.registry
@@ -174,7 +174,7 @@ def _model_ref(parent_ctx: RunContext, selector: str):
 
 def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mode: str,
                 alloc_overrides: dict | None = None,
-                emit: Callable[[str, dict], object]) -> Subrun:
+                emit: Callable[[str, dict], object]) -> ChildRun:
     """Materialize and wire ONE child, not started, into the directory `claim_child` made for
     number `n`. `alloc_overrides` pins part of its budget (an explicit `turns`); otherwise it
     gets half the parent's remainder. `emit` records `child_start` on the PARENT's transcript.
@@ -220,7 +220,7 @@ def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mod
     # The workflow's `tools:` allowlist binds the child exactly as it binds a top-level run.
     child_loop = EngineLoop(child_ctx, body, action["prompt"], abort_event=abort_event,
                             allowed_tools=tools)
-    sub = Subrun(n=n, label=label, workflow=recipe_slug, mode=mode, note=note,
+    sub = ChildRun(n=n, label=label, workflow=recipe_slug, mode=mode, note=note,
                  ctx=child_ctx, loop=child_loop, abort_event=abort_event,
                  started_mono=time.monotonic(), parent_dir=parent_ctx.routine.dir)
     # `mode` and the allocated budget are payload EXTENSIONS of child_start, never a new

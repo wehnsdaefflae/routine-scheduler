@@ -85,6 +85,24 @@ def test_a_commit_on_a_candidate_branch_is_never_a_bypass(tmp_path):
     assert WARNING not in proc.stderr, proc.stderr
 
 
+def test_the_merges_own_commit_is_not_pushed_from_the_candidate_branch(tmp_path):
+    """The merge may still take that commit back, and origin's copy of the branch would keep it.
+    Every other commit on the branch is pushed, and main's tip is pushed by the merge itself."""
+    repo = _hooked_repo(tmp_path)
+    _git(tmp_path, "init", "--quiet", "--bare", "-b", "main", "origin.git")
+    _git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    _git(repo, "checkout", "--quiet", "-b", "audit/cand")
+    _commit(repo, "one item of a release", "two\n")
+    pushed = _git(repo, "rev-parse", "HEAD")
+    assert _git(tmp_path / "origin.git", "rev-parse", "audit/cand") == pushed
+
+    proc = _commit(repo, "The merge assigns this candidate 0.2.0\n\nMerge-gate-stamp: 111\n",
+                   "three\n")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert _git(repo, "rev-parse", "HEAD") != pushed
+    assert _git(tmp_path / "origin.git", "rev-parse", "audit/cand") == pushed
+
+
 def test_the_warning_goes_to_stderr_and_leaves_stdout_clean(tmp_path):
     """A hook's stdout rides whatever ran the commit — a script parsing it, a session's log. The
     diagnostic belongs on stderr, where the push failure already goes."""

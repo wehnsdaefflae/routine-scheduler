@@ -1,88 +1,58 @@
 # Output compression
 
-Large command output is re-encoded LOSSLESSLY before the model reads it (`engine/observations/lossless.py`,
-applied at the one seam `engine/observations/capture.command_output`). Every encoding is a
-transform plus its exact inverse; a candidate is kept only when the inverse gives back the
-captured output — byte for byte for text, value for value for JSON — and the result is smaller:
+Large command output is re-encoded without loss before the model reads it. The encodings remove repetition: a path
+written on every line, a column name in every row. Compression is engine behaviour and not a setting, because an
+encoding that loses anything or saves nothing is never shown.
 
-- `grep` — `path:line:text` search hits, each path written ONCE as a heading over its hits;
-- `paths` — one-path-per-line listings, each folder written once over the names inside it;
-- `json` — minified with the standard library, every array of same-keyed flat objects written
-  as one `{"$table": {"cols": […], "rows": […]}}` (column names once, not once per row).
+## The encodings
 
-It is plain engine behaviour, not a setting. There is nothing to decide per routine — an
-encoding that loses anything or saves nothing is never shown — and the per-routine switch it
-once had was changed by no routine ever. What it buys is small and real: 508 applications
-saving ~82k tokens across the fleet in its last twelve days as a setting (2026-09-17 → 09-29).
-No proxy, provider reconfiguration or second agent loop is involved — and no package: stdlib only.
+Each encoding in `engine/observations/lossless.py` is a transform with its exact inverse. Its result is used only
+when the inverse gives the captured output back: byte for byte for text, value for value for JSON.
 
-Only successful util/script/shell calls with stdout of at least 2,000 characters are candidates.
-JSON is still accepted only after independent equivalence validation — minification is faithful by
-construction, so the check is an assertion rather than a safety net, and it costs a parse. Validation
-preserves every array element, object member, value and numeric spelling (including integer/decimal
-distinctions and signed zero). Whitespace, object key ordering and equivalent string escaping may
-change. Duplicate object keys, NaN/Infinity, non-JSON representations and changed numeric spellings
-are conservatively rejected, retaining the existing capped output and recovery pointer. Logs,
-ordinary prose, source-file reads, user messages, permissions, stderr and failed commands are not
-compressed: they keep the capped head and the spill pointer that already carries the rest.
-Existing stdout/stderr capture limits still apply: an original means the full *captured* output, not
-unlimited output.
+| encoding | input | what the model reads |
+|---|---|---|
+| `json` | a JSON object or array | the same, minified |
+| `json-table` | JSON with arrays of at least four flat objects with the same keys | each such array as `{"$table": {"cols": […], "rows": […]}}` |
+| `grep` | `path:line:text` search hits | each path once, as a heading over its hits |
+| `paths` | one path per line | each folder once, as a heading over its names |
 
-The complete compressed preview, its label and recovery pointer must be smaller than the existing
-capped preview and its pointer. Otherwise the current representation wins. The compressed preview
-must fit the observation cap without further truncation. This measures preview character counts
-and estimates tokens as characters / 4; it does not measure billing or guarantee savings on a
-particular model.
-Measurements and fallback reasons appear in command output details and the observation's
-`compression` transcript field. Compression is engine behaviour, not a setting, so these are
-for judging whether it pays: compare total usage, cache hits, correctness, recovery reads and
-elapsed run time.
+A label above the text tells the model how to read it. JSON is compared strictly: numbers keep their spelling, and
+duplicate keys and non-standard numbers fail the check. Only whitespace, and the spelling of escaped characters,
+may differ. Everything is standard library, so it adds no dependency and no service to the path.
 
-Applied compression first saves the original at `runs/<run>/outputs/` (under the child's run
-folder for children). Those files share the run's retention, independent of the five-run spill
-cache; ordinary `read_file` paging retrieves them without recompression. They are engine-owned,
-just like the transcript. Failed saves, compressor exceptions, invalid results and larger results
-retain existing output. The transcript stores the actual preview and pointer, so replay re-reads
-them rather than compressing anything, and the already-sent conversation prefix remains untouched.
+## When it applies
 
-**Why logs are not excerpted.** An excerpting compressor for them (the native `LogCompressor`
-of headroom-ai) cost 28 packages in the engine image — litellm, openai, boto3, botocore,
-huggingface-hub, tokenizers, tiktoken, opentelemetry — and a private-module import, on a box
-that has already OOM-killed PID 1. Measured over five days of fleet traffic it saved 30,923
-tokens against 111 M input tokens (0.03%), from ten applications against 576 results that
-changed nothing. The capped head plus the spill pointer is the same outcome for a fraction of
-the weight.
+`command_output` in `engine/observations/capture.py` is the one place it happens. All of these must hold:
 
-**Why JSON was never compressed by that package.** Its `SmartCrusher` truncates arrays to
-`max_items_after_crush` (15) and emits no CCR marker, and its `lossless_only` flag is inert —
-output is byte-identical with the flag on and off
-([headroomlabs-ai/headroom#3625](https://github.com/headroomlabs-ai/headroom/issues/3625)). Measured
-over one week of fleet traffic: 260 of its results were refused by the validation above, and every
-one of the 121 whose original was still recoverable was real data loss (dropped array elements,
-dropped object keys, a list replaced by a string). On the same payloads, stdlib minification was
-faithful 335 times out of 335 and saved roughly five times the tokens the crusher's accepted results
-saved, at ~0.5 ms per payload against ~250 ms. What its successful compressions had been doing was
-removing whitespace — which is what minification does, provably.
+- The call is a util, script or `shell` command that succeeded.
+- Its stdout is at least 2,000 characters and was captured whole.
+- One of the encodings fits. Logs and prose fit none, and stay as they are.
+- The encoded text fits the observation cap of 8,000 characters without a cut.
+- Label, text and pointer together are smaller than the capped preview and pointer they replace.
+
+Otherwise the ordinary capped preview stands, with its pointer to the full output. stderr, failed commands, files
+read with `read_file` and a person's messages are never compressed.
+
+The original is saved first, under `runs/<run>/outputs/`. It lives as long as the run, and `read_file` pages through
+it like any file. The transcript keeps the preview the model read, so a replay compresses nothing and the prompt
+that was already sent never changes.
+
+A failure of any kind leaves the ordinary preview in place. It never fails the call.
 
 ## Where the numbers surface
 
-Two surfaces, for two different questions.
+**For one command**, the observation's `compression` field holds the `status`, the `reason`, the sizes, the
+estimated saving and the time. The console prints them as a line under the output, for the operator only.
 
-**What happened to ONE command's output**: the transcript and the conversation chat print an
-operator-only line under that output — outcome, preview characters before and after, the
-estimated saving, elapsed time, and the reason behind a fallback. The model never sees it.
+| `status` | meaning |
+|---|---|
+| `applied` | the encoded text replaced the preview |
+| `unchanged` | an encoding fitted, and the result was no smaller or did not fit whole |
+| `skipped` | the command failed, the output was small, or no encoding fits it |
+| `fallback` | the encoding failed its own check or raised; the original preview was kept |
 
-**What the feature buys ONE ROUTINE over time**: the Stats tab's *Output compression by routine*
-table (`/api/stats` → `compression`, built by `rsched/readmodels/costs/compression.py`). Each run
-tallies its own outcomes (`RunContext.compression_stats`, ticked at the single compression seam)
-into its durable workflow-usage record, so the roll-up outlives run retention exactly as per-util
-stats and monthly spend do. The columns are `candidates` (successful command outputs the engine let
-through at all), `attempts` (the compressor ran), `applied` with its hit rate, the estimated
-tokens saved, `rejected`, `no gain`, and the wall clock spent inside the compressor.
+**For a routine over time**, the *Output compression by routine* table on Stats adds up the same outcomes from the
+usage stream ([run analytics](run-analytics.md#output-compression-stats-tab--output-compression-by-routine)).
+`fallback` is shown there as *rejected*. It should stay near zero: each one costs time and buys nothing.
 
-Read `rejected` as a canary. A refused result costs the run exactly what an accepted one costs and
-delivers nothing; with JSON minified deterministically the count should now sit at zero, so a
-routine accumulating rejections means a compressor is producing something the validation does not
-accept — the table marks a row whose rejections outrun its applications. Runs that
-finished before the tally existed carry no counters and are outside the window rather than
-counted as zeros — the table names the date its window starts.
+The saving is the difference in characters divided by four. It is an estimate, not a bill.

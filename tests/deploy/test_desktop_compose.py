@@ -108,3 +108,14 @@ def test_every_file_the_dockerfiles_copy_is_admitted_to_the_build_context():
             missing += [f"{dockerfile.name}: {source}" for source in words[:-1]
                         if not _dockerignore_admits(source.rstrip("/"))]
     assert not missing, f".dockerignore keeps these COPY sources out: {missing}"
+
+
+def test_every_size_the_env_file_sets_reaches_the_broker_with_its_own_default():
+    """The `.env` table in the guide is a promise: a variable compose does not pass is ignored
+    in silence, and a default that differs from the broker's changes a desktop on its own."""
+    env = _services()["desktop"]["environment"]
+    broker = (REPO / "deploy" / "desktop-broker" / "vms.py").read_text(encoding="utf-8")
+    defaults = dict(re.findall(r'num\("(DESKTOP_\w+)", (\d+)\)', broker))
+    for name in ("MAX_VMS", "CPUS", "MEM_MB", "IDLE_MIN", "HOME_GB"):
+        key = f"DESKTOP_{name}"
+        assert env.get(key) == f"${{RSCHED_{key}:-{defaults[key]}}}"

@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.792.0] — 2026-12-26
+
+### Fixed
+
+- **A conversation branch's hand-back is recognised**, so the rail shows "handed back"; the
+  reader looked for a file name the writer never used.
+- **A message to a running routine says when it will really be read**: a report, self-audit
+  feedback and a routine-page message answer "next run", where they promised mid-run delivery
+  no live run gives.
+- **A cancelled or dropped one-shot leaves the pending list**; a request dropped for a disabled
+  or missing routine is recorded as skipped.
+- **A job with quiet days and no gate check rests** inside its limit, as its message always said.
+- **`uncensored: false` counts as a choice**, and a util's cache reads are counted in its spend.
+- **A merge to `main` that fails without a signal says what it left**: `LANDED`, `UNKNOWN` or
+  put back, as the signalled path does; a second push arriving after the release no longer reads
+  as "did not land"; the commit hook no longer pushes the candidate while the merge numbers it.
+- **The reminder gate names the write forms each kind has**: `memory_write` gains `create`,
+  `write_util` loses a `delete` it never had.
+- A bad effort value is named in its problem line; `RSCHED_DESKTOP_HOME_GB` reaches the desktop
+  broker; Playground has its place in Help.
+
+### Changed
+
+- **What a run reads names what exists now**: "child run" where refusals, kill and close-out
+  lines said "sub-workflow", `child` where a denial recommended kinds that are gone, and no
+  finding id, date or history sentence. The meaning of each line is unchanged and the prompt
+  budget is the same.
+- **CLI help, problem lines and postdeploy notes carry no finding ids, dates or incident
+  stories.** Two shrink-only tests hold both surfaces.
+- **The documentation is swept against the code** — 38 documents under `docs/` and the README,
+  which are also the console's Help. Each reads as a reference of what the code does today;
+  dated incident narration is gone, and about fifty statements that were no longer true are
+  corrected (ports that need a bearer token, per-trigger cooldowns, what a one-shot does after a
+  restart, which grants "allow once" spends, six wrong-turn reasons, thirteen assist predicates).
+  - `docs/sandboxing.md` now states that a run whose write root is at or above its own directory,
+    and a child run, can write sealed files from a subprocess; detection names the write.
+- The child-run manager is `engine/children/manager.py` (`ChildRuns`); the API key `subruns` stays.
+
 ## [0.791.0] — 2026-12-25
 
 ### Fixed

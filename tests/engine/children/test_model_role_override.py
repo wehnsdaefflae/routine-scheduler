@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion
 from rsched.engine.actions.validate import validate_action
-from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.children.manager import ChildRuns
 
 
 class _Ep:
@@ -98,15 +98,15 @@ def _child_ctx(registry):
 
 
 def test_subtask_uncensored_unconfigured_rejected_before_build():
-    mgr = SubrunManager(SimpleNamespace(ctx=_child_ctx(_Registry(unc=False))))
-    obs = mgr.subtask({"kind": "child", "mode": "sequential", "prompt": "p", "model": "uncensored"})
+    mgr = ChildRuns(SimpleNamespace(ctx=_child_ctx(_Registry(unc=False))))
+    obs = mgr.start_sequential({"kind": "child", "mode": "sequential", "prompt": "p", "model": "uncensored"})
     assert obs["rejected"] and "uncensored" in obs["reason"]
 
 
 def test_child_unknown_model_rejected_before_build_naming_catalog():
     # BOTH schedulers pre-validate: the rejection teaches the catalog, nothing is built
-    for verb in ("subtask", "spawn"):
-        mgr = SubrunManager(SimpleNamespace(ctx=_child_ctx(_Registry())))
+    for verb in ("start_sequential", "start_parallel"):
+        mgr = ChildRuns(SimpleNamespace(ctx=_child_ctx(_Registry())))
         obs = getattr(mgr, verb)({"kind": verb, "prompt": "p", "model": "nope-9"})
         assert obs["rejected"] and "nope-9" in obs["reason"] and "glm-5" in obs["reason"]
 
@@ -114,7 +114,7 @@ def test_child_unknown_model_rejected_before_build_naming_catalog():
 def test_child_catalog_name_passes_prevalidation():
     # a real catalog name clears _model_reason (build itself is exercised in
     # test_childrun_roots against the seeded library)
-    mgr = SubrunManager(SimpleNamespace(ctx=_child_ctx(_Registry())))
+    mgr = ChildRuns(SimpleNamespace(ctx=_child_ctx(_Registry())))
     assert mgr._model_reason({"model": "glm-5"}) is None
     assert mgr._model_reason({"model": "main"}) is None
     assert mgr._model_reason({}) is None

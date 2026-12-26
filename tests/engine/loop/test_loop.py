@@ -1244,7 +1244,7 @@ def test_wait_returns_at_once_when_nothing_left_to_wait_for(make_routine, script
 
 
 def test_kill_child(make_routine, scripted, monkeypatch):
-    from rsched.engine.children import subruns
+    from rsched.engine.children import manager
 
     # The kill and the parent's exit each JOIN the child (KILL_JOIN_S). A child asleep on a
     # 30 s clock therefore cost this one test two full joins — 24 s of the fast gate, its
@@ -1252,7 +1252,7 @@ def test_kill_child(make_routine, scripted, monkeypatch):
     # transcript into a tmp dir the fixture had already removed. An EVENT the parent releases
     # is the same ordering without a clock: the child blocks until the parent is finished, so
     # the kill always lands mid-run, and the join is then a handshake rather than a timeout.
-    monkeypatch.setattr(subruns, "KILL_JOIN_S", 2.0)   # read at call time
+    monkeypatch.setattr(manager, "KILL_JOIN_S", 2.0)   # read at call time
     released = threading.Event()
 
     def sleepy():
@@ -2706,16 +2706,16 @@ def test_parallel_cap_guard_counts_only_running_children():
     guard returns the documented reason; a finished child frees its slot."""
     from types import SimpleNamespace
 
-    from rsched.engine.children.subruns import MAX_PARALLEL, SubrunManager
+    from rsched.engine.children.manager import MAX_PARALLEL, ChildRuns
 
     parent = SimpleNamespace(ctx=SimpleNamespace(
         sub_counter=[MAX_PARALLEL], depth=0,
         budgets=SimpleNamespace(max_child_runs=10, max_child_depth=2)))
-    mgr = SubrunManager(parent)
-    mgr.subruns = {i: SimpleNamespace(status="running") for i in range(1, MAX_PARALLEL + 1)}
+    mgr = ChildRuns(parent)
+    mgr.children = {i: SimpleNamespace(status="running") for i in range(1, MAX_PARALLEL + 1)}
     reason = mgr._cap_reason(noun="child-task")
     assert reason and f"parallel cap {MAX_PARALLEL}" in reason and "wait for or kill" in reason
-    mgr.subruns[1].status = "ok"                      # an exited child frees its slot
+    mgr.children[1].status = "ok"                      # an exited child frees its slot
     assert mgr._cap_reason(noun="child-task") is None
 
 
@@ -2726,7 +2726,7 @@ def test_fifth_concurrent_spawn_rejected_at_the_parallel_cap(make_routine, scrip
     parent releases only after the rejection."""
     import threading
 
-    from rsched.engine.children.subruns import MAX_PARALLEL
+    from rsched.engine.children.manager import MAX_PARALLEL
 
     release = threading.Event()
 
@@ -3037,53 +3037,53 @@ def test_a_missing_child_refusal_names_the_action_that_lists_them(tmp_path):
     import threading
     from types import SimpleNamespace
 
-    from rsched.engine.children.subruns import SubrunManager
+    from rsched.engine.children.manager import ChildRuns
 
     sub = SimpleNamespace(n=1, label="t", status="", mode="parallel", summary="",
                           done=threading.Event(), announced=False, collected_paths=(),
                           ctx=SimpleNamespace(turn=1))
-    stub = SimpleNamespace(subruns={1: sub}, exit_event=threading.Event(),
+    stub = SimpleNamespace(children={1: sub}, exit_event=threading.Event(),
                            parent=SimpleNamespace(ctx=SimpleNamespace(depth=1, run_dir=tmp_path),
                                                   background=SimpleNamespace(pending=[])))
-    err = SubrunManager.kill(stub, 3)["error"]
-    assert "no sub-workflow 3" in err and "`children` action lists" in err
-    err = SubrunManager.wait(stub, {"n": 3, "timeout_s": 0}, poll_s=0.01,
+    err = ChildRuns.kill(stub, 3)["error"]
+    assert "no child run 3" in err and "`children` action lists" in err
+    err = ChildRuns.wait(stub, {"n": 3, "timeout_s": 0}, poll_s=0.01,
                              aborted=threading.Event())["error"]
-    assert "no sub-workflow 3" in err and "`children` action lists" in err
+    assert "no child run 3" in err and "`children` action lists" in err
 
 
 def test_wait_timeout_reports_timed_out():
-    """The wait timeout branch, at the SubrunManager level (the loop harness serializes
+    """The wait timeout branch, at the ChildRuns level (the loop harness serializes
     completions on the ScriptedEndpoint lock, so a still-running child cannot be observed
     through it): a running child -> timed_out=True + still_running; once the child exits,
     the same wait collects it with timed_out=False."""
     import threading
     from types import SimpleNamespace
 
-    from rsched.engine.children.subruns import SubrunManager
+    from rsched.engine.children.manager import ChildRuns
 
     sub = SimpleNamespace(n=1, label="t", status="", mode="parallel", summary="",
                           done=threading.Event(), announced=False,
-                          collected_paths=(),          # F338: a real Subrun always has it
+                          collected_paths=(),          # F338: a real ChildRun always has it
                           ctx=SimpleNamespace(turn=1))
 
-    stub = SimpleNamespace(subruns={1: sub}, exit_event=threading.Event(),
+    stub = SimpleNamespace(children={1: sub}, exit_event=threading.Event(),
                            parent=SimpleNamespace(ctx=SimpleNamespace(depth=1),
                                                   background=SimpleNamespace(pending=[])))
     def take():
-        out = [x for x in stub.subruns.values() if x.done.is_set() and not x.announced]
+        out = [x for x in stub.children.values() if x.done.is_set() and not x.announced]
         for x in out:
             x.announced = True
         return out
     stub.take_finished_unannounced = take
-    stub.finished_rows = SubrunManager.finished_rows
+    stub.finished_rows = ChildRuns.finished_rows
 
-    obs = SubrunManager.wait(stub, {"timeout_s": 0.1}, poll_s=0.01, aborted=lambda: False)
+    obs = ChildRuns.wait(stub, {"timeout_s": 0.1}, poll_s=0.01, aborted=lambda: False)
     assert obs["timed_out"] is True and obs["still_running"] == [1]
 
     sub.done.set()
     sub.status = "ok"
-    obs = SubrunManager.wait(stub, {"timeout_s": 5}, poll_s=0.01, aborted=lambda: False)
+    obs = ChildRuns.wait(stub, {"timeout_s": 5}, poll_s=0.01, aborted=lambda: False)
     assert obs["timed_out"] is False
     assert [r["n"] for r in obs["finished"]] == [1] and obs["still_running"] == []
 

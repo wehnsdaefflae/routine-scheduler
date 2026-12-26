@@ -75,7 +75,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "detach": (("prompt",), ("workflow", "label")),
     "list_models": ((), ()),
     "children": ((), ()),
-    # `n` (a sub-workflow) OR `handle` (a background call); `_kill` demands one
+    # `n` (a child run) OR `handle` (a background call); `_kill` demands one
     "kill": ((), ("n", "handle")),
     "wait": ((), ("n", "all", "timeout_s")),
     # `question` OR a `questions` batch; the ask grammar demands one
@@ -315,15 +315,15 @@ def _do_nothing(obj: dict) -> list[str]:
 
 
 def _kill(obj: dict) -> list[str]:
-    # One kill, two namespaces: a sub-workflow NUMBER or a background HANDLE.
+    # One kill, two namespaces: a child run's NUMBER or a background HANDLE.
     has_n = obj.get("n") is not None
     has_handle = bool(str(obj.get("handle") or "").strip())
     if has_n and has_handle:
-        return [("kind=kill addresses ONE thing: 'n' (a sub-workflow number) or "
+        return [("kind=kill addresses ONE thing: 'n' (a child run's number) or "
                 "'handle' (a background call's bg1/bg2 …), never both — drop the "
                 "one you did not mean")]
     if not has_n and not has_handle:
-        return [("kind=kill requires 'n' (the sub-workflow number — `children` "
+        return [("kind=kill requires 'n' (the child run's number — `children` "
                 "lists them) or 'handle' (a background call's handle, bg1/bg2 …, "
                 "from the started observation that named it)")]
     return []

@@ -28,7 +28,7 @@ def describe(holder: object, name: str) -> str:
     """The DIAGNOSIS for one mismatch: the held object, the attribute, and the release that is
     the reason. No remedy clause — the caller adds that.
     """
-    return (f"build mismatch (F677): the held {type(holder).__name__} object has no "
+    return (f"build mismatch: the held {type(holder).__name__} object has no "
             f"`{name}` — this run booted with one build of the engine and the code asking "
             "for it was loaded from a newer one on disk, i.e. a release landed mid-run.")
 

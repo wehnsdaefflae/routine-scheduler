@@ -23,7 +23,7 @@ def test_a_path_outside_the_readable_roots_is_named_not_reported_as_a_failed_sel
 
 
 def test_an_engine_refusal_is_not_worded_as_the_user_declining():
-    reason = "sub-workflows cannot create/revise utils — use existing ones"
+    reason = "child runs cannot create/revise utils — use existing ones"
     text = format_observation({"kind": "write_util", "name": "doc", "declined": True,
                                "reason": reason})
     assert "REFUSED" in text and reason in text

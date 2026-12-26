@@ -22,8 +22,8 @@ def tool_names(text: str, *, filename: str, subject: str) -> list[str]:
     """
     return [f"{filename}: names the tool `{tool}` — {subject} names the CAPABILITY it needs, "
             f"never a tool or its flags. Rewrite this step to name the capability instead; "
-            f"retain service/protocol names and discover the tool from the live catalog "
-            f"(the operator's standing order, 2026-11-13): tools change under the document"
+            f"retain service/protocol names and discover the tool from the live catalog: "
+            f"tools change under the document"
             for tool in sorted({m.group(1) for m in _TOOL_CALL.finditer(text)
                                 if m[1] not in _CATALOG_VERBS and not _library_subject(text, m)})]
 

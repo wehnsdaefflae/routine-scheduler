@@ -49,7 +49,7 @@ def secret_nodes(cfg: RoutineConfig, needed: dict[str, list[str]],
         elif decided is False:
             out.append(node(eid, "denied", NOTE, why,
                             "you declined it forever — the run no longer asks; calls run "
-                            "WITHOUT it (F756), so one that truly needs it fails inside the "
+                            "WITHOUT it, so one that truly needs it fails inside the "
                             "util, which that call is told", source=src))
         elif decided is True:
             out.append(node(eid, "exposed", OK, why, source=src))

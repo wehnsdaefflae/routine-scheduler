@@ -73,9 +73,8 @@ class MachineBody(BaseModel):
 @router.put("/settings/machines/{name}")
 def upsert_machine(request: Request, body: MachineBody, name: str) -> dict:
     """Add or edit the catalog machine `name`. A field the request SENDS replaces what
-    config.yaml holds (sent empty, it is cleared) and a field it leaves out is KEPT: the
-    form has no control for `exclusive`, and a default written in its place would end the
-    machine's one-job-at-a-time queue.
+    config.yaml holds (sent empty, it is cleared) and a field it leaves out is KEPT: a
+    client that does not send `exclusive` must not end the machine's one-job-at-a-time queue.
     """
     if not _NAME_RE.match(name):
         raise HTTPException(400, "machine name must be lowercase [a-z0-9] with - or _")

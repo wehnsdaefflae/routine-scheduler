@@ -90,3 +90,14 @@ def test_a_message_with_no_first_line_is_named_not_fatal(tmp_path):
     inbox.file_message(d, "  \n ", via="web-audit")
     freight = inbox.queued_freight(d, exclude_vias=LIVE_MESSAGE_VIAS)
     assert [(f["via"], f["text"]) for f in freight] == [("web-audit", "")]
+
+
+def test_the_drain_keeps_who_spoke(tmp_path):
+    """`source` names the writer on a channel several share — which oversight rung directed the
+    run — and the transcript's reader is told it, so the drain may not drop it."""
+    d = _routine(tmp_path)
+    inbox.file_message(d, "stay on the task", via="oversight", source="rung-2")
+    inbox.file_message(d, "hello", via="web")
+    drained = inbox.drain_messages(d, tmp_path / "consumed", vias=LIVE_MESSAGE_VIAS)
+    assert {m["text"]: m.get("source") for m in drained} == {"stay on the task": "rung-2",
+                                                             "hello": None}

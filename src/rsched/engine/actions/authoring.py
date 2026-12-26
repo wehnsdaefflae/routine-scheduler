@@ -74,7 +74,7 @@ def handle_write_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
     name, raw_content = action["name"], action.get("content")
     if ctx.depth > 0:
         return {"kind": "write_util", "name": name, "declined": True,
-                "reason": "sub-workflows cannot create/revise utils — use existing ones"}
+                "reason": "child runs cannot create/revise utils — use existing ones"}
     if name.startswith(library.STAGING_PREFIX):
         # The selftest staging prefix is hidden from the catalog and swept as stale.
         return {"kind": "write_util", "name": name, "declined": True,
@@ -185,7 +185,7 @@ def handle_write_rule(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
     name = action["name"]
     if ctx.depth > 0:
         return {"kind": "write_rule", "name": name, "declined": True,
-                "reason": "sub-workflows cannot author rules — a rule binds whole routines, "
+                "reason": "child runs cannot author rules — a rule binds whole routines, "
                           "so it is a top-level decision"}
     if not is_slug(name):
         return {"kind": "write_rule", "name": name, "declined": True,
@@ -267,7 +267,7 @@ def handle_remove_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:
     name = action["name"]
     if ctx.depth > 0:
         return {"kind": "remove_util", "name": name, "declined": True,
-                "reason": "sub-workflows cannot remove utils — curation is a top-level action"}
+                "reason": "child runs cannot remove utils — curation is a top-level action"}
     home = ctx.server.libraries_home
     library.ensure_library(home, remote=ctx.server.libraries_remote)
     if not library.exists(home, name):

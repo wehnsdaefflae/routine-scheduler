@@ -60,7 +60,7 @@ def _gate(loop, *, kind: str, name: str, undecided: list[str], poll_s: float) ->
     if ctx.depth > 0:
         return {"kind": kind, "name": name, "pending_secrets": undecided,
                 "reason": "secret exposure to this routine is not yet granted, and a "
-                          "sub-workflow cannot ask the user — the TOP-LEVEL run must call "
+                          "child run cannot ask the user — the TOP-LEVEL run must call "
                           f"{kind} {name!r} once to trigger the approval."}
     ask = handle_ask(loop, {
         "question": f"Expose secret{'s' if len(undecided) > 1 else ''} "

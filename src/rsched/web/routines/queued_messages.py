@@ -76,12 +76,12 @@ def required_text(text: str) -> str:
     return cleaned
 
 
-def rewrite_queued(inbox: Path, msg_id: str, body: MessageBody, *, via: str = "") -> None:
-    """Replace a queued message's text. The file and its `ts` stay, so its place in the queue
-    holds; `edited` is stamped so a run can tell.
+def rewrite_queued(inbox: Path, msg_id: str, body: MessageBody, *, via: str = "") -> dict:
+    """Replace a queued message's text and return the record. The file and its `ts` stay, so its
+    place in the queue holds; `edited` is stamped so a run can tell.
     """
     text = required_text(body.text)
-    rewrite_queued_message(inbox, msg_id, lambda prev: {
+    return rewrite_queued_message(inbox, msg_id, lambda prev: {
         **{k: v for k, v in prev.items() if k not in _FEEDBACK_FIELDS},
         "text": text, "edited": now_iso()}, via=via)
 

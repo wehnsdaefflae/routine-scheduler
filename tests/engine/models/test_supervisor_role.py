@@ -77,12 +77,12 @@ def test_the_role_needs_no_configuration_to_be_used_as_an_override():
     """
     from types import SimpleNamespace
 
-    from rsched.engine.children.subruns import SubrunManager
+    from rsched.engine.children.manager import ChildRuns
 
     ctx = SimpleNamespace(routine=SimpleNamespace(models={}, efforts={}),
                           server=SimpleNamespace(models={"worker": object()}),
                           registry=SimpleNamespace(for_uncensored=lambda *_a: None))
-    mgr = SubrunManager.__new__(SubrunManager)
+    mgr = ChildRuns.__new__(ChildRuns)
     mgr.parent = SimpleNamespace(ctx=ctx)
     assert mgr._model_reason({"model": "supervisor"}) is None
     assert mgr._model_reason({"model": "main"}) is None

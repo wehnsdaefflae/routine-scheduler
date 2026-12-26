@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from rsched.config import load_routine
 from rsched.core.paths import within
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.permissions.admin import (
     ADMIN_HEADER,
     admin_token_valid,
@@ -59,8 +59,7 @@ async def inject(request: Request, run_id: str, text: Annotated[str, Form()],
     text = _message_text(text)
     state = run_state(run_dir)
     await _file_message(owner_dir(run_dir), text, files, via="web")
-    return {"ok": True,
-            "delivery": "mid-run" if state not in TERMINAL_STATES else "next-run"}
+    return {"ok": True, "delivery": channels.delivery("web", live=state not in TERMINAL_STATES)}
 
 
 @router.post("/runs/{run_id}/converse")

@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["paramiko>=3.4"]
 # ///
-"""remote — act on a bound remote machine over SSH (reserved: needs the remote-machines permission).
+"""remote — act on a bound remote machine over SSH (reserved: reaches only the machines the routine is bound to).
 
 usage:
   gu remote list [--json]                                    # the machines this routine can reach

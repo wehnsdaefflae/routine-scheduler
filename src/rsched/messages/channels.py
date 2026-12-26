@@ -44,6 +44,13 @@ MACHINE_VIAS = frozenset({"report", "background", "branch", "trigger", "schedule
                           "pending", "oversight", "hook"})
 
 
+def delivery(via: str, *, live: bool) -> str:
+    """When a message on this channel is read: `mid-run`, at the next turn of the run that is
+    `live`, or `next-run`, by the next fresh run's boot — the word a page tells its sender.
+    """
+    return "mid-run" if live and via in LIVE_MESSAGE_VIAS else "next-run"
+
+
 def user_authored(via: str) -> bool:
     """Is freight on this channel the USER talking? The one answer, for every consumer."""
     return via not in MACHINE_VIAS

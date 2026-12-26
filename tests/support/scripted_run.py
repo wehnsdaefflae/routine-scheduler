@@ -18,7 +18,7 @@ from scripted_endpoint import write_file
 TS = "20260708-070000"
 
 #: A scripted reply keyed on this answers only the PARENT run: it is in the parent's STATE DIGEST,
-#: while every child run's digest is the fixed "(subrun — no routine state digest …)" sentinel.
+#: while every child run's digest is the fixed "(child run — no routine state digest …)" sentinel.
 PARENT = "(no previous runs)"
 
 

@@ -142,7 +142,7 @@ Long form: `docs/contracts.md` § Core contracts.
   through `engine/files/docread.py`, and refuses binaries before decoding
 - ONE **child run** concept (`engine/children/child.py`): `child` with `mode: parallel|sequential` and a
   conversation `branch` are MODES, never concepts. One hand-back path (summary + named artifact
-  paths); collection happens once, in `subruns._collect`
+  paths); collection happens once, in `manager._collect`
 - **`report` is the ONE channel for work that is not the run's own task** — ungated; addressed
   reports wait in the target's `inbox/` for its next scheduled run (they start no run).
   `answers`/`closes`, `supersedes`, `settles`, the open-thread cap (D110). A `closes` with

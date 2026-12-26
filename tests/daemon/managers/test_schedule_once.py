@@ -15,6 +15,7 @@ from rsched.core.paths import read_json
 from rsched.daemon.managers.schedule_once import OneShotManager
 from rsched.engine.actions.outbound import handle_schedule_run
 from rsched.engine.actions.validate import validate_action
+from rsched.hooks import store as hookstore
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs import registry
 from rsched.scheduling import schedule_once
@@ -87,18 +88,18 @@ def test_spool_roundtrip_and_cancel(tmp_path):
     assert schedule_once.slugs_with_requests(home) == []
     r1 = schedule_once.arm(home, "oneshot", fire_at=datetime(2026, 6, 1, tzinfo=UTC),
                            reason="a", requested_by="ui")
-    schedule_once.arm(home, "oneshot", fire_at=datetime(2026, 6, 2, tzinfo=UTC),
-                      reason="b", requested_by="x:1")
+    r2 = schedule_once.arm(home, "oneshot", fire_at=datetime(2026, 6, 2, tzinfo=UTC),
+                           reason="b", requested_by="x:1")
     assert r1["id"].startswith("so-")
     assert len(schedule_once.pending_requests(home, "oneshot")) == 2
     assert schedule_once.slugs_with_requests(home) == ["oneshot"]
     desc = schedule_once.describe(home, "oneshot")
     assert len(desc["armed"]) == 2 and desc["fires"] == 0
     assert desc["armed"][0]["fire_at"] <= desc["armed"][1]["fire_at"]   # sorted by fire_at
-    assert schedule_once.cancel(home, "oneshot", r1["id"]) == 1
-    assert schedule_once.cancel(home, "oneshot", "so-nope") == 0        # idempotent miss
+    assert schedule_once.cancel(home, "oneshot", r1["id"]) == [r1["id"]]
+    assert schedule_once.cancel(home, "oneshot", "so-nope") == []       # idempotent miss
     assert len(schedule_once.pending_requests(home, "oneshot")) == 1
-    assert schedule_once.cancel(home, "oneshot") == 1                   # cancel ALL remaining
+    assert schedule_once.cancel(home, "oneshot") == [r2["id"]]          # cancel ALL remaining
     assert schedule_once.pending_requests(home, "oneshot") == []
 
 
@@ -195,6 +196,27 @@ async def test_tick_drops_request_for_disabled_routine(tmp_path):
     assert schedule_once.pending_requests(server.routines_home, "oneshot") == []   # dropped
 
 
+async def test_a_dropped_request_ends_on_the_stream(tmp_path):
+    """Whatever drops a request — a routine switched off, a file nothing can read — its row ends
+    too, or the stream shows a one-shot that will never fire as armed."""
+    server = tmp_server(tmp_path)
+    home = server.routines_home
+    _routine(server, enabled=False)
+    off = schedule_once.arm(home, "oneshot", fire_at=datetime.now(UTC) + timedelta(days=1),
+                            reason="x", requested_by="ui")
+    _routine(server, "live")
+    schedule_once.arm(home, "live", fire_at=datetime.now(UTC) + timedelta(days=1),
+                      reason="x", requested_by="ui")
+    schedule_once.request_path(home, "live", "so-torn").write_text("{torn", encoding="utf-8")
+
+    await _up(server, FakeRunner()).tick(registry.scan(server))
+
+    ended = {h.id: h.payload["detail"] for h in hookstore.read_hooks(home)
+             if (h.trigger or {}).get("event") == "skipped"}
+    assert ended == {off["id"]: "routine missing, switched off or retired",
+                     "so-torn": "unreadable request file"}
+
+
 async def test_tick_drops_request_for_a_retired_routine(tmp_path):
     """A routine that met its own final goal is DONE, and `retired` was honoured by the
     schedule and the lane chain only — so an earlier run's `schedule_run` still fired it,
@@ -276,6 +298,23 @@ def test_handle_schedule_run_unknown_target_and_bad_fire_at(tmp_path):
                                      "reason": "g"})
     assert "bad_fire_at" in bad
     assert schedule_once.pending_requests(server.routines_home, "target-r") == []
+
+
+def test_cancelling_every_one_shot_ends_each_on_the_stream(tmp_path):
+    """A cancel without an id removes them all, and each is owed its own ending: a row that never
+    ends reads as still armed wherever the stream is folded."""
+    server = tmp_server(tmp_path)
+    _routine(server, "target-r")
+    loop = _loop(server)
+    armed = {handle_schedule_run(loop, {"target": "target-r", "fire_at": when, "reason": "x"})[
+        "armed"] for when in ("+1d", "+2d")}
+
+    obs = handle_schedule_run(loop, {"target": "target-r", "cancel": True})
+
+    assert obs["cancelled"] == 2
+    ended = {h.id for h in hookstore.read_hooks(server.routines_home)
+             if (h.trigger or {}).get("event") == "cancelled"}
+    assert ended == armed
 
 
 # -- the web endpoints ------------------------------------------------------------------

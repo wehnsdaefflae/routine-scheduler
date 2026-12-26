@@ -23,7 +23,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "daemon": ("daemon", "run the scheduler (systemd runs this)"),
     "abort": ("live_runs", "abort a run: rsched abort <slug>[:<ts>]"),
     "drain": ("live_runs", ("pause scheduling and wait for in-flight runs, so a deploy restart "
-                           "interrupts nothing (F746)")),
+                           "interrupts nothing")),
     "postdeploy": ("postdeploy", ("check the LIVE instance after a deploy: served build, backup "
                                  "freshness, state-path ownership — and record the session")),
     "lint": ("library", "lint the workflow library + materialized workflows"),

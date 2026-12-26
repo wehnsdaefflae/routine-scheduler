@@ -89,10 +89,11 @@ def handle_schedule_run(loop: EngineLoop, action: dict) -> dict:
     if action.get("cancel"):
         req_id = str(action.get("id")).strip() if action.get("id") else None
         removed = schedule_once.cancel(home, spool_slug, req_id)
-        if removed and req_id:
-            scheduleproj.record_event(home, hook_id=req_id, event="cancelled",
+        for one in removed:
+            scheduleproj.record_event(home, hook_id=one, event="cancelled",
                                       detail=f"cancelled by {ctx.run_id}")
-        return {"kind": "schedule_run", "target": target, "cancelled": removed, "id": req_id}
+        return {"kind": "schedule_run", "target": target, "cancelled": len(removed),
+                "id": req_id}
     try:
         fire_at = schedule_once.parse_fire_at(str(action.get("fire_at") or ""))
     except ValueError as exc:

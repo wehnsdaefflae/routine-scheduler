@@ -1,43 +1,44 @@
 # Model gateway setup
 
-Every model call this instance makes leaves through ONE gateway that is not part of this
-repository: [llm-interfaces](https://github.com/wehnsdaefflae/llm-interfaces), whose stack runs
-**Otari** (the routing gateway, on the docker host at `:4000`) and, beside it, the ONE standalone
-**CLIProxyAPI** that holds the subscription logins (`:8318`). The scheduler stays what it always
-was — the one agent loop, speaking two chat wires — and the gateway owns everything about where a
-call goes: which provider serves a model name, which subscription or key pays for it, which login
-it is billed through. Until 0.483.0 this repository ran its own CLIProxyAPI as a compose service
-(the `cliproxy` sidecar behind a `claude-proxy` profile); that service, its init and migration
-scripts and its config example are gone, and nothing here starts a model transport any more.
+A **gateway** is a service in front of the model providers. The scheduler sends it a model name, and the
+gateway decides which provider serves that name and which key or subscription pays. This guide sets the
+scheduler up with **Otari**, a routing gateway, and **CLIProxyAPI**, the proxy beside it that holds
+subscription logins. Both run from a repository of their own,
+[llm-interfaces](https://github.com/wehnsdaefflae/llm-interfaces); nothing in this repository starts them.
 
-The decision models' local server moved out the same way: predator's SemIf readout is
-[local-model-server](https://github.com/wehnsdaefflae/local-model-server) now
-([decision models](decision-models.md#predator-hosting-the-measured-model)).
+A gateway is optional. Without one, an endpoint talks to its provider directly ([endpoints](endpoints.md)). With
+one, the division is strict:
+
+| the scheduler | the gateway |
+|---|---|
+| the one agent loop; it sends completions over two wires | which provider serves a name |
+| one client key per endpoint | provider keys and subscription logins |
+| reads the routing file, to know each model's limits | owns the routing file |
 
 ## The endpoints
 
-All four live in `config.yaml` (Settings → Endpoints) and reach the gateway on the docker host's
-bridge address, `172.17.0.1`, which every container of this project can route to:
+Each endpoint reaches the gateway at an address the scheduler's container can route to, here the docker host's
+bridge address:
 
 ```yaml
 gateways:
-  otari:                       # where each name is routed — sizes every model by its ROUTE
+  otari:
     routes_file: /srv/llm-interfaces/config.yml
-    plans:                     # the CLIProxyAPI logins, by their catalog plan groups
+    plans:                       # which plan each subscription login holds
       cliproxy: [claude, antigravity]
       chatgpt: [codex-plus]
 endpoints:
-  otari:                       # the Messages wire: Claude ids, and any model Otari routes there
+  otari:                         # the Messages wire
     kind: anthropic
     base_url: http://172.17.0.1:4000/api
-    key_var: OTARI_API_KEY
+    key_var: OTARI_API_KEY       # the name of a secret
     gateway: otari
-  otari-openai:                # the chat-completions wire, for the models validated on it
+  otari-openai:                  # the chat-completions wire
     kind: openai
     base_url: http://172.17.0.1:4000/api/v1
     key_var: OTARI_API_KEY
     gateway: otari
-  otari-openai-plain:          # the same, for a model that refuses response_format outright
+  otari-openai-plain:            # the same, for models that refuse response_format
     kind: openai
     base_url: http://172.17.0.1:4000/api/v1
     key_var: OTARI_API_KEY
@@ -45,99 +46,64 @@ endpoints:
     gateway: otari
 ```
 
-Put `OTARI_API_KEY` in Settings → Secrets. There is no management endpoint and no management
-key here: the proxy's own panel manages its logins (see below).
+Store the gateway's client key in Settings → Secrets under that name. The `gateways:` block, and an endpoint's
+`gateway`, are set in `config.yaml` by hand; the endpoint form keeps them.
 
-**One routine reaches CLIProxyAPI without Otari.** `llm-gateway-upkeep` keeps Otari and
-CLIProxyAPI current, so a broken Otari is exactly when it must still answer. Its two catalog
-models (`Opus upkeep`, `Sonnet upkeep`, both on `otari`) fall back to `Opus direct` on a fifth
-endpoint, `cliproxy-direct`: `kind: anthropic`, `base_url: http://172.17.0.1:8318`,
-`key_var: CLIPROXY_API_KEY`, read from `/srv/llm-interfaces/.env` through `key_env_file`. This is
-the one fallback the operator kept against the instance-wide "no fallbacks" decision (D285, which
-`rsched postdeploy` reports), and no other routine names those models.
+- **`routes_file`** is the gateway's own routing file. The scheduler reads its `aliases:` and `providers:` at each
+  limits refresh. The container needs a mount that reaches it.
+- **`plans`** names the plan each login holds, because nothing on the wire says so and a model's window depends on
+  it. When a plan changes, change it here.
 
-`gateways:` is how the limits refresh sizes each model by the ROUTE its name takes rather than by
-the model's public figure ([endpoints](endpoints.md#windows-and-output-caps-are-discovered--leave-them-blank)).
-`routes_file` is Otari's own `config.yml` — the rsched container reaches it through its `/srv`
-bind — read for its `aliases:` and `providers:`; Otari's alias API would need its master key.
-`plans` names the CLIProxyAPI catalog plan groups each subscription login holds, which no
-listing says: the Claude and Antigravity logins behind `cliproxy`, the ChatGPT Plus (Codex)
-login behind `chatgpt`. A plan change on the proxy side is an edit here. These two blocks are
-edited in `config.yaml` by hand; the Settings endpoint form keeps an endpoint's `gateway:`.
+With these two, every model is sized by the route its name takes and not by its public figure
+([endpoints](endpoints.md#behind-a-gateway-the-route-decides)).
 
-**Model ids are the gateway's NORMALISED names** — `claude-opus-5`, `claude-sonnet-5`,
-`claude-haiku-4-5`, `gemini-4-argon`, `gpt-5.6-luna`, `claude-opus-5-metered`,
-`glm-5.3-uncensored`, … — which Otari's aliases resolve to a provider and a credential. A
-catalog entry therefore names WHAT model it wants, and moving a model from a subscription to a
-metered key (or to another provider) is an alias change in the gateway, with no catalog edit
-here (a `-metered` id is the paid route of the model it names — [what a call
-costs](#what-a-call-costs)). The model form's id picker lists what the endpoint's own models route answers
-([endpoints](endpoints.md#model-id-picker)); a listed name is still not proof the route behind it
-works, so use the card's *test* before binding a routine to one.
+**A catalog entry names the model it wants**, by the gateway's own name for it, such as `claude-opus-5`. Moving a
+model from a subscription to a paid key is then a change in the gateway, with no edit here. The model form lists
+the names the gateway serves ([endpoints](endpoints.md#model-id-picker)). A listed name does not prove that its
+route works, so *test* it first.
 
-Reasoning effort is not a catalog attribute: it is chosen per role and reaches every call
-([endpoints](endpoints.md#effort-not-a-catalog-attribute)). A route validated only with the action
-tool FORCED (the Codex models on the Messages wire) is an endpoint that sets
-`tool_choice: forced`; the subscription proxy strips thinking and effort from a forced call, so
-nothing is forced unless an endpoint says so.
+Reasoning effort is chosen per role and reaches every call
+([endpoints](endpoints.md#effort-not-a-catalog-attribute)). A route that only works with the action tool forced
+needs an endpoint with `tool_choice: forced`, and such a call is answered without thinking or effort.
+
+**A fallback behind the same gateway does not help when the gateway is down.** A routine that must still run then,
+such as one that maintains the gateway, needs a fallback model on an endpoint that goes to a provider or to the
+proxy directly.
 
 ### When a provider refuses `response_format`
 
-Otari rewords a provider's refusal of the structured-output field as *"Model X does not support
-the requested response format."* — no underscore. The `openai` adapter's one degraded retry
-without `response_format` reads the refusal's wording, so "response format" is one of its hints
-beside `response_format`, `json_schema` and `structured` (`endpoints/wire/openai_compat.py`). A model
-that refuses it on every call is still better bound to `otari-openai-plain` (`schema_mode: none`):
-the retry costs a round trip per turn, the plain endpoint costs none.
+The `openai` adapter retries once without the field when the refusal names it, in the provider's words or in the
+gateway's (`endpoints/wire/openai_compat.py`). For a model that refuses it every time, use the plain endpoint: the
+retry costs a round trip per turn.
 
 ## What a call costs
 
-Otari prices every request itself and returns the figure in the response's usage block as
-`cost_usd`, a six-decimal USD STRING (`"0.000005"`), beside `pricing_source` — on the Messages
-wire and on chat-completions alike (where an OpenRouter upstream adds its own numeric `cost`).
-That reported figure is what bills a call. Both adapters read it into the usage's `cost`
-(`endpoints/usage.reported_cost`: OpenRouter's `cost` when it is there, else `cost_usd`; a
-missing, malformed, negative or non-finite value is no figure at all, never a zero), and the
-pricing seam takes a reported bill at its word as the call's `notional` — so a pay-per-use call
-through the gateway is metered, and its cost budget bounded, by what the gateway says it cost.
-The decision adapters read it the same way.
+The gateway can report what it billed for a call, as `cost_usd` in the usage block. Both chat adapters and the
+decision adapter read it into the usage's `cost` (`reported_cost` in `endpoints/usage.py`), after a plain `cost` if
+the provider sent one. A missing or malformed figure is no figure, never a zero.
 
-A subscription model is priced `"0.000000"` there, which is its real bill and is kept as its
-`cost`. A zero is not a price, though, so its `notional` is still the model's LIST price from the
-public reference catalog — what the same tokens cost bought, the figure every cost ranking and a
-subscription route's cost budget read ([run analytics](run-analytics.md#what-a-run-costs-volume-and-notional_cost)).
+- **A paid route**: the reported bill is the call's notional cost, so a cost budget is bounded by real spend.
+- **A subscription route**: the reported 0 is its true bill and stays its `cost`. Its notional cost is the model's
+  list price, which every ranking and cost budget reads
+  ([run analytics](run-analytics.md#what-a-run-costs-volume-and-notional_cost)).
 
-**`-metered` names the paid route of the SAME model.** Where one model is reachable both on a
-subscription and pay-per-use, the gateway names the paid route `<name>-metered`
-(`claude-opus-5-metered`, served by OpenRouter's `anthropic/claude-opus-5`). The scheduler reads a
-trailing `-metered` as that suffix and nothing else (`providers.reference_name`), so the id looks
-up `<name>`'s list price in the reference catalog — the fallback for a call whose bill was not
-reported. Only the suffix counts: an id with `metered` elsewhere in it is its own name. Its
-WINDOW is its route's like any other name's: `claude-opus-5-metered` is read from OpenRouter's
-`anthropic/claude-opus-5` row, `claude-opus-5-5-metered` (Anthropic's own API) from the built-in
-Claude table.
+A gateway may serve one model on a subscription and as a paid route. The paid one is named with the suffix
+`-metered`, for example `claude-opus-5-metered`. The scheduler drops that suffix when it looks up a list price
+(`reference_name` in `endpoints/catalog/providers.py`). The window is still the paid route's own.
 
 ## Signing in, signing back in, and removing a login
 
-The subscription logins belong to the standalone proxy and are managed THERE, on its own panel at
-`/management.html` (Auth Files): the signed-in accounts and their status, signing one back in when
-a refresh token is rejected, removing a lapsed login, and what is left of each account's window.
-This scheduler holds none of that and no management key — an endpoint here is a transport
-(0.606.0, the operator's call). Two practical notes kept from when it did:
+Subscription logins belong to the proxy and are managed on its panel, at `/management.html`: which accounts are
+signed in, signing one back in, removing one, and what is left of its window. The scheduler holds no management
+key and shows none of this. When a login lapses, its calls fail and its models disappear from the model list.
 
-* reaching that panel over the LAN needs the reverse proxy to route the management API as well as
-  the page: both `/v0/management*` AND `/v8/management*` must go to the proxy, or its newer
-  web build reports "v8 Management API not found" and tells you to upgrade a server that is
-  already new enough (diagnosed 2026-11-24 — the request was reaching the model gateway, which
-  404s it);
-* the management API IP-BANS a caller for ~30 minutes after a few failed authentications, keyed
-  on the socket address — behind a reverse proxy that is ONE address for every browser, so a bad
-  key locks everyone out until it lapses or the proxy restarts.
+If the panel sits behind a reverse proxy, two things need care: the panel's management API has to be routed there
+along with the page, and the proxy may lock out an address after failed logins, which behind a reverse proxy is
+everybody's address.
 
 ## Decisions through the gateway
 
-The decision catalog has a gateway route too. Otari serves TypeSafe's System One wire at
-`/api/v1/systemone`, so a decision endpoint there takes the gateway's key and a normalised id:
+A decision endpoint can use the gateway too, with the same key:
 
 ```yaml
 decision_endpoints:
@@ -149,26 +115,21 @@ decision_models:
   jev: {endpoint: otari-decisions, model: "openrouter:typesafe/jev-1.13"}
 ```
 
-The protocol carries images as an optional `images` list of data URLs (at most 16), which the
-gateway and llama-server read and Jev itself does not — so a model on this protocol is sent
-images only when its catalog entry says `multimodal: true`
-([decision models](decision-models.md#the-two-protocols)).
+The wire is described in [decision models](decision-models.md#the-protocol).
 
 ## Verification
 
-Use each endpoint card's *test*, then the opt-in synthetic transport suite against the gateway,
-with the gateway's key exported under the name the suite reads:
+Use each endpoint card's *test* first. The opt-in suite then checks the whole contract against the gateway:
+actions, history, images, usage and cache reads. These are real calls on your account. The suite reads the client
+key from `CLIPROXY_API_KEY`, whichever service it belongs to:
 
 ```bash
-CLIPROXY_API_KEY="$OTARI_API_KEY" RSCHED_LIVE_TESTS=1 RSCHED_PROXY_URL=http://172.17.0.1:4000/api \
-  RSCHED_PROXY_MODEL=claude-sonnet-5 \
-  .venv/bin/python -m pytest -n0 -q tests/live/test_proxy_live.py::test_proxy_scheduler_contract
+CLIPROXY_API_KEY="$OTARI_API_KEY" RSCHED_LIVE_TESTS=1 \
+  RSCHED_PROXY_URL=http://172.17.0.1:4000/api RSCHED_PROXY_MODEL=claude-sonnet-5 \
+  uv run pytest -n0 -q tests/live/test_proxy_live.py::test_proxy_scheduler_contract
 ```
 
-These are real subscription calls. They check actions, prompt preservation, history, images and
-usage; the Claude case checks actual cache reads. For a Codex id set `RSCHED_CODEX_MODEL` and
-select `-k "codex and anthropic"`.
+For a Codex model set `RSCHED_CODEX_MODEL` and select `-k "codex and anthropic"`.
 
-The independent live utilities (`claude`, `claude-login`, `claude-usage`, `frame-fill`) still use
-the `claude` CLI baked into the engine image and its own dedicated login mount; scheduler model
-calls never do. Do not delete a human login or a utility credential as part of endpoint cleanup.
+The engine image also carries the `claude` command line, for the utils that run it with a login of their own.
+Scheduler model calls never use it, so leave that login alone when you clean up endpoints.

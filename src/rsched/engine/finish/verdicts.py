@@ -50,7 +50,7 @@ def no_action_verdict(ctx: RunContext, attempts: int) -> str:
             f"schema-invalid output means {_serving_model_phrase(ctx)} cannot "
             f"hold the action schema{_model_advice(ctx)}; repeated "
             "capability/grant denials mean the run was boxed in by policy, "
-            "and no model change fixes that (R404/F351).")
+            "and no model change fixes that.")
 
 
 def storm_verdict(ctx: RunContext) -> str:
@@ -60,7 +60,7 @@ def storm_verdict(ctx: RunContext) -> str:
             f"rejections so far from {ctx.main_model}) — "
             f"{_serving_model_phrase(ctx)} cannot reliably hold the action "
             f"schema; failing early instead of burning the budget on "
-            f"retries (D87).{_model_advice(ctx)}")
+            f"retries.{_model_advice(ctx)}")
 
 
 def endpoint_verdict(ctx: RunContext, exc: EndpointError) -> str:

@@ -179,7 +179,7 @@ services:
       - /etc/timezone:/etc/timezone:ro
 
   # Headful Chrome on a virtual display — the LOGGED-IN browser behind every `--cdp` util
-  # (job-scrape / job-inbox / job-apply, browser-session). See docs/browser-sessions.md.
+  # (`job`, `browser-session`). See docs/browser-sessions.md.
   #
   # It sits on its OWN network at a FIXED address rather than in the engine's network namespace: a
   # namespace does not survive its owner's restart, and the engine restarts itself routinely, so each
@@ -273,6 +273,8 @@ services:
       DESKTOP_CPUS: "${RSCHED_DESKTOP_CPUS:-2}"
       DESKTOP_MEM_MB: "${RSCHED_DESKTOP_MEM_MB:-3072}"
       DESKTOP_IDLE_MIN: "${RSCHED_DESKTOP_IDLE_MIN:-20}"
+      # The most a routine's own home disk may grow to, in GB (the disk is sparse).
+      DESKTOP_HOME_GB: "${RSCHED_DESKTOP_HOME_GB:-16}"
       # The folders a routine may mount into its desktop (`gu desktop mount`) live under these —
       # exactly the targets of the shareable binds below, which mirror the engine's own.
       DESKTOP_SHARE_ROOTS: "/home/mark/routines:/home/mark/conversations:/home/mark/background:/home/mark/git-repos/LLMSecTest_agentic:/home/mark/git-repos/pytest-sarif-demo:/mnt:/srv"

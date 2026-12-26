@@ -127,7 +127,7 @@ def test_a_child_run_has_no_goals():
     from rsched.permissions.grantpolicy import GrantPolicy
 
     assert GrantPolicy().allows_kind("goal")
-    assert not GrantPolicy(is_subrun=True).allows_kind("goal")
+    assert not GrantPolicy(is_child=True).allows_kind("goal")
 
 
 # ---- a conversation ----------------------------------------------------------------------------

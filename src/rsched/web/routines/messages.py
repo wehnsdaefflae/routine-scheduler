@@ -15,7 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.messages.reports.ledger import (
     file_report,
     read_reports,
@@ -39,9 +39,9 @@ from .queued_messages import (
 router = APIRouter(tags=["messages"])
 
 
-def _delivery(request: Request, slug: str) -> str:
-    """Whether a message reaches a RUNNING run's next turn or waits for the next run."""
-    return "mid-run" if request.app.state.runner.is_active("routines", slug) else "next-run"
+def _delivery(request: Request, slug: str, via: str) -> str:
+    """When this routine reads a message filed on `via`."""
+    return channels.delivery(via, live=request.app.state.runner.is_active("routines", slug))
 
 
 @router.get("/routines/{slug}/messages")
@@ -53,7 +53,7 @@ def list_messages(request: Request, slug: str) -> dict:
 @router.post("/routines/{slug}/messages")
 async def create_message(request: Request, slug: str, text: Annotated[str, Form()] = "",
                          files: Annotated[list[UploadFile] | None, File()] = None) -> dict:
-    """Queue a message, with optional file attachments, for the routine's next turn or run.
+    """Queue a message, with optional file attachments, for the routine's next run.
 
     Uploads land in the routine's own `attachments/`, where a run's reads resolve them. A file
     with no words is a message: its attachment block becomes the body, because the drain passes
@@ -66,7 +66,7 @@ async def create_message(request: Request, slug: str, text: Annotated[str, Form(
     path = inbox.file_message(info.cfg.dir, (body + attachment_note(rels)).lstrip("\n"),
                               source="web-routine-queue",
                               extra={"attachments": rels} if rels else None)
-    return {"ok": True, "id": path.stem, "delivery": _delivery(request, slug),
+    return {"ok": True, "id": path.stem, "delivery": _delivery(request, slug, ""),
             "attachments": rels}
 
 
@@ -93,13 +93,14 @@ def create_bug_report(request: Request, slug: str, body: BugReport) -> dict:
         raise HTTPException(409, str(exc)) from None
     if filed is None:
         raise HTTPException(503, "the report ledger is busy — try again")
-    return {"ok": True, "report": filed[1], "delivery": _delivery(request, slug)}
+    return {"ok": True, "report": filed[1], "delivery": _delivery(request, slug, "report")}
 
 
 @router.put("/routines/{slug}/messages/{msg_id}")
 def edit_message(request: Request, slug: str, msg_id: str, body: MessageBody) -> dict:
-    rewrite_queued(routine_info(request, slug).cfg.dir / "inbox", msg_id, body)
-    return {"ok": True, "id": msg_id, "delivery": _delivery(request, slug)}
+    record = rewrite_queued(routine_info(request, slug).cfg.dir / "inbox", msg_id, body)
+    return {"ok": True, "id": msg_id,
+            "delivery": _delivery(request, slug, str(record.get("via") or ""))}
 
 
 @router.delete("/routines/{slug}/messages/{msg_id}")

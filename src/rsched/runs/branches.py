@@ -162,47 +162,28 @@ def hand_back(server: ServerConfig, *, branch_dir: Path, slug: str, summary: str
                   "make of it.")
     # `handback` carries the FACTS of the delivery beside the prose: the parent's chat renders a
     # hand-back card from them and never parses the sentence for file names.
-    inbox.file_message(parent_dir, text, via=HANDBACK_VIA, name=f"branch-{slug}-{run_ts()}",
+    inbox.file_message(parent_dir, text, via=HANDBACK_VIA, name=_handback_name(slug) + run_ts(),
                        extra={"handback": {"slug": slug, "name": name, "paths": list(paths)}})
     log.info("branch: %s handed back to %s (%d artefacts)", slug, parent_slug, len(paths))
     return {"parent": parent_slug, "copied": len(paths), "message": text}
 
 
-def _message_via(path: Path) -> str:
-    """One inbox message's `via`, or "" when the file is unreadable or not a message. Never
-    raises: anything can sit in that directory, and this feeds a page.
-    """
-    try:
-        row = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
-    return str(row.get("via") or "") if isinstance(row, dict) else ""
+def _handback_name(slug: str) -> str:
+    """What every hand-back of branch `slug` is filed under, up to its timestamp."""
+    return f"branch-{slug}-"
 
 
 def handed_back(parent_dir: Path, slug: str) -> bool:
     """Has branch `slug` handed back to the conversation at `parent_dir`?
 
-    True when a `via: branch` message named `branch-<slug>-<ts>` is still queued in the parent's
-    inbox or archived in one of its runs' `consumed/` directories. Matched on the name and the
-    via, never on the message text, which is the branch's own prose.
+    True when its message is still queued in the parent's inbox or archived in one of its runs'
+    `consumed/` directories. Matched on the name and the via, never on the message text, which
+    is the branch's own prose.
     """
-    stem = f"branch-{slug}-"
-    queued = parent_dir / "inbox"
-    if queued.is_dir():
-        for path in queued.glob(f"{stem}*"):
-            if _message_via(path) == HANDBACK_VIA:
-                return True
-    runs = parent_dir / "runs"
-    if runs.is_dir():
-        # newest first: a hand-back is usually recent
-        for run in sorted(runs.iterdir(), reverse=True):
-            consumed = run / "consumed"
-            if not consumed.is_dir():
-                continue
-            for path in consumed.glob(f"{stem}*"):
-                if _message_via(path) == HANDBACK_VIA:
-                    return True
-    return False
+    # newest run first: a hand-back is usually recent
+    homes = [parent_dir / "inbox", *sorted(parent_dir.glob("runs/*/consumed"), reverse=True)]
+    return any(message.get("via") == HANDBACK_VIA
+               for home in homes for message in inbox.named(home, _handback_name(slug)))
 
 
 def live_fields(registry_rows: dict, slug: str) -> dict:

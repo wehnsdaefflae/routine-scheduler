@@ -1,955 +1,522 @@
 # Rules, permissions & capabilities
 
-A routine's cross-cutting behavior is split into sets with deliberately different
-ownership:
+What a routine does beyond its task, and what it is allowed to do, is held in three sets. This page
+says what each set is, who may change it, how a run asks for something it does not hold, and how the
+setup surface reports what a routine still needs.
 
-- **Rules** — *general rules*: principle prose (when to ask the user, research discipline,
-  what to record) that a run applies to its own particular case. A rule has exactly ONE copy,
-  in the shared library; a routine holds SLUGS (`rules:` in routine.yaml), named in every run's
-  state digest with the moment each applies and read on demand with `read_rule`.
-  Revising the library text therefore reaches every routine holding that rule at its next
-  run, with no migration and no per-routine fork to drift. The two halves are owned apart:
-  the SET is yours (the routine page's *General rules* panel), the TEXT is the library's —
-  yours on the Library tab, and writable by a routine holding the **rule-authoring**
-  permission.
-- **Capabilities** — the atomic, engine-enforced surface: gated action kinds
-  (`capabilities.GATED_KINDS` — `write_util`, `revise_util`, `remove_util`, `write_rule`,
-  `write_recipe`, `schedule_run`, `shell`, plus `detach`, which is structural: a root
-  conversation gets it at setup and no config names it, so a request for it is refused before
-  it reaches the Decisions page; `revise_util` and `write_recipe` are
-  capability TOKENS rather than emittable kinds), reserved utils or single VERBS of them (every
-  entry a permission doc's `requires.utils:` names — `signal:send`, `mail:send`,
-  `usenet:post`, `ntfy`, `browser-session`, `darknet`), and the settings: the
-  approval dials, the previous-run read depth, the reminder layer, the job layer. What every
-  routine does —
-  the `util` action, its memory, its own `scripts/` — is no capability at all. Held via
-  `routine.yaml`'s `capabilities:` mapping, changed **only by you** (the routine page), and
-  enforced when every single action is interpreted. A routine can never grant itself
-  anything.
-- **Permissions** — *conduct docs*: library prose stating HOW to use a capability well.
-  Held via `routine.yaml`'s `permissions:` list; a held doc's short body reaches the
-  prompt's CAPABILITIES section. A permission's frontmatter `requires:` names the
-  capabilities its instructions presume — it grants nothing itself.
+| set | what it is | where a routine holds it | who changes it |
+|---|---|---|---|
+| **Rules** | principle prose: when to ask, how to research, what to record | `rules:` in `routine.yaml`, a list of slugs; the text is the library's one copy | the set: you, or a run's patch you let through. The text: you, or a routine holding `rule-authoring` |
+| **Capabilities** | the switches the engine enforces: gated action kinds, reserved utils, and a few settings | `capabilities:` in `routine.yaml` | you |
+| **Permissions** | conduct docs: how to use a capability well | `permissions:` in `routine.yaml`, a list of slugs | you |
 
-One sentence each: **rules shape how a routine works; capabilities bound what it may
-do; permissions instruct it in what it may do.**
+Rules shape how a routine works, capabilities bound what it may do, and permissions instruct it in
+what it may do. No run writes `routine.yaml`, so no run can grant itself anything.
 
 ## The two permission layers and their cascade
 
-Activating a permission switches on the capabilities its `requires:` names — actions and
-utils, the only two things a doc may require. In the UI the doc is the switch: the routine
-page's ability cards hang each doc's requirements under it with no switch of their own, and
-the one place a capability comes off (the card of capabilities "switched on by nothing")
-offers only those no held doc requires — so no edit there can leave a held doc short, and
-unticking one doc changes nothing about another. The server re-runs the same
-raise-then-**floor** on every path that
-persists a mapping — save *and* creation (routine scaffold, conversation create, the
-composer's pre-start panel, the `/conversations/defaults` preview) — so two invariants
-hold regardless of the client: *a held doc's requirements are always on*, and *a saved
-mapping never expresses a capability its held permissions did not ask for*. A gated
-action or reserved util cannot be enabled bare: the conduct doc is the switch, the
-capability is only the means of asking for it. (The policy dials that ride a
-capability — write_util's approval level, the run-history depth — stay yours and are
-preserved across the floor.)
+A permission doc grants nothing itself. Its `requires:` names the capabilities its instructions
+presume, and holding the doc switches those on. Enforcement then reads the capabilities alone
+(`permissions/grantpolicy.py`), so a doc without its capability fails closed.
 
-### `effect:` — what a toggle MEANS
+Every path in the console and the API that saves a mapping, creation included, raises it and then
+floors it (`permissions/capabilities.py`):
 
-Every rule and permission carries a one-line `effect:` in its frontmatter: what a routine
-holding it DOES differently. The routine page labels its on/off control with that sentence, and
-the linter requires the key.
+- **Raise:** what a held doc requires is always on.
+- **Floor:** a gated action or reserved util that no held doc requires is dropped. A doc that
+  reserves a whole util covers any one verb of it; a doc that reserves one verb never covers the
+  whole util.
 
-It exists because the doc's TITLE cannot do the job. A title names a topic — `ask policy — when
-and how to involve the user` — which tells a reader nothing they can act on, and beside a bare
-checkbox it does not even say what ticking the box would do (operator, 2026-08-30). The two
-facts a control needs are what changes, and that this control is what changes it; `effect:`
-carries the first, and the panel frames it with the second ("on — this routine can: …" for a
-permission, "bound — every run reads it and: …" for a rule, since holding one and binding the
-other are not the same act).
+So a gated ability is reached through its conduct doc, never bare. The settings in the same mapping
+(the approval dials, the read depth, the reminder and job layers) are yours, and the floor keeps
+them whatever docs are held.
 
-The linter can only check presence and a length floor — whether a sentence is really a behaviour
-is the author's job — so it also refuses one short enough to be a restatement of the title.
+A file changed any other way, such as a hand edit or a restored backup, passes neither step. The
+routine can then hold a capability with no conduct doc behind it. Nothing is broken when that
+happens, so it is reported rather than corrected: the setup surface shows a `cover_or_drop` row.
 
-### `expects:` — the soft edge
+### `effect:`: what a toggle means
 
-`requires:` is the NECESSARY edge: activating a doc switches its capabilities on, and the
-floor keeps them on. `expects:` is the optional counterpart — entities the instructions
-*presume* but nothing enforces. It grants nothing, blocks nothing, and never fails a save.
+Every rule and permission carries an `effect:` in its frontmatter with three lines: `with` (what the
+routine does when it holds the doc), `without` (what it does otherwise) and `when` (when to hold it).
+The console shows them beside the checkbox, because a title names a topic and does not say what
+ticking the box changes. For a rule, `when` is also the line the state digest shows a run beside the
+slug (`rules.when_lines`). The linter asks for the lines; whether they describe a behaviour is the
+author's job.
 
-It exists because the necessary edge was the only one the system could see. Publishing to the
-Steward host presumed READ access to the shared kit — the contract lives there; `read_file`
-is confined to granted roots — which no capability can express. So the `steward-publishing`
-permission said `expects: {fs-read: ["~/…/web/steward"]}` and the setup surface showed the gap
-before the run. That permission is gone (2026-10-28), and the kit went with the host
-(2026-12-03), so no library doc declares `expects:` today; the mechanism stays for the next
-presumption that meets the bar below.
-A filesystem name is read in its canonical spelling, `~` expanded (`declarations.normalize_expects`),
-because it is compared with the routine's own roots, which are stored that way — and a doc
-shipped to every instance can name a home no other way.
+### `expects:`: the soft edge
 
-Two rules keep it from turning into a second `requires:`:
+`requires:` may name only actions and utils, and it is enforced. `expects:` names other entities the
+instructions presume, such as a machine or a readable folder. It grants nothing and never fails a
+save; an unmet one is an `interrupts` row on the setup surface.
 
-- **It is legal on a RULE**, where `requires:` stays a lint error. A rule must never switch a
-  capability on; it must be able to say what it presumes.
-- **It stays advisory forever.** The moment it blocks a save it is a worse `requires:`, and the
-  value of naming a soft dependency is precisely that it stays soft.
-- **Declare it only for an UNCONDITIONAL presumption** — one where a holder without the entity
-  can do nothing the doc describes. `expects:` produces an `interrupts` row on EVERY holder, so
-  a doc whose prose applies only sometimes turns that row into noise on every routine that holds
-  it, and the bar has now been missed twice in the same way. `git-checkpoint` presumed a
-  git-tracked project dir most of its holders never touch, so its `expects: {fs-write: ["*"]}`
-  was added and removed within a day (library `512ef3a`, "noise on every holder"). The hub's
-  publishing doc then carried the same declaration on the same reasoning — "a page has to be
-  published from somewhere" — and it was wrong for all seven holders it warned: a page is
-  published through an UPLOAD channel; the documents a routine generates land in its own
-  directory, which the sandbox always permits. Checked and dropped 2026-09-02.
+```yaml
+expects:
+  fs-read: ["~/some/folder"]   # entity class -> names; "*" means at least one of the class
+```
 
-  What survives the bar states a need the holder cannot route around: `steward-publishing`
-  expected READ access to the shared kit, because `read_file` is confined to granted roots and a
-  routine that cannot read the contract cannot build to it. The test is not "would this be useful" — it is
-  "can a holder without it do anything this doc describes".
+- **It is legal on a rule**, where `requires:` is a lint error: a rule may say what it presumes but
+  never switches a capability on.
+- **Declare it only when a holder without the entity can do nothing the doc describes.** The row
+  appears on every holder, so a conditional presumption is noise on most of them.
+- **Leave out what a util already declares.** A util's secrets and private stores come from its own
+  header, and a second copy would drift.
 
-Values are entity CLASS → names from the `entities.py` vocabulary, with `"*"` for "at least one
-of this class"; the prose explaining WHICH one belongs in the doc body. Nothing is declared here
-that some other declaration already carries: a reserved util's secrets and its private
-filesystem stores come from the util's own docstring header, which the resolver walks
-transitively over `calls:`. Duplicating them here would be a second copy that can drift.
-
-### The setup surface — what reads all of this
-
-`setup/surface.py` is the forward reading of the whole dependency graph: it joins the
-routine's config with the library's `requires:`/`expects:` and with the util HEADERS of every
-reserved util the routine holds, then reports what is still unmet and what an unmet need will
-COST — `blocks` (the call is rejected or fails), `interrupts` (the run stops mid-way to ask you)
-or `note`.
-
-`surface.py` is the JOIN only. The row vocabulary — the severities, `node`, the one-row-per-
-entity merge — is `setup/nodes.py`, and the rows themselves come from three emitters speaking
-it: `needs.py` (util secrets, util filesystem stores, `expects:`), `capabilities.py` (capability
-coverage and the act that settles it) and `routine.py`, the rows read from the routine's own
-files and runs (the suppressed cron, the started-by-nothing check, the phase key, and the
-OUTCOME, PROCESS-OVERHEAD and GATE rows, below). "Where a `fix` kind is emitted" is therefore
-one of those three modules, never `surface.py`.
-
-**The outcome row** (`recipe:outcome`, remedy `declare_outcome`) asks whether the routine says,
-and measures, what it exists to produce for its principal — three halves, each a `blocks` row
-until it is answered, so `rsched validate` fails on it: an `outcome:` contract in routine.yaml
-(config/outcome.py), a `scripts/outcome.py` that computes it (engine/finish/outcome.py runs it at
-every run's end), and a `## Done when` line NAMING one of its measures by id — a recipe of only
-process lines can be met in full by a run that produces nothing, which is how freelance-radar
-met every line for four months and 89 applications without an interview. It is the ROUTINE's
-own row, never the library's: its `source` says `recipe`, so the library watch never files it
-as drift and the boot note never carries it (no run can declare its own success, and the gap
-fails no call a run makes). A conversation, a switched-off or retired routine, and a dir with
-no `main.md` owe none.
-
-**The process-overhead row** (`recipe:overhead`, remedy `revise_recipe` with `share`, the
-figure) says a routine's runs are dominated by its OWN PROCESS — the median `process_share` of
-its last runs (`measures/overhead_reading.py`, measured per run by `engine/overhead.py`, see
-docs/run-analytics.md "Process overhead") reached the fleet bar. A `note`, never `blocks`: nothing
-a run calls fails, and `rsched validate` prints it as its one `NOTE  recipe:overhead: …` line
-and stays green. It is UNMET, so it carries the fix, and the fix is the RECIPE — the bookkeeping
-is built in there (an orient and a record stage, a LEDGER, Done-when lines naming a record), so
-no setting removes it. The console renders it as words with no link, like `declare_outcome`.
-Routine-owned like the outcome row (`source.recipe`): never drift, never in the boot note — the
-run is told at the one place it can act, the FINISH block's recipe-revision ask
-(docs/prompt-anatomy.md). A switched-off routine owes none.
-
-**The gate rows** (`gate:<check id>`, remedy `edit_gate` with `check`) name a check of the
-routine's own run gate that answered "work" on every one of at least 5 asks among its last 20
-judged fires (`measures/gate_yield.py`, docs/run-gates.md "What the gate has done"): a fire is
-skipped only when every check says "no work", so that check has never let one skip. A `note` —
-the work it admits may be real, and nothing fails — carrying the check's newest reason, which is
-usually the diagnosis. The console lands on that check's row in the Run gate section
-(`data-gate-check-id`), where it is narrowed or removed. Its `source` is `gate`: never drift,
-never in the boot note; the run hears the same reading in its NEXT FIRE'S GATE block. A
-switched-off routine and a routine with no gate on owe none.
-
-Nothing is stored. The library MOVES — a run may revise the utils and rules its routine is made
-of, one copy each, reaching every holder at its next run — so a persisted resolution would be
-stale the first time somebody ran `write_util`. It is recomputed at every read, which is what
-lets one function answer at all four moments it matters:
-
-| moment | who reads it | what it catches |
-|---|---|---|
-| the routine page (`GET /api/routines/{slug}/surface`) | you | first setup, and drift that landed since |
-| `rsched validate` | CI and the deploy path | the same, with no page open — each unmet line ending in its remedy; a `blocks` row fails the command |
-| run boot (an engine note) | the RUN | `blocks`/`interrupts` it would otherwise discover at turn nine |
-| the turn boundary | the engine | live grants folding into the policy (unchanged) |
-
-The engine note is advisory and never refuses to start: a diagnostic that can stop a run is
-worse than the gap it reports, so a broken library yields no note rather than a dead run.
-
-It carries `blocks` and `interrupts` only (`surface.BOOT_SEVERITIES`), which is what its own
-closing sentence explains and nothing more. A `note` is addressed to the OPERATOR — a cron the
-routine's lane suppresses, a `state/phase.json` recorded under some other key — and the run can
-neither act on it nor be saved a turn by it, so one in front of every run buys prompt noise. The
-page and `rsched validate` still show all three.
-
-#### The remedy — what an unmet row also carries
-
-A diagnosis that names no way out leaves every reader to find the control unaided — and each of
-these readers would find it somewhere different. So an unmet row carries a **`fix`** beside its
-`source`: the same idea pointed forwards, machine-readable for the same reason. It is a `kind`
-plus that kind's parameters — `{"kind": "add_secret", "name": "FOO_TOKEN"}` — naming WHAT has to
-happen and never where a console puts the control. A `:any` variant covers what `expects:` writes
-as `"*"` ("at least one machine"), which no sentence can name by name.
-
-The two halves stay honest apart because the callers share nothing:
-
-- **the routine page** maps one kind to the one panel that owns that dial, opens any fold on the
-  way, scrolls the reader onto the control and flashes it; a fix living off the page (Settings → Secrets, the Library)
-  is a link instead. That map has ONE copy — `FIX` in `static/views/routine/remedies.js` —
-  which the setup-check strip and the effective surface import; the strip is what an operator reads first, so a row that
-  offers a way out on one surface and not the other abandons the reader at the top of the page.
-  The strip's BAND is weighted by its worst row, in the palette's own terms: `blocks` → err,
-  `interrupts` → SUMMONS (a run that will stop and ask a person is the one case coral is for),
-  and a note-only strip wears no band at all and folds into a `<details>` under a one-line
-  summary. One band for every severity taught the reader that the band meant nothing, which is
-  exactly the case it existed for. `surface.BOOT_SEVERITIES` weights the same two severities the
-  same way on the boot note.
-- **`rsched validate` and the boot note** have nothing to click, so `setup/remedies.py`
-  spells each kind out in words: `REMEDIES` maps the kind to its sentence, `surface_lines` ends
-  every unmet line ` — fix: <words>`. The phrasing sits in its own module because it reads
-  nothing — no config is joined there and no verdict decided — so a wording change alters what
-  an operator is TOLD and never what is true. A kind absent from that table renders no remedy
-  rather than half a sentence.
-
-That clause is free on a terminal and PROMPT TEXT at boot, where every `blocks`/`interrupts` line
-is tokens the run buys — which is why the words are terse by contract (`remedies.REMEDIES`). What
-they buy back is a run that can NAME what it needs when it asks the user or files a report,
-instead of describing the symptom it hit.
-
-**Only an UNMET row carries one** — the severities do not decide it. A `note` reporting a GAP
-gets one: the cron its lane suppresses, a phase file keyed wrong, a capability switched on that
-no held doc requires (`cover_or_drop` — hold a doc that requires it, or drop it). Exactly three
-rows report a STATE and carry none. `action:write_recipe` "on" is a routine deliberately allowed
-to rewrite its own instructions; `schedule:goal` "retired" is a routine whose every goal-scoped
-condition is met; `secret:<NAME>` "denied" is a credential YOU declined forever. The only "fix"
-for a deliberate act is to undo it; offering that reads as a defect report on a routine set up
-exactly as intended — the retired row worst of all, since what it would undo is a finished job.
-
-The denied secret is the row where that cost was measured rather than argued (**F609**). It read
-`blocks` and carried `clear_grant` ("clear the refusal recorded in this routine's grants"), and
-because `daemon/watches/library_drift.py` files every `blocks` row as library drift, one accepted settings
-decision — `secret:FAU_PASSWORD` and `secret:FAU_USER` declined on `freelance-radar`, 2026-10-01 —
-came back on the Decisions page as blocked work on every library commit, proposing the revert, and
-blaming whichever commit had moved the library HEAD. Nothing there was unmet: since F756 a decline
-withholds the NAME and the call proceeds, and the run is told so at the call it makes
-(`engine/observations/commands._withheld_secrets`), which is the channel a run can act on. So the row states
-the decision, leaves the boot note, and `clear_grant` retired with it — the kind was emitted at
-that one call site and nowhere else. A routine the operator deliberately keeps away from a
-credential now reads `ready`. An absent `fix` therefore means one thing, which is what makes
-the rows that carry one worth reading.
-
-`action:write_recipe` is the row where that rule is decided rather than observed: two checks
-reach the id — the deliberate switch (no fix) and the uncovered-capability scan (`cover_or_drop`)
-— and one row per entity survives. The deliberate-switch reading is the one that wins, because
-naming what the routine IS beats offering to undo it; the precedence is pinned by a test, not
-by the order the two appends happen to sit in.
-
-#### Adding a `fix` kind — the four registrations
-
-A kind is emitted once — in the `node` call that names it — then consumed in four places. None
-of them infers itself from that call; three of the four are held to the emission by an EQUALITY,
-so the vocabulary cannot grow at one end alone:
-
-- **its words** — `REMEDIES` in `setup/remedies.py`. Without them `rsched validate` and the
-  boot note would print the gap with no way out. `test_every_remedy_can_be_said_in_words` parses
-  both modules and asserts the emitted kinds are exactly the table's base kinds — a
-  `kind:variant` entry is a second WORDING of one kind, so each is compared on the kind it
-  belongs to. Miss this registration and that test reds on the set difference.
-- **its panel** — the `FIX` map in `static/views/routine/remedies.js`, which the setup-check
-  strip and the effective surface import. Bound the same way from the browser side:
-  `test_no_fix_kind_reaches_the_console_without_a_case_here` parses the map out of the file and
-  asserts its keys are exactly the `REMEDIES` kinds, so missing it reds that test. At RUNTIME an
-  unmapped kind renders no offer at all — a row that stays silent beats one pointing somewhere
-  wrong — but silence is not a state a release may ship in: the operator would read the remedy on
-  a terminal and find nothing on the page that owns the dial. The runtime is forgiving; the gate
-  is not.
-- **its anchor** — the section `id` the owning panel carries (`views/routine/settings/*.js` — the
-  orchestrator plus its four `{schedule,identity,models,access}.js` sections) or the
-  `data-ability` / `data-drop` attribute an ability card stamps on the control
-  (`components/abilities/panel.js`). This is the ONE registration nothing static can see: a fix whose
-  target is absent from the document disables itself, while a fix that travels to a panel where
-  the act cannot be performed reads as correct until somebody presses it.
-- **its journey** — a `CASES` row in `tests/ui/routine/test_surface_fix.py` naming the ONE control that
-  performs the act. The same equality covers it — the table is asserted equal to the console map
-  — so a kind cannot reach the console without one. The row then presses the offer in a browser,
-  asserting the flash lands on the destination rather than somewhere unrelated and that the
-  control it named is there and operable. That run is what proves the anchor, which is why this
-  table is where the pattern ends.
-
-#### The reverse reading: who depends on THIS?
-
-`library_impact.py` asks the same join backwards, because the library MOVES: one copy of every
-util and rule, reaching every holder at its next run, with no migration and nothing to review.
-That leverage is the design's best property, and it is why a routine nobody touched can stop
-working overnight.
-
-The break analysis is deliberately not a per-kind diff of headers and frontmatter. It computes
-each holder's surface against the CURRENT library and against the PROPOSED one — over a shadow
-library of symlinks, so the real one is never touched — and reports whoever gains a blocking or
-interrupting row. The approval question and the routine page therefore cannot disagree about
-what a gap means: one function, read forwards, twice.
-
-**A holder that DECLINED what the change newly needs is reported too, in the decline's own
-words** (D222, operator 2026-10-30). F609 had rightly stopped a recorded decline reading as a
-GAP — the routine page must not offer to revert his own decision — but the reverse reading
-collects exactly the gap severities, so the break list stopped naming a routine that genuinely
-will not get the credential a util newly declares. His answer widened the join back and put the
-distinction in the WORDING: that row reads *"declined, so this util will not work there"*, never
-`BREAKS`, and carries no remedy. The alternative — a second rule deciding when a decline counts
-as a break — would have recreated the very divergence between the two readings that the single
-function exists to prevent.
-
-Three writers, and each gets what it can carry:
-
-- **the engine's authoring actions** — `write_util` and `write_rule` fold the blast radius into
-  their existing approval question. `write_rule` already said "It binds: …"; now both say what
-  the change would BREAK. Best-effort: an impact that could refuse a write would make a
-  diagnostic the reason authoring fails, and the write gate is the selftest and the linter.
-- **the Library tab** — no approval to hang it on, so `POST /api/library/{kind}/{slug}/impact`
-  previews and the save carries the returned `impact_digest` back. A library that moved in
-  between yields a different digest and the save is refused (409). Only a BREAKING change is
-  gated: requiring a round-trip for every edit would train you to paste the token unread.
-- **nothing at all** — a `git pull` by library-sync, an edit on disk, a restored bundle.
-  `daemon/watches/library.py` compares the library's git HEAD on each scheduler tick and queues a
-  `library-drift` record per newly-broken routine. A break is a DECISION (expose the secret,
-  withhold it, unbind the rule), which is what the Decisions page already settles on entity ids
-  — so it rides `pending.py` and inherits the page, the audit trail and browser push without
-  inventing an outbound send. A record lives exactly as long as its gap: every re-resolve
-  withdraws the records whose gap has closed — on a library change, at a daemon process's first
-  check, and every ten minutes while any is open — since a secret added to the store or a
-  settings accept closes a gap without the library moving.
-  A drift card has nothing to materialize, so **dismissing it IS the answer**, and the answer is
-  written down (`library/drift.py`, `.control/library-drift-settled.json`) against the GAP's own
-  identity — the routine, the entity, its state and the stated reason. An answered gap is never
-  re-asked while it stays that gap; one that genuinely changes (a different entity, a wider
-  reason) is a new question and is asked. A settlement lives exactly as long as its gap, like
-  the records: once the gap closes the answer is forgotten, so the same gap opening again later
-  is a new question rather than a silence nobody chose.
-  A re-ask **says why the previous answer stopped applying** (`drift.reask_reason`,
-  F609) — "you answered this when the stated reason was 'needed by sig'; it is now 'needed by
-  sig, sig2'", or that it read `absent` then and reads `denied` now. The fingerprint decides
-  WHETHER to ask and that half was already right; what it never carried was the difference, so
-  from where the operator reads it a question he was RIGHT to receive looked exactly like the
-  defect of being asked twice — same routine, same entity, asked again. The reason is read off
-  the fingerprint the answer was keyed on, and from the store as it stood BEFORE the
-  withdrawal: a widened reason retires its own settlement (that is what makes it a new
-  question), so by the time the record is queued the answer it supersedes is already gone.
-  The record names **what opened the gap**, not what arrived with it: the watcher compares
-  HEADs, so the commit a gap is noticed at is merely the newer of the two. It reads the commits
-  in the range it missed that touched the gap's own library files (the util directory, the doc)
-  and names that one; where several did, it says how many and the latest; where none did — the
-  gap opened on the routine's side — it says what library state it was found at and that the
-  cause is not known. Before this it read `After library change <head8> (<subject>)` over
-  whatever commit happened to arrive, which the operator read as the cause (F604).
-
-#### The gap it also closes: a capability no held doc asks for
-
-Two deliberate designs meet at one blind spot; each correctly declines to catch it:
-
-1. the **floor** binds a routine's mapping at the web layer's save — never a file that reached
-   disk another way (a hand edit, a restored backup, a migration);
-2. **enforcement reads capabilities only**, precisely so the doc layer can never widen what a
-   run may do.
-
-So a routine.yaml can carry a reserved util or a gated kind with no conduct doc behind it — and
-every layer stays silent. Nothing is broken when it happens — the routine really can do the
-thing — which is why it is REPORTED rather than corrected: the surface shows it per routine as a
-`cover_or_drop` row with its two ways out, both in the permissions panel — hold a doc that
-requires the capability, or drop it in that panel's orphan card, where the save's floor makes the
-drop stick. A reserved util the library no longer has is the same row with one more reading
-(`install_util`): while a held doc requires it, the drop would be undone by the save's raise, so
-the fix names that doc instead (`doc` on the fix, the `:doc` wording in `remedies.py`).
-
-Enforcement reads **capabilities only** (`grantpolicy.py` builds the run policy from the
-routine's own mapping); a doc-without-capability misconfiguration therefore fails
-closed. Which utils are reservable at all is library-defined (the union of every doc's
-`requires.utils`); which action kinds are gateable is engine-defined (`GATED_KINDS`) — a
-library edit can reserve a new util, but can never retract a base action kind from every
-routine.
-
-## Why the split
-
-Principle prose wants to be *shared and singular*: one text, many routines, improved from
-what runs across all of them actually did with it — which is what the **rules-review** meta
-routine does. Per-routine copies bought task-specific wording and paid for it with forks that
-never received a fix. Enforcement wants something different again: it must be tamper-proof,
-which is why changing rule TEXT is a capability and changing the rule SET is config no run can
-write. And conduct prose
-for a capability wants to be *toggleable with it* without conflating the two: the old
-model (permission docs whose `grants:` both unlocked and instructed) meant you could
-never enable a capability without one specific prose bundle, and every policy variant
-needed its own doc (three util-authoring docs existed only to carry three approval
-levels). Now the prose is a doc, the switch is config, and the approval level is a
-per-routine setting.
+A filesystem name is compared in its canonical spelling, with `~` expanded
+(`declarations.normalize_expects`). No doc in the shipped library declares `expects:`.
 
 ## Rules
 
-Every rule lives at `<libraries_home>/rules/<slug>.md` — a heading line
-`# rule: <name> — <summary>`, `tags:` frontmatter (three minimum), **no requires** (a rule
-carrying one is a lint error). One copy each; routines hold slugs. The shipped set — 18 rules, one file each in
-`library-seed/rules/`, the authority this table is written from ([curated rules](curated-rules.md)
-records where each came from):
+A rule lives at `<libraries_home>/rules/<slug>.md`: a heading `# rule: <name> — <summary>`,
+frontmatter with at least three `tags:` and an `effect:`, optionally `expects:` and `assists:`, and
+no `requires:`. The shipped set is 18 rules, one file each in `library-seed/rules/`;
+[curated rules](curated-rules.md) records where each came from.
 
 | rule | what it states |
 |---|---|
-| `evidence-discipline` | every claim traced to an observation in this run; a blocked or unreadable step is reported as a gap |
-| `ask-policy` | do what you can reach, request what you lack, bring the user only their decisions — batched, with options and one recommendation |
-| `fix-the-cause` | a correction or a failure names a cause to remove, in this run, where the next run will read the fix |
+| `evidence-discipline` | every claim is traced to an observation in this run; a blocked step is reported as a gap |
+| `ask-policy` | do what you can reach, request what you lack, bring the user only their decisions |
+| `fix-the-cause` | a correction or a failure names a cause to remove, in this run |
 | `problem-routing` | a problem goes to its owner as a diagnosis; a hand-off is answered in the run that gets it |
 | `decision-record` | keep the reasoning the artefacts cannot carry, where the next run reads it first |
-| `web-research` | look it up — facts and existing solutions — before relying on memory or building from scratch |
-| `outcome-first` | a routine is judged by what its principal gets; a complaint about results is answered with the outcome and a change to what produces it, never with another self-check |
+| `web-research` | look up facts and existing solutions before relying on memory or building from scratch |
+| `outcome-first` | a routine is judged by what its principal gets |
 | `verify-independently` | check an outward-facing deliverable from outside the reasoning that made it |
-| `audit-coverage` | report everything found and everything not examined; a narrowed scan must not read like a clean one |
-| `change-scope` | change exactly what the task needs, then finish the change — every reference to a removed thing settled |
-| `make-failure-visible` | code and tests you write must fail loudly; a test fails once on the regression it names |
+| `audit-coverage` | report everything found and everything not examined |
+| `change-scope` | change exactly what the task needs, then finish the change |
+| `make-failure-visible` | code and tests you write must fail loudly |
 | `work-order` | prove the uncertain part first, commit to it, then harden |
-| `write-as-the-principal` | text that goes out as the user's reads as theirs and learns from their edits |
-| `correspondence` | a message you sent is an open thread until it is answered, on every channel the counterpart uses |
+| `write-as-the-principal` | text that goes out as the user's reads as theirs |
+| `correspondence` | a message you sent is an open thread until it is answered |
 | `feedback-loop` | act on what readers say in the run that reads it; notice when nobody responds |
 | `interface-craft` | design for this brief and reader, then look at what you built |
 | `git-checkpoint` | an undo point before you edit a project repo |
-| `second-opinion` | before a judgment that cannot be taken back, one independent read from a model of a different family — briefed without your conclusion, with no write rights — and the finish says where the two disagreed |
+| `second-opinion` | one independent read before a judgment that cannot be taken back |
 
-`evidence-discipline`, `ask-policy`, `fix-the-cause`, `problem-routing`, `decision-record`,
-`web-research` and `outcome-first` are the routine `DEFAULT_RULES`: the conduct every kind of
-work meets.
-Conversations take all but `decision-record` (their spine is the plan file) and add
-`git-checkpoint`. The rest are the rules of a KIND of work, bound by the settings pattern for
-that kind ([patterns](patterns.md)) — a steward's `feedback-loop` and `correspondence`, a
-maintainer's `change-scope` and `make-failure-visible`.
+The first seven are `DEFAULT_RULES` (`config/base.py`), the conduct every kind of work meets. A
+conversation starts with those except `decision-record`, because its plan file is its spine, plus
+`git-checkpoint`. The others belong to a kind of work and arrive with the settings pattern for that
+kind ([patterns](patterns.md)).
 
-Each rule's `effect:` states WHEN it applies; that line is what the state digest shows
-beside the held slug (`rules.when_lines`), so a run knows which rule to read before which
-moment without carrying the prose.
+### Which rules bind a routine (the set)
 
-Improvement passes are deliberately NOT rules: the bundled **routine-improver**
-meta routine sweeps every routine that doesn't set `improve: false` in its
-routine.yaml (an include-by-default toggle on the routine page), itself included, and starts each
-with an OUTCOME REVIEW — its measured outcome against its context volume — ending in one verdict:
-declare, improve or streamline (over its size budget).
+`rules:` holds slugs, never copies. The state digest names each held rule with the moment it
+applies, and the run reads the prose with `read_rule` when it needs it, which keeps every turn lean.
 
-### Which rules bind a routine (the SET)
+You change the set in one of two places:
 
-`routine.yaml` `rules:` IS the state; nothing derives a copy of it — the state digest reads
-it at every boot. The **user** binds or unbinds a conversation's from its header, through
-`POST /conversations/{slug}/rules` (`routines/authority.apply_rule_edit`). Nothing is copied
-anywhere: binding records a slug. The routine page's *General rules* panel edits the same list as part of that page's ONE accept
-(0.369.0) — which, like every multi-field routine config edit, waits for an active run to end
-(409) and so lands at the next run. That accept is no longer lost when it is refused: it is
-held with the active run's expected end, shown on the settings page as waiting, and applied
-when the run ends — or expired if one of its fields was decided elsewhere meanwhile (D178).
+- **A routine:** the *General rules* panel on its page, as part of the page's one accept. While a run
+  is active the accept is held and applied when that run ends.
+- **A conversation:** its rule picker, through `POST /api/conversations/{slug}/rules`
+  (`web/routines/authority.apply_rule_edit`). This one reaches a live reply. An added rule arrives
+  as an engine note carrying its prose at the next turn boundary. A removed one arrives as a note
+  that it no longer binds; the opt-in `erase` also withdraws the text, which costs the provider's
+  prompt cache from the first rewritten message on.
 
-Through the rules endpoint the edit is **not** 409-guarded during a run — no run writes
-routine.yaml, so the web layer is the only writer and no race exists — and a newly bound rule
-even reaches a run already in flight: the composed prompt is immutable (caching contract), so
-`control.json` `add_rules` makes the engine append the prose (read from the library) as an
-engine note at the next turn boundary. Unbinding reaches a live run the same way
-(`drop_rules`): the prose already in its context cannot be unsaid, but its authority can — an
-engine note says the rule no longer binds, and the opt-in `erase` also withdraws the text,
-at the price of the provider cache from the first rewritten message on. Either way the rule's
-[assists](rule-assists.md) arrive and leave with it.
+A run changes the set only through a `config_patch` naming `rules`: a card you decide, or none at all
+where you set [`config_confirm: never`](#the-settings). It may read any rule in the library, because library prose has no side
+effect; reading one it does not hold applies it for that run only. `read_rule` with `name: "list"`
+returns the catalog and marks the rules that bind.
 
-A **run** never changes which rules bind it. It may `read_rule` any rule in the library —
-ungated, because a routine must be able to read what binds it and library prose has no side
-effect. Reading one it does not hold applies it for that run only; `name: "list"` returns the
-catalog with each entry flagged when it binds. A rule that keeps proving necessary belongs in
-the run's finish summary or a deferred `ask_user`.
+### Who may change the text
 
-A new routine starts with the rules of its settings pattern. The prompt never inlines the prose
-— the state digest names each held rule with its moment and the run reads what it needs, which
-keeps every turn lean. "Recommend for this routine" on the routine page proposes a different set
-when the finished recipe calls for one, as a pending change ([patterns](patterns.md)).
+There is one copy, so a revision reaches every holder at its next run.
 
-### Who may change the TEXT
+- **You**, on the Library tab.
+- **A routine holding `rule-authoring`**, with `write_rule`: `content` for a new rule, `anchor` and
+  `replacement` to revise one in place. The linter runs before the approval question, and the
+  question names what the change does to the routines holding the rule.
 
-The library copy is the only copy, so a revision is leveraged: it reaches every holder at its
-next run. Three writers, in increasing autonomy:
+`write_rule` has its own approval dial, `rule_confirm`, apart from the `confirm` of `write_util`,
+because rewording a rule affects everyone holding it. A new rule binds nobody until you bind it.
 
-- **You**, on the Library tab, like any library doc.
-- **A routine holding `rule-authoring`**, with the `write_rule` action — `content` to author a
-  new rule, `anchor`/`replacement` to revise one in place. The library linter gates the write
-  (heading, tags, no capabilities in frontmatter) BEFORE the approval ask, so a malformed draft
-  never reaches you, and the approval question names every routine the change would reach.
-  Asking back on that approval ("why this wording?") reaches the run at once: it answers and
-  re-submits, and the re-submission replaces the open approval — nothing is written meanwhile.
-- **The `rules-review` meta routine**, which is that capability pointed at the whole layer: it
-  reads how runs actually interpreted each rule — followed, misread, ignored, or a good
-  interpretation the text never contained — and revises from that evidence.
+There is deliberately no action that removes a rule: deleting one would unbind every holder with
+nothing to catch it. A run that believes a rule should go says so in a report, and you delete it.
 
-`write_rule` has its OWN approval dial, `rule_confirm`, rather than sharing write_util's
-`confirm`. The decisions are different sizes: authoring your own tools affects you, rewording a
-rule affects everyone holding it. Note the asymmetry that follows — a NEW rule binds nobody
-until you bind it, so authoring is the cheap operation and revising is the expensive one.
+A candidate text can be measured before it is approved. `rsched rule-replay <slug> <candidate-file>
+--points FILE` re-decides past turns with the candidate in force (`engine/loop/rulereplay.py`,
+`cli/rule_replay.py`) and reports two arms apart: turns where the targeted failure happened, whose
+action should change, and good decisions, whose action should not get worse. `--dry-run` says which
+points the archive can decide and spends nothing; `--baseline` also decides each point with the
+current text, so a difference can be attributed to the revision.
 
-A revision can be measured BEFORE that approval rather than after it: `rsched rule-replay
-<slug> <candidate-file> --points FILE` re-decides past turns with the candidate text in force
-(`engine/loop/rulereplay.py` pure, `cli/rule_replay.py` the half that reads a run directory and calls
-a model). The candidate goes where rule prose actually reaches a run — the observation of the
-run's own `read_rule`, since the composed prompt inlines none of it — and the report keeps two
-arms apart: HELD-IN points, turns where the failure the revision targets happened and the action
-should change, and HELD-OUT points, ok decisions it should leave alone. Its own limits ride the
-report: single-step, the world has moved on since the trace (`--baseline` re-decides each point
-with the current text, so a difference can be attributed to the revision), the comparison is the
-canonical action string and therefore under-reports change, and `runs/` keeps 30 runs per
-routine. `--dry-run` says how many of the chosen points the archive can decide at all and spends
-nothing.
+### `assists:`: surfacing a rule at its moment
 
-There is deliberately **no `remove_rule`**. Deleting a rule silently un-binds every holder, and
-unlike a util there is no callers check to catch it, so a run that believes a rule should go
-says so in a `report` or a deferred `ask_user` and you delete it on the Library tab.
-
-### `assists:` — surfacing the rule at the moment it applies
-
-A rule may declare **assists**: `(moment, predicate) → line` entries in its own frontmatter
-that surface its operative line exactly when it becomes relevant, so noticing the moment stops
-being the model's job.
-
-```yaml
-assists:
-  - id: after-a-failed-call
-    moment: observation        # pre-action | observation | boundary | spawn | child-exit |
-                               # pre-finish | run-end (the last one is for the NEXT run)
-    predicate: observation-failed   # resolved by NAME from the engine's registry
-    payload: remind            # remind | action | hold — coupled to the moment
-    line: >-
-      Read this failure before reacting to it — the message, the exit code, the usage line.
-```
-
-The moment and the payload are COUPLED (`assists.MOMENT_PAYLOADS`), not free to combine:
-`pre-action` can only HOLD — at the point an action is chosen but not executed, the only way to
-reach the model is to stop it — and the three free moments can never hold, because a hold needs
-an action to stop and none of them has one.
-`rule-assists.md` carries the table and the worked examples; this page does not restate it.
-
-The rule does not shrink, it FACTORS: the trigger moves off the model, the operative line
-becomes the surfaced payload, and the rationale stays in the body where `read_rule` reaches
-it. A predicate is named, never shipped — a rule is prose in a git-synced multi-writer
-directory. Validation runs in `lint_rule_text`, so one check covers `write_rule`, the Library
-PUT, `rsched lint` and the Library page's per-rule problems.
-
-An assist is NOT a capability. The user already decided the routine practises the rule
-(`effect.when` is that decision), and an assist changes only when its line is read. It is
-also why the seed sync cannot deliver one: that sync is add-only and every rule already
-exists live, so each batch needs a one-shot migration. Full narration in
+A rule may declare assists: a moment, a predicate named from the engine's registry, and the line to
+show when it holds. The body keeps the reasoning, and the engine does the noticing. An assist grants
+nothing. The moments, the predicates and how a new assist reaches a live library are in
 [rule assists](rule-assists.md).
 
 ## Capabilities
 
-`routine.yaml`:
-
 ```yaml
 capabilities:
   actions: [write_util, revise_util]  # gated action kinds switched on
-  utils: [signal:send]          # reserved utils — or one VERB of one — switched on, by name
-  confirm: creations            # write_util approval: always | creations | never
-  rule_confirm: always          # write_rule approval: always | creations | never
-  remind_confirm: always        # curated-reminder approval: always | creations | never
-  config_confirm: always        # its OWN config-patch autonomy: always | own_fields | never
-  runs: last                    # previous-run read depth: none | last | all — enforced BOTH in
-                                # the read actions and in the Landlock jail, so a util or shell
-                                # command handed a deeper path is refused too (docs/sandboxing.md)
-  reminders: local              # consequence reminders: none | local | global
-  jobs: off                     # the job layer: off | on (docs/jobs.md)
+  utils: [signal:send]                # reserved utils, whole or one verb, by name
+  confirm: creations                  # write_util approval: always | creations | never
+  rule_confirm: always                # write_rule approval: always | creations | never
+  remind_confirm: always              # curated-reminder approval: always | creations | never
+  config_confirm: always              # its own config patches: always | own_fields | never
+  runs: last                          # previous runs it may read: last | all
+  reminders: local                    # reminder layer: none | local | global
+  jobs: off                           # job layer: off | on
 ```
 
-A new routine's default is its settings pattern's; with no pattern at all it is
-`config.base.DEFAULT_CAPABILITIES`: `write_util` + `revise_util` (confirm `creations`), no
-reserved utils, the last run readable, and `reminders: local`. `read_rule`, the `util` action,
-memory and the routine's own scripts are not listed because they are not gated.
+The gated kinds (`capabilities.GATED_KINDS`) are `write_util`, `revise_util`, `remove_util`,
+`write_rule`, `write_recipe`, `schedule_run`, `shell` and `detach`. Two are tokens rather than
+actions a run emits: `revise_util` is `write_util` on a util that exists, and `write_recipe` is a
+write into the routine's own recipe. `detach` is structural: a root conversation has it, no config
+names it, and a request for it is refused. The `util` action, `read_rule`, memory and the routine's
+own scripts are not gated.
 
-`runs`, `reminders`, `jobs` and the four approval dials are SETTINGS: yours per routine, never switched
-on by a permission and kept by the floor with none behind them. A revision of THIS routine's
-recipe proposed by ANOTHER routine holding recipe-authoring (`create_routine` with
-`revises: true`) has no dial: it is always one decision card for you, the proposer never writes
-the files, and the edit is made by a run of the routine that owns the recipe, under the one-leg
-unlock, with `routine.yaml` sealed (see [revise recipe](revise-recipe.md)). `config_confirm` is
-the fourth
-(`rsched/permissions/configdial.py`, D191): a run can never write `routine.yaml`, so it proposes the change
-on an `ask_user` carrying a `config_patch` and the Decisions page applies it with a click. At
-`own_fields` a patch the routine files FOR ITSELF naming only the declared allow-list — its
-`budgets`, `efforts`, `deliberation`, `keep_runs` and the ladder's two numbers — is applied with
-no card; at `never` that widens to every patch field outside the sealed set, which also reaches
-`schedule`, `run_gate`, `rules` and `outcome`, so it is a deliberate per-routine choice. The
-sealed set is absolute at every level — `permissions`, `capabilities`, the filesystem roots, the
-`models`, `grants`, `connections`, `machines`: no dial value lets a routine widen its
-own authority, and the refusal is enforced in the apply, never in the asking run's restraint. `reminders: local` is the
-default because a caution a run leaves itself about its own actions is ordinary conduct; at
-`local` a run writes its own reminders and applies them beside every curated one that reaches
-it; `global` also lets it write the curated store — the curator's setting, every write approved
-under `remind_confirm`. See [reminders](reminders.md). `jobs: on` makes the routine keep its
-standing work as JOBS it creates and manages with the `job` action, processing every job due
-in a run before that run may end — see [jobs](jobs.md). (`jobs:` is the only spelling read: a
-file naming the pre-D174 `tasks:` here is reported as an unknown key.) A settings pattern written before a
-setting existed compares as holding its all-off value (`patterns.fields.canonical`), so adding
-one never marks every follower as departing from its pattern.
+A new routine starts with its settings pattern's mapping. Without a pattern it starts with
+`DEFAULT_CAPABILITIES`: `write_util` and `revise_util` with `confirm: creations`, no reserved util,
+`runs: last` and `reminders: local`.
 
-### Where a routine's settings come from
+### The settings
 
-Settings patterns ([patterns](patterns.md)) are where a routine's settings start: a routine's
-settings are its own `routine.yaml`, read against the pattern it follows; nothing is layered
-under that file.
+- **`confirm`** is who approves a util change. A revision that widens what the util reaches is asked
+  about at every level, because it is a new grant for every routine calling the util.
+- **`runs`** is enforced in the read actions and in the sandbox alike, so a util handed a deeper path
+  is refused too ([sandboxing](sandboxing.md)). A run always reads its own run directory. `none`
+  exists for child runs; a routine's floor is `last`.
+- **`reminders`**: `local` lets a run write and apply its own reminders; `global` also lets it write
+  the curated store, under `remind_confirm` ([reminders](reminders.md)).
+- **`jobs`**: `on` makes the routine keep its standing work as jobs ([jobs](jobs.md)).
+- **`config_confirm`** decides which of its own config changes need no click
+  (`permissions/configdial.py`, below).
+
+A run proposes a config change with an `ask_user` carrying a `config_patch`; the dial says whether
+that patch becomes a decision card:
+
+| level | applied without a card |
+|---|---|
+| `always` | nothing |
+| `own_fields` | a patch naming only `budgets`, `efforts`, `deliberation`, `keep_runs`, `ladder_turn_interval`, `oversight_turns` |
+| `never` | a patch naming any field that is not sealed, `schedule`, `enabled`, `run_gate`, `rules` and `outcome` included |
+
+The sealed fields always need your decision: `permissions`, `capabilities`, `fs_read_roots`,
+`fs_write_roots`, `models`, `grants`, `connections` and `machines`. No level lets a routine widen its
+own authority, and the check runs where the patch is applied, not in the run that asks. A patch is
+applied whole or not at all, and one that names another routine is always a card.
 
 ### Names and verbs gate a util
 
-`utils:` names what is reserved: a whole util (`browser-session`) or ONE verb of one
-(`signal:send` — the util's first positional argument). Verb reservation is how a routine reads a
-channel freely while sending through it stays a decision: every other verb of `signal` stays open.
-A permission doc's `requires.utils:` declares what its conduct presumes; the routine's
-`capabilities.utils:` is the user's switch. A util nobody's permission names is open to every
-routine — the catalog is fail-open, so a new channel becomes a permission naming its sending verb.
+`utils:` names a whole util (`browser-session`) or one verb of it (`signal:send`, the util's first
+argument). Reserving a verb is how a routine reads a channel freely while sending stays a decision:
+the other verbs of `signal` remain open. Which utils are reserved is defined by the library, as the
+union of every permission's `requires.utils`. A util no doc names is open to every routine.
 
 ### The gate follows `calls:` too
 
-A util's docstring `calls:` line is a declaration with consequences: `calltree.util_needs`
-unions every callee's `secrets:`, `net:` and `fs:` into the caller's ONE jail and ONE env, and
-the library root is on PATH for every util, so naming a sibling both receives that sibling's
-credentials and lets the caller exec it. Gating only the name the model typed left the edge as
-a second, unaudited door into a reserved channel — `captcha-fetch` (ungated, callable by every
-routine) names `browser-session`.
+A util's `calls:` line gives the caller its callee's secrets, network and filesystem needs in one
+sandbox. Naming a sibling could therefore open a reserved util by a side door. The gate
+(`permissions/utilgate.py`) walks that tree and refuses a call when both of these hold:
 
-So the gate (`rsched/permissions/utilgate.py`, asked by `GrantPolicy.deny`) walks the tree and refuses a
-call whose `calls:` graph reaches a gated util the
-routine does not hold, naming the EDGE (`util 'captcha-fetch' declares \`calls:
-browser-session\`…`) and routing to the ordinary one-click request for the reserved util. A
-routine that legitimately needs the caller holds the callee, exactly as it would to call it
-directly. The walk costs a few header reads and only runs when the library has gated utils at
-all.
+- the tree reaches a reserved util of which the routine holds no verb; and
+- the edge confers something: the callee declares secrets, or the caller's source runs it with `gu`.
+
+A caller that merely declares a callee it neither runs nor takes a credential from is not refused.
+The refusal names the edge and routes to the request for the reserved util.
 
 ## Permissions (conduct docs)
 
-Library docs live in `<libraries_home>/permissions/*.md` — a heading line
-`# permission: <name> — <summary>` plus a machine-read `requires:` frontmatter key. The
-LIBRARY copy is the only authority for `requires:`; routines keep no local copies. The
-`requires:` panel on the Library tab's permission editor is prefilled from the
-frontmatter and authoritative for that key on save.
+A permission lives at `<libraries_home>/permissions/<slug>.md`. The library copy is the only
+authority for `requires:`; a routine holds the slug.
 
 ```yaml
 ---
 tags: [tool-use, utils, authoring]
-effect:                        # what holding it changes and when it applies
+effect:
   with: …
   without: …
   when: …
-requires:
-  actions: [write_util]        # gated action kinds these instructions presume
-  utils: [signal:send]         # reserved utils (or one verb of one) presumed, BY NAME
-expects:                       # the SOFT edge — presumed, never enforced (see above)
-  fs-read: ["/path"]           # entity CLASS → names; "*" = at least one of the class
+requires:                      # the key is mandatory; `{}` when it presumes nothing
+  actions: [write_util]
+  utils: [signal:send]
 ---
 # permission: <name> — <summary>
-<a SHORT body: shown in the UI, and appended to the prompt's CAPABILITIES section when held>
+<a short body, shown in the console and in the prompt's CAPABILITIES section while held>
 ```
 
-(No setting in `requires:` — an approval level, a history depth, the reminder or job layer is your
-choice per routine, never a doc's demand; the linter refuses one.)
+A setting in `requires:` is a lint error: an approval level or a history depth is your choice per
+routine, never a doc's demand.
 
-The shipped set — 17 docs, one file each in `library-seed/permissions/`, which is what a fresh
-install seeds and the authority this table is written from. A permission exists only where
-holding it is a DECISION: a channel that reaches a person, an act that changes what every
-routine shares, a reach outside the routine's own world.
+The shipped set is 17 docs, one file each in `library-seed/permissions/`. A doc exists where holding
+it is a decision: a channel that reaches a person, an act that changes what every routine shares, or
+a reach outside the routine's own world.
 
-| permission | requires | default |
+| permission | requires | what it lets a routine do |
 |---|---|---|
-| `util-authoring` | `write_util` + `revise_util` — create a util, or change one the library already has (the approval level is `confirm`) | ✅ held by new routines |
-| `util-removal` | `remove_util` — delete a global util (and the never-recreate-deleted guard that follows it) | opt-in |
-| `rule-authoring` | `write_rule` — author or revise a general rule in the shared library (the approval level is `rule_confirm`) | opt-in |
-| `recipe-authoring` | the `write_recipe` capability — revise this routine's OWN `main.md` / `stages/` / `tuning.yaml`; `routine.yaml` stays sealed regardless | opt-in |
-| `scheduling` | `schedule_run` — arm or cancel a one-shot future run of a routine | opt-in |
-| `shell` | the `shell` action — one host command per turn, in the run's own jail with no secret injected | opt-in |
-| `outbound-mail` | `mail:send` — send email from the user's own mailboxes (the `fau-mail`/`gmail` → `mail` consolidation retired the two older verbs) | opt-in |
-| `browser-sessions` | `browser-session` — drive the shared browser that is already signed in (see [browser sessions](browser-sessions.md)) | opt-in |
-| `desktop-sessions` | `desktop` — drive this routine's OWN desktop VM the way a person would, its granted folders mounted inside (see [desktop sessions](desktop-sessions.md)) | opt-in |
-| `darknet` | `darknet` — read Tor hidden services (see [darknet](darknet.md)) | opt-in |
-| `usenet` | `usenet:post` — post articles over NNTP (see [usenet](usenet.md)) | opt-in |
-| `notifications` | `ntfy` — push a notice to the user's own devices | opt-in |
-| `messaging-discord` | `discord:send` — post through the bot | opt-in |
-| `messaging-signal` | `signal:send` — send Signal messages as the user | opt-in |
-| `messaging-telegram` | `telegram:send` — send Telegram messages as the user | opt-in |
-| `messaging-whatsapp` | `whatsapp:send` — send WhatsApp messages as the user | opt-in |
-| `messaging-zulip` | `zulip:send` — post to Zulip as the user | opt-in |
+| `util-authoring` | `write_util`, `revise_util` | create and revise shared utils |
+| `util-removal` | `remove_util` | delete a shared util |
+| `rule-authoring` | `write_rule` | write and revise the general rules |
+| `recipe-authoring` | `write_recipe` | revise its own `main.md`, `stages/` and `tuning.yaml`, and propose a revision of another routine's recipe |
+| `scheduling` | `schedule_run` | arm or cancel a one-shot future run |
+| `shell` | `shell` | run a host command in the run's own sandbox |
+| `outbound-mail` | `mail:send` | send email from the user's mailboxes |
+| `browser-sessions` | `browser-session` | drive the shared signed-in browser ([browser sessions](browser-sessions.md)) |
+| `desktop-sessions` | `desktop` | drive its own desktop ([desktop sessions](desktop-sessions.md)) |
+| `darknet` | `darknet` | read Tor hidden services ([darknet](darknet.md)) |
+| `usenet` | `usenet:post` | post articles ([usenet](usenet.md)) |
+| `notifications` | `ntfy` | push a notice to the user's own devices |
+| `messaging-discord` | `discord:send` | post through the bot |
+| `messaging-signal` | `signal:send` | send Signal messages as the user |
+| `messaging-telegram` | `telegram:send` | send Telegram messages as the user |
+| `messaging-whatsapp` | `whatsapp:send` | send WhatsApp messages as the user |
+| `messaging-zulip` | `zulip:send` | post to Zulip as the user |
 
-`util-authoring` is `config.base.DEFAULT_PERMISSIONS` and `conversations.CONVERSATION_PERMISSIONS`;
-everything else arrives with a settings pattern or a click. A default added later reaches a
-routine with no `permissions:` list of its own at once (the defaults ARE its list); one that holds
-its own list takes it on like any other change to its settings — as a pending change the person
-keeps or drops (docs/patterns.md). Nothing writes a permission into a routine at boot.
+`util-authoring` is the default (`DEFAULT_PERMISSIONS`) for a routine and a conversation; the others
+arrive with a settings pattern or a click. There is one messaging doc per channel because each names
+a different audience and a different credential.
 
-The messenger docs are one per channel rather than one bundle: each names a different reserved
-verb with a different credential; holding one is a decision about a different audience.
+A proposal to revise another routine's recipe is always one decision card, and the edit is made by a
+run of the routine that owns the recipe ([revise recipe](revise-recipe.md)).
 
 ### What enforcement looks like
 
-A run's allowed action kinds are **workflow `tools:` ∩ (base ∪ enabled capabilities)**
-(`finish` always allowed). Gated calls — `write_util` switched off, a reserved
-util, a `read_file` into `runs/` beyond the enabled depth, and any `write_file` into the run's
-OWN recipe — `main.md` / `stages/` / `tuning.yaml`, gated by the **`write_recipe`** capability
-(held through the `recipe-authoring` doc). Until 0.261.0 this was not a capability at all: it
-unlocked as a SIDE EFFECT of a user-granted fs_write_root covering the routine's own dir, so
-granting a routine write access to its working directory silently also granted it the right to
-reword its own task. Those are different decisions; `routine.yaml` stays sealed under both. The same capability also
-lets a run PROPOSE a revision of ANOTHER routine's recipe (`create_routine` with
-`revises: true`, D198) — never a write: the proposal is prose, it is always one card for you,
-and the edit is made by a run of the routine that owns that recipe. All of those gated calls are
-rejected inside the schema-retry cycle by `validate_action`, with an error naming the way out:
-a typed ACCESS REQUEST for the denied entity (see the grant model below), or the settled
-do-not-re-request wording when the user already declined it. A run NEVER writes
-its own `routine.yaml` at all: config (budgets, models, permissions, capabilities, fs-roots) is
-the user's, so even the routine-improver proposes a config change with a deferred `ask_user`
-rather than editing the file. A rejected call never becomes a turn. The current run's own
-`runs/<ts>/` tree (status, archived history) stays readable regardless — the engine itself
-points the model there after compaction. `runs/` is never writable. One more write_util-
-specific rule rides the same schema-retry rejection: a util the user **deleted** from the
-library (a deletion in its git history) is never recreated silently — the run must `ask_user`
-first, and only an explicit yes that run unblocks it (see [sandboxing](sandboxing.md)). Every
-util also runs inside a Landlock sandbox scoped to the run's filesystem roots, declared
-secrets, and declared network need — a distinct, always-on layer, not a capability.
+A run's action kinds are the workflow's `tools:`, narrowed to the ungated kinds and the gated ones
+switched on; `finish` and `report` are always there. A call that needs something the run does not
+hold is rejected inside the schema-retry cycle, before it becomes a turn. The error names the way
+out: the access request to file, or that you already declined it. These are checked that way:
 
-The model sees its surface in the prompt's machine-facing **CAPABILITIES** section —
-the enabled capabilities, the held permission slugs, and each held permission's short
-conduct note. Permission prose never appears in the natural-language part of the prompt;
-that is what the general rules are for.
+- a gated kind that is switched off, or a reserved util;
+- a read into `runs/` beyond the `runs` depth;
+- a write into the routine's own recipe without `write_recipe`;
+- a `write_util` for a slug you deleted from the library, which needs `recreate:<slug>`.
 
-Sub-workflows (`child`) run with permissions and capabilities off: no gated kinds, no
-reserved utils, no recipe writes, no rules of their own.
+The model sees what it holds in the prompt's CAPABILITIES section: the capabilities, the held
+permissions, and each one's short body.
 
-Budgets, `fs_read_roots` / `fs_write_roots` and schedules are resources, not capabilities —
-they stay plain `routine.yaml` config.
+A child run has permissions and capabilities off: no gated kind, no reserved util, no recipe write,
+no rules of its own. Budgets, filesystem roots and the schedule are plain config, not capabilities.
+The sandbox is a separate layer that every util, script and shell command runs in.
 
-## Access requests — the grant model
+A run of a conversation that you put in admin mode has its capability checks lifted, and only those;
+[admin](admin.md) says how.
 
-Every grantable thing has ONE id in the entity vocabulary (`entities.py`):
-`action:<gated-kind>`, `util:<reserved-name>` (or `util:<name>:<verb>`), `secret:<STORE_NAME>`,
-`connection:<provider>`, `machine:<name>`, `fs-read:<path>` / `fs-write:<path>`,
-`runs:last|all`, `reminders:local|global`, `recreate:<deleted-util-slug>`. A run that hits a
-gate files an `ask_user` carrying `request: "<entity-id>"` (the question stays its prose —
-WHY it needs the entity); the Decisions page renders the typed decision buttons — four
-(allow/deny × now/forever) for every class, plus a fifth, **allow once (this action
-only)**, offered for the once-grantable classes (`entities.ONCE_CLASSES`, below) — and each
-entity is always in exactly one of four states (a once-grant passes through *allowed now*
-and back out):
+## Access requests: the grant model
 
-- **allowed forever** — the entity's NATIVE routine.yaml key: a capability switched on
-  through the permission cascade (allow-forever activates a covering conduct doc and
-  runs the same raise-then-floor the permissions editor uses), a connection/machine
-  binding, an fs root. `secret:` is the one class with no native switch — its
-  allow-forever is a `grants:` true row, and it covers the CENTRAL store only (that row is
-  READABLE and WITHDRAWABLE from the subject's own surface, both homes: the routine page's
-  *Secret exposure* dial sets a name back to "ask on first use", and since D216 rank 1 a
-  conversation's capabilities panel carries a *granted forever* card whose press clears ONE
-  named true row through `web/conversations/grants.py` — the mirror of its *declined access*
-  card below, sign-locked so neither press can touch a row of the other sign. Withdrawing
-  TIGHTENS where clearing a tombstone loosens; both land the entity on **undecided**. Since
-  D216 part (a) a conversation can also DECIDE exposure in advance rather than only clear what
-  a decision left: its *secret exposure* dial is the routine page's three-state control
-  (expose / withhold / ask on first use) over the same store, writing ONE named `secret:<NAME>`
-  row per change through `PUT /api/conversations/{slug}/secret-exposure` — the key is built
-  server-side from a store NAME, so that route can reach no other entity class and the two
-  clears' sign lock is untouched): a
-  routine-scoped secret (D103, `secrets.d/<slug>.env`) is owned by its routine, so there is
-  nothing to decide and the gate skips the name entirely. Only an UNDECIDED REQUIRED secret
-  declaration triggers the
-  engine's own blocking request; an OPTIONAL one (`NAME?` in the util header, D51/F290)
-  is withheld from the call instead of prompting — the run requests it explicitly when a
-  call really needs it.
+A run that meets a gate files an `ask_user` with `request: "<entity id>"` and says in the question why
+it needs it. The Decisions page shows the decision buttons. The vocabulary is
+`permissions/entities.py`:
 
-  **Declining a secret withholds that credential; it does not disable the util** (F756). A
-  `secret:<NAME>` false row (or a decline given at the exposure ask — the same intent, so the
-  same path) scrubs that one name from the call's environment exactly as a `?`-optional one is
-  scrubbed, and the call RUNS. A util that genuinely cannot work without it fails inside, with
-  its own message, which is already what happens to a declared-but-unset secret. Before this,
-  one declined name refused EVERY call of that util: the operator granted `GMAIL_*` to `gu mail`
-  and declined `FAU_*`, after which even `mail --account default` — needing no FAU credential —
-  was refused, so the grant UI offered a per-secret decline the enforcement could not keep. To
-  forbid a util, withhold its `util:` grant or reserve it; a secret row is not that lever.
-  The engine's OWN credential-needing call goes the other way: `view_image`'s vision fallback is
-  REFUSED on a declined secret, since the run chose neither that util nor its arguments and a
-  credential-less attempt would fail inside it about a call the run never wrote. That is the
-  operator's recorded answer to **D213** (2026-10-25): *the engine refuses for calls IT chose to
-  make and withholds for calls the RUN chose* — one rule read from the run's side, where a
-  decline never silently degrades work the run did not ask for.
-A reserved util may be requested as `util:signal:read`: the scope is exactly the
-first argument, not any later argument. A bare `util:signal` grant still covers all
-verbs. A broad conduct doc can cover a scoped grant; a scoped-only doc cannot cover
-a broad grant or another verb. The forever request path enables only the named util
-scope, not sibling utils or tag classes. Subsequent unrelated capability decisions
-preserve that actual util/tag authority instead of re-raising old conduct docs.
+| entity | what a grant opens | allow once | what allow forever writes to `routine.yaml` |
+|---|---|---|---|
+| `action:<kind>` | a gated action kind | yes | the capability, with a permission doc that covers it |
+| `util:<name>`, `util:<name>:<verb>` | a reserved util, or one verb | yes | the capability, with a permission doc that covers it |
+| `runs:last`, `runs:all` | the read depth of previous runs | yes | the setting, raised only |
+| `secret:<NAME>` | a secret of the shared store, in util and script calls that declare it | yes | a `grants:` row set to true |
+| `fs-read:<path>`, `fs-write:<path>` | a filesystem root | yes | the root, added to `fs_read_roots` or `fs_write_roots` |
+| `connection:<provider>` | the provider's connected account | no | the account, in `connections:` |
+| `machine:<name>` | a configured machine | no | the name, in `machines:` |
+| `reminders:local`, `reminders:global` | the reminder layer | no | the setting, raised only |
+| `recreate:<slug>` | writing a util you deleted | no | nothing: refused, because a fresh deletion must outrank an old grant |
 
-Util denials retain the existing **declined request**, not capability-revocation,
-contract. Declining `util:signal` suppresses further requests for that util, including
-scoped requests, but does not revoke a separately approved `signal:read` capability or
-run overlay. Exact scoped tombstones likewise suppress that request; they are not
-subtractive exceptions to a previously granted broad capability. Explicit later
-answers to already-pending requests still apply their named grant: answers are not
-invalidated by a different entity's denial. To revoke existing authority, change the
-capability itself on the routine page. This distinction also holds after YAML reload
-and for once overlays (which are still spent by the matching dispatched use).
-Selective reservation of only some subcommands of an otherwise public util is a
-separate feature; this request grammar does not implement it.
+### The decisions
 
-- **denied forever** — a `grants: {<entity-id>: false}` tombstone. The run stops asking:
-  denials switch to "the user has PERMANENTLY declined … do not request it again", the
-  request itself is corrected in-cycle, and the catalog badges a tombstoned reserved
-  util `[reserved — declined by the user]`. Removing a row returns the entity to
-  undecided, and EVERY subject has that undo: the routine page's *Declined access*
-  panel (a settings draft, accepted like any other edit) and, since F783, a
-  conversation's capabilities panel, whose press clears ONE named row through
-  `web/conversations/grants.py` — a conversation has no draft to accept, and a
-  wholesale rewrite of `grants:` from a page that cannot re-read it first would drop a
-  row (including a `secret:` allow-forever) that landed in between. Clearing only ever
-  LOOSENS a denial, so it carries no grant decision of its own; it is operator-only all
-  the same (`auth.ROUTINE_TOKEN_MUTATIONS` is empty), because a run that could clear the
-  denial set on it would make every tombstone advisory.
-- **allowed now / denied now** — this run only, for the WHOLE run: the overlay on the
-  RunContext is saved to the run's own dir (`engine/asks/grantoverlay.py`, `grants-now.json`) at
-  every change and restored when that run resumes, so a conversation keeps what it was
-  granted across all its replies; a new run has a new run dir and re-asks. A detached
-  background task gets its owner's folder grants as its own roots (docs/background-tasks.md).
-  An allow-now folds into the live policy at the turn
-  boundary — the transport schema is re-projected, so a granted kind becomes generatable
-  on the very next turn — and reaches every enforcer: `validate_action`, the util
-  sandbox's filesystem roots, and the declared-only env injection (a once-granted
-  connection/machine/secret flows exactly like a bound one, for this run). Decided
-  between runs (a deferred request answered on the Decisions page), the consuming run's
-  boot seeds the overlay before the prompt is composed; decided while the run is LIVE
-  (the same deferred request, answered mid-run), the next turn boundary's inbox drain
-  bridges the decision into the running overlay — forever-decisions included, since the
-  run's loaded config predates the click — so "usable now" holds for the running run
-  too, not just the next one. Entity ids are canonicalized where the request enters
-  (`fs-read`/`fs-write` paths expand to one absolute form), so the record, the config
-  write and the overlay always name the same root.
+- **Allow forever** makes the change in the last column. For an action or a util it activates one
+  covering permission doc, the first by slug, and enables only the named util at the grain that doc
+  reserves. Other utils the doc names stay off. **An action is wider:** it enables every action the
+  held docs require, so allowing `action:revise_util` through `util-authoring` also enables
+  `write_util`. If no doc covers a util, the click is refused.
+- **Allow now** holds for the whole of this run, resumes included. A conversation is one run, so it
+  keeps the grant across its replies. The next run asks again.
+- **Allow once** is spent by the first matching action that is dispatched. An action that was
+  refused, declined or never reached its target does not spend it. A secret is spent by the next util
+  call whose `calls:` tree declares it, and a filesystem root by the next util call or the next file
+  action under it, because the engine cannot see inside a subprocess. Three uses never spend their grant, so it lasts
+  the whole run: `action:revise_util`, `action:write_recipe`, and a secret only a script call
+  receives. The observation that spent it
+  says so with an `[ONCE-GRANT SPENT: …]` line.
+- **Deny now** holds for this run.
+- **Deny forever** writes a `grants:` row set to false. The run is told the user has permanently
+  declined it and is not to ask again.
 
-- **allowed once** (D65 for the turn-action classes `action:` / `util:` / `runs:`; D76
-  widened it to `secret:` / `fs-read:` / `fs-write:`) — an allow-now that the engine
-  REVOKES after exactly one use. The grant
-  seeds the same run overlay (so it reaches the same enforcers, and the CAPABILITIES
-  line marks it "(one action only)"); the first successfully-DISPATCHED matching action
-  spends it — the engine drops it from the overlay and rebuilds the policy at that same
-  boundary, appending an `[ONCE-GRANT SPENT: …]` line to the consuming observation so
-  the next matching attempt is not an unexplained denial. A schema retry or a validation
-  rejection never consumes (it never becomes a turn), and neither does a user gate
-  refusing the call pre-execution (a declined write_util, refused secrets) or a bounced
-  handler (unknown target, failed read, missing util) — the grant is spent by USE, not
-  by attempt. For the turn-action classes the spend is exact: their use IS a turn action
-  `validate_action` observes. A secret or an fs root is consumed inside a util SUBPROCESS
-  the engine never sees as a turn, so D76 (operator, 2026-08-06) accepted an explicitly
-  COARSER promise for those: the grant is spent by the next action that RECEIVES it — a
-  secret by the next util call whose declared env (its `calls:` tree included) carries it,
-  an fs root by the next util invocation (every jail mounts the granted roots wholesale) or
-  the next file action under it (`engine/asks/grantoverlay._once_match`). `connection:` and
-  `machine:` stay four-state — a binding carries an account or a host no single action
-  uses up — `reminders:` is a dial for the whole run, and `recreate:` is a per-run unlock;
-  the API refuses `allow once` for those four.
+### Who writes a decision
 
-Ownership is strict: FOREVER decisions are persisted by the WEB layer at click time —
-the engine never writes routine.yaml, not even to record an approval. Like every web edit of
-that file it then tells a LIVE run what changed (F337: a `config_change` signal naming each
-changed key — a `grants:` row adopted live, a capability named as next-run; a granted fs
-root's or machine's field says that the decision itself reached the run, F829/F802) beside
-the decision the answer bridges into the run's overlay. Sub-workflows
-cannot request; they inherit the parent's RESOURCE grants (fs/secret/connection/machine)
-and none of its capability grants. `recreate:<slug>` deliberately has no allow-forever: a
-fresh user deletion must
-always outrank an old grant. Secret exposure (D39) rides this same flow: the first util
-call declaring an undecided store secret files one blocking request covering every
-undecided name.
+A forever decision is written by the web layer at your click (`permissions/grants_apply.py`), and the
+write is recorded in the config change log. The engine never writes `routine.yaml`. A now or once
+decision is written by nobody to the config: it lives in the run's own overlay
+(`engine/asks/grantoverlay.py`, `grants-now.json` in the run directory).
 
-A request for a RESERVED UTIL carries that exposure WITH it (F562). An access request for
-`util:<name>` is widened where the decision record is written (`engine/asks/exposure.widen`, at
-`protocol.handle_ask`) to also name `secret:<NAME>` for every secret that util declares — so
-ONE decision makes the granted util usable, instead of the routine's first call running
-straight into a second blocking request for the same capability
-(`bkm-foerder-steward:20260925-062318` filed exactly that; R2106 is the same shape from the
-permissions side). Three bounds keep it a grant rather than a back door: it is VERB-BOUNDED
-(R2622 — a `NAME@verb` secret rides only with a grant reaching that verb, so `util:signal:read`
-carries nothing bound to `send`), it covers only what an exposure decision is ever about
-(`exposure.exposable`: REQUIRED names present in the central store and not shadowed by the
-routine's own, never an OPTIONAL `?` one), and it carries only UNDECIDED names — an allow on a
-util never re-opens a tombstone. The widened ids are named in the question text, because the
-Decisions card renders the prose: a click that exposes a credential says so. The REQUEST is
-what widens, never the interpretation — `secret_state` keeps answering about `grants:` rows
-that exist, so a util grant can never silently carry a credential.
+Either way a live run can use the grant from its next turn boundary, where the policy is rebuilt and
+the action schema projected again. A decision made between runs is applied at boot, before the
+prompt is composed.
 
-A request settles on one of those typed decisions only; free text is held as a delayed message
-while the run waits (D38). The run view's **ask back** — the reply that decides nothing, offered
-on every blocking decision, approvals included — instead ends the wait at once and reaches the
-run as the observation of the action that asked: the operator's words, and the instruction to
-answer them and re-submit the same request (for the secret gate, the same call). Nothing is
-granted on it. The record stays open until the re-submission replaces it — a request's subject
-is its entity ids, whoever files it (`protocol.handle_ask`) — and no unrelated ask can resolve
-it; a run that ends without re-submitting leaves it open as deferred.
+A child run cannot request. It inherits its parent's resource grants (filesystem, secret, connection,
+machine) and none of its capability grants.
 
-What is deliberately NOT an entity — structurally impossible stays impossible, never a
-deniable row: `routine.yaml` writes, `runs/` writes, `.memory/` via file actions,
-own-recipe writes, base action kinds, which rules bind a routine (config, never a run's;
-the grantable thing near it is `action:write_rule`, the right to change rule TEXT), conduct
-docs (they ride the cascade; they grant nothing).
+A request is checked before it is filed (`permissions/availability.py`), and corrected instead when
+no answer could help: the entity is already held or already declined, the secret is not in the shared
+store, the machine is not configured, the provider does not have exactly one connected account, or
+the path is a credential store or lies inside the run's own directory.
 
-"Impossible" is a claim about WHERE each one is enforced, so each names its enforcer:
+Only one of the typed decisions settles a request. Free text is held as a message while the run
+waits. **Ask back** ends the wait undecided and gives the run your words to answer; nothing is
+granted, and the record stays open until the run submits the request again.
 
-- **`routine.yaml` writes** — the action path, three times (`grantpolicy`,
-  `seals.write_gate`, `grants`). NOT in the kernel, and it cannot be: the file sits in a
-  directory every callable kind must have read-write. A `shell` command, a script or an
-  `fs: roots` util can write it, and `process.run_jailed` reports the change rather than
-  preventing it (docs/sandboxing.md § `routine.yaml` is sealed at the action layer).
-- **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions/validate.py`
-  tests the model's own string inside the schema-retry cycle (no turn spent), and
-  `seals.read_gate` tests the RESOLVED path, which is what makes
-  `state/../.memory/INDEX.md` and the absolute form refusals too.
-- **`runs/` writes** — `seals.write_gate` on the resolved path, with `rundepth.read_gate`
-  backstopping the relative form.
+### Taking a decision back
 
-The same question applies to the fs paths that are never grantable at all
-(`fsroots.NEVER_GRANTABLE`: the credential FILES in the instance config dir — `secrets.env`,
-`secrets.d/`, `connections.json`, the push key, `.mounts/` — plus `~/.credentials` and
-`~/.ssh`). The config dir itself is still refused, because it CONTAINS those entries, but a
-sibling that holds no credential is grantable on its own: `config.yaml` is the instance's
-ordinary settings file, and the guard's advisory asks a routine holding the whole dir to
-narrow its grant to exactly that (D169, 2026-10-08 — naming the directory made the advisory
-refuse the narrower path it asked for). They are
-refused at the runtime ask, refused at every edge where an operator MAKES a grant (the routine
-PATCH, the conversation PATCH and create form — one enforcer, `config_fields.validate_roots`,
-which also refuses a non-absolute root), never PROPOSED (the settings judge every writer of a
-pending change calls, `settings/validate.problem`, asks the same rule — `fsroots.normalize_roots`,
-the pure function that enforcer wraps — so a draft carrying a store or a relative root is refused
-at its writer, 0.562.0), never carried by a settings PATTERN (creation copies a
-pattern's roots past that edge, so the library lint names such a pattern, "Save as new pattern"
-refuses one, and creation leaves the root out — `settings/patterns.problems` through that judge,
-`settings/fields.routine_yaml`), and REPORTED by the loader for a
-file that already lists one — that last one deliberately does not drop the root, because a
-routine that has legitimately been reading it would otherwise fail its next run with nothing
-naming the cause. That report asks the operator to NARROW the grant, so the two PATCH edges take
-exactly that step: a guarded value already in the file, or strictly INSIDE a root already there,
-does not widen what the routine reaches and is accepted (`fsroots.already_held_or_narrower`,
-which those edges feed with the current list). Nothing else moves — a routine holding no store
-still cannot acquire one, the read list and the write list are separate grants, a widening back to
-the store is refused, and the create edges pass no current list at all, so every value they see is
-a new grant (F582; it is what blocked the narrowing the report itself demanded). Every one of them compares a root as written AND as resolved
-(`fsroots.never_grantable_fs`): the jail opens a root to build its rule, opening follows
-symlinks, so a link into a store — `/tmp` is writable in every jail — is the store.
+Removing a `grants:` row returns the entity to undecided. On the routine page that is the *Declined
+access* panel and the *Secret exposure* dial. In a conversation, the capabilities panel clears one
+named row at a time (`web/conversations/grants.py`), and its secret exposure dial can also decide a
+name in advance (`PUT /api/conversations/{slug}/secret-exposure`). These routes are operator-only: no
+bearer token a run holds may change anything (`auth.ROUTINE_TOKEN_MUTATIONS` is empty), or a run
+could clear its own denial.
+
+To revoke a capability, a binding or a root, change it on the routine page. Declining a request for
+something never revokes what is already held, so a declined `util:signal` leaves a separately granted
+`signal:read` working.
+
+### Secrets
+
+A util receives only the secrets its header declares, and each name of the shared store is decided
+per routine. A secret the routine owns itself (`secrets.d/<slug>.env`) needs no decision, and it
+shadows a shared one of the same name.
+
+- **Undecided and required:** the first util or script call that declares it files one blocking
+  request naming every such secret. If nobody answers in time, the call does not run.
+- **Undecided and optional** (`NAME?` in the header): withheld without asking. The run requests it
+  when a call really needs it.
+- **Declined:** withheld, and the call still runs. Declining a secret withholds that credential and
+  does not disable the util; to forbid a util, withhold its `util:` grant.
+
+The engine's own credentialed call goes the other way: the vision fallback of `view_image` is refused
+on a declined secret. The engine refuses for calls IT chose to make and withholds for calls the run
+chose (D213), so a decline never silently degrades work the run did not ask for.
+
+A request for a reserved util also asks for the secrets it needs, so that one decision makes it
+usable (`engine/asks/exposure.widen`). Only required, undecided names in the shared store are added,
+only those the requested verb uses, and the question names each one.
+
+### What is never grantable
+
+Some things are refused by structure and have no entity. The seals are one table
+(`sandbox/sealtable.py`), read by the action checks, by the gate on a file action's resolved path
+(`engine/files/seals.py`) and by the sandbox.
+
+- **`routine.yaml`:** refused in every file action and withheld from the sandbox. Where the sandbox
+  does not engage, a change is detected and named rather than prevented ([sandboxing](sandboxing.md)).
+- **`runs/`:** written by the engine alone.
+- **`.memory/`:** reached only through the memory actions, because the engine owns its index.
+- **Which rules bind a routine:** config. The grantable thing near it is `action:write_rule`.
+- **Permission docs:** they arrive with a capability and grant nothing.
+- **The credential stores** (`permissions/fsroots.py`): in the instance config directory,
+  `secrets.env`, `secrets.d/`, `connections.json`, `vapid-private.pem` and `.mounts/`; and
+  `~/.credentials` and `~/.ssh`.
+
+A path is guarded when it is a credential store, lies inside one or contains one, as written or once
+its links are followed. The config directory is therefore refused, while `config.yaml` alone can be
+granted. The guard applies to a run's request, to every edit and creation in the console, and to
+settings patterns. A file that already lists such a root keeps it and is reported by the loader,
+because dropping it would fail the next run with nothing naming the cause. Narrowing that root is
+accepted.
+
+## The setup surface
+
+The setup surface answers what a routine still needs. `setup/surface.py` joins the routine's config
+with the library's `requires:` and `expects:` and with the headers of every reserved util it holds,
+walked over `calls:`. It also reads the routine's own files and runs. Each unmet row says what the
+gap costs:
+
+| severity | meaning | in the console |
+|---|---|---|
+| `blocks` | the call is rejected or fails | fails |
+| `interrupts` | the run stops to ask you | interrupts |
+| `note` | worth knowing; nothing is broken | note |
+
+Nothing is stored. The library moves under every holder, so the surface is computed at each read:
+
+| where | what it does with the rows |
+|---|---|
+| the routine page (`GET /api/routines/{slug}/surface`) | shows them, each with the way to its control |
+| `rsched validate` | prints `FAIL`, `WARN` or `NOTE` per unmet row; a `blocks` row fails the command |
+| run boot | an engine note with the `blocks` and `interrupts` rows the run would otherwise discover mid-way |
+
+The boot note is advisory. A library too broken to read yields no note, because a diagnostic must
+not stop a run. A `note` row stays out of it, since only the operator can act on one.
+
+The rows come from three emitters: `setup/needs.py` (util secrets, private stores, `expects:`),
+`setup/capabilities.py` (capabilities a held doc lacks, or that no doc covers) and
+`setup/routine.py` (schedule, phase, outcome, overhead and gate). The vocabulary they share,
+including the rule that one entity keeps one row, is `setup/nodes.py`.
+
+### The outcome row
+
+`recipe:outcome` asks whether the routine says and measures what it produces for its principal. Three
+things are asked in order, and the first one missing is a `blocks` row with the remedy
+`declare_outcome`:
+
+1. an `outcome:` contract in `routine.yaml`;
+2. a `scripts/outcome.py` that computes it, which the engine runs after every run;
+3. a `## Done when` line naming one of its measures by id. A recipe with only process lines can be
+   met in full by a run that produced nothing.
+
+A conversation, a switched-off or retired routine and a directory with no `main.md` owe none.
+
+### The other rows about the routine itself
+
+- **Schedule** (`note`): its lane suppresses its own cron, nothing ever starts it, or it has
+  reached its finish line.
+- **Phase** (`note`): `state/phase.json` records the phase under another key.
+- **Overhead** (`recipe:overhead`, `note`): its recent runs spent most of their actions on the
+  routine's own records ([run analytics](run-analytics.md)). The remedy is to revise the recipe,
+  where that bookkeeping is built in.
+- **Gate** (`gate:<check id>` and `gate-unknown:<check id>`, `note`): a gate check that has never let
+  a fire be skipped, or never could be answered ([run gates](run-gates.md)).
+
+### The remedy
+
+An unmet row carries a `fix`: a kind and its parameters, such as
+`{"kind": "add_secret", "name": "FOO_TOKEN"}`. It says what has to happen, never where, because each
+reader puts it differently. The routine page maps the kind to a control and scrolls to it. `rsched
+validate` and the boot note end the line with the sentence `REMEDIES` holds for it
+(`setup/remedies.py`), kept terse because at boot it is prompt text.
+
+A row that reports a deliberate state carries no `fix`, because the only one would be to undo it:
+`action:write_recipe` switched on, `schedule:goal` once the finish line is reached, and a `secret:<NAME>` you
+declined. Where two checks reach one entity, the worse severity wins, and then the row without a
+`fix`.
+
+### Adding a `fix` kind
+
+A kind is emitted once, in a `node` call, and registered in four places:
+
+1. **Its words:** `REMEDIES` in `setup/remedies.py`. `test_every_remedy_can_be_said_in_words` holds
+   the table equal to the emitted kinds.
+2. **Its panel:** the `FIX` map in `static/views/routine/remedies.js`.
+   `test_no_fix_kind_reaches_the_console_without_a_case_here` holds its keys equal to `REMEDIES`.
+3. **Its anchor:** the section id of the panel that owns the control, or the attribute stamped on the
+   control itself (`data-ability`, `data-drop`). Nothing static can see a wrong one.
+4. **Its journey:** a row in `CASES` in `tests/ui/routine/test_surface_fix.py`, which presses the
+   offer in a browser and checks that it lands on that control. This is what proves the anchor.
+
+### The reverse reading: who depends on this?
+
+A library change can break a routine nobody touched. `setup/library_impact.py` computes each holder's
+surface against the current library and against the proposed one, and reports who gains a `blocks` or
+`interrupts` row. A holder that declined a secret the change newly needs is listed too, worded as
+declined rather than broken.
+
+| who writes the library | what they are told |
+|---|---|
+| a run, with `write_util` or `write_rule` | the approval question names the holders and what the change breaks |
+| you, on the Library tab | `POST /api/library/{kind}/{slug}/impact` previews it; a breaking save must carry the preview's `impact_digest`, or it is refused with 409 |
+| a sync, a hand edit, a restored bundle | nothing asks beforehand, so `daemon/watches/library.py` watches the library's git HEAD |
+
+The watcher files a `library-drift` card for each gap that blocks a routine, naming the commit that
+opened it where one can be named. A card is withdrawn when its gap closes, which is checked when the
+library moves and every ten minutes. Dismissing a card is the answer to it: the gap is not raised
+again while it stays the same (`library/drift.py`). If its state or its reason changes, it is asked
+again and the card says what changed. Once a gap closes, its answer is forgotten.
 
 ## Working with them
 
-- **See** a routine's surface: the routine page's *Permissions & capabilities* panel — one
-  ABILITY CARD per conduct doc, with everything that ability depends on inside it: the
-  capabilities its `requires:` names, and the secrets, private stores and bindings the resolver
-  derived from the util headers. The card's badge states the verdict (`ready` / `needs a
-  decision` / `will fail`) so the reader never adds it up. A final card collects capabilities no
-  held doc asked for. Its rules: the *General rules* panel below it.
-
-  This replaced a two-column layout (docs left, capabilities right, each badged with what
-  required it). That was faithful to the model and asked the reader to do the join by eye —
-  and only two of an ability's four halves were even on that screen; the secrets and the
-  filesystem roots were on other panels. Rows are attributed by the surface's machine-readable
-  `source`, never by parsing its prose.
-- **Change** either layer there (takes effect next run; the cascades keep them
-  consistent). Bind or unbind a rule in the *General rules* panel; change what a rule SAYS on
-  the Library tab — or let the rules-review routine revise it from run evidence.
-- **Create** a new conduct doc: Library tab → Permissions — the `requires:` panel is
-  editable and prefilled. To reserve a util for a subset of routines, name it in a doc's
-  `requires.utils` — it becomes a capability every routine must have switched on to call.
-- Any future permission-ish lever becomes a capability (a `capabilities:` key +
-  a `requires:` entry on the covering doc), not a new yaml key.
+- **See what a routine may do:** the *Permissions & capabilities* panel on its page. Each held
+  permission is a card with everything it depends on and a verdict: `ready`, `needs a decision` or
+  `will fail`. A last card lists the capabilities no held doc requires.
+- **Change it:** tick or untick a permission there. The change takes effect at the next run.
+- **Write a permission:** Library tab, Permissions. To reserve a util, name it in the doc's
+  `requires.utils`; from then on every routine needs the capability to call it.
+- **Change what a rule says:** Library tab, Rules.

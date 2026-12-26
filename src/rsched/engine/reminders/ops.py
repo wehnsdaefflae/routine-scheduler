@@ -208,7 +208,7 @@ def _set_for_other(loop: EngineLoop, op: dict, target: str) -> str:
     """
     ctx = loop.ctx
     if ctx.depth > 0:
-        return ("sub-workflows cannot set a hook on another routine — it binds a run nobody in "
+        return ("child runs cannot set a hook on another routine — it binds a run nobody in "
                 "this tree supervises; name it in your summary instead")
     target_dir = Path(ctx.server.routines_home) / target
     if not target_dir.is_dir():
@@ -269,7 +269,7 @@ def _approve_global(loop: EngineLoop, verb: str, target: Reminder, op: dict, pol
     """
     ctx = loop.ctx
     if ctx.depth > 0:
-        return (f"sub-workflows cannot {verb} a GLOBAL reminder — it binds every routine, so it "
+        return (f"child runs cannot {verb} a GLOBAL reminder — it binds every routine, so it "
                 "is a top-level decision; name it in your summary instead")
     grants = ctx.grants
     if grants is not None and not grants.needs_remind_confirm(creating=verb == "add"):

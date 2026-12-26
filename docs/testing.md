@@ -127,7 +127,7 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   double ASSIGNS must exist on the class it impersonates (`loop` → `EngineLoop`, `ctx` →
   `RunContext`, `budgets`, `transcript`), read statically with `ast` over `tests/**/*.py` — never
   by importing them. F644 is why: `engine/oversight/ladder.py` dispatched through `loop.subs` where the
-  real name is `loop.subruns`, and the ladder's tests passed because their fake loop defined
+  real name is `loop.children`, and the ladder's tests passed because their fake loop defined
   `subs` to match the caller, so no rung judged anything for months. A double's attribute
   surface is authored by the test out of the same misreading that produced the caller, so the
   two agree with each other and with nothing else. `SimpleNamespace` stays the suite's double

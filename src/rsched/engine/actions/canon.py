@@ -87,8 +87,8 @@ def canon(action: dict) -> str:
         memory_read args=a,b          a kind whose identity is in ANOTHER field than the usual
                                       one (`SEARCH_FIELD`) is identified by THAT — as the bare
                                       kind, no pattern could match the turn
-        memory_write name=n mode=edit a write with several FORMS (`MODAL_KINDS`) says which:
-                                      replace, edit, delete, create (write_util: install too)
+        memory_write name=n mode=edit a write with several FORMS (`MODAL_KINDS`) says which,
+                                      out of the forms that table lists for the kind
         children                      a kind with no identifying field is just itself
 
     Untruncated on purpose: a truncated match target would change what a regex can see.

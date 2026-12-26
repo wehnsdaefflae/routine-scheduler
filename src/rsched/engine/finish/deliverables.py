@@ -180,7 +180,7 @@ def collect(ctx: RunContext) -> list[dict]:
     """Everything this run produced: `[{path, size, kind}]`, deliverables first.
 
     Called ONCE, by the close-out, before `result.md` is written — the footer and the
-    `status.json` key are then the same reading. A subrun collects nothing: it reports through
+    `status.json` key are then the same reading. A child run collects nothing: it reports through
     its parent's transcript and its files reach the parent as a hand-back.
     """
     if ctx.depth > 0:

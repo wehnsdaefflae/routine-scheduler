@@ -64,15 +64,15 @@ _DESIGN_CHECKS = (
      "the choice of TWO routines in one LANE instead of one: a lane fires its members in "
      "order, so an outbound-sender member placed last acts on the state the ingesting member "
      "just refreshed instead of waiting a whole cadence. Their call, not yours. "
-     "(Operator standing rule, 2026-08-05.)"),
+     "(Operator standing rule.)"),
     ("MECHANISM — judge which parts of the task are judgment-free and repeated identically "
      "every run (fetching/polling, parsing structured data, arithmetic, filtering/sorting/"
      "dedup, threshold checks, assembling a fixed artifact) and say so in the instruction: "
      "those belong in the routine's OWN scripts/, written once and called thereafter, with "
      "the recipe staying the single interpreter. Genuinely generative work — drafting prose, "
      "weighing fit, deciding what matters — stays in the recipe. A capability other routines "
-     "would share too is a util, not this routine's script. (Operator standing rule, "
-     "2026-08-12.)"),
+     "would share too is a util, not this routine's script. "
+     "(Operator standing rule.)"),
     ("OWNERSHIP — the instruction is the TASK and nothing else. Conduct is general RULES "
      "(one copy each in the library, bound by slug in routine.yaml, read at run time with "
      "read_rule) and capability is user-set PERMISSIONS. Put neither in the instruction, and "

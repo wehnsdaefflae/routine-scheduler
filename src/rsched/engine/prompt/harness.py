@@ -172,7 +172,7 @@ def _task_source(ctx: RunContext) -> str:
                 "corrects or extends it, read together with the conversation so far. The "
                 "WORKFLOW below (the converse pattern) defines HOW you work a reply — triage "
                 "the newest message, act in small verified steps, finish every reply — not "
-                "WHAT the task is. A reply may take several turns and spawn sub-work when a "
+                "WHAT the task is. A reply may take several turns and start sub-work when a "
                 "fuller, multi-step response serves the user better. What the user asks "
                 "for is kept as GOALS (the `goal` kind): transcribe their request before you "
                 "work on it, and keep the list in step with what they say since. Every "

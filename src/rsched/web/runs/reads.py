@@ -114,7 +114,7 @@ def run_transcript(request: Request, run_id: str, offset: Offset = 0,
     """
     _, run_dir = find_run(request, run_id)
     if sub is not None and not re.fullmatch(r"\d+(?:/\d+)*", sub):
-        raise HTTPException(400, "sub must be a subrun number or a nested n/m/... path")
+        raise HTTPException(400, "sub must be a child run number or a nested n/m/... path")
     for n in sub.split("/") if sub else []:
         run_dir = run_dir / "sub" / n
     events, new_offset = read_events(run_dir / "transcript.jsonl", offset)

@@ -12,9 +12,8 @@ from __future__ import annotations
 
 #: Why the two model-call kinds retired — one sentence both entries share.
 _ONE_WAY_TO_BUY_INFERENCE = (
-    "the operator's resolution of 2026-11-14 was to CONVERT FULLY: reaching a model is a "
-    "capability a util carries, like every other thing a run reaches outside itself, so "
-    "the engine keeps one way of buying inference instead of two")
+    "reaching a model is a capability a util carries, like every other thing a run reaches "
+    "outside itself, so the engine keeps one way of buying inference instead of two")
 
 #: What each retired kind DID, named as the capability a util carries now.
 _COMPLETION = ("a scoped, stateless model completion — one prompt, one reply, no tools and"

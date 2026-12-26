@@ -3,8 +3,8 @@
 Live children are threads, so a resumed leg starts with an empty registry while
 `runs/<ts>/sub/<n>/` still holds every child of the legs before it. Such an orphan cannot be
 waited on, killed or collected, but it can say where its work is, so the parent reads that
-instead of spawning it again. The directories and the transcripts are the record: nothing extra
-is written at spawn time, so nothing can drift.
+instead of starting it again. The directories and the transcripts are the record: nothing extra
+is written when a child starts, so nothing can drift.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from rsched.runs.transcript import stream_events
 from . import child
 
 if TYPE_CHECKING:
-    from .build import Subrun
+    from .build import ChildRun
 
 
 def _identities(run_dir: Path) -> dict[int, tuple[str, str]]:
@@ -62,13 +62,13 @@ def orphan_rows(run_dir: Path, live: set[int]) -> list[dict]:
         label, workflow = named.get(n, ("", ""))     # unnamed when no event survived
         rows.append({"n": n, "label": label, "workflow": workflow,
                      "mode": "", "state": child.ORPHANED,
-                     # counters lived in the Subrun; the state says these zeros are unknown
+                     # counters lived in the ChildRun; the state says these zeros are unknown
                      "turns": 0, "elapsed_s": 0.0, "summary_head": "",
                      "dir": str(d), "artifacts": _artifacts(d)})
     return rows
 
 
-def rows(live: dict[int, Subrun], run_dir: Path) -> list[dict]:
+def rows(live: dict[int, ChildRun], run_dir: Path) -> list[dict]:
     """EVERY child this run has, in number order: the live ones from the registry and the
     orphans from disk.
 
@@ -93,14 +93,14 @@ def no_such_child(run_dir: Path, n: int) -> str:
     """Why child `n` cannot be waited on or killed — ONE answer for both.
 
     A directory without a thread is the salvageable case and says so, rather than reading as
-    "it never existed" and sending the run to re-spawn finished work.
+    "it never existed" and sending the run to start finished work over.
     """
     if (run_dir / "sub" / str(n)).is_dir():
-        return (f"sub-workflow {n} was started by an EARLIER LEG of this run, so this leg holds "
+        return (f"child run {n} was started by an EARLIER LEG of this run, so this leg holds "
                 f"no thread for it: it cannot be waited on or killed, and its exit will not be "
                 f"announced. Its work is on disk at {run_dir / 'sub' / str(n)} — read its "
-                f"artifacts/ and transcript.jsonl instead of spawning it again.")
-    return (f"no sub-workflow {n} — the `children` action lists every child this run has "
+                f"artifacts/ and transcript.jsonl instead of starting it again.")
+    return (f"no child run {n} — the `children` action lists every child this run has "
             "started, with its number and state")
 
 

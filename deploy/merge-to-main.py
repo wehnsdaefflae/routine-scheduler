@@ -88,6 +88,10 @@ class Interrupted(MergeRefused):
         self.cut_short = cut_short
 
 
+class OutOfTime(MergeRefused):
+    """A git call outlived its clock and was terminated: what it had already done stands."""
+
+
 class NotPutBack(MergeRefused):
     """The merge ended with `main` left where it is, because origin holds it or may hold it."""
 
@@ -239,8 +243,8 @@ def _run_git(repo: Path, args: tuple[str, ...],
                     raise Interrupted(f"{_STOP.signal} ended the merge during git {args[0]}",
                                       cut_short=True)
                 if time.monotonic() >= deadline:
-                    raise MergeRefused(f"git {' '.join(args)} did not finish in {limit}s and "
-                                       "was terminated")
+                    raise OutOfTime(f"git {' '.join(args)} did not finish in {limit}s and was "
+                                    "terminated")
         except BaseException:
             _terminate(proc)
             raise
@@ -686,17 +690,19 @@ def _put_back(repo: Path, tree: Path, branch: str, was: tuple[str, str], *,
             on = git(tree, "rev-parse", "--abbrev-ref", "HEAD")
             if on != branch:
                 raise MergeRefused(f"the candidate tree has {on} checked out, not {branch}")
-        except MergeRefused as stuck:
+        except (MergeRefused, OSError) as stuck:
             return (f"and it could NOT be undone ({stuck}): compare main with origin/main, and "
                     f"the candidate with {branch_was[:12]}, before merging again")
     return (f"nothing landed: main is back at {main_was[:12]} and the candidate at "
             f"{branch_was[:12]}, so the same stamp can be merged again")
 
 
-def _after_a_cut_push(repo: Path, cut: Interrupted, pushed: str, main_was: str) -> MergeRefused:
-    """What a push that a signal ended came to, as the refusal to raise. Origin may have taken
-    it before it ended, so origin is asked: `cut` says it does not hold the commit, and the
-    merge is put back; it does, or gives no answer, and `main` stays.
+def _after_a_broken_push(repo: Path, broken: MergeRefused, pushed: str,
+                         main_was: str) -> MergeRefused | None:
+    """What a push that failed, ran out of time or was ended by a signal came to: the refusal to
+    raise, or None when origin holds it and nothing ended the merge. Origin may have taken the
+    push whatever git reported, so origin is asked. It does not hold the commit, and the merge is
+    put back; it does, or gives no answer, and `main` stays.
     """
     with _uninterrupted():
         try:
@@ -704,14 +710,17 @@ def _after_a_cut_push(repo: Path, cut: Interrupted, pushed: str, main_was: str) 
         except MergeRefused:
             answered = False
         if _holds(repo, pushed, "origin/main"):
-            return NotPutBack(f"{cut}, and the release LANDED: origin's main holds "
-                              f"{pushed[:12]}, and so does local main")
+            return NotPutBack(f"{broken}, and the release LANDED: origin's main holds "
+                              f"{pushed[:12]}, and so does local main"
+                              ) if isinstance(broken, Interrupted) else None
     if answered:
-        return Interrupted(f"{cut}. Origin, asked after the push had ended, does not hold "
-                           f"{pushed[:12]}; a push it had already received can still finish "
-                           f"there, so read origin's main before merging again", cut_short=True)
+        if not isinstance(broken, Interrupted | OutOfTime):
+            return broken   # git ended it by itself, so nothing of it is still on its way
+        return MergeRefused(f"{broken}. Origin, asked after the push had ended, does not hold "
+                            f"{pushed[:12]}; a push it had already received can still finish "
+                            f"there, so read origin's main before merging again")
     return NotPutBack(
-        f"{cut}, and whether the push reached origin is UNKNOWN: origin did not answer. Nothing "
+        f"{broken}, and whether the push reached origin is UNKNOWN: origin did not answer. Nothing "
         f"was undone: local main and the candidate are at {pushed[:12]}. Read origin's main "
         f"(`git fetch origin`, then `git rev-parse origin/main`): if it holds {pushed[:12]} the "
         f"release landed; if not, `git push origin main` lands it, and `git reset --keep "
@@ -719,22 +728,17 @@ def _after_a_cut_push(repo: Path, cut: Interrupted, pushed: str, main_was: str) 
 
 
 def _push(repo: Path, main_was: str) -> None:
-    """Push `main`. A connection can drop after the origin took the push, so a failure is
-    believed only once the origin, asked again, does not hold what was pushed.
+    """Push `main`; returning means origin holds it. A connection can drop after origin took
+    the push, so a failure is believed only once origin, asked, does not hold what was pushed.
     """
     pushed = git(repo, "rev-parse", "main")
     try:
         git(repo, "push", "--quiet", "origin", "main")
-    except Interrupted as cut:
-        if not cut.cut_short:
-            raise
-        raise _after_a_cut_push(repo, cut, pushed, main_was) from None
-    except MergeRefused:
-        with _uninterrupted():
-            with contextlib.suppress(MergeRefused):
-                git(repo, "fetch", "--quiet", "origin")
-            if not _holds(repo, "main", "origin/main"):
-                raise
+    except MergeRefused as broken:
+        if isinstance(broken, Interrupted) and not broken.cut_short:
+            raise   # the push never started
+        if refusal := _after_a_broken_push(repo, broken, pushed, main_was):
+            raise refusal from None
 
 
 def _land(repo: Path, tree: Path, branch: str, stamp: str, delta: dict) -> tuple[str, str, str]:
@@ -754,18 +758,24 @@ def _land(repo: Path, tree: Path, branch: str, stamp: str, delta: dict) -> tuple
         _push(repo, was[0])
     except NotPutBack:
         raise
-    except MergeRefused as failed:
+    except (MergeRefused, OSError) as failed:   # OSError: a version file that would not write
         back = _put_back(repo, tree, branch, was, rebased=True)
         raise MergeRefused(f"{failed} — {back}") from None
     with _uninterrupted():
-        git(repo, "fetch", "--quiet", "origin")
-        landed, remote = git(repo, "rev-parse", "main"), git(repo, "rev-parse", "origin/main")
-    if landed != remote:
+        landed = git(repo, "rev-parse", "main")
+        try:
+            git(repo, "fetch", "--quiet", "origin")
+        except MergeRefused as unread:
+            raise NotPutBack(f"the release LANDED: origin took the push of {landed[:12]}, and "
+                             f"only reading it back failed ({unread})") from None
+        remote = git(repo, "rev-parse", "origin/main")
+        held = _holds(repo, landed, remote)   # not equality: another push may be on top already
+    if not held:
         raise MergeRefused(f"main is {landed} and origin/main is {remote}: the push did not "
                            f"land what was merged")
     if _STOP.due:
-        raise NotPutBack(f"{_STOP.signal} came after the push, and the release LANDED: main and "
-                         f"origin's main are both at {landed[:12]}")
+        raise NotPutBack(f"{_STOP.signal} came after the push, and the release LANDED: origin's "
+                         f"main holds {landed[:12]}, and so does local main")
     return version, landed, remote
 
 
@@ -802,9 +812,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(__doc__ or "").splitlines()[0],
         epilog="The push carries the landed commit and whatever local main already held below "
-               "it. A merge ended by SIGTERM, SIGHUP or SIGINT exits 1 and says whether main "
-               "and the branch were put back, the release landed, or that is UNKNOWN: then read "
-               "origin's main. After a SIGKILL nothing was put back.")
+               "it. A merge that fails, or is ended by SIGTERM, SIGHUP or SIGINT, exits 1 and "
+               "says whether main and the branch were put back, the release LANDED, or that is "
+               "UNKNOWN: then read origin's main. After a SIGKILL nothing was put back.")
     parser.add_argument("verb", choices=("plan", "merge"))
     parser.add_argument("--repo", type=Path, default=None,
                         help="the MAIN checkout (default: derived from git's own common dir, so "

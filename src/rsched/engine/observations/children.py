@@ -83,13 +83,13 @@ def kill(obs: dict) -> str:
         return (f"OBSERVATION (kill): background call `{obs['handle']}` cancelled. "
                 + str(obs.get("note") or ""))
     if obs.get("already_finished"):
-        return (f"OBSERVATION (kill): sub-workflow {obs['n']} had already finished "
+        return (f"OBSERVATION (kill): child run {obs['n']} had already finished "
                 f"({obs['status']}).")
     if obs.get("status") == "stopping":
         # Told to stop and not yet exited (a model call no abort interrupts).
-        return (f"OBSERVATION (kill): sub-workflow {obs['n']} was told to stop and is "
+        return (f"OBSERVATION (kill): child run {obs['n']} was told to stop and is "
                 "still winding down — its exit is announced like any other when it lands.")
-    return f"OBSERVATION (kill): sub-workflow {obs['n']} terminated ({obs.get('status')})."
+    return f"OBSERVATION (kill): child run {obs['n']} terminated ({obs.get('status')})."
 
 
 def wait(obs: dict) -> str:

@@ -24,7 +24,7 @@ from .nodes import BLOCKS, NOTE, node
 
 _OUTCOME_SOURCE = {"recipe": "outcome"}
 _OUTCOME_EFFECT = ("nothing a run does can fail its principal: every judge reads the routine's "
-                   "own account, which is how 89 applications with no interview read as healthy")
+                   "own account, so one that achieves nothing still reads as healthy")
 
 
 def is_conversation(server: ServerConfig, routine_dir: Path) -> bool:

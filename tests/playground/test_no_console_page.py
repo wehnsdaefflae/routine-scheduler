@@ -3,7 +3,7 @@ The operator's order (2026-11-25) was "Remove the playground subpage. We don't n
 all", so this file asserts the ABSENCE of the page, its HTTP surface, its served flag and the
 modules nothing but that page reached — and, in the same breath, the PRESENCE of what the page
 was not: the engine's in-run experimental seam (`engine/prompt/tails.py` ->
-`playground.runtime.at_observation`, gated by a conversation's own `playground: true` block) and
+`playground.runtime.at_observation`, gated by a conversation's own `playground: {on: true}` block) and
 the stored-history reader beside it. Written as absence assertions on purpose: a removal that
 leaves a route registered, a status key served or a nav id in the markup is a page that comes
 back the moment something fetches it.

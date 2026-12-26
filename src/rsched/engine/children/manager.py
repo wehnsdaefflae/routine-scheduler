@@ -19,7 +19,7 @@ from rsched.runs.usage_stream import log_workflow_usage
 
 from . import child, orphans
 from . import wait as waiting
-from .build import MODEL_ROLES, Subrun, build_child, claim_child
+from .build import MODEL_ROLES, ChildRun, build_child, claim_child
 
 if TYPE_CHECKING:
     from rsched.engine.loop.loop import EngineLoop
@@ -50,14 +50,14 @@ def _rejected(action: dict, mode: str, reason: str) -> dict:
             "label": action.get("label") or "", "reason": reason}
 
 
-class SubrunManager:
+class ChildRuns:
     """The parent loop's window onto its CHILD RUNS. Both modes share the caps, the executor
     and the hand-back; they differ only in scheduling.
     """
 
     def __init__(self, parent_loop: EngineLoop):
         self.parent = parent_loop
-        self.subruns: dict[int, Subrun] = {}
+        self.children: dict[int, ChildRun] = {}
         # set by every child exit, so a parent blocked in `wait` wakes immediately
         self.exit_event = threading.Event()
 
@@ -69,7 +69,7 @@ class SubrunManager:
         """
         ctx = self.parent.ctx
         if ctx.sub_counter[0] >= ctx.budgets.max_child_runs:
-            # Say the budget is SHARED and never refills, or a child refused at its first spawn
+            # Say the budget is SHARED and never refills, or a child refused at its first start
             # reads its siblings' spend as a fault in its own call.
             return (f"{noun} budget exhausted — all {ctx.budgets.max_child_runs} are spent. That "
                     f"budget is shared across this run tree (every node's children count "
@@ -119,7 +119,7 @@ class SubrunManager:
             return claim_child(ctx)
 
     def start_child(self, action: dict, *, mode: str, prefix: str,
-                     overrides: dict | None = None) -> Subrun | str:
+                     overrides: dict | None = None) -> ChildRun | str:
         """Admit, build and start ONE child in any mode — or the reason it cannot start.
         An unnamed child is labelled by its number (`sub-3`, `task-3`). `overrides` pins part
         of its budget.
@@ -134,7 +134,7 @@ class SubrunManager:
         self._start(sub)
         return sub
 
-    def _start(self, sub: Subrun) -> None:
+    def _start(self, sub: ChildRun) -> None:
         """Register the child and run its EngineLoop in a daemon thread; its exit sets the
         completion events so a blocked parent wakes at once.
         """
@@ -144,22 +144,22 @@ class SubrunManager:
                 sub.summary = sub.loop.final_summary
             except Exception as exc:
                 sub.status = "failed"
-                sub.summary = f"sub-routine crashed: {exc}"
+                sub.summary = f"child run crashed: {exc}"
             finally:
                 sub.ctx.transcript.close()
                 sub.ended_mono = time.monotonic()
                 sub.done.set()
                 self.exit_event.set()
 
-        self.subruns[sub.n] = sub
+        self.children[sub.n] = sub
         threading.Thread(target=run_child, name=f"child-{sub.n}", daemon=True).start()
 
     def _running(self) -> int:
-        return sum(1 for s in self.subruns.values() if s.status == "running")
+        return sum(1 for s in self.children.values() if s.status == "running")
 
-    # -- spawn (parallel) -----------------------------------------------------------
+    # -- parallel -------------------------------------------------------------------
 
-    def spawn(self, action: dict) -> dict:
+    def start_parallel(self, action: dict) -> dict:
         """Start ONE PARALLEL child; the parent keeps working and is told when it exits."""
         running = self._running()
         sub = self.start_child(action, mode=child.PARALLEL, prefix="sub")
@@ -168,11 +168,11 @@ class SubrunManager:
         return {"kind": "child", "mode": child.PARALLEL, "n": sub.n, "label": sub.label,
                 "workflow": sub.workflow, "note": sub.note, "running": running + 1}
 
-    # -- subtask (sequential) -------------------------------------------------------
+    # -- sequential -----------------------------------------------------------------
 
-    def subtask(self, action: dict) -> dict:
+    def start_sequential(self, action: dict) -> dict:
         """Start ONE SEQUENTIAL child — NON-BLOCKING, so the conversation stays live. Its finish
-        arrives at a turn boundary (`announce_finished_subruns`); the parent keeps order by
+        arrives at a turn boundary (`announce_finished_children`); the parent keeps order by
         `wait n=N`. `turns` pins its budget (else half the parent's remainder).
         """
         turns = action.get("turns")
@@ -186,19 +186,19 @@ class SubrunManager:
 
     # -- lifecycle (shared) ---------------------------------------------------------
 
-    def take_finished_unannounced(self) -> list[Subrun]:
+    def take_finished_unannounced(self) -> list[ChildRun]:
         """The children that exited since last asked, collected and marked announced: whichever
         reporter asks first (`wait` or the turn boundary) is the only one to tell.
         """
         out = []
-        for sub in self.subruns.values():
+        for sub in self.children.values():
             if sub.done.is_set() and not sub.announced:
                 sub.announced = True
                 self._collect(sub)
                 out.append(sub)
         return out
 
-    def _collect(self, sub: Subrun) -> None:
+    def _collect(self, sub: ChildRun) -> None:
         """Take what one child hands back — its files, its usage, its `child_end` event — once.
 
         The single finalization point: two paths report an exit, and collecting in either would
@@ -235,13 +235,13 @@ class SubrunManager:
         """The `children` observation: every child this run has, an earlier leg's included, and
         its backgrounded calls under their own key, so `count` keeps meaning children.
         """
-        rows = orphans.rows(self.subruns, self.parent.ctx.run_dir)
+        rows = orphans.rows(self.children, self.parent.ctx.run_dir)
         return {"kind": "children", "count": len(rows), "rows": rows,
                 "background": self.parent.background.rows()}
 
     def kill(self, n: int) -> dict:
         """Stop ONE child, giving it `KILL_JOIN_S` to wind down; the `kill` observation."""
-        sub = self.subruns.get(int(n))
+        sub = self.children.get(int(n))
         if sub is None:
             return {"kind": "kill", "n": n,
                     "error": orphans.no_such_child(self.parent.ctx.run_dir, int(n))}
@@ -257,7 +257,7 @@ class SubrunManager:
         return waiting.wait(self, action, poll_s=poll_s, aborted=aborted)
 
     @staticmethod
-    def finished_rows(finished: list[Subrun]) -> list[dict]:
+    def finished_rows(finished: list[ChildRun]) -> list[dict]:
         """The exits a `wait` reports, as its observation carries them."""
         return [{"n": s.n, "label": s.label, "status": s.status, "turns": s.ctx.turn,
                  "mode": s.mode, "summary": truncate(s.summary, cap=3000)[0],
@@ -268,11 +268,11 @@ class SubrunManager:
         """Parent is exiting — children never outlive it. All are told to stop at once and
         share ONE `KILL_JOIN_S` (a model call ignores abort; per-child waits would multiply it).
         """
-        running = [sub for sub in self.subruns.values() if not sub.done.is_set()]
+        running = [sub for sub in self.children.values() if not sub.done.is_set()]
         for sub in running:
             sub.abort_event.set(reason)
         deadline = time.monotonic() + KILL_JOIN_S
-        for sub in self.subruns.values():
+        for sub in self.children.values():
             sub.done.wait(timeout=max(0.0, deadline - time.monotonic()))
             if not sub.announced:
                 sub.announced = True

@@ -74,7 +74,7 @@ def curate(loop: EngineLoop, op: dict, slug: str, rid: str, verb: str) -> str:
     ctx = loop.ctx
     act = "marked dead" if verb == "dead" else "deleted"
     if ctx.depth > 0:
-        return (f"sub-workflows cannot have a row in another routine's store {act} — it "
+        return (f"child runs cannot have a row in another routine's store {act} — it "
                 "changes a routine nobody in this tree supervises; say so in your summary")
     if (grants := ctx.grants) is not None and (denial := grants.reminder_denial("global")):
         return (f"{rid} is a row in {slug}'s own store, so nothing was {act} — curating "

@@ -1,156 +1,92 @@
 # The Playground
 
-An experimental retrieval layer that runs INSIDE a flagged conversation. You talk to a playground
-conversation exactly as you talk to any other; what the flag buys is that the engine asks the
-layer what to add to each turn, and that every addition is logged for you to judge.
+The Playground is an experimental retrieval layer that runs inside a conversation you flag for it.
+After a turn, it may add one line to the observation, pointing at a util or a memory note that seems
+to fit. It logs every line it added, and every one it withheld, for you to judge.
 
-There was a console subpage on top of this — a Conversations-shaped page listing the flagged
-conversations with their firings, plus a retrieval bench comparing a lexical and an embeddings
-backend side by side. The operator removed it (F959, 2026-11-25: *"Remove the playground subpage.
-We don't need it after all"*), and with it went its HTTP surface (the `api_playground` router,
-deleted — so it is deliberately not cited as a path here), the
-embeddings backend, the vector store, and the `playground_enabled` instance flag that gated
-nothing else. **Nothing about a run changed**: the seam below is untouched, and the firings of a
-conversation that already ran are still on disk beside its runs.
+It has no console page and no API. A flagged conversation is otherwise an ordinary conversation.
 
-There is therefore no page and no API. A playground conversation is started like any other
-conversation, and it is turned into one by its `routine.yaml` (below); its firings are read from
-the file the run wrote.
+## Turning it on
 
-## What is isolated, and what deliberately is not
-
-Isolated: **production runs are untouched.** The engine's seam (`engine/prompt/tails.compose` →
-`playground.runtime.at_observation`) returns `""` for any run whose own `routine.yaml` does not
-carry `playground: {on: true}`, so a routine's turns are composed exactly as before. The
-experiment reads its config from the conversation's `routine.yaml` directly and adds no field to
-`RoutineConfig`, so nothing about it can change how a production config is parsed. The layer is
-wrapped whole: an exception inside it is logged and swallowed, never raised into a turn.
-
-Not isolated, on purpose: **the same engine, the same code path, the same stores.** An
-experiment that ran on a fork of the loop would be testing the fork. The layer reads the real
-utils, the real `.memory/` notes, the real reminders and rules — read-only — because retrieval
-judged against toy data tells you nothing.
-
-## Turning it on for one conversation
-
-In that conversation's own `routine.yaml`:
+Add the block to that conversation's own `routine.yaml`:
 
 ```yaml
 playground:
   on: true
   features: [util-hint, memory-hint]
-  min_score: 1.1          # optional; else features.MIN_SCORE
+  min_score: 1.1          # optional; the default is 1.4
 ```
 
-Absent, malformed, or `on` missing = off, i.e. exactly production behaviour.
+Without the block, with a malformed one or without `on`, the layer adds nothing. An unknown feature is
+ignored.
 
 ## The experiments
 
-| slug | what it claims | query |
+| feature | what it does | query |
 |---|---|---|
-| `util-hint` | after a `shell`/`script`/`write_util` turn, name a util whose subject covers what the run just did by hand | `A+O` — the action and the observation |
-| `memory-hint` | name a memory note whose `about` line bears on the situation; memory is otherwise pull-only | `O+R` — the observation and the run's reading of it |
-| `intent-field` | ask the run to state its next intention as one clause, so the query signal is not mixed with reflection | `I` |
+| `util-hint` | after a `shell`, `script` or `write_util` turn, names a util that may cover what the run did by hand | `A+O` |
+| `memory-hint` | names a memory note whose `about` line bears on the situation | `O+R` |
+| `intent-field` | asks the run once to end its `say` with an `INTENT:` clause; it retrieves nothing | none |
 
-The query components are the proposed turn composition: **A** the action, **O** the observation,
-**R** the reflection, **I** the intention, **P** the person's words. Note that **`R` and `I` are
-the same text today** — the current composition has one `say` field carrying both — which is
-what `intent-field` exists to separate, and what makes a clean `I`-only query possible at all.
+The letters are the parts of a turn a query is built from: **A** the action, **O** the observation,
+**R** the run's reading of it, **I** its intention. `R` and `I` are the same text today, the `say`
+field; `intent-field` tests whether a run separates them.
 
-Why `util-hint` queries `A+O` and not `I`: a run re-implementing a util does not *intend* to.
-The evidence is the command it just ran, not its plan.
+`util-hint` does not query the intention, because a run that rebuilds a util does not intend to. The
+evidence is the command it ran.
 
 ## Reading the results
 
-Each conversation's runs write `playground-firings.jsonl` beside the run
-(`features.firings_path`). Two kinds matter:
+Each run writes `playground-firings.jsonl` into its own run directory. A row's `kind` says what
+happened:
 
-* `fired` — this text was appended to that turn's observation. The run saw it.
-* `below_floor` — a hit was found and **withheld** because it did not clear the score floor.
-
-The near-misses are the point. A layer that logged only its successes could not be calibrated,
-and the floor is where this proposal currently fails (below).
-
-## The floor, and the first real finding
-
-Set per conversation (`min_score` above). It is a dial rather than a constant because the
-measurement did not find a value that works.
-
-Measured over **6,731 real `shell`/`script`/`write_util` turns** from 138 run transcripts,
-ranking the 56-util catalog on `A+O` with token overlap:
-
-* median top score **1.21**, p90 **2.09**, max **14.46**;
-* and the **high scorers are coincidences** — `voice-rewrite` ranked top for
-  `cp voice-rewrite-new.py`, `code-search` for the word "search" inside a Python heredoc;
-* while a **true positive** — a hand-rolled `smtplib` call, for which `mail` is the right
-  answer — scored **1.26**, i.e. *below the median of the noise*.
-
-So no single threshold separates signal from coincidence on the lexical backend. The cause is
-visible: shell boilerplate (`cd`, `python3`, paths, `EOF`) dominates the overlap. Two repairs
-are worth testing — shell-specific stopwords, or narrowing the evidential query to the command's
-verb rather than its whole text.
-
-A second brittleness is pinned as a test: `email` does not match `mail`, and `smtplib` does not
-match `smtp`.
-
-## What the removed embeddings comparison measured
-
-Kept here as the record, because the conclusion outlives the bench that produced it. Over 774
-indexed conditions, ten hand-labelled cases (seven real manual-re-implementation turns, three
-negatives nothing in the library covers):
-
-| | top-1 correct (of 7) |
+| kind | meaning |
 |---|---|
-| lexical (token overlap) | **1** |
-| dense (qwen3-embedding-8b) | **7** |
+| `fired` | the line was added; the row has the hit and the runner-up |
+| `below_floor` | the best hit scored under the floor and was withheld |
+| `standing` | the `intent-field` instruction was given |
 
-Dense fixed lexical's worst failures outright — the `cp …voice-rewrite-new.py` turn that scored
-lexical's highest false positive (14.46 for `voice-rewrite`, matched on the filename) returned
-`fs-ops`; the hand-rolled `smtplib` call returned `mail`; `pdftotext` returned `doc-read`.
+A row with an `error` instead means the layer failed on that turn and added nothing.
 
-But the gating question was separate, and the answer was no — for both backends:
+Read the withheld ones too: they show whether the floor is right. After a hint, the same feature stays
+silent for six turns, because the run's attention is shared with warnings and rule assists.
 
-* dense's weakest true positive **0.558** sat *below* its strongest false positive **0.630**;
-* over 150 real turns, dense's median top score was **0.618** (p10 0.539, p90 0.697) — the true
-  positives land *inside* the noise band;
-* lexical was worse on both counts (median 1.061, p90 1.206, true positives from 0.707).
+## Scoring, and its known weakness
 
-**So a fixed floor cannot carry a push channel on either backend.** What the measurement
-supports is dense retrieval for *ranking* — "which util is this about" — not for *deciding
-whether to interrupt*. Three routes worth testing: a margin test (top-1 minus top-2) rather than
-an absolute floor; a cheap classifier over the top few candidates; or restricting the channel to
-the moment a run is about to *author* a util, where a list is useful and a false positive is
-cheap.
+The score is word overlap: the words the query shares with an item, divided by the square root of the
+query's length in words. Common words are left out. The words are chosen as in the engine's
+own memory recall, which counts the overlap without dividing. Scoring never waits for a model.
 
-One practical cost the numbers exposed, and the reason the in-run layer is lexical: a per-turn
-dense query is a network round trip. A 150-turn serial replay timed out and had to be batched 32
-at a time, and the local embedder measured ~1.5 s/text warm — fine for a one-off index build,
-unusable on a per-turn query path. (Also learned there: a local model's first batch is cold
-start, not throughput — it ran ~7× faster warm. Never quote a rate from the first batch.)
+**No single floor separates a true hit from a coincidence.** Paths and shell boilerplate match by
+accident, and `email` does not match `mail`. That is why the floor is a setting per conversation and
+the layer is not part of production.
 
-## What gets indexed
+What is indexed is an item's **condition**, the text that says when it applies:
 
-The **condition** — the text that says when an item applies — never its payload:
-
-| store | indexed |
+| store | indexed text |
 |---|---|
-| utils | summary + `usage:` verbs + tags (not the source) |
-| memory | the `about` line of `.memory/INDEX.md`, which already states when to consult the note |
-| reminders | the `description` (the consequence), never the `regex` — indexing the regex would be circular |
-| rules | `effect.when` + each assist's operative `line` |
+| utils | the summary, the `usage:` lines and the tags |
+| memory | the note's `about` line in `.memory/INDEX.md` |
+| reminders | the `description`, not the `regex` |
+| rules | `effect.when` and each assist's `line` |
 
-Reminders keep their blast radius in the result: `owner` is empty for a global row and the
-routine slug for a local one. A promotion decision about a global row is not the same decision.
+Only the first two have a feature that queries them. The memory index covers every routine's notes, so
+a hint names the owner of a note.
 
-## Promotion
+## What it can and cannot affect
 
-Not a button. When an experiment earns production, that is a deliberate code change: move the
-layer's call out of the playground seam, delete the flag check, and give it real tests.
+- **A production run is unchanged.** The seam in `src/rsched/engine/prompt/tails.py` adds an empty
+  string for any run without the block. The block is read directly from the file and is no field of
+  the routine configuration.
+- **It cannot break a run.** A failure inside the layer is logged and adds nothing.
+- **It uses the real engine and the real stores**, read-only, because a judgment made on test data
+  would say nothing.
+
+Taking an experiment into production is a code change: move it out of this seam, drop the flag, and
+test it.
 
 ## Where the code is
 
-`src/rsched/playground/` — `stores.py` (the four libraries as conditions), `scoring.py` (the
-lexical backend), `features.py` (the experiments and their config), `runtime.py` (the one
-function the engine calls). `tests/playground/test_playground.py` holds the tests — whose first concern is
-that a production run is unchanged — and `tests/playground/test_no_console_page.py` holds the
-absence of the removed subpage.
+`src/rsched/playground/`: `stores.py` reads the conditions, `scoring.py` ranks them, `features.py`
+declares the experiments and their settings, and `runtime.py` is the one function the engine calls.
+`tests/playground/` holds the tests, first of all that a production run is unchanged.

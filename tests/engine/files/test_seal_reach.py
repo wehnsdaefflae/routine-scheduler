@@ -53,7 +53,7 @@ def _child(parent: RunContext, n: int = 1) -> RunContext:
                      server=parent.server, registry=None, run_ts=parent.run_ts, run_dir=sub,
                      transcript=Transcript(sub / "transcript.jsonl"),
                      budgets=parent.budgets, depth=parent.depth + 1)
-    ctx.grants = GrantPolicy(is_subrun=True, run_history="none")
+    ctx.grants = GrantPolicy(is_child=True, run_history="none")
     return ctx
 
 
@@ -119,7 +119,7 @@ def test_a_child_reads_its_own_run_but_no_earlier_one(make_routine, tmp_path):
     child = _child(_top(d, tmp_path))
     earlier = do_read_file({"kind": "read_file",
                             "path": str(d / "runs" / EARLIER / "transcript.jsonl")}, child)
-    assert "sub-workflows run without run history" in earlier["error"]
+    assert "child runs have no run history" in earlier["error"]
     own = do_read_file({"kind": "read_file",
                         "path": str(d / "runs" / TS / "transcript.jsonl")}, child)
     assert "error" not in own

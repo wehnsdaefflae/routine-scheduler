@@ -186,7 +186,7 @@ def drain_injections(loop) -> None:
 def child_finished_message(*, mode: str, n: int, label: str, workflow: str, status: str,
                            turns: int, summary: str, collected: tuple = ()) -> str:
     """The one wording for a child-exit notification — used live by
-    announce_finished_subruns AND by history.replay_messages when it reconstitutes an
+    announce_finished_children AND by history.replay_messages when it reconstitutes an
     announcement from a `child_end` event, so a resumed prompt reads like the live one.
 
     ONE headline for every mode; only the follow-on differs (a sequential child's result feeds
@@ -202,13 +202,13 @@ def child_finished_message(*, mode: str, n: int, label: str, workflow: str, stat
                    if mode == child.SEQUENTIAL else ""))
 
 
-def announce_finished_subruns(loop) -> None:
+def announce_finished_children(loop) -> None:
     """Turn-boundary notification: children that exited since the last boundary — the
     "child finished" hook. One `CHILD RUN FINISHED` headline for every mode; a SEQUENTIAL
     child's completion additionally prompts result-forwarding, a PARALLEL one is
     informational (engine/children/child.py, pinned in the docs).
     """
-    for sub in loop.subruns.take_finished_unannounced():
+    for sub in loop.children.take_finished_unannounced():
         loop.messages.append({"role": "user", "content": child_finished_message(
             mode=sub.mode, n=sub.n, label=sub.label, workflow=sub.workflow,
             status=sub.status, turns=sub.ctx.turn, summary=sub.summary,
@@ -220,14 +220,14 @@ def announce_finished_subruns(loop) -> None:
                                     "turns": sub.ctx.turn, "summary": sub.summary})
 
 
-def announce_started_subruns(loop) -> None:
+def announce_started_children(loop) -> None:
     """The `spawn` hook point (engine/assists/points.py) — `child-exit`'s twin at the other end of a
     child's life, fired once per child at the first boundary after it started.
 
     No message of its own (the spawn observation is already in the prompt): the fire site
     only. The `brief` is read off the child's loop, which IS the record of what it was asked.
     """
-    for sub in loop.subruns.subruns.values():
+    for sub in loop.children.children.values():
         if sub.announced_start:
             continue
         sub.announced_start = True

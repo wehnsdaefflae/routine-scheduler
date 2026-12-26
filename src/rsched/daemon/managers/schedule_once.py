@@ -2,8 +2,9 @@
 
 A request is CONSUMED by its fire, and that deletion is the whole never-repeats guarantee. One
 nobody was there to fire — due while the daemon was down, or while scheduling was paused — is
-skipped like a missed cron fire: consumed unfired, and recorded. One merely WAITING for a busy
-routine or a drain fires later. The inbox message has a deterministic name and precedes the
+skipped like a missed cron fire: consumed unfired, and recorded. One WAITING for a busy routine
+fires later; one still waiting when a drain ends in a restart was due before the new daemon came
+up, so it is skipped too. The inbox message has a deterministic name and precedes the
 deletion, so a crash in between re-delivers the same file. Semantics: docs/schedule-once.md.
 """
 
@@ -84,14 +85,11 @@ class OneShotManager:
                 reason, why = "paused", "scheduling was paused at its fire time"
             else:
                 continue
-            spool.drop([path], what="schedule-once requests", slug=slug, reason=why)
+            self._drop(slug, [path], why)
             log_health_event(self.home, "oneshot_skipped", routine=slug, run_id="",
                              detail=f"one-shot {record.get('id')} due {record.get('fire_at')} was "
                                     f"skipped, not made up: {why}",
                              reason=reason, fire_at=str(record.get("fire_at") or ""))
-            # The same fact on the hook stream, which otherwise shows only what is still armed.
-            scheduleproj.record_event(self.home, hook_id=str(record.get("id") or ""),
-                                      event="skipped", detail=why)
 
     async def _service(self, slug: str, info: registry.RoutineInfo | None) -> None:
         """Fire a routine for its earliest due request; any others wait for later ticks."""
@@ -120,9 +118,17 @@ class OneShotManager:
         await self._fire(spool_slug, cfg, due, resume_ts=last.ts if last else None)
 
     def _drop_all(self, slug: str, reason: str) -> None:
-        paths = schedule_once.pending_requests(self.home, slug)
+        self._drop(slug, schedule_once.pending_requests(self.home, slug), reason)
+
+    def _drop(self, slug: str, paths: list[Path], reason: str) -> None:
+        """Consume requests that cannot fire, each with its ending on the hook stream: a row
+        nothing ends reads as still armed there.
+        """
         if paths:
             spool.drop(paths, what="schedule-once requests", slug=slug, reason=reason)
+        for path in paths:
+            scheduleproj.record_event(self.home, hook_id=schedule_once.request_id(path),
+                                      event="skipped", detail=reason)
 
     def _earliest_due(self, slug: str) -> _Due | None:
         """The due request with the earliest `fire_at`, dropping unreadable ones on the way: left
@@ -134,8 +140,8 @@ class OneShotManager:
             record = schedule_once.read_request(path)
             fire_at = _utc(record.get("fire_at"))
             if fire_at is None:
-                spool.drop([path], what="schedule-once requests", slug=slug,
-                           reason="unreadable fire_at" if record else "unreadable request file")
+                self._drop(slug, [path],
+                           "unreadable fire_at" if record else "unreadable request file")
             elif fire_at <= now:
                 due.append(_Due(path, record, fire_at))
         return min(due, key=lambda d: d.fire_at, default=None)
