@@ -1,12 +1,13 @@
-"""The always-on prompt's section TEXTS, captured once at boot — the operator's option B."""
+"""The text of the always-on prompt's sections, kept once per leg in the run dir, so the whole prompt
+can be read afterwards: exactly what was composed, and never a reason for a run to fail."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from types import SimpleNamespace
 
 from rsched.core import memo
-from rsched.engine.prompt import capture
+from rsched.engine.prompt import capture, segments
 from rsched.readmodels.run_view import segment_text
 
 SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
@@ -14,43 +15,40 @@ SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
 
 
 def test_the_capture_lands_in_the_run_dir_with_every_section(tmp_path):
+    """In prompt order, with each one's size."""
     capture.write(tmp_path, SECTIONS)
     assert capture.path(tmp_path).name == capture.FILE
     raw = json.loads(capture.path(tmp_path).read_text(encoding="utf-8"))
-    assert [r["name"] for r in raw["sections"]] == [n for n, _ in SECTIONS], "prompt order"
+    assert [r["name"] for r in raw["sections"]] == [n for n, _ in SECTIONS]
     assert raw["sections"][0]["chars"] == 2000
     back = capture.read(tmp_path)
     assert back["instruction"]["text"] == "do the thing"
     assert back["harness"]["truncated"] is False
 
 
-def test_a_second_write_replaces_rather_than_appends(tmp_path):
-    """ONCE per leg: a resumed leg re-composes its sections, so the file must describe the
-    CURRENT leg's prompt — not carry two copies, and not keep a stale one.
-    """
+def test_a_resumed_legs_prompt_replaces_the_one_before(tmp_path):
+    """It composes its sections anew, so the file describes the leg that runs."""
     capture.write(tmp_path, SECTIONS)
     capture.write(tmp_path, [("instruction", "a different task")])
     back = capture.read(tmp_path)
     assert set(back) == {"instruction"} and back["instruction"]["text"] == "a different task"
 
 
-def test_an_unwritable_run_dir_never_raises(tmp_path):
-    """Best-effort by construction: a diagnostic may not be why a run fails to start."""
-    capture.write(tmp_path / "does" / "not" / "exist", SECTIONS)   # must not raise
+def test_a_run_dir_that_cannot_be_written_costs_the_capture_alone(tmp_path):
+    """A diagnostic is no reason for a run not to start."""
+    capture.write(tmp_path / "does" / "not" / "exist", SECTIONS)
     assert capture.read(tmp_path / "does" / "not" / "exist") == {}
 
 
 def test_a_run_with_no_capture_reads_as_nothing_recorded(tmp_path):
-    """Every run booted before this shipped, and the state the view must label honestly."""
+    """And the page says so."""
     assert capture.read(tmp_path) == {}
     page = segment_text.page(tmp_path, "harness")
     assert page["recorded"] is False and "never stored" in page["note"]
 
 
 def test_a_captured_section_is_served_and_labelled_as_this_legs_composed_text(tmp_path):
-    """The whole point of option B: the always-on half of the bar becomes readable — and says
-    WHICH prompt it is, since the always-on prompt is re-sent verbatim every turn.
-    """
+    """It is sent again word for word every turn, and the page says that this is what it shows."""
     run_dir = tmp_path / "runs" / "20261111-140003"
     run_dir.mkdir(parents=True)
     capture.write(run_dir, SECTIONS)
@@ -64,24 +62,16 @@ def test_a_captured_section_is_served_and_labelled_as_this_legs_composed_text(tm
 
 
 def test_an_oversized_section_is_cut_and_says_so(tmp_path):
-    """A bound against a pathological instruction making the capture the biggest file in the
-    run. Nothing real is near it (the two largest sections are ~30 kB each).
-    """
+    """With its true size beside the part that was kept."""
     capture.write(tmp_path, [("digest", "D" * (capture.SECTION_MAX + 10))])
     row = capture.read(tmp_path)["digest"]
     assert row["truncated"] is True
     assert len(row["text"]) == capture.SECTION_MAX
-    assert row["chars"] == capture.SECTION_MAX + 10, "the TRUE size, not the kept size"
+    assert row["chars"] == capture.SECTION_MAX + 10
 
 
-def test_the_capture_is_written_from_the_same_tuples_the_measurement_reads(tmp_path):
-    """ONE source for the text and the token count, so they can never describe different
-    prompts — `note_sections` is boot's single call over the composed sections.
-    """
-    from types import SimpleNamespace
-
-    from rsched.engine.prompt import segments
-
+def test_the_text_and_its_measured_size_come_from_one_call(tmp_path):
+    """So they never describe two prompts."""
     ctx = SimpleNamespace(run_dir=tmp_path)
     chars, tokens = segments.note_sections(ctx, SECTIONS)
     assert chars == {n: len(t) for n, t in SECTIONS}
@@ -89,10 +79,8 @@ def test_the_capture_is_written_from_the_same_tuples_the_measurement_reads(tmp_p
     assert capture.read(tmp_path)["harness"]["chars"] == chars["harness"]
 
 
-def test_the_captured_text_is_what_the_composer_built(tmp_path: Path):
-    """No normalization, no re-wrapping, no stripping: a byte that differs makes the view a
-    paraphrase of the prompt rather than the prompt.
-    """
+def test_the_captured_text_is_the_composed_one_byte_for_byte(tmp_path):
+    """One stripped blank would make it a paraphrase."""
     odd = [("instruction", " leading and trailing \n\n ragged\ttabs \u2028and a line sep ")]
     capture.write(tmp_path, odd)
     assert capture.read(tmp_path)["instruction"]["text"] == odd[0][1]

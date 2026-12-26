@@ -1,252 +1,198 @@
-"""The reverse reading: who depends on a library document, and does a change break them?"""
+"""Whom a library document reaches, and whom a change to it would break: what the preview says before
+a revision or a deletion, and the token that ties a save on the Library page to that preview."""
+
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 from helpers import util_src, write_util
 from rsched.setup.library_impact import holders, impact, impact_lines
-
-
-def _server(tmp_path: Path) -> SimpleNamespace:
-    lib, routines = tmp_path / "lib", tmp_path / "routines"
-    for sub in ("utils", "permissions", "rules"):
-        (lib / sub).mkdir(parents=True)
-    routines.mkdir()
-    return SimpleNamespace(libraries_home=lib, permissions_home=lib / "permissions",
-                           rules_home=lib / "rules", routines_home=routines, machines={})
-
-
-def _routine(server, slug, **cfg) -> None:
-    d = server.routines_home / slug
-    d.mkdir(parents=True, exist_ok=True)
-    base = {"description": "t", "permissions": [], "rules": [],
-            "capabilities": {"actions": [], "utils": []}}
-    (d / "routine.yaml").write_text(yaml.safe_dump({**base, **cfg}), encoding="utf-8")
+from surface_builders import SurfaceRig
 
 
 @pytest.fixture
-def client_lib(api_client, monkeypatch):
-    """The hermetic app over a one-util library with one holding routine, plus the source
-    builder — so the web writer is exercised through the real routes, not a stand-in."""
-    from types import SimpleNamespace
+def rig(tmp_path, monkeypatch):
+    return SurfaceRig(tmp_path, monkeypatch)
 
-    client, _tmp = api_client
+
+# ---- who depends on it, and who may call it --------------------------------------------------
+
+def test_the_routines_that_hold_a_document_are_found_by_its_kind(rig):
+    rig.util("poster")
+    rig.routine("holder", capabilities={"utils": ["poster"]}, rules=["care"],
+                permissions=["messaging"])
+    rig.routine("bystander")
+    for kind, slug in (("util", "poster"), ("rule", "care"), ("permission", "messaging")):
+        assert holders(rig.server, kind, slug) == ["holder"]
+    assert holders(rig.server, "util", "nobody-holds-this") == []
+
+
+def test_a_util_is_held_through_the_utils_that_call_it(rig):
+    """A callee runs in its caller's jail, so revising it changes what the caller requires."""
+    rig.util("leaf")
+    rig.util("top", calls="leaf")
+    rig.routine("holder", capabilities={"utils": ["top"]})
+    assert holders(rig.server, "util", "leaf") == ["holder"]
+
+
+@pytest.mark.parametrize(("requires", "held", "reach", "says"), [
+    # nobody holds it because nobody has to
+    (None, [], {"open_to_all": True, "gated_by": [], "gated_verbs": []},
+     ["reserved by no permission doc — every routine (2) may call it"]),
+    ("poster", ["a"], {"open_to_all": False, "gated_by": ["messaging"]}, ["binds: a"]),
+    # both are true at once, and a page that said one of them would be wrong either way
+    ("poster:send", ["a"], {"open_to_all": True, "gated_verbs": ["send"]},
+     ["send", "every routine"]),
+])
+def test_who_may_call_a_util_is_not_who_holds_it(rig, requires, held, reach, says):
+    rig.util("poster")
+    if requires:
+        rig.doc("permissions", "messaging", requires={"utils": [requires]})
+    rig.routine("a", capabilities={"utils": [requires] if requires else []})
+    rig.routine("b")
+    result = impact(rig.server, "util", "poster", util_src("poster"))
+    assert result["holders"] == held and result["reach"]["fleet"] == 2
+    assert {key: result["reach"][key] for key in reach} == reach
+    assert all(part in "\n".join(impact_lines(result)) for part in says)
+
+
+def test_a_util_on_an_instance_with_no_routine_is_said_to_bind_none(rig):
+    """"Every routine (0) may call it" would be a promise about nobody."""
+    rig.util("fresh")
+    assert impact_lines(impact(rig.server, "util", "fresh", util_src("fresh"))) == [
+        "binds no routine yet"]
+
+
+def test_a_rule_nobody_holds_binds_nobody(rig):
+    """It is held by naming it, so unlike a util it reaches no one else."""
+    rig.routine("a")
+    rig.doc("rules", "care")
+    result = impact(rig.server, "rule", "care", "# rule: care — t\n")
+    assert (result["holders"], result["reach"]) == ([], None)
+    assert impact_lines(result) == ["binds no routine yet"]
+
+
+# ---- whom a change breaks --------------------------------------------------------------------
+
+def test_a_new_secret_breaks_who_never_decided_and_names_who_declined(rig, monkeypatch):
+    """A routine nobody touched would stop working at its next run. One that declined is counted
+    with it and said in its own words: the user has answered, and nothing there is broken."""
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"NEW_PIN": "x"})
-    server = client.app.state.server
-    shim = SimpleNamespace(libraries_home=server.libraries_home,
-                           routines_home=server.routines_home)
-    for sub in ("utils", "permissions", "rules"):
-        (server.libraries_home / sub).mkdir(parents=True, exist_ok=True)
-    write_util(shim, "sig")
-    _routine(shim, "holder", capabilities={"utils": ["sig"]})
-    return client, util_src
-
-
-@pytest.mark.usefixtures("empty_store")
-def test_holders_finds_routines_by_kind(tmp_path):
-    server = _server(tmp_path)
-    write_util(server, "poster")
-    _routine(server, "holder", capabilities={"utils": ["poster"]}, rules=["care"],
-             permissions=["messaging"])
-    _routine(server, "bystander")
-    assert holders(server, "util", "poster") == ["holder"]
-    assert holders(server, "rule", "care") == ["holder"]
-    assert holders(server, "permission", "messaging") == ["holder"]
-    assert holders(server, "util", "nobody-holds-this") == []
-
-
-@pytest.mark.usefixtures("empty_store")
-def test_holders_reaches_through_the_calls_tree(tmp_path):
-    """A util's `calls:` line pulls its callees into the same jail and env, so revising a util
-    a routine never NAMES can still change what the util it does name requires."""
-    server = _server(tmp_path)
-    write_util(server, "leaf")
-    write_util(server, "top", calls="leaf")
-    _routine(server, "holder", capabilities={"utils": ["top"]})
-    assert holders(server, "util", "leaf") == ["holder"]
-
-
-@pytest.mark.usefixtures("empty_store")
-def test_a_new_secret_declaration_names_who_it_breaks(tmp_path, monkeypatch):
-    """The headline case: routine-improver revises a util, adds a secret, and a routine nobody
-    touched stops working at its next run.
-    """
-    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"NEW_PIN": "x"})
-    server = _server(tmp_path)
-    write_util(server, "signal")
-    _routine(server, "granted", capabilities={"utils": ["signal"]},
-             grants={"secret:NEW_PIN": True})
-    _routine(server, "undecided", capabilities={"utils": ["signal"]})
-    _routine(server, "declined", capabilities={"utils": ["signal"]},
-             grants={"secret:NEW_PIN": False})
-
-    result = impact(server, "util", "signal", util_src("signal", secrets="NEW_PIN"))
+    rig.util("signal")
+    for slug, grants in (("granted", {"secret:NEW_PIN": True}), ("undecided", {}),
+                         ("declined", {"secret:NEW_PIN": False})):
+        rig.routine(slug, capabilities={"utils": ["signal"]}, grants=grants)
+    result = impact(rig.server, "util", "signal", util_src("signal", secrets="NEW_PIN"))
     assert sorted(result["holders"]) == ["declined", "granted", "undecided"]
     assert {b["slug"] for b in result["breaks"]} == {"undecided", "declined"}
     assert result["unaffected"] == ["granted"]
     lines = impact_lines(result)
-    assert any("BREAKS undecided" in ln and "NEW_PIN" in ln for ln in lines)
-    # the decline is never a BREAKS line — that wording is what F609 removed and D222 kept out
+    assert any(ln.startswith("BREAKS undecided") and "NEW_PIN" in ln for ln in lines)
     assert not any(ln.startswith("BREAKS declined") for ln in lines)
-
-
-@pytest.mark.usefixtures("empty_store")
-def test_a_declined_holder_is_named_as_declined_and_never_as_broken(tmp_path, monkeypatch):
-    """D222, the operator's answer (2026-10-30) to the cost F609 left behind."""
-    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"NEW_PIN": "x"})
-    server = _server(tmp_path)
-    write_util(server, "signal")
-    _routine(server, "granted", capabilities={"utils": ["signal"]},
-             grants={"secret:NEW_PIN": True})
-    _routine(server, "undecided", capabilities={"utils": ["signal"]})
-    _routine(server, "declined", capabilities={"utils": ["signal"]},
-             grants={"secret:NEW_PIN": False})
-
-    result = impact(server, "util", "signal", util_src("signal", secrets="NEW_PIN"))
-    assert {b["slug"] for b in result["breaks"]} == {"undecided", "declined"}
-    assert result["unaffected"] == ["granted"]
-    lines = impact_lines(result)
-    # the decline is stated in the decline's own words, and never as a break
     assert any("declined" in ln and "NEW_PIN" in ln and "will not work there" in ln
-               for ln in lines), lines
-    assert not any(ln.startswith("BREAKS declined") for ln in lines), lines
-    assert any(ln.startswith("BREAKS undecided") for ln in lines), lines
+               for ln in lines)
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_a_harmless_revision_breaks_nobody(tmp_path):
-    server = _server(tmp_path)
-    write_util(server, "poster")
-    _routine(server, "holder", capabilities={"utils": ["poster"]})
-    result = impact(server, "util", "poster", util_src("poster") + "# a comment\n")
+def test_a_harmless_revision_breaks_nobody(rig):
+    rig.util("poster")
+    rig.routine("holder", capabilities={"utils": ["poster"]})
+    result = impact(rig.server, "util", "poster", util_src("poster") + "# a comment\n")
     assert result["breaks"] == [] and result["unaffected"] == ["holder"]
     assert impact_lines(result) == ["binds: holder", "breaks none of them"]
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_a_new_private_store_breaks_holders_without_the_root(tmp_path):
-    server = _server(tmp_path)
-    write_util(server, "sig")
-    _routine(server, "rooted", capabilities={"utils": ["sig"]},
-             fs_write_roots=["/srv/store"])
-    _routine(server, "rootless", capabilities={"utils": ["sig"]})
-    result = impact(server, "util", "sig", util_src("sig", fs="rw /srv/store"))
+def test_a_new_store_breaks_whoever_may_not_write_there(rig):
+    rig.util("sig")
+    rig.routine("rooted", capabilities={"utils": ["sig"]}, fs_write_roots=["/srv/store"])
+    rig.routine("rootless", capabilities={"utils": ["sig"]})
+    result = impact(rig.server, "util", "sig", util_src("sig", fs="rw /srv/store"))
     assert [b["slug"] for b in result["breaks"]] == ["rootless"]
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_a_rule_gaining_an_expectation_is_an_interrupt_not_a_break(tmp_path):
-    """`expects:` stays advisory even here: a rule revision can warn its holders, never fail
-    them, or the soft edge would acquire teeth through the back door."""
-    server = _server(tmp_path)
-    (server.rules_home / "status-page.md").write_text(
-        "---\ntags: [a, b, c]\n---\n# rule: status page — x\n", encoding="utf-8")
-    _routine(server, "publisher", rules=["status-page"])
-    result = impact(server, "rule", "status-page",
+def test_what_a_rule_newly_expects_only_warns_its_holders(rig):
+    """An expectation is advice, and a revision may not turn it into a refusal."""
+    rig.doc("rules", "status-page")
+    rig.routine("publisher", rules=["status-page"])
+    result = impact(rig.server, "rule", "status-page",
                     "---\ntags: [a, b, c]\nexpects:\n  fs-write: ['*']\n---\n"
                     "# rule: status page — x\n")
-    assert [b["slug"] for b in result["breaks"]] == ["publisher"]
-    assert all(g.startswith("interrupts:") for g in result["breaks"][0]["gains"])
+    (broken,) = result["breaks"]
+    assert broken["slug"] == "publisher" and broken["gains"]
+    assert all(gain.startswith("interrupts:") for gain in broken["gains"])
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_deletion_is_the_same_question_with_no_content(tmp_path):
-    server = _server(tmp_path)
-    write_util(server, "leaf", secrets="LEAF_TOKEN")
-    write_util(server, "top", calls="leaf")
-    _routine(server, "holder", capabilities={"utils": ["top"]})
-    # deleting `leaf` removes the secret requirement its caller inherited — strictly fewer
-    # unmet rows, so nothing BREAKS even though the library lost a document
-    result = impact(server, "util", "leaf", None)
+def test_deleting_a_util_breaks_no_caller_that_then_needs_less(rig):
+    """The secret its caller inherited goes with it."""
+    rig.util("leaf", secrets="LEAF_TOKEN")
+    rig.util("top", calls="leaf")
+    rig.routine("holder", capabilities={"utils": ["top"]})
+    result = impact(rig.server, "util", "leaf", None)
     assert result["holders"] == ["holder"] and result["breaks"] == []
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_the_digest_changes_with_the_answer(tmp_path):
-    """The confirm token: a library that moved between preview and save must re-prompt rather
-    than let somebody approve an impact they were never shown."""
-    server = _server(tmp_path)
-    write_util(server, "sig")
-    _routine(server, "a", capabilities={"utils": ["sig"]})
-    first = impact(server, "util", "sig", util_src("sig"))
-    assert first["digest"] == impact(server, "util", "sig", util_src("sig"))["digest"]
-    _routine(server, "b", capabilities={"utils": ["sig"]})
-    assert impact(server, "util", "sig", util_src("sig"))["digest"] != first["digest"]
+def test_a_preview_leaves_the_library_as_it_was(rig):
+    rig.util("sig", secrets="OLD")
+    rig.routine("holder", capabilities={"utils": ["sig"]})
+    impact(rig.server, "util", "sig", util_src("sig", secrets="NEW"))
+    live = rig.server.libraries_home / "utils" / "sig" / "main.py"
+    assert live.read_text(encoding="utf-8") == util_src("sig", secrets="OLD")
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_the_digest_names_what_breaks_not_only_whom(tmp_path):
-    """The token confirms an impact somebody was SHOWN. The same routine breaking over a
-    different secret is a different impact, so a preview of one must not confirm the other."""
-    server = _server(tmp_path)
-    write_util(server, "sig")
-    _routine(server, "holder", capabilities={"utils": ["sig"]})
-    one = impact(server, "util", "sig", util_src("sig", secrets="ONE_PIN"))
-    other = impact(server, "util", "sig", util_src("sig", secrets="OTHER_PIN"))
-    assert [b["slug"] for b in one["breaks"]] == [b["slug"] for b in other["breaks"]]
-    assert one["digest"] != other["digest"]
+# ---- the token that confirms a save ----------------------------------------------------------
+
+def test_the_token_changes_with_whom_and_with_what_it_breaks(rig):
+    """It confirms the impact somebody was shown, so a preview of one may not confirm another."""
+    def preview(secret: str) -> dict:
+        return impact(rig.server, "util", "sig", util_src("sig", secrets=secret))
+
+    rig.util("sig")
+    rig.routine("a", capabilities={"utils": ["sig"]})
+    first = preview("ONE_PIN")
+    assert preview("ONE_PIN")["digest"] == first["digest"]
+    other = preview("OTHER_PIN")
+    assert [b["slug"] for b in first["breaks"]] == [b["slug"] for b in other["breaks"]] == ["a"]
+    assert first["digest"] != other["digest"]
+    rig.routine("b", capabilities={"utils": ["sig"]})
+    assert preview("ONE_PIN")["digest"] != first["digest"]
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_the_real_library_is_never_touched(tmp_path):
-    """The shadow is symlinks into a temp dir; a preview that mutated the library would be a
-    preview nobody could trust."""
-    server = _server(tmp_path)
-    write_util(server, "sig", secrets="OLD")
-    _routine(server, "holder", capabilities={"utils": ["sig"]})
-    impact(server, "util", "sig", util_src("sig", secrets="NEW"))
-    live = (server.libraries_home / "utils" / "sig" / "main.py").read_text()
-    assert "OLD" in live and "NEW" not in live
+@pytest.fixture
+def library(api_client, monkeypatch):
+    """The Library page over one util and the one routine that holds it."""
+    client, tmp_path = api_client
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"NEW_PIN": "x"})
+    home = client.app.state.server.libraries_home
+    for sub in ("utils", "permissions", "rules"):
+        (home / sub).mkdir(parents=True, exist_ok=True)
+    write_util(SimpleNamespace(libraries_home=home), "sig")
+    holder = tmp_path / "routines" / "holder"
+    holder.mkdir(parents=True)
+    (holder / "routine.yaml").write_text("description: t\ncapabilities: {utils: [sig]}\n",
+                                         encoding="utf-8")
+    return client
 
 
-@pytest.mark.usefixtures("empty_store")
-def test_nothing_held_yields_a_plain_answer(tmp_path):
-    server = _server(tmp_path)
-    write_util(server, "fresh")
-    assert impact_lines(impact(server, "util", "fresh", util_src("fresh"))) == [
-        "binds no routine yet"]
-
-
-# --- the second writer: the Library tab, which had no approval to hang this on -------------
-
-def test_the_library_save_refuses_a_breaking_change_without_the_token(client_lib):
-    """The engine's authoring path has an approval question; the Library tab has none, so the
-    confirm digest is what stops a hand edit reaching every holder unannounced."""
-    client, src = client_lib
-    breaking = src("sig", secrets="NEW_PIN")
-
-    preview = client.post("/api/library/utils/sig/impact", json={"content": breaking})
-    assert preview.status_code == 200
-    result = preview.json()
-    assert [b["slug"] for b in result["breaks"]] == ["holder"]
-
-    blind = client.put("/api/library/utils/sig", json={"content": breaking})
+def test_a_save_that_breaks_somebody_needs_the_token_of_its_preview(library):
+    """A run's revision is approved by question. The page has none, so without the token a hand
+    edit would reach every holder unannounced."""
+    breaking = util_src("sig", secrets="NEW_PIN")
+    url = "/api/library/utils/sig"
+    preview = library.post(f"{url}/impact", json={"content": breaking}).json()
+    assert [b["slug"] for b in preview["breaks"]] == ["holder"]
+    blind = library.put(url, json={"content": breaking})
     assert blind.status_code == 409
-    assert "NEW_PIN" in blind.text and result["digest"] in blind.text
-
-    stale = client.put("/api/library/utils/sig",
-                       json={"content": breaking, "impact_digest": "0" * 16})
+    assert "NEW_PIN" in blind.text and preview["digest"] in blind.text
+    stale = library.put(url, json={"content": breaking, "impact_digest": "0" * 16})
     assert stale.status_code == 409
-
-
-def test_the_token_the_preview_returned_confirms_the_save(client_lib):
-    """The digest is a confirmation, not a veto: the impact as it now stands always passes."""
-    client, src = client_lib
-    breaking = src("sig", secrets="NEW_PIN")
-    preview = client.post("/api/library/utils/sig/impact", json={"content": breaking}).json()
-    saved = client.put("/api/library/utils/sig",
-                       json={"content": breaking, "impact_digest": preview["digest"]})
+    assert "NEW_PIN" not in library.get(url).json()["content"]
+    saved = library.put(url, json={"content": breaking, "impact_digest": preview["digest"]})
     assert saved.status_code == 200, saved.text
-    assert "NEW_PIN" in client.get("/api/library/utils/sig").json()["content"]
+    assert "NEW_PIN" in library.get(url).json()["content"]
 
 
-def test_a_harmless_save_needs_no_token(client_lib):
-    """Only a BREAKING change is gated. Requiring a round-trip for every edit would train the
-    operator to paste the token without reading it, which is worse than no gate."""
-    client, src = client_lib
-    ok = client.put("/api/library/utils/sig", json={"content": src("sig") + "# tweak\n"})
+def test_a_harmless_save_needs_no_token(library):
+    """Asked for at every edit, it would be pasted unread."""
+    ok = library.put("/api/library/utils/sig", json={"content": util_src("sig") + "# tweak\n"})
     assert ok.status_code == 200, ok.text

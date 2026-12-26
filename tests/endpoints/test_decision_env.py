@@ -1,4 +1,5 @@
-"""A util can learn which DECISION models its routine reaches (D288, goal b6 increment 1)."""
+"""A util can learn which DECISION models its routine reaches: the roles, the endpoints and protocols behind
+them and whether a key resolved, and never a key the operator did not expose."""
 
 from __future__ import annotations
 
@@ -54,10 +55,8 @@ def test_a_util_is_told_the_catalog_its_routine_actually_reaches():
     assert set(meta["endpoints"]) == {"cloud", "otari-decisions"}
 
 
-def test_the_protocol_rides_the_metadata_because_f888_cost_nine_days_without_it():
-    """A util that cannot see which protocol it is talking to can only rediscover it by failing
-    — and the shipped fix for that class of defect landed in an adapter this instance never
-    executes."""
+def test_the_protocol_rides_the_metadata():
+    """A util that cannot see which protocol it is talking to can only find out by failing."""
     meta = _meta(decision_env_for_routine("probe", {}, _server()))
     assert meta["endpoints"]["otari-decisions"]["protocol"] == "systemone"
     assert meta["roles"]["decision"]["protocol"] == "systemone"

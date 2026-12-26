@@ -16,7 +16,7 @@ from rsched.runs.usage_stream import fold_legs, reading
 
 #: Runs on each side of a comparison — about a week of a daily routine; a wider window buys no
 #: quiet. PINNED equal to the overhead invariant's window
-#: (tests/measures/test_overhead_window_pin.py): both fold one stream towards one remedy, and two
+#: (tests/measures/test_overhead_readers_agree.py): both fold one stream towards one remedy, and two
 #: silently different windows is how one reader asks for a revision the other cannot see.
 REGRESSION_WINDOW = 5
 #: Below this many runs a side nothing is judged: at two, ONE failure clears `FAIL_RATE_JUMP`.
@@ -27,7 +27,7 @@ FAIL_RATE_JUMP = 0.4
 #: Turn and volume medians must grow by this ratio AND by an absolute floor to flag: the ratio
 #: alone would flag a 2→3-turn routine, the floor alone would miss a small routine tripling. The
 #: ratio sits at the 95th percentile of variation between unchanged adjacent windows, so lowering
-#: it re-enters that band (tests/measures/test_balloon_ratio.py). These constants are MEASUREMENTS:
+#: it re-enters that band (tests/measures/test_regression.py). These constants are MEASUREMENTS:
 #: re-measure with the scheduler-builder routine's `scripts/regression_constants` before moving
 #: one.
 BALLOON_RATIO = 2.7

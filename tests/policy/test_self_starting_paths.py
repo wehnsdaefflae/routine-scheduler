@@ -41,7 +41,7 @@ LISTED = {
     "daemon/reap/resume.py::resume_for_stranded":
         ("stranded-message wake", LEGS + "test_a_pause_holds_the_stranded_wake_and_keeps_the_message"),
     "daemon/reap/resume.py::resume_after_restart":
-        ("restart re-open", "tests/cli/test_restart_orphans.py::test_a_global_pause_holds_the_restart_resume"),
+        ("restart re-open", "tests/daemon/reap/test_restart_resume.py::test_a_global_pause_holds_the_restart_resume"),
     "daemon/runner_reap.py::retry_sigkilled":
         ("SIGKILL retry", LEGS + "test_a_kernel_killed_run_is_retried_in_place_exactly_once"),
 }

@@ -1,4 +1,5 @@
-"""The notional cost of a completion (endpoints/catalog/prices.py) — one source per route, no guesses."""
+"""The notional cost of a completion: one price source per route, taken for that exact id, and a route nobody
+prices stays without a figure rather than getting a zero or a partial sum."""
 
 from __future__ import annotations
 
@@ -64,7 +65,8 @@ def test_a_token_class_without_a_published_rate_leaves_the_figure_unpriced():
 
 
 def test_the_whole_context_volume_is_priced():
-    """grant-hunter, 2026-10-17, on Opus 5: 214,028 tokens read as $0.00 on the subscription."""
+    """Cache reads and writes are most of a long run's volume: priced on `in` and `out` alone it
+    would read as a small fraction of its cost."""
     usage = {"in": 16_252, "out": 197_776, "cached_in": 25_944_428, "cache_write": 881_910}
     assert prices.notional(usage, (5.0, 25.0, 0.5, 6.25)) == 23.509812
 
@@ -127,8 +129,8 @@ def test_the_seam_prices_every_completion(tmp_path):
 
 
 def test_a_model_never_priced_makes_the_limits_cache_stale(tmp_path, monkeypatch):
-    """0.428.0 shipped the price cache behind the limits TTL: a limits cache written before the
-    deploy stayed fresh for a day, so no run was priced until it expired."""
+    """Prices are read behind the limits' refresh, so a catalog model with no price row makes
+    that cache stale whatever its age: the model is priced at the next tick, not a day later."""
     from rsched.endpoints.catalog import limits
     server = _server(tmp_path)
     monkeypatch.setattr(limits, "_missing_models", lambda *_: False)

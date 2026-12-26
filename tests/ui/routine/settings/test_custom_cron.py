@@ -2,7 +2,7 @@
 
 from playwright.sync_api import expect
 
-from ui_helpers import accept, configure, stored_config, until, visible_toast
+from ui_helpers import accept, configure, round_trip, stored_config, until, visible_toast
 
 FREQ = "#sec-schedule + .panel div.row > select"
 CRON = "#sec-schedule + .panel [data-custom-cron]"
@@ -54,5 +54,5 @@ def test_a_cron_the_server_refuses_is_said_and_not_stored(ui, ui_page):
     expect(field).to_have_attribute("aria-invalid", "false")
     accept(ui_page)
     expect(visible_toast(ui_page)).to_contain_text("cron")
-    ui_page.wait_for_timeout(300)
+    round_trip(ui_page)
     assert stored_config(ui)["schedule"]["cron"] == "0 6,14 * * *"

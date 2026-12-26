@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rsched.endpoints.base import EndpointError
-from rsched.engine.actions import chain, eventmarks, route, sidefields
+from rsched.engine.actions import chain, eventmarks, perform, route, sidefields
 from rsched.engine.actions.canon import brief_value
 from rsched.engine.actions.replyactions import unexecuted_note, unexecuted_row
 from rsched.engine.assists import assist
@@ -218,6 +218,7 @@ class EngineLoop:
         announce_finished_children(self)
         announce_started_children(self)   # the `spawn` assist point: once per child
         assist.at_boundary(self)     # rule assists whose moment arrived, as ENGINE NOTEs
+        perform.perform_due(self)    # …and the actions those rules have the engine run
         archival.collect(self)       # a background archival landed since the last turn
         self.background.collect()    # backgrounded actions whose observation has landed
 

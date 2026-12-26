@@ -1,4 +1,6 @@
-"""The ENTRY-LEVEL carry of a seed rule's `assists:` declarations into the live library."""
+"""A seed rule's `assists:` declarations reach a live rule entry by entry: a missing one is added,
+one the operator changed or removed stays as the operator left it, and the prose is never
+touched."""
 
 from __future__ import annotations
 
@@ -58,9 +60,8 @@ def _patch_root(monkeypatch, repo: Path) -> None:
 
 
 def test_a_missing_declaration_is_carried_into_the_live_rule(tmp_path, monkeypatch):
-    """The gap itself: the live rule has two of the seed's three declarations and the third —
-    a new release's hook point — can never arrive through the file-level sync.
-    """
+    """A file-level sync never opens a file that exists, so a new release's declaration could not
+    arrive through it."""
     repo = _seed(tmp_path, [("one", "child-exit"), ("two", "run-end"), ("three", "restart")])
     home = _live(tmp_path, [("one", "child-exit"), ("two", "run-end")], git=True)
     _patch_root(monkeypatch, repo)
@@ -81,9 +82,7 @@ def test_the_prose_below_the_frontmatter_is_untouched(tmp_path, monkeypatch):
 
 
 def test_an_entry_the_live_rule_already_has_is_left_exactly_as_it_is(tmp_path, monkeypatch):
-    """His declaration outranks the seed's — the rule the one-shot migration held at the file
-    level, kept here at the entry level.
-    """
+    """The operator's declaration outranks the seed's."""
     repo = _seed(tmp_path, [("one", "restart")])
     home = _live(tmp_path, [("one", "restart")], git=True)
     live_file = home / "rules" / f"{RULE}.md"
@@ -96,9 +95,8 @@ def test_an_entry_the_live_rule_already_has_is_left_exactly_as_it_is(tmp_path, m
 
 
 def test_a_declaration_removed_from_this_rule_is_never_resurrected(tmp_path, monkeypatch):
-    """Add-only mechanisms that cannot see a deletion are how a deleted doc comes back at every
-    restart — `libgit.path_was_deleted` is the same rule one level up, for files.
-    """
+    """An add-only mechanism that cannot see a deletion brings the deleted entry back at every
+    restart."""
     repo = _seed(tmp_path, [("one", "child-exit"), ("gone", "restart")])
     home = _live(tmp_path, [("one", "child-exit"), ("gone", "restart")], git=True)
     live_file = home / "rules" / f"{RULE}.md"
@@ -110,7 +108,7 @@ def test_a_declaration_removed_from_this_rule_is_never_resurrected(tmp_path, mon
 
 
 def test_a_rule_missing_from_the_live_library_is_never_created(tmp_path, monkeypatch):
-    """He may have deleted it; the file-level sync owns that question."""
+    """The operator may have deleted it; the file-level sync owns that question."""
     repo = _seed(tmp_path, [("one", "restart")])
     home = tmp_path / "library"
     (home / "rules").mkdir(parents=True)
@@ -120,9 +118,6 @@ def test_a_rule_missing_from_the_live_library_is_never_created(tmp_path, monkeyp
 
 
 def test_a_live_rule_with_no_block_at_all_gains_one(tmp_path, monkeypatch):
-    """The 2026-10-30 case exactly: the live copy declared nothing and three wired points had
-    no candidates.
-    """
     repo = _seed(tmp_path, [("one", "restart")])
     home = _live(tmp_path, [], git=True)
     _patch_root(monkeypatch, repo)
@@ -132,9 +127,7 @@ def test_a_live_rule_with_no_block_at_all_gains_one(tmp_path, monkeypatch):
 
 
 def test_the_result_is_a_rule_the_live_reader_accepts(tmp_path, monkeypatch):
-    """The declarations have to be READABLE after the insert, not merely present — the point of
-    carrying the seed's own lines rather than re-dumping parsed YAML.
-    """
+    """The declarations are READABLE after the insert, not merely present."""
     from rsched.library import assists as lib
 
     repo = _seed(tmp_path, [("one", "child-exit"), ("two", "restart")])
@@ -150,9 +143,6 @@ def test_the_result_is_a_rule_the_live_reader_accepts(tmp_path, monkeypatch):
 
 
 def test_it_is_idempotent_across_boots(tmp_path, monkeypatch):
-    """It runs at EVERY boot — unlike the one-shot it replaces, whose record was its guard. So
-    running it twice must change nothing the second time.
-    """
     repo = _seed(tmp_path, [("one", "restart")])
     home = _live(tmp_path, [], git=True)
     _patch_root(monkeypatch, repo)
@@ -163,10 +153,8 @@ def test_it_is_idempotent_across_boots(tmp_path, monkeypatch):
     assert (home / "rules" / f"{RULE}.md").read_text(encoding="utf-8") == after
 
 
-def test_the_seed_rule_this_release_ships_declares_the_restart_assist():
-    """The declaration half of step 9: the point fires, and the library says WHEN. Without this
-    the wired point has no candidates, which is what 0.477.0 found for three earlier steps.
-    """
+def test_the_shipped_rule_declares_the_restart_assist():
+    """Without a declaration in the shipped rule the restart hook point has no candidate."""
     seed = Path(__file__).resolve().parent.parent.parent / "library-seed" / "rules" / f"{RULE}.md"
     meta = yaml.safe_load(seed.read_text(encoding="utf-8").split("---")[1])
     restart = [a for a in meta["assists"] if a["moment"] == "restart"]

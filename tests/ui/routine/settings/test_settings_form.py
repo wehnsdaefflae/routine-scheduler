@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-import time
+import threading
 
 import yaml
 from playwright.sync_api import expect
 
 from rsched.core.paths import atomic_write_json
-from ui_helpers import configure, stored_config, until, visible_toast
+from ui_helpers import configure, held_requests, round_trip, stored_config, until, visible_toast
 
 DRAFT = "check the changes i recommend."
 # a field's two marks, asserted by name — the order a class list is built in is nobody's claim
@@ -88,29 +88,22 @@ def test_a_re_read_older_than_the_accept_does_not_undo_it_on_the_page(ui, ui_pag
     after it is dropped: it would show the replaced value as the one the routine holds."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_group(ui_page, "Limits & reach", more=True)
-    stale = []
+    with held_requests(ui_page, "**/api/routines/uir/settings",
+                       method="GET") as held:
+        ui_page.evaluate("""() => window.dispatchEvent(new CustomEvent("rsched-bus",
+            { detail: { event: "question_answered", routine: "uir" } }))""")
+        until(lambda: held, what="the re-read", page=ui_page)
+        before = held[0].fetch()               # what the server held before the accept
 
-    def answer_late(route):
-        if route.request.method == "GET":
-            stale.append((route, route.fetch()))
-        else:
-            route.continue_()
-
-    ui_page.route("**/api/routines/uir/settings", answer_late)
-    ui_page.evaluate("""() => window.dispatchEvent(new CustomEvent("rsched-bus",
-        { detail: { event: "question_answered", routine: "uir" } }))""")
-    until(lambda: stale, what="the re-read's answer", page=ui_page)
-
-    keep = _field(ui_page, "keep_runs").locator("input[data-keep-runs]")
-    keep.fill("12")
-    keep.press("Tab")
-    _accept_bar(ui_page).locator("[data-accept]").click()
-    expect(_accept_bar(ui_page)).to_be_hidden()
-    route, response = stale[0]
-    with ui_page.expect_response(lambda r: r.request.method == "GET"
-                                 and r.url.endswith("/api/routines/uir/settings")):
-        route.fulfill(response=response)
-    ui_page.wait_for_timeout(300)              # the late answer's own turn to repaint
+        keep = _field(ui_page, "keep_runs").locator("input[data-keep-runs]")
+        keep.fill("12")
+        keep.press("Tab")
+        _accept_bar(ui_page).locator("[data-accept]").click()
+        expect(_accept_bar(ui_page)).to_be_hidden()
+        stale = held.pop()
+        stale.fulfill(response=before)
+        stale.request.response()
+    round_trip(ui_page)
     expect(keep).to_have_value("12")
 
 
@@ -278,8 +271,10 @@ def test_recommend_works_in_the_background_and_lands_as_a_proposal(ui, ui_page, 
     usable meanwhile; the answer arrives as a proposal the person accepts — never applied."""
     from rsched.settings import recommend
 
+    answer_now = threading.Event()
+
     def slow_recommend(server, **kw):
-        time.sleep(1.5)
+        answer_now.wait(20)
         return {"keep_runs": {"value": 14, "reason": "it runs every other day"}}
 
     monkeypatch.setattr(recommend, "choose", lambda server, **kw: "")
@@ -292,9 +287,10 @@ def test_recommend_works_in_the_background_and_lands_as_a_proposal(ui, ui_page, 
     _open_group(ui_page, "Identity & recipe")
     name = ui_page.locator("[data-name]")
     name.fill(name.input_value())
+    answer_now.set()
 
     banner = ui_page.locator("[data-draft-banner]")
-    expect(banner.locator(".db-message")).to_have_text(DRAFT, timeout=20_000)
+    expect(banner.locator(".db-message")).to_have_text(DRAFT)
     expect(ui_page.locator("[data-recommend-busy]")).to_have_count(0)
     _open_group(ui_page, "Limits & reach", more=True)
     field = _field(ui_page, "keep_runs")

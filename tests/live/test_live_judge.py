@@ -1,5 +1,5 @@
 """Every judge model in use, and a CANDIDATE named by `RSCHED_JUDGE_MODEL`, agrees with the
-person's labels on the live judge eval set (D259 item 2) — real model calls, so gated behind
+person's labels on the live judge eval set — real model calls, so gated behind
 RSCHED_LIVE_TESTS=1, and skipped while the set holds too few labels to measure anything.
 Read-only: the score is not recorded (`rsched judge-evals score` records one)."""
 

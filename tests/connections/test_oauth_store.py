@@ -1,13 +1,15 @@
-"""Connection store: round-trips a connection at mode 0600, exposes metadata-only listings, and
-`tokens_for_routine` resolves bindings into `<PROVIDER>_ACCESS_TOKEN` env vars (skipping any that
-are missing or need re-auth)."""
+"""The connection store: one private file whose listings carry no token, that keeps every record
+under two writers, and that hands a routine the tokens of the accounts it binds."""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 
 from rsched.connections import store
 from rsched.connections.store import Connection
+from run_builders import hammer
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +50,7 @@ def test_delete():
     assert store.delete_connection("notion", "a") is False    # idempotent
 
 
-def test_forward_compat_unknown_keys(tmp_path):
+def test_a_key_the_record_does_not_know_is_dropped_and_the_rest_read(tmp_path):
     (tmp_path / "connections.json").write_text(
         '{"notion:a": {"provider": "notion", "account": "a", "access_token": "t", '
         '"future_field": 1}}', encoding="utf-8")
@@ -75,3 +77,16 @@ def test_tokens_for_routine():
 
 def test_tokens_for_routine_empty():
     assert store.tokens_for_routine({}) == ({}, [])
+
+
+def test_writers_at_once_lose_no_record():
+    """The connect callback and the refresh pass are two threads of one process, and each write
+    replaces the whole file."""
+    def connect_then_rename(tag: int) -> None:
+        store.set_connection(Connection(provider="google", account=f"a{tag}", access_token="t"))
+        store.update_connection("google", f"a{tag}",
+                                lambda cur: replace(cur, label=f"L{tag}") if cur else None)
+
+    assert hammer(connect_then_rename) == []
+    assert [(c["account"], c["label"]) for c in store.list_connections()] == [
+        (f"a{n}", f"L{n}") for n in range(6)]

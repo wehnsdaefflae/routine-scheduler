@@ -41,7 +41,7 @@ about to touch, not all of them.
   to composer / loop / actions / schema_guard wording; `tests/docs/test_prompt_anatomy.py` fails on drift
 - `docs/reminders.md`, `docs/patterns.md`, `docs/run-gates.md`, `docs/rule-assists.md` — the
   consequence-reminder layer, settings patterns and the one accept, the pre-fire admission checks,
-  and a rule's own `assists:` (the moments, their payloads, the add-only carry to a live library)
+  and a rule's own `assists:` (moments, payloads, an action the ENGINE performs, the add-only carry)
 - `docs/rules-permissions.md`, `docs/curated-rules.md` — general rules, the two-layer permission
   set, the SETUP SURFACE (`setup/surface.py` joined with `setup/remedies.py`), the
   access-request grant model, each curated rule's provenance

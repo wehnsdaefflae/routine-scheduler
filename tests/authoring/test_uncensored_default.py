@@ -1,7 +1,6 @@
-"""R3680: a routine created through the create path is born with a RESOLVABLE `uncensored`
-role, read off this instance (fleet agreement, else the catalog's sole guardrail-free model)
-rather than hardcoded, and an explicitly chosen role is never overwritten.
-"""
+"""A new routine is born with an `uncensored` role that resolves, read off this instance: what the
+fleet agrees on, else the catalog's sole guardrail-free model. A role somebody chose is never
+overwritten, and an instance that names no standard writes none."""
 
 from pathlib import Path
 
@@ -53,9 +52,7 @@ def test_a_new_routine_is_born_with_the_fleet_uncensored_role(tmp_path):
 
 
 def test_the_born_role_resolves_to_an_endpoint_and_model(tmp_path):
-    """The whole point: the refusal path has a target. `for_uncensored` returned None for a
-    routine created with `models: {}`, so `degrade.handle_refusal` could not re-drive the turn.
-    """
+    """The refusal path has a target to drive the turn again on."""
     server = _server(tmp_path)
     _fleet_member(server, "alpha", {"uncensored": "GLM 5.3 uncensored"})
     d = scaffold(server, slug="newborn", name="Newborn", instruction="x",
@@ -75,11 +72,10 @@ def test_a_role_the_caller_chose_is_never_overwritten(tmp_path):
 
 
 def test_a_fleet_name_this_catalog_no_longer_serves_is_not_written(tmp_path):
-    """F643's shape: a name taken weeks ago and renamed underneath kills the run at resolution,
-    so a stale fleet value is passed over — here leaving the catalog's sole candidate.
-    """
+    """A name that no longer resolves would end the run; passing it over leaves the catalog's sole
+    candidate."""
     server = _server(tmp_path)
-    _fleet_member(server, "alpha", {"uncensored": "Sonnet"})      # pre-rename, not in catalog
+    _fleet_member(server, "alpha", {"uncensored": "Sonnet"})
     assert uncensored_default.fleet_standard(server) == "GLM 5.3 uncensored"
 
 
@@ -102,10 +98,8 @@ def test_an_instance_with_no_fleet_takes_the_catalogs_sole_candidate(tmp_path):
 
 
 def test_nothing_is_written_when_the_instance_names_no_standard(tmp_path):
-    """An empty catalog, or several guardrail-free models and no fleet agreement, leaves the
-    role unset — exactly the behaviour that shipped before, since picking among them would be
-    this code inventing the operator's policy.
-    """
+    """An empty catalog names none, and picking among several guardrail-free models would be
+    inventing the operator's policy."""
     bare = _server(tmp_path, catalog={})
     assert uncensored_default.fleet_standard(bare) == ""
     assert uncensored_default.with_uncensored({"main": "x"}, bare) == {"main": "x"}

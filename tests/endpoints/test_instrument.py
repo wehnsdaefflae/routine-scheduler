@@ -106,11 +106,9 @@ def test_purpose_and_kind_not_forwarded_to_adapter():
 
 
 def test_only_a_turn_is_cacheable():
-    """A cache breakpoint pays only where the prefix is sent AGAIN. This wrapper is the one
-    seam every completion passes through and it already knows the kind, so the decision is
-    derived here rather than at ten call sites that could forget it. Measured 2026-09-11:
-    0.3% read share on `llm_action` against 96% on turns — the write was pure surcharge.
-    """
+    """A cache breakpoint pays only where the prefix is sent AGAIN. This wrapper is the one seam
+    every completion passes through and knows the kind, so the decision is derived here rather
+    than at every call site that could forget it."""
     for kind, want in (("turn", True), ("llm_action", False), ("compaction", False),
                        ("autolabel", False), (None, False)):
         stub = StubEndpoint()
@@ -171,14 +169,8 @@ def test_filesink_thread_safe_appends(tmp_path):
     assert all(json.loads(x)["id"] for x in lines)  # every line is complete, parseable JSON
 
 
-# --- D157-C part B: an abandoned call must terminate its OWN record ---------------------------
-# F572, measured from the real sidecar of conversation c-20260915-074755 (884 call ids): 23 ids
-# carry a `started` record and no terminal one, and 17 of those 23 are `Compaction · archival`.
-# The wrapper's `except BaseException` does not cover them because archival runs in a DAEMON
-# thread (engine/loop/archival.py:start) that the interpreter kills at process exit without unwinding
-# its stack — so the `failed` record is never written, the task center never sets `done_at`, and
-# `_prune` can never drop the task. `settle()` already KNOWS it is abandoning the archive; it
-# just had no way to say so, because the call id is minted inside complete() and never returned.
+# --- an abandoned call terminates its OWN record: compaction's archival runs in a daemon thread the
+# interpreter kills without unwinding, so the wrapper's own `failed` record is never written
 
 def test_abandon_open_calls_terminates_only_unfinished_records():
     sink = CapturingSink()

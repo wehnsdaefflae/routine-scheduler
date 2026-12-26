@@ -5,6 +5,7 @@
 import { api } from "/static/data/api.js";
 import { act, el } from "/static/lib/util.js";
 import { answerForm } from "/static/components/decisions/answer-form.js";
+import { configProposal } from "/static/components/decisions/config-proposal.js";
 import { loadQuestions } from "/static/data/questions-store.js";
 
 /** The receipt for an answered closing ask: what you said, and an editor to change it. A revision
@@ -42,20 +43,46 @@ function receipt(qid, text) {
   return node;
 }
 
-/** Replace the form of each ask the server reports as answered: the finish payload is written
- *  once, so an ask answered since is still in it as an open one.
+/** Put the config change `ask`'s live row still offers above its form. Once per ask: painted anew,
+ *  a change applied here would stand there as still to be approved. */
+function offerChange(ask) {
+  const { row, change, band: offered } = ask;
+  if (offered) return;
+  ask.band = configProposal(row, {
+    host: change, clearWarn: () => {},
+    // applying it IS the answer to an open ask, so its form gives way to the receipt
+    onApplied: () => { if (!row.answered) reconcile(new Map([[row.qid, ask]])); },
+  });
+  if (ask.band) change.replaceChildren(ask.band, ask.hint);
+}
+
+/** Say whether the offered change can still be taken first. The row's own `answered` follows, since
+ *  it decides whether applying files an answer or corrects the one there is. */
+function settled(ask) {
+  if (ask.row) ask.row.answered = true;
+  ask.hint.textContent = "the proposed config change was NOT applied — answering never applies it; "
+    + "approve it here while it is still offered";
+}
+
+/** Bring each ask up to its live row: the finish payload is written once, so an ask answered since
+ *  is still in it as an open one, and it does not carry the change an ask proposes.
  *
- *  Only that positive fact settles a slot. A missing row does not: the read may be partial, and
- *  taking away the one control the reader came for needs certainty. A failed read changes nothing. */
-function settleAnswered(slots) {
+ *  Only a positive fact settles a slot. A missing row does not: the read may be partial, and taking
+ *  away the one control the reader came for needs certainty. A failed read changes nothing. */
+function reconcile(asks) {
   loadQuestions().then(({ items }) => {
     const rows = new Map((items || []).map((q) => [q.qid, q]));
-    for (const [qid, slot] of slots) {
+    for (const [qid, ask] of asks) {
       const row = rows.get(qid);
-      if (!row?.answered) continue;
-      slot.replaceChildren(row.answer ? receipt(qid, row.answer)
-        : el("div", { class: "flow-note", "data-settled-ask": qid },
-            el("span", {}, "already answered — what was said is on the Decisions page")));
+      if (!row) continue;
+      ask.row ||= { ...row };       // the band's own copy: what is settled here is not the store's
+      if (row.answered) {
+        settled(ask);
+        ask.slot.replaceChildren(row.answer ? receipt(qid, row.answer)
+          : el("div", { class: "flow-note", "data-settled-ask": qid },
+              el("span", {}, "already answered — what was said is on the Decisions page")));
+      }
+      offerChange(ask);
     }
   }).catch(() => { /* an unreachable store leaves every form as it was */ });
 }
@@ -73,17 +100,19 @@ export function closingAsks(asks) {
           + "the next run."
         : `${rows.length} questions this run left you — it finished without the answers; they `
           + "shape the next run."));
-  const slots = new Map();   // qid -> the element holding its form, then its receipt
+  const live = new Map();   // qid -> { slot: its form, then its receipt; change: what it proposes }
   for (const { qid, question, options, default: fallback } of rows) {
-    const slot = el("div", {});
+    const slot = el("div", {}), change = el("div", {});
+    const ask = { slot, change, hint: el("div", { class: "small faint mt" },
+      "answering never applies it — take the change here first; afterwards it stays offered") };
     slot.append(answerForm({ qid, question, options: options || [], default: fallback || "" }, {
       toastText: () => "answer sent — it reaches the next run",
-      onSuccess: (text) => slot.replaceChildren(receipt(qid, text)),
+      onSuccess: (text) => { settled(ask); slot.replaceChildren(receipt(qid, text)); },
     }).node);
-    slots.set(qid, slot);
+    live.set(qid, ask);
     box.append(el("div", { class: "closing-ask", "data-qid": qid },
-      el("div", { class: "prose" }, question), slot));
+      el("div", { class: "prose" }, question), change, slot));
   }
-  settleAnswered(slots);
+  reconcile(live);
   return box;
 }

@@ -17,6 +17,7 @@ from rsched.engine.goals.goalops import format_goal
 from rsched.engine.jobs.ops import format_job
 from rsched.engine.loop.unknownoutcome import format_unknown
 from rsched.engine.models.listmodels import format_models
+from rsched.runs.transcript import PERFORMED
 
 from . import (
     asks,
@@ -28,6 +29,7 @@ from . import (
     library,
     memory,
     outputs,
+    performed,
     reports,
     retired,
     routines,
@@ -54,7 +56,7 @@ def render_observation(obs: dict) -> tuple[str, str | None]:
     try:
         if stub := same_result_line(obs):
             return stub, None
-        return (_body(obs) + _spill_note(obs)
+        return (performed.lead(obs) + _body(obs) + _spill_note(obs)
                 + unexecuted_note(obs.get("not_executed"),
                                   str(obs.get("chain_stopped") or ""))), None
     except Exception as exc:  # the floor: any renderer defect costs a line, never the run
@@ -121,6 +123,8 @@ def _not_executed(obs: dict, kind: str) -> str | None:
     """
     if kind in holds.RENDERERS:
         return holds.RENDERERS[kind](obs)
+    if kind == PERFORMED:
+        return performed.not_performed(obs)
     if kind == "finish" and obs.get("rejected") and obs.get("message"):
         # a finish the gate set aside: the stored deferral message is what the model read
         return str(obs["message"])

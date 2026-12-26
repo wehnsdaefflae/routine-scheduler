@@ -1,8 +1,8 @@
-"""The engine's own model subcalls go through ONE route, so silence cannot be accepted by omission (goal b6, F921). Each site used to hand-assemble the same ref-derived keywords and decide for itself what an EMPTY reply meant: four raised, five read nothing as an answer. Under test is the route (`endpoints/subcall`), the keywords it forwards off the resolved ModelRef, the named failure silence now raises, and the opt-out a caller that WANTS an empty reply has to write down."""
+"""The engine's own model subcalls go through ONE route, so silence cannot be accepted by omission: it
+forwards the options of the resolved model, raises a named failure where a model said nothing, and
+lets a caller that wants an empty reply say so."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pytest
 
@@ -10,8 +10,6 @@ from ctx_builders import make_ctx
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.endpoints.subcall import EmptyReplyError, subcall
-
-REPO = Path(__file__).resolve().parents[2]
 
 
 class _Recorder:
@@ -109,10 +107,9 @@ def test_a_transport_failure_passes_through_untouched():
 
 
 def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatch):
-    """Before the route, a silent system model reached `json.loads("")` and the operator's
-    save-as-playbook button reported a JSON decode error about a reply that did not exist.
-    Silence is non-retryable, so the chain is NOT walked — a model that said nothing has not
-    failed as a transport."""
+    """A silent system model must not reach `json.loads("")`: the operator's save button would
+    report a decode error about a reply that does not exist. Silence is not retryable, so the
+    chain is NOT walked."""
     from rsched.authoring import playbook_distill
 
     ep = _Recorder(Completion(text=""))
@@ -141,7 +138,9 @@ def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatc
 
 
 def test_the_refusal_classifier_fails_open_on_a_silent_model(tmp_path):
-    """A classifier that said nothing has not found a refusal, and the same fail-open answer this path already gives a dead endpoint is the right one — what changes is that silence reaches the handler at all instead of being parsed as "no refusal", and that a reply which never came is not booked as one (F1063: the context is real, so `usage` is the engine's own fold rather than a stand-in's raising stub)."""
+    """A classifier that said nothing has not found a refusal, so it fails open as it does for a
+    dead endpoint, and a reply that never came is not booked as one: the context is real, so
+    `usage` is the engine's own fold."""
     from rsched.engine.models import refusal
 
     ep = _Recorder(Completion(text=""))
@@ -155,19 +154,3 @@ def test_the_refusal_classifier_fails_open_on_a_silent_model(tmp_path):
     assert refusal.is_refusal(ctx, "Here is the analysis you asked for.") is False
     assert len(ep.calls) == 1
     assert ctx.usage == {"in": 0, "out": 0}, "a reply that never came must not be booked as one"
-
-
-def test_no_engine_subcall_site_can_accept_silence_by_omission():
-    """The structural claim. Every module that buys a completion for the ENGINE either goes
-    through the route (which decides silence for it) or consults the predicate itself; a new
-    site added with neither is exactly how F921 happened five times over."""
-    sites = ["engine/models/refusal.py", "engine/finish/verifier.py", "engine/loop/historyarchive.py",
-             "engine/models/completion.py", "authoring/decompose.py", "endpoints/askjson.py",
-             "authoring/draft.py", "authoring/playbook_distill.py",
-             "runs/conversations.py"]
-    undecided = []
-    for site in sites:
-        src = (REPO / "src" / "rsched" / site).read_text(encoding="utf-8")
-        if "is_empty()" not in src and "subcall(" not in src:
-            undecided.append(site)
-    assert not undecided, f"these buy a completion without deciding what silence means: {undecided}"

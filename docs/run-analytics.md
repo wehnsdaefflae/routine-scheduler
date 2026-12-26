@@ -473,7 +473,7 @@ action and its recorded observation:
 | `task` | the work, including product data in `state/`, `report`, `ask_user` and what child runs handed back |
 | `process` | memory, rules, goals and jobs; a file action whose every target is a process artefact |
 | `friction` | a held action, a deferred finish, a refusal, a failed util or script, a rejected reply, a chained action that did not run |
-| `by_rule` | the finish, the outcome script, and a read of the run's own `main.md` or stage file |
+| `by_rule` | the finish, the outcome script, and a read of the run's own `main.md` or stage file. An action the engine performed for a rule belongs here too and is left out of every count, since no turn went to it |
 
 A process artefact is the recipe, `.memory/`, `inbox/`, `runs/`, an engine-owned `state/` file, or a file
 whose name carries one of the words ledger, backlog, journal, worklog, changelog, tracker or log.

@@ -81,13 +81,14 @@ export async function render(view, slug, query = {}) {
   const messages = mountMessages(messagesHost, slug);
   const llmReady = st.llm_ready !== false;
   const runBtn = el("button", { class: "btn", disabled: !llmReady || Boolean(d.active_run),
-    "data-run-now": "", onclick: () => runNow(slug, runBtn, composer),
+    "data-run-now": "", onclick: () => runNow(slug, runBtn, composer, () => mounted),
     title: llmReady ? "start a run now — with words in the box, the run does that one job instead "
       + "of its recipe's" : "connect an LLM endpoint in Settings first" }, "▶ Run now");
   const composer = messageComposer(slug, { actions: [runBtn], onQueued: messages.reload });
   composerHost.append(composer.node);
 
-  const disposers = [dev.dispose, messages.destroy, () => jobs?.dispose()];
+  let mounted = true;
+  const disposers = [() => { mounted = false; }, dev.dispose, messages.destroy, () => jobs?.dispose()];
   const teardown = () => { for (const dispose of disposers) dispose(); };
   if (settings.error) {
     settingsPane.append(el("h2", { id: "sec-settings" }, "Settings"),
@@ -170,7 +171,7 @@ function openDecisions(open, slug) {
 /** Start a run. Words in the box are its brief: that one job instead of the recipe's Done when.
  *  Files picked beside them are filed FIRST, so they are on disk before the run boots — the run
  *  request itself carries only the brief. */
-async function runNow(slug, button, composer) {
+async function runNow(slug, button, composer, isMounted) {
   const brief = composer.text().trim();
   if (brief.length > BRIEF_MAX_CHARS) {
     toast(`A job for one run is one line of at most ${BRIEF_MAX_CHARS} characters — queue a longer `
@@ -190,7 +191,8 @@ async function runNow(slug, button, composer) {
     const r = await api(`/api/routines/${slug}/run`,
       { method: "POST", ...(brief ? { body: { brief } } : {}) });
     composer.clearText();
-    location.hash = `#/run/${r.run_id}`;
+    // a reader who has gone elsewhere meanwhile is not pulled to the run
+    if (isMounted()) location.hash = `#/run/${r.run_id}`;
   } catch (err) { toastError(err); button.disabled = false; }
 }
 

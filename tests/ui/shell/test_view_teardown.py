@@ -1,4 +1,6 @@
-"""A view that is gone must stop asking the daemon for things."""
+"""A page that was left is over: no poll, timer or late answer of its own asks the daemon for
+anything, moves the reader or paints. Leaving is an in-page navigation, so nothing but the page's
+own teardown ends them."""
 
 from __future__ import annotations
 
@@ -6,99 +8,87 @@ import re
 
 from playwright.sync_api import expect
 
-from ui_helpers import open_rail, start_conversation, until, watch_requests
+from ui_helpers import (
+    bus_event,
+    confirm_modal,
+    elapse,
+    held_requests,
+    open_rail,
+    round_trip,
+    start_conversation,
+    until,
+    visible_toast,
+    watch_requests,
+)
 
-QUIET_MS = 4500      # > the tree poll (3 s) and the activity feed's (4 s)
-STATUS_QUIET_MS = 6500   # three of the restart watch's 2 s polls, against at most one lamp read
-API = re.compile("/api/")    # every request the console makes to the daemon
+RUN = "20260714-070000"
+API = re.compile("/api/")
+TREE = re.compile("/tree")
+ROUNDS_MS = 13_000        # three rounds of the slowest poll a page keeps (4 s)
+RESTART_MS = 7_000        # three rounds of the restart watch, under one of the daemon lamp's
 
 
-def _leave(page):
-    """Leave for Help — a static view with no bus listener and no poller of its own. An
-    in-page hash change, because that is how an operator leaves: the SPA's teardown runs and
-    the browser never reloads."""
+def _leave(page) -> None:
+    """Go to Help: a page with no bus listener and no poll of its own."""
     page.evaluate("location.hash = '#/help'")
     page.wait_for_selector("#view h1")
 
 
-def test_run_view_stops_its_task_tree_poll(ui, ui_page):
-    """The finding this file exists for: a LIVE run's tree poller must die with the view."""
-    ui.seed_run("uir", "20260714-070000", "running")
-    ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
-    open_rail(ui_page, "children")
-    # the rail's tasks card is up, so the poller is armed
-    expect(ui_page.locator(".subruntree")).to_be_visible()
-    ui_page.wait_for_timeout(3500)          # let at least one poll round happen while mounted
+def _live_run(ui, page) -> None:
+    """The page of a running run, its children section open, under the page's own clock."""
+    ui.seed_run("uir", RUN, "running")
+    page.clock.install()
+    page.goto(f"{ui.url}/#/run/uir:{RUN}")
+    open_rail(page, "children")
+    expect(page.locator(".subruntree")).to_be_visible()
+
+
+def test_leaving_a_live_run_silences_every_request_about_it(ui, ui_page):
+    """The page polls while the run lives, and its tree, files, plan, transcript and events all fall
+    silent once it is left."""
+    _live_run(ui, ui_page)
+    polled = watch_requests(ui_page, TREE)
+    elapse(ui_page, ROUNDS_MS)
+    assert polled, "the mounted page never polled, so its silence would prove nothing"
     _leave(ui_page)
-
     after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(QUIET_MS)
-    tree = [u for u in after if "/tree" in u]
-    assert not tree, f"the sub-run tree poll outlived the run view: {tree}"
-
-
-def test_leaving_a_run_silences_every_run_scoped_request(ui, ui_page):
-    """The general rule, not just the one poller: after teardown nothing keyed to that run may
-    still be asked for — tree, files, plan, transcript or events."""
-    ui.seed_run("uir", "20260714-070000", "running")
-    ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
-    open_rail(ui_page, "children")
-    expect(ui_page.locator(".subruntree")).to_be_visible()
-    _leave(ui_page)
-
-    after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(QUIET_MS)
-    leaked = [u for u in after if "/api/" in u and "20260714-070000" in u]
+    elapse(ui_page, ROUNDS_MS)
+    leaked = [u for u in after if RUN in u]
     assert not leaked, f"requests for a run nobody is looking at: {leaked}"
 
 
-def test_a_missing_run_does_not_keep_polling_for_itself(ui, ui_page):
-    """A pruned run's link (a stale search hit, an old notification) renders "Run not found" —
-    and used to return no teardown at all, so the rail it had already mounted kept asking for
-    the missing run's sub-run tree every three seconds while that page stood, and its duration
-    clock ticked on for the rest of the tab's life."""
-    after = watch_requests(ui_page, API)
+def test_a_run_that_does_not_exist_is_not_polled(ui, ui_page):
+    """An old link to a run that retention removed ends in "Run not found", and the rail that was
+    mounted before the answer came stops with it."""
+    ui_page.clock.install()
+    tree = watch_requests(ui_page, TREE)
     ui_page.goto(f"{ui.url}/#/run/uir:20200101-000000")
     expect(ui_page.locator("#view")).to_contain_text("Run not found")
-    ui_page.wait_for_timeout(QUIET_MS)
-    tree = [u for u in after if "20200101-000000/tree" in u]
-    assert len(tree) <= 1, f"the missing run's sub-run tree was polled: {tree}"
+    elapse(ui_page, ROUNDS_MS)
+    assert len(tree) <= 1, f"the missing run's children were polled: {tree}"
 
 
-def test_a_transcript_page_landing_after_you_left_does_not_scroll_the_next_page(ui, ui_page):
-    """The live tail's REST catch-up delivers its page of events after an await — and the view
-    it delivered to may be gone by then. Its onEvent follows the newest message by scrolling
-    the WINDOW to the bottom, so a long transcript answering after the reader had moved on
-    yanked the page they had moved to down to its end."""
-    ui.seed_run("uir", "20260714-070000", "finished", summary="done")
-    held = []
-
-    def hold_first(route):
-        if held:
-            route.continue_()
-        else:
-            held.append(route)
-
-    ui_page.route("**/api/runs/uir:20260714-070000/transcript?offset=0", hold_first)
-    ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
-    until(lambda: held, what="the transcript page to be asked for", page=ui_page)
-    ui_page.evaluate("location.hash = '#/library'")
-    expect(ui_page.locator("h2", has_text="Global utils")).to_be_attached()   # long enough to scroll
-    ui_page.evaluate("window.scrollTo(0, 0)")
-    assert ui_page.evaluate("document.body.scrollHeight > window.innerHeight * 2")
-
-    held[0].continue_()
-    ui_page.wait_for_timeout(800)
-    assert ui_page.evaluate("window.scrollY") == 0, "the dead run view scrolled the Library"
+def test_a_transcript_page_that_lands_late_does_not_scroll_the_next_page(ui, ui_page):
+    """A run's page follows its newest message by scrolling the WINDOW, which by then belongs to
+    the page the reader went to."""
+    ui.seed_run("uir", RUN, "finished", summary="done")
+    with held_requests(ui_page, re.compile(rf"/api/runs/uir:{RUN}/transcript\?offset=0")) as held:
+        ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
+        until(lambda: held, what="the transcript read", page=ui_page)
+        ui_page.evaluate("location.hash = '#/library'")
+        expect(ui_page.locator("h2", has_text="Global utils")).to_be_attached()
+        ui_page.evaluate("window.scrollTo(0, 0)")
+        assert ui_page.evaluate("document.body.scrollHeight > window.innerHeight * 2")
+    round_trip(ui_page)
+    assert ui_page.evaluate("window.scrollY") == 0, "the page that was left scrolled the Library"
 
 
-def test_a_run_view_that_fails_mid_render_leaves_no_broken_callback(ui, ui_page):
-    """A render that throws part-way shows "view failed to load" — and whatever it had armed by
-    then keeps running. The run view armed its duration clock ~200 lines above the `let` of the
-    state that clock reads, so a throw in between left a timer hitting "Cannot access
-    'curState' before initialization" every five seconds for the life of the tab."""
-    ui.seed_run("uir", "20260714-070000", "running")
-    # the run rail's grip is the one caller of this query: make mounting it throw
+def test_a_page_that_fails_part_way_leaves_no_broken_timer(ui, ui_page):
+    """A render that throws says so, and what it had armed by then must not go on calling into the
+    half-built page: `ui_page` fails on any uncaught error of the time that passes here."""
+    ui.seed_run("uir", RUN, "running")
+    ui_page.clock.install()
+    # the run rail's grip is the one caller of this query
     ui_page.add_init_script("""(() => {
       const real = window.matchMedia.bind(window);
       window.matchMedia = (q) => {
@@ -106,205 +96,171 @@ def test_a_run_view_that_fails_mid_render_leaves_no_broken_callback(ui, ui_page)
         return real(q);
       };
     })()""")
-    ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
+    ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
     expect(ui_page.locator("#view")).to_contain_text("view failed to load")
-    ui_page.wait_for_timeout(5600)          # past the duration clock's 5 s tick
-    # the ui_page fixture fails the test on any uncaught error collected meanwhile
+    elapse(ui_page, ROUNDS_MS)
 
 
-def test_leaving_right_after_a_send_does_not_remount_the_conversation(ui, ui_page):
-    """A send that wakes a DIFFERENT run remounts the conversation 700 ms later. Left inside
-    that window, the remount ran anyway — into a view already torn down, arming a live tail
-    (a live-stream socket), two rail pollers and a scroll listener that nothing would ever stop."""
-    slug, _conv_dir = start_conversation(ui, ui_page, "Plan the trip.")
-    # the run the view follows is NOT the one the stub runner resumes into, so the send takes
-    # the fresh-run remount branch rather than re-attaching the tail in place
-    ui.seed_run(slug, "20260714-070000", "finished", home=ui.conversations, summary="done")
+def test_leaving_right_after_a_send_does_not_mount_the_conversation_again(ui, ui_page):
+    """A send that wakes ANOTHER run mounts the conversation anew a moment later. Mounted into a
+    page that was left, it would arm a live tail and two polls that nothing ever stops."""
+    ui_page.clock.install()
+    slug, _home = start_conversation(ui, ui_page, "Plan the trip.")
+    # not the run the stub runner resumes into, so the send takes the remount path
+    ui.seed_run(slug, RUN, "finished", home=ui.conversations, summary="done")
     ui_page.reload()
     expect(ui_page.locator(".conv-composer")).to_be_visible()
-
     ui_page.locator(".conv-view textarea").last.fill("and book the train")
     ui_page.get_by_role("button", name="send").click()
     expect(ui_page.locator(".msg.user.pending")).to_be_visible()
     _leave(ui_page)
-
     after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(1500)       # past the 700 ms remount
+    elapse(ui_page, ROUNDS_MS)
     leaked = [u for u in after if slug in u]
-    assert not leaked, f"the torn-down conversation remounted itself: {leaked}"
+    assert not leaked, f"the conversation that was left mounted itself again: {leaked}"
 
 
-def test_leaving_mid_search_leaves_the_next_page_alone(ui, ui_page, make_routine):
-    """The Messages search reloads on a 250 ms debounce. Left inside it, the timer still fired:
-    it fetched the item list for a page nobody was on, and wrote the Messages filters into the
-    NEXT page's URL — where a reload would carry them."""
+def test_leaving_in_the_middle_of_a_search_leaves_the_next_page_alone(ui, ui_page, make_routine):
+    """The Messages search waits for a pause in the typing. Left inside it, the timer would write
+    the Messages filters into the next page's address."""
     make_routine(slug="self-audit")
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/messages")
-    search = ui_page.locator(".filterbar input[type=search]")   # the page's own, not the feed's
+    search = ui_page.locator(".filterbar input[type=search]")
     expect(search).to_be_visible()
     search.fill("thing")
     _leave(ui_page)
-
-    after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(800)
+    after = watch_requests(ui_page, re.compile("/api/items"))
+    elapse(ui_page, ROUNDS_MS)
     assert "search=" not in ui_page.url and "status=" not in ui_page.url, ui_page.url
-    items = [u for u in after if "/api/items" in u]
-    assert not items, f"the Messages search ran after the page was left: {items}"
+    assert not after, f"the search ran after its page was left: {after}"
 
 
-def test_a_late_remount_does_not_rebuild_the_page_you_moved_to(ui, ui_page):
-    """`↻ resume run` remounts its view 800 ms after the click lands. Left inside that window,
-    the remount re-rendered whatever page had replaced it — here Help, whose index fetch
-    shows it rebuilding itself under the reader."""
-    ui.seed_run("uir", "20260715-070000", "failed", summary="died")
-    ui_page.route("**/api/runs/uir:20260715-070000/resume-run", lambda route: route.fulfill(
-        status=200, content_type="application/json", body='{"ok": true}'))
-    ui_page.goto(f"{ui.url}/#/run/uir:20260715-070000")
-    resume = ui_page.get_by_role("button", name="↻ resume run")
-    expect(resume).to_be_visible()
-    seen: list[str] = []
-    ui_page.on("request", lambda r: seen.append(r.url) if "/docs/index.json" in r.url else None)
-    resume.click()
-    expect(ui_page.locator("#toast:not([hidden])")).to_contain_text("resuming")
+def test_a_late_remount_does_not_rebuild_the_page_you_went_to(ui, ui_page):
+    """Resuming a run renders its page anew a moment after the click, and that acts on whatever
+    page stands there by then."""
+    ui.seed_run("uir", RUN, "failed", summary="died")
+    ui_page.route(f"**/api/runs/uir:{RUN}/resume-run",
+                  lambda route: route.fulfill(json={"ok": True}))
+    ui_page.clock.install()
+    ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
+    ui_page.get_by_role("button", name="↻ resume run").click()
+    expect(visible_toast(ui_page)).to_contain_text("resuming")
     _leave(ui_page)
-    rendered = len(seen)                 # Help's own render fetched its index once
-    ui_page.wait_for_timeout(1500)       # past the 800 ms remount
-    assert len(seen) == rendered, "the run view's late remount re-rendered the Help page"
+    ui_page.evaluate("document.querySelector('#view h1').dataset.mine = '1'")
+    elapse(ui_page, ROUNDS_MS)
+    expect(ui_page.locator("#view h1[data-mine]")).to_have_count(1)
 
 
-def test_a_late_library_delete_does_not_pull_you_back(ui, ui_page):
-    """Deleting a settings pattern drops its deep link and remounts the Library once the DELETE
-    returns. A reader who left while it was in flight was carried BACK to the Library — the
-    URL rewritten to #/library under the page they had chosen, then re-rendered."""
-    held = []
-    ui_page.route("**/api/patterns/watcher", lambda route: held.append(route)
-                  if route.request.method == "DELETE" else route.continue_())
+def test_a_late_delete_does_not_pull_you_back(ui, ui_page):
+    """Deleting a settings pattern goes back to the Library once the server has answered, unless the
+    reader has gone somewhere else."""
     ui_page.goto(f"{ui.url}/#/library/pattern/watcher")
     row = ui_page.locator('.pat[data-pattern="watcher"]')
     expect(row.locator(".pat-body")).to_be_visible()
     row.locator("[data-delete-pattern]").click()
-    ui_page.locator(".modal-overlay").get_by_role("button", name="delete", exact=True).click()
-    until(lambda: held, what="the DELETE to be sent", page=ui_page)
-    _leave(ui_page)
-
-    held[0].continue_()
-    ui_page.wait_for_timeout(800)
-    assert "#/help" in ui_page.url, f"the late delete navigated away from Help: {ui_page.url}"
+    with held_requests(ui_page, re.compile("/api/patterns/watcher$")) as held:
+        confirm_modal(ui_page, "delete")
+        until(lambda: held, what="the DELETE", page=ui_page)
+        _leave(ui_page)
+    round_trip(ui_page)
+    assert "#/help" in ui_page.url, f"the late delete went to {ui_page.url}"
     expect(ui_page.locator("#view h1")).to_have_text("Help")
 
 
-def test_collapsing_the_activity_section_stops_its_poll(ui, ui_page):
-    """The activity feed polls THREE endpoints every 4 s while a run is active. It is started
-    lazily when its section opens — and has to stop again when the section closes, or one
-    click open and one click closed leaves a request a second running for content nobody can
-    see, for the life of the tab."""
-    ui.seed_run("uir", "20260714-070000", "running")
+def test_closing_the_activity_section_stops_its_poll(ui, ui_page):
+    """The feed of runs is polled while its section is open, and not for content nobody can see."""
+    ui.seed_run("uir", RUN, "running")
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/messages")
     panel = ui_page.locator(".activity-panel")
-    expect(panel).to_be_visible()
-    panel.locator("summary").click()                       # open — the feed starts
+    feed = watch_requests(ui_page, re.compile("limit=300"))    # only the feed asks for so many
+    panel.locator("summary").click()
     expect(panel.locator(".logbar")).to_be_visible()
-    panel.locator("summary").click()                       # closed again
+    until(lambda: feed, what="the feed's first read", page=ui_page)
+    panel.locator("summary").click()
     expect(panel).not_to_have_attribute("open", "")
-
-    after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(QUIET_MS)
-    # the dashboard's own load() asks for /api/routines on a bus tick; the feed's signature is
-    # the 300-run window, which nothing else on the page requests
-    feed = [u for u in after if "limit=300" in u]
-    assert not feed, f"the activity feed kept polling while collapsed: {feed}"
+    round_trip(ui_page)
+    feed.clear()
+    elapse(ui_page, ROUNDS_MS)
+    assert not feed, f"the activity feed kept polling while folded: {feed}"
 
 
 def test_leaving_settings_stops_the_restart_watch(ui, ui_page):
-    """Settings → Server watches a requested restart by asking /api/status every 2 s, for up to
-    three minutes — and it is armed on RENDER whenever a restart is already pending. Unlike the
-    GitHub and OAuth flows on the same page it never asked whether its panel was still on
-    screen, so leaving Settings left that poll running for the full three minutes, and every
-    visit while the restart waited for its quiet gap started one more."""
+    """The server's settings watch a requested restart every two seconds for minutes, also when the
+    page was opened while one was pending. One read may be the daemon lamp's own."""
     def pending(route):
         response = route.fetch()
         route.fulfill(response=response, json={**response.json(), "restart_requested": True})
     ui_page.route("**/api/status", pending)
-
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/settings?section=server")
     expect(ui_page.locator("#view")).to_contain_text("restart is already requested")
     _leave(ui_page)
-
-    after = watch_requests(ui_page, API)
-    ui_page.wait_for_timeout(STATUS_QUIET_MS)
-    polls = [u for u in after if u.endswith("/api/status")]
-    # one may be the daemon lamp's own 30 s backstop landing inside the window; the watch's
-    # 2 s cadence puts three here
-    assert len(polls) <= 1, f"the restart watch outlived Settings: {len(polls)} status reads"
+    polls = watch_requests(ui_page, re.compile("/api/status$"))
+    for _ in range(3):            # each round is armed by the answer to the one before
+        elapse(ui_page, RESTART_MS // 3)
+    assert len(polls) <= 1, f"the restart watch outlived Settings: {len(polls)} reads"
 
 
-def test_a_pending_file_card_refresh_dies_with_its_card(ui, ui_page):
-    """The files card coalesces a burst of file observations into one refetch 1.5 s later
-    (components/rail/file-activity.js poke). Leaving the view inside that window used to send the
-    refetch anyway, for a card nobody can see."""
-    ui.seed_run("uir", "20260714-070000", "running")
+def test_a_pending_refresh_of_the_files_card_dies_with_its_card(ui, ui_page):
+    """A burst of file work is folded into one read a moment later, which has no reader once the
+    card is gone."""
+    ui.seed_run("uir", RUN, "running")
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/help")
     ui_page.wait_for_selector("#view h1")
-    ui_page.evaluate("""async () => {
+    files = watch_requests(ui_page, re.compile("/files$"))
+    ui_page.evaluate("""async (url) => {
       const { createFileActivity } = await import("/static/components/rail/file-activity.js");
       const box = document.createElement("div");
       document.body.append(box);
-      window.__card = { box, files: createFileActivity(box,
-        { url: "/api/runs/uir:20260714-070000/files" }) };
-    }""")
+      window.__card = { box, files: createFileActivity(box, { url }) };
+    }""", f"/api/runs/uir:{RUN}/files")
     expect(ui_page.locator(".filelist")).to_have_count(1)
-    ui_page.wait_for_timeout(500)                     # its own first read is out and back
-
-    after = watch_requests(ui_page, API)
+    until(lambda: files, what="the card's first read", page=ui_page)
+    round_trip(ui_page)
+    files.clear()
     ui_page.evaluate("() => { window.__card.files.poke(); window.__card.box.remove(); }")
-    ui_page.wait_for_timeout(2500)                    # > the 1.5 s coalescing window
-    files = [u for u in after if u.endswith("/files")]
-    assert not files, f"the files card refetched after it was gone: {files}"
+    elapse(ui_page, ROUNDS_MS)
+    assert not files, f"the files card read again after it was gone: {files}"
 
 
-def test_a_task_tree_stopped_before_its_first_read_lands_stays_stopped(ui, ui_page):
-    """stop() cleared the timer and nothing else, so a stop() that landed while the FIRST
-    refresh was still in flight was undone by that refresh's `.then(poll)` — the poll re-armed
-    and kept asking every three seconds. The run view's "run not found" path does exactly
-    that, and carried a liveness flag of its own only to paper over it."""
-    held = []
-    ui_page.route("**/api/runs/uir:20260714-070000/tree",
-                  lambda route: route.continue_() if held else held.append(route))
+def test_a_tree_stopped_during_its_first_read_stays_stopped(ui, ui_page):
+    """The poll is armed by the answer to the read before it, so a stop that lands while the FIRST
+    is out has no timer to clear and must still hold."""
+    ui_page.clock.install()
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
-    ui_page.evaluate("""() => import('/static/components/rail/subrun-tree.js').then((m) => {
-        const host = document.createElement('div');
-        document.body.append(host);
-        window.__tree = m.createSubRunTree(host, {
-          treeUrl: '/api/runs/uir:20260714-070000/tree', isLive: () => true });
-    })""")
-    until(lambda: held, what="the first tree read to be asked for", page=ui_page)
-    ui_page.evaluate("window.__tree.stop()")
-    after = watch_requests(ui_page, API)
-    held[0].continue_()
-    ui_page.wait_for_timeout(QUIET_MS)
-    tree = [u for u in after if u.endswith("/tree")]
-    assert not tree, f"a stopped sub-run tree kept polling: {tree}"
+    with held_requests(ui_page, TREE) as held:
+        ui_page.evaluate("""(treeUrl) => import('/static/components/rail/subrun-tree.js')
+          .then((m) => {
+            const host = document.createElement('div');
+            document.body.append(host);
+            window.__tree = m.createSubRunTree(host, { treeUrl, isLive: () => true });
+          })""", f"/api/runs/uir:{RUN}/tree")
+        until(lambda: held, what="the first tree read", page=ui_page)
+        ui_page.evaluate("window.__tree.stop()")
+    after = watch_requests(ui_page, TREE)
+    elapse(ui_page, ROUNDS_MS)
+    assert not after, f"a stopped tree kept polling: {after}"
 
 
-def test_leaving_a_development_view_stops_its_run_finished_reread(ui, ui_page):
-    """The Changes views re-read on a finished run, debounced (views/changes/run-finished.js). A
-    finish that lands after the reader left must not reach the daemon: the listener and its
-    pending timer both go with the view — and while it IS mounted, a finish is a reason."""
+def test_leaving_a_development_page_stops_its_read_on_a_finished_run(ui, ui_page):
+    """The Changes pages read again a moment after a run finished. The listener goes with the page,
+    and so does a read that was already due."""
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/changes/uir")
     ui_page.wait_for_selector(".dev-none, table.chg-table")
-    finished = """window.dispatchEvent(new CustomEvent("rsched-bus", { detail: {
-        event: "run_finished", run_id: "uir:20260714-070000", state: "finished" } }));"""
+    ui_page.wait_for_load_state("networkidle")
+    changes = watch_requests(ui_page, re.compile("/api/changes|/health$"))
+    bus_event(ui_page, "run_finished", run_id=f"uir:{RUN}", state="finished")
+    elapse(ui_page, ROUNDS_MS)
+    assert any("/api/changes/uir" in u for u in changes), "the mounted page did not read again"
 
-    mounted = watch_requests(ui_page, API)
-    ui_page.evaluate(finished)
-    until(lambda: any("/api/changes/uir" in u for u in mounted), page=ui_page,
-          what="the mounted view's re-read on a finished run")
-
-    ui_page.evaluate(finished)                 # arms the debounce …
-    _leave(ui_page)                            # … and the view goes before it fires
-    after = watch_requests(ui_page, API)
-    ui_page.evaluate(finished)
-    ui_page.wait_for_timeout(QUIET_MS)
-    leaked = [u for u in after if "/api/changes" in u or u.endswith("/health")]
-    assert not leaked, f"a development view re-read after it was gone: {leaked}"
+    bus_event(ui_page, "run_finished", run_id=f"uir:{RUN}", state="finished")
+    _leave(ui_page)
+    changes.clear()
+    bus_event(ui_page, "run_finished", run_id=f"uir:{RUN}", state="finished")
+    elapse(ui_page, ROUNDS_MS)
+    assert not changes, f"a development page read after it was left: {changes}"

@@ -1,4 +1,9 @@
-"""Secrets store round-trips — including multi-line values (SSH private keys)."""
+"""The central store's file: one line per secret whatever its value holds, private to its owner,
+and safe under two writers at once."""
+
+import json
+
+import pytest
 
 from rsched.secrets import store as secrets
 
@@ -12,18 +17,18 @@ def _patch_store(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "secrets_path", lambda: tmp_path / "secrets.env")
 
 
-def test_single_line_values_round_trip_in_historical_format(monkeypatch, tmp_path):
+def test_a_value_on_one_line_is_written_as_it_is(monkeypatch, tmp_path):
     _patch_store(monkeypatch, tmp_path)
     secrets.set_secret("API_KEY", "sk-plain-123")
     secrets.set_secret("OTHER", "v2")
     raw = (tmp_path / "secrets.env").read_text(encoding="utf-8")
-    assert "API_KEY=sk-plain-123\n" in raw          # byte-identical historical format
+    assert "API_KEY=sk-plain-123\n" in raw
     assert secrets.load_secrets() == {"API_KEY": "sk-plain-123", "OTHER": "v2"}
 
 
 def test_multiline_pem_round_trips(monkeypatch, tmp_path):
-    """A pasted SSH private key (the remote-machines key_var flow) must survive the store:
-    the old line-based writer silently corrupted it into stray pseudo-keys."""
+    """A pasted SSH private key stays one line of the file, so no fragment of it reads as a key
+    of its own."""
     _patch_store(monkeypatch, tmp_path)
     secrets.set_secret("GPU_BOX_SSH_KEYS", PEM)
     secrets.set_secret("PLAIN", "x")
@@ -32,14 +37,13 @@ def test_multiline_pem_round_trips(monkeypatch, tmp_path):
     got = secrets.load_secrets()
     assert got["GPU_BOX_SSH_KEYS"] == PEM
     assert got["PLAIN"] == "x"
-    # fragments must never resurface as bogus key names
-    assert all(k in ("GPU_BOX_SSH_KEYS", "PLAIN") for k in got)
+    assert set(got) == {"GPU_BOX_SSH_KEYS", "PLAIN"}
     # a later unrelated write keeps the PEM intact
     secrets.set_secret("PLAIN", "y")
     assert secrets.load_secrets()["GPU_BOX_SSH_KEYS"] == PEM
 
 
-def test_legacy_quoted_single_line_values_still_parse(monkeypatch, tmp_path):
+def test_a_file_a_person_wrote_reads_with_its_quotes_and_comments(monkeypatch, tmp_path):
     _patch_store(monkeypatch, tmp_path)
     (tmp_path / "secrets.env").write_text(
         'A="quoted"\nB=\'single\'\n# comment\nC=plain\n', encoding="utf-8")
@@ -47,11 +51,8 @@ def test_legacy_quoted_single_line_values_still_parse(monkeypatch, tmp_path):
 
 
 def test_concurrent_edits_of_one_store_all_land(monkeypatch, tmp_path):
-    """Every setter is a read-modify-write of the whole file, and the settings handlers run on
-    worker threads: six entries saved into one JSON-map secret at once each read the same map
-    and the last write kept only its own. Under the store's lock every one lands."""
-    import json
-
+    """Every setter is a read-modify-write of the whole file and the settings handlers run on
+    worker threads: without the store's lock the last write keeps only its own entry."""
     from run_builders import hammer
 
     _patch_store(monkeypatch, tmp_path)
@@ -66,3 +67,18 @@ def test_concurrent_edits_of_one_store_all_land(monkeypatch, tmp_path):
     assert sorted(json.loads(store["FTP_SOURCES"])) == [f"src{n}" for n in range(6)]
     assert all(store[f"KEY_{n}"] == str(n) for n in range(6))
     assert (tmp_path / "secrets.env").stat().st_mode & 0o777 == 0o600
+
+
+def test_an_edit_that_raises_leaves_the_store_and_its_message_names_no_value(monkeypatch, tmp_path):
+    _patch_store(monkeypatch, tmp_path)
+    secrets.set_secret("API_KEY", "sk-plain-123")
+
+    def refuse(_current):
+        raise RuntimeError("not today")
+
+    with pytest.raises(RuntimeError, match="not today"):
+        secrets.update_secret("API_KEY", refuse)
+    with pytest.raises(ValueError, match="valid environment variable name") as said:
+        secrets.set_secret("not a name", "sk-other-456")
+    assert "sk-other-456" not in str(said.value)
+    assert secrets.load_secrets() == {"API_KEY": "sk-plain-123"}

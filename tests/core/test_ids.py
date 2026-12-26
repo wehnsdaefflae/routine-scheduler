@@ -18,8 +18,7 @@ def test_slugify_reduces_a_name_to_the_slug_alphabet(name, expected):
 
 
 def test_slugify_names_what_an_empty_result_becomes():
-    """One slug rule for every kind of thing that has a slug. A second copy with its own
-    fallback meant the same name round-tripped two different ways depending on who asked."""
+    """One slug rule for every kind of thing that has a slug; only the fallback is the caller's."""
     assert ids.slugify("!!!") == "routine"
     assert ids.slugify("!!!", default="playbook") == "playbook"
 

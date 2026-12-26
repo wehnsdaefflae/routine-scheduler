@@ -10,6 +10,7 @@ such decision is taken HERE, before launch; the child wrapper (`landlock.py`) is
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shutil
@@ -25,7 +26,7 @@ from rsched.core.paths import expand, within
 from rsched.permissions import fsroots, reach, rundepth
 from rsched.utils import catalog
 
-from . import landlock, ownseal, rootseal
+from . import landlock, owncode, ownseal, rootseal
 
 if TYPE_CHECKING:
     from rsched.config.server import ServerConfig
@@ -38,12 +39,13 @@ log = logging.getLogger("rsched.sandbox.sandbox")
 SYSTEM_RO = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt",
              "/run", "/sys", "/proc", "/var/log")
 SYSTEM_RW = ("/tmp", "/var/tmp", "/dev")  # noqa: S108 — jail roots, not temp-file handling
-#: HOME-scoped toolchain, read-only: launchers, the git and gh identity a util pushes with, and
-#: the host `claude` CLI install.
-HOME_RO = (".local/bin", ".local/share/claude", ".gitconfig", ".config/git", ".config/gh")
-#: HOME-scoped tool state, read-write: uv's environments and managed Pythons, the XDG cache and
-#: state dirs, the `claude` CLI's session state.
-HOME_RW = (".cache", ".local/share/uv", ".local/state", ".claude", ".claude.json")
+#: HOME-scoped toolchain, read-only: launchers, the git and gh identity a util pushes with, the
+#: host `claude` CLI install, and uv's managed Pythons, the scheduler's own among them.
+HOME_RO = (".local/bin", ".local/share/claude", ".local/share/uv", ".gitconfig", ".config/git",
+           ".config/gh")
+#: HOME-scoped tool state, read-write except what the scheduler itself executes (`owncode`): the
+#: XDG cache and state dirs, the `claude` CLI's session state.
+HOME_RW = (".cache", ".local/state", ".claude", ".claude.json")
 
 #: Operator-staged asset dirs under the routines home that every run may READ whatever the
 #: routine was granted — host resources no single routine owns.
@@ -147,7 +149,12 @@ def toolchain() -> tuple[list[str], list[str]]:
           *(str(home / rel) for rel in HOME_RO)]
     if uv := shutil.which("uv"):
         ro.append(str(Path(uv).resolve().parent))
-    rw = [*SYSTEM_RW, tempfile.gettempdir(), *(str(home / rel) for rel in HOME_RW)]
+    rw = [*SYSTEM_RW, tempfile.gettempdir()]
+    for rel in HOME_RW:
+        opened = owncode.writable(home / rel)
+        rw += opened
+        if opened != [str(home / rel)]:
+            ro.append(str(home / rel))
     return ro, rw
 
 
@@ -272,8 +279,11 @@ def _ensure_write_roots(policy: SandboxPolicy) -> None:
     """Create the granted write roots that do not exist yet. The child wrapper skips a path it
     cannot open, so a missing root would be dropped silently and the grant surface as a
     permission error on first use: the grant implies the directory. Read roots are NOT created
-    (that would mask a config typo) — a missing one is warned about, once per path.
+    (that would mask a config typo) — a missing one is warned about, once per path. The jails' uv
+    cache is made here too: a jail that sees `~/.cache` entry by entry cannot add it.
     """
+    with contextlib.suppress(OSError):     # uv names the folder it cannot use
+        owncode.jail_uv_dir(Path.home()).mkdir(parents=True, exist_ok=True)
     for root in [*policy.write_roots, *([policy.own_dir] if policy.own_dir else [])]:
         try:
             Path(root).mkdir(parents=True, exist_ok=True)
@@ -442,9 +452,13 @@ def _spec(policy: SandboxPolicy, libraries_home: Path, *, net: bool, fs_roots: b
     if policy.own_dir is not None:
         own = os.path.realpath(policy.own_dir)
         ro = [p for p in ro if real.get(p, p) != own]
-    # `carved` is for the micro-VM, which shares such a root whole; the jail reads only the rules.
+    # `carved` and `granted` are for the micro-VM: it shares a carved root whole, and a granted one
+    # inside the caches writable, where the caches' own entries stay in guest memory.
+    caches = rootseal.resolved([Path.home() / rel for rel in HOME_RW])
+    inside = sorted({p for p in mounts.writable if any(within(Path(c), Path(p)) for c in caches)})
     spec = {"ro": sorted(set(ro)), "rw": sorted(set(rw)),
             "ls": sorted(set(ls)), "net": net,
             "real": {p: real[p] for p in sorted({*ro, *ls}) if real.get(p, p) != p},
+            **({"granted": inside} if inside else {}),
             **({"carved": mounts.carved, "under": mounts.under} if mounts.carved else {})}
     return spec, mounts.carved

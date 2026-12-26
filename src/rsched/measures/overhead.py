@@ -4,8 +4,10 @@ of the run's landed actions and their observations, the same for a live run and 
 Every landed action is FRICTION (a turn the harness took: a hold, an error, a failed tool call,
 a rejected reply, a chain element not executed), PROCESS (the run working on itself: notebook,
 rules, goals, jobs, recipe, records), BY_RULE (what the engine or the recipe requires of it) or
-TASK — everything else. `process_share` is (process + friction) / all, read against a fleet bar
-CALIBRATED on hand-classified runs: never move it, or a rule here, without re-running that.
+TASK — everything else. An action the engine PERFORMED for a rule is BY_RULE and in no count: no
+turn went to it, and the counts are of what the run did. `process_share` is (process + friction)
+/ all, read against a fleet bar CALIBRATED on hand-classified runs: never move it, or a rule here,
+without re-running that.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from rsched.runs.transcript import is_hold
+from rsched.runs.transcript import is_hold, is_performed
 
 from .frictions import in_task, recorded_events
 from .overhead_reading import BY_RULE, FRICTION, PROCESS, TASK
@@ -206,14 +208,17 @@ def classify(action: dict, obs: dict | None, routine_dir: str, run_ts: str = "")
     work under `runs/<run_ts>/sub/` is its task's.
     """
     kind = str(action.get("kind") or "")
-    if obs is not None and (is_hold(obs) or obs.get("rejected") or obs.get("error")):
+    performed = obs is not None and is_performed(obs)   # its failure is not the run's friction
+    if obs is not None and not performed and (is_hold(obs) or obs.get("rejected")
+                                              or obs.get("error")):
         return FRICTION
-    exit_code = obs.get("exit") if obs is not None else None
+    exit_code = obs.get("exit") if obs is not None and not performed else None
     if kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0:
         return FRICTION     # a tool call that failed (a shell's non-zero is grep saying "no match")
     # BY RULE, before the process buckets: the engine requires a finish of every run, and a
-    # recipe naming its own stage modules requires the read that loads one.
-    if kind == "finish" or (kind == "script" and action.get("name") == "outcome"):
+    # recipe naming its own stage modules requires the read that loads one; a rule had the engine
+    # perform the rest.
+    if performed or kind == "finish" or (kind == "script" and action.get("name") == "outcome"):
         return BY_RULE
     if kind == "read_file" and _is_stage_read(action, routine_dir):
         return BY_RULE
@@ -247,7 +252,7 @@ def from_events(events: Iterable[dict], routine_dir: str | Path) -> dict | None:
             if pending is not None:
                 counts[classify(pending, None, root, run_ts)] += 1
             pending = payload
-        elif kind == "observation":
+        elif kind == "observation" and not is_performed(payload):
             if pending is not None:
                 counts[classify(pending, payload, root, run_ts)] += 1
                 pending = None

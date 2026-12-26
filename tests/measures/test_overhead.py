@@ -1,6 +1,6 @@
-"""The per-run task/process/friction classifier (measures/overhead.py): every landed action in one
-bucket, read from the transcript as the engine writes it — plain or rotated — so the same
-function measures a live run and a kept one."""
+"""What each action of a run went to: the task, the routine's own process, harness friction, or a
+step taken by rule. Read from the transcript as the engine writes it, plain or rotated, so one
+function measures a live run and a kept one; a routine's scripts read the same counts."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from rsched.measures import overhead, overhead_reading
+from rsched import api
+from rsched.measures import overhead
 from rsched.measures.overhead import FRICTION, PROCESS, TASK, classify
+from rsched.measures.overhead_reading import BY_RULE
 
 ROOT = "/home/mark/routines/r"
 
@@ -20,9 +22,9 @@ def _act(kind: str, **fields) -> dict:
     return {"say": "x", "kind": kind, **fields}
 
 
-def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
-    """In the TOTAL the share still reads the run's length; out of the numerator it does not charge
-    the run for actions it could not have skipped (D331)."""
+def test_a_step_taken_by_rule_is_counted_in_the_total_and_not_charged():
+    """In the total the share still reads the run's length; out of the numerator it does not charge
+    the run for actions no recipe revision could remove."""
     events = [{"type": "header", "run_id": "r:20261208-140001"},
               {"type": "assistant_action", "payload": _act("finish", status="ok")},
               {"type": "observation", "payload": {"exit": 0}},
@@ -31,7 +33,7 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
               {"type": "assistant_action", "payload": _act("read_file", path="/srv/data/d.csv")},
               {"type": "observation", "payload": {"exit": 0}}]
     got = overhead.from_events(events, ROOT)
-    assert got[overhead_reading.BY_RULE] == 1
+    assert got[BY_RULE] == 1
     assert got[PROCESS] == 1 and got[TASK] == 1
     assert got["process_share"] == 0.333        # 1 process of 3 counted, not 2 of 3
 
@@ -45,9 +47,9 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     (_act("job", verb="checkpoint"), PROCESS),
     # its recipe: a read of its OWN is by rule, since the recipe ORDERS it and no revision could
     # remove it; a JOB's inside its workspace is the run's own bookkeeping
-    (_act("read_file", path="main.md"), overhead_reading.BY_RULE),
-    (_act("read_file", path="stages/build.md"), overhead_reading.BY_RULE),
-    (_act("read_file", paths=["stages/orient.md", "main.md"]), overhead_reading.BY_RULE),
+    (_act("read_file", path="main.md"), BY_RULE),
+    (_act("read_file", path="stages/build.md"), BY_RULE),
+    (_act("read_file", paths=["stages/orient.md", "main.md"]), BY_RULE),
     (_act("read_file", path="tasks/ards/stages/send.md"), PROCESS),
     (_act("edit_file", path=f"{ROOT}/LEDGER.md"), PROCESS),
     (_act("read_file", path="state/plan.md"), PROCESS),
@@ -70,8 +72,8 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     (_act("read_file", path="state/run.log"), PROCESS),
     (_act("read_file", path="/srv/project/src/app.py"), TASK),
     # calls, conservatively
-    (_act("script", name="outcome", args=["--json"]), overhead_reading.BY_RULE),
-    (_act("script", name="outcome"), overhead_reading.BY_RULE),
+    (_act("script", name="outcome", args=["--json"]), BY_RULE),
+    (_act("script", name="outcome"), BY_RULE),
     (_act("script", name="queue"), TASK),
     (_act("script", name="project_run", args=["bin/ledger.py", "set", "asks", "x=1"]), PROCESS),
     (_act("script", name="build", args=["state/page.json"]), TASK),
@@ -85,9 +87,10 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     # a report or a question may BE the product: never process by default
     (_act("report", title="t"), TASK),
     (_act("ask_user", question="q"), TASK),
-    (_act("finish", status="ok"), overhead_reading.BY_RULE),
+    (_act("finish", status="ok"), BY_RULE),
 ])
 def test_each_landed_action_lands_in_one_bucket(action, bucket):
+    """One bucket per action, by its kind and by what its paths name."""
     assert classify(action, {"kind": action["kind"]}, ROOT) == bucket
 
 
@@ -98,11 +101,13 @@ def test_each_landed_action_lands_in_one_bucket(action, bucket):
     {"kind": "script", "exit": 2},                             # a tool call that failed
 ])
 def test_friction_wins_whatever_the_action_was_aimed_at(obs):
+    """An action that did not land is friction, even one that would have been process."""
     kind = "memory_write" if obs["kind"] == "reminder_hold" else obs["kind"]
     assert classify(_act(kind, name="outcome"), obs, ROOT) == FRICTION
 
 
 def test_a_shell_that_exits_non_zero_is_grep_saying_no_match():
+    """A `shell` exit code is an answer, not a failure of the harness."""
     assert classify(_act("shell", command="grep x /srv/a.txt"), {"exit": 1}, ROOT) == TASK
 
 
@@ -126,6 +131,8 @@ def _events() -> list[dict]:
 
 
 def test_a_run_counts_schema_rejections_and_unexecuted_chain_elements_as_friction():
+    """A rejected reply and a chained action that never ran each cost the run something and moved
+    nothing."""
     got = overhead.from_events(_events(), ROOT)
     # the stage read and the finish are by rule: counted in the seven, charged to nobody
     assert got == {"task": 3, "process": 0, "friction": 2, "by_rule": 2,
@@ -133,9 +140,8 @@ def test_a_run_counts_schema_rejections_and_unexecuted_chain_elements_as_frictio
 
 
 def test_the_current_runs_children_work_is_its_task():
-    """A child's work product is the task's delegated work, whatever it is called — under this
-    run's own `runs/<ts>/sub/` or handed back into `artifacts/from-sub-…`; a PAST run's tree is
-    still the routine's history."""
+    """A child's product is the task's delegated work, whatever it is called, in this run's `sub/`
+    or handed back into `artifacts/`; a past run's tree is the routine's history."""
     def read(path):
         return [{"type": "assistant_action", "payload": _act("read_file", path=path)},
                 {"type": "observation", "payload": {"kind": "read_file"}}]
@@ -152,6 +158,7 @@ def test_the_current_runs_children_work_is_its_task():
 
 
 INNER = 'grep -n "Leftovers" state/shows.json'
+
 FETCH = "python3 scripts/fetch_episodes.py --feed https://example.invalid/rss"
 
 
@@ -159,6 +166,7 @@ FETCH = "python3 scripts/fetch_episodes.py --feed https://example.invalid/rss"
     (INNER, PROCESS), (f"cd {ROOT} && {INNER}", PROCESS), (f"cd {ROOT}/ && {INNER}", PROCESS),
     (f"cd {ROOT} && {FETCH}", TASK),
     ("wc -l state/plan.md", PROCESS),
+    (f"cd {ROOT}/state && cat plan.md", PROCESS),            # its own file, named from inside
     (f"grep -rn Leftovers {ROOT} state/plan.md", PROCESS),     # the own dir named decides nothing
     # elsewhere `state/plan.md` is THAT directory's file: the prefix is the base of the token
     ("cd /tmp/work && wc -l state/plan.md", TASK),
@@ -170,12 +178,14 @@ def test_where_a_command_runs_is_the_base_of_its_paths_and_not_one_of_them(comma
 
 
 def test_a_run_with_no_landed_action_is_unknown_not_zero(tmp_path):
+    """No transcript and no action are both no reading: a zero would be the best share there is."""
     assert overhead.from_events([{"type": "header"}], ROOT) is None
     assert overhead.of_run(tmp_path / "gone", ROOT) is None
 
 
 @pytest.mark.parametrize("rotated", [False, True])
 def test_a_kept_transcript_reads_the_same_plain_or_rotated(tmp_path: Path, rotated):
+    """Rotation compresses a transcript and a crash tears its last line; neither moves the share."""
     body = "".join(json.dumps(e) + "\n" for e in _events()).encode()
     if rotated:
         with gzip.open(tmp_path / "transcript.jsonl.gz", "wb") as fh:
@@ -185,8 +195,21 @@ def test_a_kept_transcript_reads_the_same_plain_or_rotated(tmp_path: Path, rotat
     assert overhead.of_run(tmp_path, ROOT)["process_share"] == round(2 / 7, 3)
 
 
-def test_the_bar_sits_in_the_measured_gap():
-    """The calibration (docs/run-analytics.md): highest healthy median 0.263, the lowest flagged
-    0.277 — a bar outside that gap would re-label a routine the measurement already judged."""
-    assert 0.263 < overhead_reading.THRESHOLD <= 0.277
-    assert overhead_reading.MIN_RUNS <= overhead_reading.WINDOW
+def test_a_routines_script_reads_the_counts_the_engine_recorded(tmp_path: Path):
+    """`api.run_overhead` is what routine scripts judge their own runs by: every bucket under its
+    name, the share taken over all four, and the bar served beside it."""
+    lines = [{"type": "header", "run_id": "r:1"}]
+    for kind, fields, seen in (("read_file", {"path": "stages/a.md"}, {}),
+                               ("memory_read", {"name": "n"}, {}),
+                               ("util", {"name": "web", "args": ["get"]}, {"exit": 0}),
+                               ("write_file", {"path": "out.html"}, {}),
+                               ("script", {"name": "sync"}, {"exit": 2})):
+        lines += [{"type": "assistant_action", "payload": _act(kind, **fields)},
+                  {"type": "observation", "payload": {"kind": kind, **seen}}]
+    run = tmp_path / "runs" / "1"
+    run.mkdir(parents=True)
+    (run / "transcript.jsonl").write_text("".join(json.dumps(e) + "\n" for e in lines),
+                                          encoding="utf-8")
+    assert api.run_overhead(run, tmp_path) == {
+        "task": 2, "process": 1, "friction": 1, "by_rule": 1, "process_share": 0.4}
+    assert api.OVERHEAD_THRESHOLD == 0.27

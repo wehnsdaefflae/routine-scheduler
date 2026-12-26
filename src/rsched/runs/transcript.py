@@ -51,6 +51,17 @@ def is_hold(obs: dict) -> bool:
     return bool(obs) and obs.get("kind") in HOLD_SOURCES
 
 
+#: The kind of a refusal, and the observation field `{by, point, action, line}`, marking an action
+#: the ENGINE performed for a rule (`engine/actions/perform.py`). It has no `assistant_action`: no
+#: reader may pair it with one, or count it as something the run chose, did or got wrong.
+PERFORMED = "hook_action"
+
+
+def is_performed(obs: dict) -> bool:
+    """Did this observation come from an action performed for a rule, or refused to one?"""
+    return bool(obs) and bool(obs.get(PERFORMED))
+
+
 class Transcript:
     """Append-side handle. One instance per (sub)run; the engine is the only writer.
 

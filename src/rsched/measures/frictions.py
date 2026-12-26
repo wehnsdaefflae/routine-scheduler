@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from rsched.runs.transcript import stream_events
+from rsched.runs.transcript import is_performed, stream_events
 
 #: Every spelling a signature takes — the ONE definition a change contract's target and a recipe
 #: commit's `Addresses:` line are checked against:
@@ -91,6 +91,8 @@ def from_events(events: Iterable[dict], rungs: Sequence[str]) -> dict[str, int]:
             continue
         kind = ev.get("type")
         if kind == "observation":
+            if is_performed(payload):     # a rule's action failing is no friction of the run's
+                continue
             if sig := _observation(payload, rungs):
                 found[sig] += 1
         elif kind == "error" and payload.get("where") == "schema":

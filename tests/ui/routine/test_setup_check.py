@@ -1,12 +1,14 @@
 """The setup check on the routine page — the surface, rendered where somebody will see it."""
 from __future__ import annotations
 
+import re
+
 import frontmatter
 import yaml
 from playwright.sync_api import expect
 
 from helpers import write_util
-from ui_helpers import configure, unfold
+from ui_helpers import configure, round_trip, unfold
 
 
 def _effect(home, slug: str) -> dict:
@@ -27,15 +29,16 @@ def _hold_util(ui, slug: str, name: str, *, secrets: str = "(none)", fs: str = "
 
 def test_a_ready_routine_shows_no_strip(ui_page, ui):
     """A panel that is always there is a panel nobody reads."""
-    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
-    ui_page.wait_for_selector("[data-routine-hero], h1")
-    ui_page.wait_for_timeout(400)
-    assert ui_page.locator("[data-setup-check]").count() == 0
+    with ui_page.expect_response(re.compile(r"/api/routines/uir/surface$")):
+        ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    round_trip(ui_page)                  # the strip has painted what it read
+    expect(ui_page.locator(".rgroup-head").first).to_be_visible()
+    expect(ui_page.locator("[data-setup-check]")).to_have_count(0)
 
 
 def test_a_blocking_gap_is_named_above_the_panels(ui_page, ui):
-    """The case the whole surface exists for: a util whose private store no grant covers, which
-    was previously discoverable only by the run failing."""
+    """The case the surface exists for: a util whose private store no grant covers is named here,
+    before a run fails on it."""
     _hold_util(ui, "uir", "sig", fs="rw /srv/sig-sessions")
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     strip = ui_page.locator("[data-setup-check]")
@@ -65,9 +68,8 @@ def test_a_note_renders_without_making_the_strip_look_broken(ui_page, ui):
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     strip = ui_page.locator("[data-setup-check]")
     strip.wait_for(state="visible")
-    # A note is neither a failure nor a summons: no band, and the rows are FOLDED. Two healthy
-    # fleet routines used to wear the identical amber ⚑ as one about to park a run on a missing
-    # secret, so the band taught the reader to ignore it.
+    # A note is neither a failure nor a summons: no band, and the rows are FOLDED. A
+    # healthy routine wearing the amber of one about to park a run teaches its reader to ignore it.
     cls = strip.get_attribute("class") or ""
     assert "tone-note" in cls and "tone-blocks" not in cls and "tone-interrupts" not in cls
     assert strip.evaluate("n => n.tagName.toLowerCase()") == "details"
@@ -178,9 +180,8 @@ def test_a_card_verdict_is_a_badge_in_its_state_colour(ui_page, ui):
 
 
 def test_a_toggle_states_both_sides_and_when_to_hold_it(ui, ui_page):
-    """Operator, 2026-08-30: the descriptions "don't provide actionable information" and "the
-    control element is a toggle?! how are you supposed to know what 'on' means?!".
-    """
+    """A toggle says what holding it does, what leaving it off does, and when to hold it: a bare
+    switch does not say what `on` means."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.wait_for_selector("h2:has-text('Permissions & capabilities')")
@@ -223,7 +224,7 @@ def test_a_rule_toggle_states_both_sides_too(ui, ui_page):
 
 
 def test_no_effect_row_overflows_the_box_it_is_in(ui, ui_page):
-    """The layout half of the same order — "ugly AND broken" (operator, 2026-08-30)."""
+    """The sentences of a toggle stay inside its box at every width."""
     ui_page.set_viewport_size({"width": 1400, "height": 1000})
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
@@ -259,10 +260,8 @@ def test_no_effect_row_overflows_the_box_it_is_in(ui, ui_page):
 
 
 def test_cards_keep_real_columns_on_a_phone_viewport(ui, ui_page):
-    """The mobile half of "the cards look awful and are broken on mobile" (operator,
-    2026-08-31, screenshots). At a phone width the ≤620px grid templates dropped content into
-    the wrong column:
-    """
+    """At phone width each part of a card keeps the column the layout gives it; content in the
+    wrong track reads as a broken card."""
     ui_page.set_viewport_size({"width": 390, "height": 844})
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)

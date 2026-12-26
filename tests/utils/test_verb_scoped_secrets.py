@@ -1,7 +1,5 @@
-"""VERB-SCOPED secrets (`secrets: NAME@verb`, R2622) — the acceptance the operator's
-decision named: a verb-dispatched util's credential surface stops being the union of all its
-verbs' needs.
-"""
+"""A secret declared as `NAME@verb` reaches only that verb's calls, so a util with verbs does not
+hand every caller the union of all its credentials."""
 
 from rsched.execution import childenv
 from rsched.utils import library, verbs
@@ -58,7 +56,7 @@ def test_the_verb_vocabulary_is_the_utils_own_usage_block():
 
 
 def test_argv_names_a_verb_only_at_its_first_token():
-    """R2621's two traps, and the one that would widen the scope instead of narrowing it: a
+    """A
     flag VALUE spelling a verb must never be read as that verb."""
     assert verbs.running_verb(REMOTEISH, ["credentials", "m", "--service", "deepl"]) \
         == "credentials"
@@ -71,8 +69,7 @@ def test_argv_names_a_verb_only_at_its_first_token():
 
 
 def test_the_credentials_verb_sees_the_secret_and_exec_does_not(tmp_path, monkeypatch):
-    """THE ACCEPTANCE TEST (R2621): the two calls that are the demonstration. The unsuffixed
-    secret is injected for every verb, as before — the change is additive."""
+    """The unsuffixed secret is injected for every verb."""
     home = _library(tmp_path, monkeypatch)
     cred = childenv.util_env(home, "remoteish", args=["credentials", "m", "--service", "deepl"])
     assert cred["DEEPL_API"] == "d-1" and cred["MACHINES_JSON"] == "m-1"
@@ -82,13 +79,11 @@ def test_the_credentials_verb_sees_the_secret_and_exec_does_not(tmp_path, monkey
     # FAIL CLOSED: a call that names no verb withholds every bound name
     for argv in ([], ["--selftest"], ["https://example.org"]):
         assert "DEEPL_API" not in childenv.util_env(home, "remoteish", args=argv), argv
-    # and the pre-R2622 call shape (no args at all) still works — purely additive
     assert "MACHINES_JSON" in childenv.util_env(home, "remoteish")
 
 
 def test_an_unscoped_library_is_untouched(tmp_path, monkeypatch):
-    """Every util in the library the day this shipped declares no scope: such a call tree
-    must take the same path it always did, verb or no verb."""
+    """Such a call tree is injected whole, verb or no verb."""
     plain = REMOTEISH.replace("secrets: MACHINES_JSON, DEEPL_API@credentials",
                               "secrets: MACHINES_JSON, DEEPL_API")
     home = _library(tmp_path, monkeypatch, plain)
@@ -119,7 +114,7 @@ def test_a_calls_edge_cannot_walk_around_the_scope(tmp_path, monkeypatch):
 
 def test_binding_to_a_verb_the_usage_block_never_lists_is_a_header_problem():
     """Caught when the util is SAVED, for one edit — not as an empty env at call time, which
-    reads exactly like a credential nobody provisioned (R2621)."""
+    reads exactly like a credential nobody provisioned."""
     assert header_problems(REMOTEISH) == [], header_problems(REMOTEISH)
     typo = REMOTEISH.replace("DEEPL_API@credentials", "DEEPL_API@credential")
     problems = header_problems(typo)
@@ -128,9 +123,8 @@ def test_binding_to_a_verb_the_usage_block_never_lists_is_a_header_problem():
 
 
 def test_unbinding_a_scope_reads_as_a_widening():
-    """Dropping `@verb` hands the secret to every verb's callers — the widening R2620 caught
-    by hand, when three service credentials would have reached ~3,900 `gu remote exec` calls
-    to serve one verb. The approval dial must see it."""
+    """Dropping `@verb` hands the secret to every verb's callers — a widening the
+    approval dial must see."""
     unscoped = REMOTEISH.replace("DEEPL_API@credentials", "DEEPL_API")
     assert any("DEEPL_API on every verb" in w for w in widening(REMOTEISH, unscoped))
     # widening to one MORE verb is reported as that verb; narrowing is not a widening

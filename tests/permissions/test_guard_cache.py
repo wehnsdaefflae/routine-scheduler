@@ -1,12 +1,5 @@
-"""The credential-store guard resolves the stores once per identity, not once per question —
-F906's second half: the instrument shipped in 0.588.0 attributed the console's residual
-multi-second waits to the `app` span, the self-samples named the frame (`registry.scan` →
-`load_config` → `load_routine` → `fsroots.guarded_roots` → `never_grantable_fs` →
-`_spellings` → `Path.resolve`), and one `/api/runs` request over 30 routines was measured
-paying 872 `Path.resolve()` calls and about 1.6 s because the 12 credential stores were
-re-resolved for every path the guard was asked about; these guards hold the fix to both halves
-of its claim — the resolves must fall, AND a store created, replaced or re-pointed after the
-first question must still be caught, since a cached guard that goes stale is a credential leak.
+"""The credential-store guard resolves the stores once per identity, not once per question, and a store
+created, replaced or re-pointed afterwards is still caught: a guard gone stale is a credential leak.
 """
 
 from __future__ import annotations
@@ -47,19 +40,14 @@ def test_the_stores_are_resolved_once_and_not_once_per_question(tmp_path, monkey
 
     resolves = _count_resolves(monkeypatch, ask)
     # One per candidate (its own written-vs-resolved comparison, which is the question itself)
-    # and none for the stores. Before the cache this was candidates x (1 + stores).
+    # and none for the stores.
     assert resolves == len(candidates), resolves
 
 
 def test_a_patched_store_constant_still_reaches_the_guard(tmp_path, monkeypatch):
     """The cache is keyed on `never_grantable_stores()` ITSELF and not only on the stores'
-    filesystem identity, so patching the constant — which is how every enforcement-door test
-    points the guard at a temporary store — changes the answer rather than being served a stale
-    set; both stores here are ABSENT, the one case the identity stamp cannot tell apart (a path
-    that cannot be stat'ed stamps like any other), so only the store names in the key separate
-    the two configurations, and a pair of existing directories would prove nothing because
-    their differing inodes would carry the stamp by themselves.
-    """
+    filesystem identity. Both stores here are ABSENT, the one case the identity stamp cannot tell
+    apart, so only the names in the key separate the two configurations."""
     first = tmp_path / "ghost-one"
     second = tmp_path / "ghost-two"
     monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(first),))

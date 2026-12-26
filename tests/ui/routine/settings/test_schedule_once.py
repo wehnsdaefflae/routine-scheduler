@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from playwright.sync_api import expect
 
 from rsched.scheduling import schedule_once
-from ui_helpers import open_section
+from ui_helpers import held_requests, open_section, round_trip, until
 
 
 def _seed(ui, slug="uir", *, reason="seeded check"):
@@ -63,15 +63,12 @@ def test_a_double_pressed_arm_arms_one_one_shot(ui, ui_page):
     when_local = (datetime.now(UTC).astimezone() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
     ui_page.locator("input.oneshot-at").fill(when_local)
 
-    def slow(route):                    # hold the POST so the second press lands while it is out
-        if route.request.method == "POST":
-            ui_page.wait_for_timeout(400)
-        route.continue_()
-
-    ui_page.route("**/api/routines/uir/schedule-once", slow)
-    ui_page.get_by_role("button", name="arm one-shot").dblclick()
+    with held_requests(ui_page, "**/api/routines/uir/schedule-once") as held:
+        ui_page.get_by_role("button", name="arm one-shot").dblclick()
+        until(lambda: held, what="the request", page=ui_page)
+        round_trip(ui_page)
+        assert len(held) == 1, f"two presses sent {len(held)} requests"
     expect(ui_page.locator(".oneshot-row")).to_have_count(1)
-    ui_page.wait_for_timeout(500)
     assert len(schedule_once.pending_requests(ui.routines, "uir")) == 1
 
 

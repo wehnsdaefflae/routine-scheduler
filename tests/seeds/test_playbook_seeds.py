@@ -1,12 +1,7 @@
-"""The conversation playbook seeds the census asked for, each checked as a SHIPPABLE brief.
-`test_seeds.py` parametrizes over whatever `library-seed/playbooks/*/MAIN.md` happens to hold, so
-it proves a seed that exists is well formed and says nothing about a seed that is missing. These
-cases name the chosen slugs, so dropping one is a red rather than a quietly shorter catalog, and
-they assert the three properties a brief is useless without: a setup declaration the library
-linter passes, a `when`/`axis` pair that is nobody else's, and parameters of its own. The
-AI-detection brief carries one further case: it is written for reproducible EVALUATION of
-detectors, and prose that reads as evasion guidance fails here rather than in review.
-"""
+"""The shipped conversation playbooks, each checked as a brief a person can use: it is there by
+name, its setup declaration lints, its `when`/`axis` pair is nobody else's, and it has parameters of
+its own. The AI-detection brief is written for reproducible EVALUATION of detectors, so prose that
+reads as evasion guidance fails here."""
 
 from __future__ import annotations
 

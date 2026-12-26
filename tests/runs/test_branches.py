@@ -1,7 +1,9 @@
-"""Conversation branching (F325): fork at a turn, and hand a branch's result back."""
+"""A conversation branch: what a fork copies, what stays the parent's, and how the branch's result
+returns as a hand-back that never merges the two histories."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 from pathlib import Path
@@ -9,25 +11,14 @@ from pathlib import Path
 import pytest
 import yaml
 
+from conversation_events import PARENT_EVENTS, PARENT_TS, finished_conversation
+from rsched.config import load_routine
 from rsched.core.paths import atomic_write_json
+from rsched.engine.children import build
 from rsched.messages import channels, inbox
-from rsched.runs import branches
-from rsched.runs import conversations as conv_mod
+from rsched.runs import branches, registry
+from rsched.runs.transcript import read_events
 from servers import authed_client, seeded_server
-
-# A tiny but REAL transcript: header, two complete turns, a finish. Turn 1 is the fork point
-# used throughout — everything after it belongs to the parent alone.
-EVENTS = [
-    {"type": "header", "run_id": "c-p:20260827-100000", "routine": "c-p",
-     "workflow": {"slug": "converse", "commit": "abc", "version": 3}, "depth": 0},
-    {"type": "assistant_action", "turn": 1, "usage": {"in": 900, "out": 40},
-     "payload": {"kind": "read_file", "say": "orienting", "path": "state/plan.md"}},
-    {"type": "observation", "turn": 1, "payload": {"kind": "read_file", "content": "PLAN"}},
-    {"type": "assistant_action", "turn": 2, "usage": {"in": 1200, "out": 60},
-     "payload": {"kind": "write_file", "say": "AFTER-THE-FORK", "path": "state/late.md"}},
-    {"type": "observation", "turn": 2, "payload": {"kind": "write_file", "ok": True}},
-    {"type": "finish", "turn": 2, "payload": {"status": "ok", "summary": "parent went on"}},
-]
 
 
 @pytest.fixture
@@ -35,56 +26,53 @@ def server(tmp_path):
     return seeded_server(tmp_path)
 
 
-def _parent(server, *, slug="c-p"):
-    """A conversation with one finished run whose transcript is EVENTS, plus the on-disk
-    furniture a fork must carry across."""
-    d = conv_mod.create_conversation(server, slug=slug, first_message="do the thing")
-    run_dir = d / "runs" / "20260827-100000"
-    run_dir.mkdir(parents=True)
-    (run_dir / "transcript.jsonl").write_text(
-        "".join(json.dumps(e) + "\n" for e in EVENTS), encoding="utf-8")
-    atomic_write_json(run_dir / "status.json", {"state": "finished", "turn": 2})
-    (d / "state" / "plan.md").write_text("PLAN", encoding="utf-8")
-    (d / "attachments" / "shot.png").write_bytes(b"PNG")
-    (d / "artifacts" / "parents-own.md").write_text("the parent's deliverable", encoding="utf-8")
-    return d
+@pytest.fixture
+def parent(server):
+    return finished_conversation(server)
 
 
-def test_fork_copies_history_to_the_fork_point_and_no_further(server):
-    d = _parent(server)
-    made = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)
-    bdir = server.conversations_home / made["slug"]
-    evs = [json.loads(x) for x in
-           (next((bdir / "runs").iterdir()) / "transcript.jsonl").read_text().splitlines()]
-    # header + turn 1's action and its observation. The cut snaps to a whole turn: an
-    # assistant action without the result it saw would replay as a dangling turn.
-    assert [e["type"] for e in evs] == ["header", "assistant_action", "observation"]
-    assert not any("AFTER-THE-FORK" in json.dumps(e) for e in evs)
-    # the header names the BRANCH — a copied one would have its transcript claiming to be the
-    # parent's run, which every read model keys off
-    assert evs[0]["routine"] == made["slug"]
-    assert evs[0]["run_id"].startswith(made["slug"] + ":")
-    assert evs[0]["branched_from"] == {"slug": "c-p", "turn": 1}
+def _fork(server, parent_dir: Path, *, at_turn: int = 1) -> Path:
+    """A fork's directory, whose name is its slug."""
+    return branches.fork_conversation(server, parent_dir=parent_dir, parent_slug=parent_dir.name,
+                                      at_turn=at_turn)["dir"]
 
 
-def test_fork_strips_usage_so_spend_is_not_counted_twice(server):
-    """The parent already accounted for the inherited history's spend; the branch's meters
-    must report what the BRANCH cost."""
-    d = _parent(server)
-    made = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)
-    bdir = server.conversations_home / made["slug"]
-    evs = [json.loads(x) for x in
-           (next((bdir / "runs").iterdir()) / "transcript.jsonl").read_text().splitlines()]
-    assert all("usage" not in e for e in evs)
-    # ...but the content of what was said is untouched
-    assert evs[1]["payload"]["say"] == "orienting"
+def _config(conversation: Path) -> dict:
+    return yaml.safe_load((conversation / "routine.yaml").read_text(encoding="utf-8"))
 
 
-def test_fork_inherits_config_and_records_its_parent(server):
-    d = _parent(server)
-    raw_parent = yaml.safe_load((d / "routine.yaml").read_text())
-    made = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)
-    raw = yaml.safe_load((server.conversations_home / made["slug"] / "routine.yaml").read_text())
+def _history(branch: Path) -> list[dict]:
+    (run_dir,) = (branch / "runs").iterdir()
+    return read_events(run_dir / "transcript.jsonl")[0]
+
+
+def _files(conversation: Path) -> dict[Path, bytes]:
+    return {p.relative_to(conversation): p.read_bytes()
+            for p in conversation.rglob("*") if p.is_file()}
+
+
+def test_a_fork_copies_the_history_up_to_the_fork_turn_and_no_further(server, parent):
+    """The cut is a whole turn: an action without the result it saw would replay as a dangling
+    turn. The header names the branch, because every read model keys off it."""
+    branch = _fork(server, parent)
+    events = _history(branch)
+    assert [e["type"] for e in events] == ["header", "assistant_action", "observation"]
+    assert not any("AFTER-THE-FORK" in json.dumps(e) for e in events)
+    assert events[0]["routine"] == branch.name
+    assert events[0]["run_id"].startswith(branch.name + ":")
+    assert events[0]["branched_from"] == {"slug": "c-p", "turn": 1}
+
+
+def test_an_inherited_turn_keeps_its_words_and_loses_its_usage(server, parent):
+    """The parent already accounted for that spend: the branch's meters report what the BRANCH
+    cost."""
+    events = _history(_fork(server, parent))
+    assert all("usage" not in e for e in events)
+    assert events[1]["payload"]["say"] == "orienting"
+
+
+def test_a_fork_inherits_the_config_and_records_its_parent(server, parent):
+    raw_parent, raw = _config(parent), _config(_fork(server, parent))
     assert raw["parent"]["slug"] == "c-p" and raw["parent"]["turn"] == 1
     for key in ("kind", "models", "permissions", "rules", "budgets", "capabilities",
                 "fs_read_roots", "fs_write_roots"):
@@ -93,261 +81,188 @@ def test_fork_inherits_config_and_records_its_parent(server):
     assert raw["name"] != raw_parent["name"]        # it is a branch, and says so
 
 
-def test_fork_gets_its_own_slug_not_the_parents(server):
-    """The branch must load under its OWN slug (its dir name), never the parent's. The parent's
-    routine.yaml we copy carries the parent slug; if the fork keeps it, load_routine reads that
-    slug (raw["slug"] wins over the dir name) and the branch runs under the PARENT's slug — a
-    collision in the runner's slug-keyed active map that wedges both conversations (the parent
-    unreachable; a message to the branch refused as an overrun)."""
-    from rsched.config import load_routine
-
-    d = _parent(server)
-    made = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)
-    raw = yaml.safe_load((server.conversations_home / made["slug"] / "routine.yaml").read_text())
-    assert raw["slug"] == made["slug"] != "c-p"          # its own dir slug, not the parent's
-    cfg, problems = load_routine(server.conversations_home / made["slug"])
-    assert cfg.slug == made["slug"]                       # loads under its own slug
+def test_a_fork_loads_under_its_own_slug(server, parent):
+    """The copied config carries the parent's slug, and the slug in the file wins over the
+    directory name: kept, both conversations would collide in the runner's slug-keyed map."""
+    branch = _fork(server, parent)
+    assert _config(branch)["slug"] == branch.name != "c-p"
+    cfg, problems = load_routine(branch)
+    assert cfg.slug == branch.name
     assert not any("does not match directory name" in p for p in problems)
 
 
-def test_fork_carries_the_files_its_history_refers_to_but_not_artifacts(server):
-    """A transcript mentioning attachments/shot.png with no such file is a broken history.
-    artifacts/ is the exception: the branch produces its OWN and hands those back — copying
-    the parent's would make every hand-back return the parent its own files."""
-    d = _parent(server)
-    b = server.conversations_home / branches.fork_conversation(
-        server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    assert (b / "state" / "plan.md").read_text() == "PLAN"
-    assert (b / "attachments" / "shot.png").read_bytes() == b"PNG"
-    assert (b / "main.md").is_file() and (b / "instruction.md").is_file()
-    assert (b / "artifacts").is_dir() and not any((b / "artifacts").iterdir())
+def test_a_fork_carries_the_files_its_history_names_but_not_the_artifacts(server, parent):
+    """A transcript naming attachments/shot.png with no such file is a broken history. The branch
+    produces its OWN artifacts: copied ones would return to the parent with every hand-back."""
+    branch = _fork(server, parent)
+    assert (branch / "state" / "plan.md").read_text(encoding="utf-8") == "PLAN"
+    assert (branch / "attachments" / "shot.png").read_bytes() == b"PNG"
+    assert (branch / "main.md").is_file() and (branch / "instruction.md").is_file()
+    assert (branch / "artifacts").is_dir() and not any((branch / "artifacts").iterdir())
 
 
-def test_branch_cannot_mutate_the_original(server):
-    """The reason a fork COPIES. Writing all over the branch leaves the parent byte-identical."""
-    d = _parent(server)
-    before = {p.relative_to(d): p.read_bytes()
-              for p in d.rglob("*") if p.is_file()}
-    b = server.conversations_home / branches.fork_conversation(
-        server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    (b / "state" / "plan.md").write_text("REWRITTEN BY THE BRANCH", encoding="utf-8")
-    (b / "runs" / next((b / "runs").iterdir()).name / "transcript.jsonl").write_text(
-        "{}\n", encoding="utf-8")
-    (b / "attachments" / "shot.png").write_bytes(b"CLOBBERED")
-    after = {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
-    assert after == before
+def test_a_branch_cannot_change_the_original(server, parent):
+    """The reason a fork COPIES: whatever the branch overwrites, the parent stays
+    byte-identical."""
+    before = _files(parent)
+    branch = _fork(server, parent)
+    for name in _files(branch):
+        (branch / name).write_bytes(b"CLOBBERED")
+    assert _files(parent) == before
 
 
-def test_fork_is_resumable_as_an_ordinary_terminal_run(server):
-    """A branch must be a CONTINUED conversation from turn one, not a special case in the
-    engine: its first message goes down the ordinary resume_terminal path, which needs a
-    terminal status.json beside the copied transcript."""
-    from rsched.runs import registry
-
-    d = _parent(server)
-    b = server.conversations_home / branches.fork_conversation(
-        server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    runs = registry.run_index(b, b.name)
-    assert len(runs) == 1
-    assert runs[0].state in registry.TERMINAL_STATES
-    assert runs[0].turn == 1
+def test_a_fork_is_an_ordinary_finished_run(server, parent):
+    """Its first message takes the ordinary resume path, which needs a terminal status beside the
+    copied transcript, so a branch is no special case in the engine."""
+    branch = _fork(server, parent)
+    (run,) = registry.run_index(branch, branch.name)
+    assert run.state in registry.TERMINAL_STATES
+    assert run.turn == 1
 
 
-def test_fork_rejects_a_turn_that_is_not_there(server):
-    d = _parent(server)
+def test_a_fork_at_a_turn_that_is_not_there_is_refused(server, parent):
     with pytest.raises(ValueError, match="turn 9"):
-        branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=9)
+        _fork(server, parent, at_turn=9)
 
 
-def test_second_branch_gets_its_own_slug(server):
-    d = _parent(server)
-    a = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    c = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    assert a != c and a.startswith("c-p-b") and c.startswith("c-p-b")
+def test_a_second_branch_gets_a_name_of_its_own(server, parent):
+    first, second = _fork(server, parent).name, _fork(server, parent).name
+    assert first != second
+    assert first.startswith("c-p-b") and second.startswith("c-p-b")
 
 
-# ---- the hand-back -------------------------------------------------------------------------
-
-def test_a_fork_never_writes_into_a_branch_another_fork_just_claimed(server, monkeypatch):
-    """The route runs on the threadpool, so a double-submitted fork is two forks at once. A
-    free name used to be PICKED (an exists() check) and then created with exist_ok, so the
-    fork that lost the race wrote its routine.yaml and transcript over the winner's. Here the
-    winner creates b1 a moment before this fork's own mkdir of it."""
-    _parent(server)
-    home = server.conversations_home
+def test_a_fork_never_writes_into_a_branch_another_fork_just_claimed(server, parent, monkeypatch):
+    """The route runs on the threadpool, so a double-submitted fork is two at once: creating the
+    directory IS the claim. The other fork takes b1 just before this one's own mkdir of it."""
+    first = server.conversations_home / "c-p-b1"
     real_mkdir = Path.mkdir
     raced: list[bool] = []
 
     def racing_mkdir(self, *args, **kwargs):
-        if self == home / "c-p-b1" and not raced:
+        if self == first and not raced:
             raced.append(True)
-            real_mkdir(self)                               # the other fork claims b1 first
+            real_mkdir(self)
             (self / "routine.yaml").write_text("slug: c-p-b1\n", encoding="utf-8")
         return real_mkdir(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "mkdir", racing_mkdir)
-    made = branches.fork_conversation(server, parent_dir=home / "c-p", parent_slug="c-p",
-                                      at_turn=1)
+    made = _fork(server, parent)
     monkeypatch.undo()
-    assert made["slug"] != "c-p-b1"
-    assert (home / "c-p-b1" / "routine.yaml").read_text(encoding="utf-8") == "slug: c-p-b1\n"
+    assert raced and made.name != "c-p-b1"
+    assert (first / "routine.yaml").read_text(encoding="utf-8") == "slug: c-p-b1\n"
 
 
-def test_handback_delivers_summary_and_artifacts_without_merging(server):
-    """Merging is deliberately a HAND-BACK: the parent gets a message and files, and its own
-    transcript is untouched — two divergent histories are never interleaved."""
-    d = _parent(server)
-    slug = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    b = server.conversations_home / slug
-    (b / "artifacts" / "result.md").write_text("what the branch found", encoding="utf-8")
+def test_a_branch_of_a_branch_records_every_fork(server, parent):
+    """In both places, because different code reads each: the config for the lineage a page
+    shows, the transcript's header for the cut a rewind makes."""
+    middle = _fork(server, parent)
+    last = _fork(server, middle)
+    assert _config(middle)["lineage"] == [{"slug": "c-p", "turn": 1}]
+    raw = _config(last)
+    assert raw["lineage"] == [{"slug": "c-p", "turn": 1}, {"slug": middle.name, "turn": 1}]
+    assert raw["parent"]["slug"] == middle.name
+    header = _history(last)[0]
+    assert header["lineage"] == raw["lineage"]
+    assert header["branched_from"] == {"slug": middle.name, "turn": 1}
 
-    out = branches.hand_back(server, branch_dir=b, slug=slug, summary="the branch concluded X")
+
+def test_a_branchs_first_child_run_is_number_one(server, parent):
+    """Children are numbered from the directories on disk, and a fork copies no run: whatever
+    children the inherited history names, the branch starts its own count."""
+    (parent / "runs" / PARENT_TS / "sub" / "3").mkdir(parents=True)
+    (run_dir,) = (_fork(server, parent) / "runs").iterdir()
+    assert build._highest_child_number(run_dir) == 0
+    (run_dir / "sub" / "1").mkdir(parents=True)
+    assert build._highest_child_number(run_dir) == 1
+
+
+# ---- the hand-back -------------------------------------------------------------------------
+
+def _hand_back(server, branch: Path, summary: str = "done") -> dict:
+    return branches.hand_back(server, branch_dir=branch, slug=branch.name, summary=summary)
+
+
+def _delivered(parent: Path) -> dict:
+    (message,) = (parent / "inbox").glob("msg-branch-*.json")
+    return json.loads(message.read_text(encoding="utf-8"))
+
+
+def test_a_hand_back_delivers_the_summary_and_names_the_files(server, parent):
+    """It is a delivery, not a merge: two divergent histories are never interleaved, so the
+    parent's own transcript and files stay as they were."""
+    branch = _fork(server, parent)
+    (branch / "artifacts" / "result.md").write_text("what the branch found", encoding="utf-8")
+    out = _hand_back(server, branch, "the branch concluded X")
     assert out["parent"] == "c-p" and out["copied"] == 1
-    landed = d / "artifacts" / f"from-branch-{slug}" / "result.md"
-    assert landed.read_text() == "what the branch found"
-    assert (d / "artifacts" / "parents-own.md").is_file()      # never clobbers the parent's own
-
-    msgs = list((d / "inbox").glob("msg-branch-*.json"))
-    assert len(msgs) == 1
-    record = json.loads(msgs[0].read_text())
-    text = record["text"]
-    assert "the branch concluded X" in text and slug in text
-    assert "not a merge" in text
-    # the hand-back NAMES what it left, the way a subtask's does — not a bare count the
-    # parent would have to go and list a directory to interpret
-    assert f"artifacts/from-branch-{slug}/result.md" in text
-    # the parent's transcript is untouched — the hand-back is a delivery, not a rewrite
-    tp = d / "runs" / "20260827-100000" / "transcript.jsonl"
-    assert [json.loads(x)["type"] for x in tp.read_text().splitlines()] == [
-        e["type"] for e in EVENTS]
+    landed = f"artifacts/from-branch-{branch.name}/result.md"
+    assert (parent / landed).read_text(encoding="utf-8") == "what the branch found"
+    assert (parent / "artifacts" / "parents-own.md").is_file()
+    text = _delivered(parent)["text"]
+    assert "the branch concluded X" in text and branch.name in text and "not a merge" in text
+    assert landed in text                 # a bare count would send the parent listing a folder
+    assert _history(parent) == PARENT_EVENTS
 
 
-def test_handback_is_idempotent_and_survives_a_second_pass(server):
-    d = _parent(server)
-    slug = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    b = server.conversations_home / slug
-    (b / "artifacts" / "result.md").write_text("v1", encoding="utf-8")
-    branches.hand_back(server, branch_dir=b, slug=slug, summary="first pass")
-    (b / "artifacts" / "result.md").write_text("v2", encoding="utf-8")
-    branches.hand_back(server, branch_dir=b, slug=slug, summary="second pass")
-    assert (d / "artifacts" / f"from-branch-{slug}" / "result.md").read_text() == "v2"
+def test_a_second_hand_back_replaces_the_files_of_the_first(server, parent):
+    branch = _fork(server, parent)
+    for version in ("v1", "v2"):
+        (branch / "artifacts" / "result.md").write_text(version, encoding="utf-8")
+        _hand_back(server, branch, version)
+    landed = parent / "artifacts" / f"from-branch-{branch.name}" / "result.md"
+    assert landed.read_text(encoding="utf-8") == "v2"
 
 
-def test_handback_is_delivered_on_the_branch_channel_not_the_user_one(server):
-    """`via` is the delivery-policy switch, not a label. A hand-back filed as "conversation"
-    is a USER via: the composer offers it as the operator's own editable queued message, the
-    reap sweeps it as a stranded user message and RESUMES the parent — the wake this module's
-    own contract says never happens — and the run counts a machine delivery as the user having
-    spoken (the create_routine confirm gate and the `user-spoke` assist both read that count).
-    """
-    d = _parent(server)
-    slug = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    branches.hand_back(server, branch_dir=server.conversations_home / slug, slug=slug,
-                       summary="done")
-    record = json.loads(next((d / "inbox").glob("msg-branch-*.json")).read_text())
-    assert record["via"] == "branch"
-    assert record["via"] in channels.LIVE_MESSAGE_VIAS      # the parent's next reply drains it
-    assert record["via"] not in channels.USER_MESSAGE_VIAS  # …but nothing wakes the parent for it
-    assert not channels.user_authored(record["via"])
-    assert not inbox.has_pending_messages(d, vias=channels.USER_MESSAGE_VIAS)
+def test_a_hand_back_is_a_machines_delivery_not_the_users(server, parent):
+    """On a user channel the composer would offer it as the operator's own queued text, the reap
+    would resume the parent for it, and the run would count the person as having spoken."""
+    _hand_back(server, _fork(server, parent))
+    via = _delivered(parent)["via"]
+    assert via == "branch" and via in channels.LIVE_MESSAGE_VIAS
+    assert not channels.user_authored(via)
+    assert not inbox.has_pending_messages(parent, vias=channels.USER_MESSAGE_VIAS)
 
 
-def test_handback_refuses_from_a_root_conversation(server):
-    d = _parent(server)
+def test_a_conversation_with_no_parent_has_nothing_to_hand_back_to(server, parent):
     with pytest.raises(ValueError, match="not a branch"):
-        branches.hand_back(server, branch_dir=d, slug="c-p", summary="x")
+        _hand_back(server, parent)
 
 
-def test_handback_refuses_when_the_parent_is_gone(server):
-    d = _parent(server)
-    slug = branches.fork_conversation(server, parent_dir=d, parent_slug="c-p", at_turn=1)["slug"]
-    shutil.rmtree(d)
+def test_a_hand_back_to_a_deleted_parent_is_refused(server, parent):
+    branch = _fork(server, parent)
+    shutil.rmtree(parent)
     with pytest.raises(ValueError, match="no longer exists"):
-        branches.hand_back(server, branch_dir=server.conversations_home / slug, slug=slug,
-                           summary="x")
+        _hand_back(server, branch)
 
 
-# ---- the API -------------------------------------------------------------------------------
+# ---- the routes ----------------------------------------------------------------------------
 
 @pytest.fixture
-def client(server):
+def client(server, parent):
     with authed_client(server) as c:
         yield c
 
 
-def test_api_fork_handback_and_lineage(server, client):
-    d = _parent(server)
-    r = client.post("/api/conversations/c-p/branch", json={"turn": 1, "name": "Other path"})
-    assert r.status_code == 200
-    slug = r.json()["slug"]
-
-    lin = client.get(f"/api/conversations/{slug}/lineage").json()
-    assert lin["parent"]["slug"] == "c-p" and lin["parent"]["exists"] is True
-    assert lin["parent"]["turn"] == 1
-    # ...and the parent sees the branch, so a page can offer the way down as well as back
-    back = client.get("/api/conversations/c-p/lineage").json()
-    assert [b["slug"] for b in back["branches"]] == [slug]
-    assert back["branches"][0]["name"] == "Other path"
-    assert back["parent"] is None
-
-    assert client.post(f"/api/conversations/{slug}/handback",
-                       json={"summary": ""}).status_code == 400    # a summary IS the hand-back
-    ok = client.post(f"/api/conversations/{slug}/handback", json={"summary": "done"})
-    assert ok.status_code == 200 and ok.json()["parent"] == "c-p"
-    assert list((d / "inbox").glob("msg-branch-*.json"))
+def test_the_routes_fork_a_conversation_and_hand_its_result_back(client, parent):
+    """An empty summary is refused: the summary IS the hand-back."""
+    made = client.post("/api/conversations/c-p/branch", json={"turn": 1, "name": "Other path"})
+    assert made.status_code == 200, made.text
+    url = f"/api/conversations/{made.json()['slug']}/handback"
+    assert client.post(url, json={"summary": ""}).status_code == 400
+    handed = client.post(url, json={"summary": "done"})
+    assert handed.status_code == 200 and handed.json()["parent"] == "c-p"
+    assert "done" in _delivered(parent)["text"]
 
 
-def test_api_fork_refuses_mid_reply(server, client):
-    """The fork point must be a settled turn — mid-reply the transcript is still growing."""
-    d = _parent(server)
-    atomic_write_json(d / "runs" / "20260827-100000" / "status.json",
-                      {"state": "running", "turn": 2})
+def test_a_fork_mid_reply_is_refused(client, parent):
+    """The fork point is a settled turn, and mid-reply the transcript is still growing."""
+    atomic_write_json(parent / "runs" / PARENT_TS / "status.json", {"state": "running", "turn": 2})
     r = client.post("/api/conversations/c-p/branch", json={"turn": 1})
     assert r.status_code == 409 and "mid-reply" in r.json()["detail"]
 
 
-def test_api_lineage_reports_a_deleted_parent_instead_of_hiding_it(server, client):
-    d = _parent(server)
-    slug = client.post("/api/conversations/c-p/branch", json={"turn": 1}).json()["slug"]
-    shutil.rmtree(d)
-    lin = client.get(f"/api/conversations/{slug}/lineage").json()
-    assert lin["parent"]["slug"] == "c-p" and lin["parent"]["exists"] is False
-
-
-def test_api_lineage_survives_another_conversations_broken_config(server, client):
-    """Lineage reads every conversation's routine.yaml to find the branches, and `read_yaml`
-    RAISES on a file that does not parse (on purpose — it guards read-modify-writes). One
-    hand-broken conversation made every conversation's lineage a 500; the catalog, by
-    contrast, lists such a file as an unloadable conversation and carries on."""
-    _parent(server)
-    slug = client.post("/api/conversations/c-p/branch", json={"turn": 1}).json()["slug"]
-    broken = server.conversations_home / "c-broken"
-    broken.mkdir()
-    (broken / "routine.yaml").write_text("name: [unclosed\n", encoding="utf-8")
-    (server.conversations_home / "c-list").mkdir()
-    (server.conversations_home / "c-list" / "routine.yaml").write_text("- a\n- b\n",
-                                                                      encoding="utf-8")
-    back = client.get("/api/conversations/c-p/lineage")
-    assert back.status_code == 200, back.text
-    assert [b["slug"] for b in back.json()["branches"]] == [slug]
-
-
-def test_api_lineage_does_not_call_a_parent_with_a_broken_config_deleted(server, client):
-    """`exists` is about the conversation, not about whether its file parses: the list still
-    shows it, so the branch's way back must still lead there."""
-    d = _parent(server)
-    slug = client.post("/api/conversations/c-p/branch", json={"turn": 1}).json()["slug"]
-    (d / "routine.yaml").write_text("name: [unclosed\n", encoding="utf-8")
-    parent = client.get(f"/api/conversations/{slug}/lineage").json()["parent"]
-    assert (parent["slug"], parent["name"], parent["exists"]) == ("c-p", "c-p", True)
-
-
-def test_api_fork_copies_off_the_event_loop(server, client, monkeypatch):
-    """A fork copies every attachment of the parent: on the event loop that froze every other
-    request and live tail for as long as the copy took."""
-    import asyncio
-
-    _parent(server)
+def test_a_fork_copies_off_the_event_loop(client, monkeypatch):
+    """It copies every attachment of the parent, and on the event loop that would hold every
+    other request and live tail for as long as the copy takes."""
     real, on_loop = branches.fork_conversation, []
 
     def spy(*args, **kwargs):

@@ -1,4 +1,5 @@
-"""F655 end to end: a RETRIED call is visible where the call is visible."""
+"""A RETRIED call is visible where the call is visible: each attempt is recorded on the same id, reaches the
+daemon's task list, and is neither finished nor forgotten there (F655)."""
 
 from __future__ import annotations
 
@@ -108,10 +109,8 @@ def test_the_sidecar_the_daemon_tails_carries_the_attempts(tmp_path):
 
 
 def test_the_task_center_shows_a_retrying_call_as_in_flight_not_as_done():
-    """The fold the dock mirrors: `attempt` is a THIRD state, neither thinking nor terminated.
-    Reading it as unknown would have left the status at `running` (indistinguishable from a
-    healthy call); reading it as terminal would have set `done_at` and pruned a live call.
-    """
+    """`attempt` is a THIRD state, neither thinking nor terminated: read as unknown it looks like
+    a healthy call, read as terminal it prunes a live one."""
     bus = FakeBus()
     tc = TaskCenter(bus)
     base = {"id": "t1", "endpoint": "e", "model": "m", "purpose": "turn 4"}
@@ -129,10 +128,8 @@ def test_the_task_center_shows_a_retrying_call_as_in_flight_not_as_done():
 
 
 def test_a_retrying_task_still_ages_out_and_still_counts_as_live(monkeypatch):
-    """F572's leak was a predicate that named one in-flight status and missed another. A
-    retrying call must be covered by BOTH halves: the age backstop that terminates an
-    abandoned task, and the liveness check that keeps its process from pruning under it.
-    """
+    """A retrying call is in flight: the age backstop that terminates an abandoned task covers
+    it, and so does the liveness check that keeps its process from pruning under it."""
     import rsched.daemon.llm_tasks as m
 
     bus = FakeBus()

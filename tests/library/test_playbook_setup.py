@@ -1,12 +1,6 @@
-"""The setup a playbook PROPOSES for the conversation it seeds (D313): sanitized against the
-live library, credential-free by construction, and carrying nothing outside the allowlist. The
-operator authorized visible, editable prefill with one explicit confirmation (2026-11-25,
-option b) under three boundaries he stated himself — no silent grants, no credential material,
-and the normal grant validator still applying — and these are the two of the three a Python
-test can hold: what the proposal CONTAINS, and what it refuses to contain. That selecting a
-playbook changes nothing until the confirmation is the browser's half
-(tests/ui/conversations/test_playbook_setup_confirm.py), because the confirmation is a click.
-"""
+"""The setup a playbook PROPOSES for the conversation it seeds: checked against the live library,
+without any account or credential, and with nothing outside the allowlist. That selecting a playbook
+changes nothing until the person confirms is the browser suite's half."""
 
 from __future__ import annotations
 
@@ -32,8 +26,8 @@ def _prop(setup, **kw):
 
 
 def test_a_shell_bearing_setup_is_proposed_whole():
-    """The operator declined pre-filling only the harmless fields, so `shell` is proposed like
-    everything else — what protects it is the confirmation, not withholding the field."""
+    """`shell` is proposed like every other field: what protects it is the confirmation, not leaving
+    it out."""
     out = _prop({"permissions": ["shell"], "rules": ["fix-the-cause", "ask-policy"],
                  "workdir": "/srv/data", "fs_write_roots": ["/srv/data"],
                  "fs_read_roots": ["/etc"], "note": "shell is the\n  point here"})
@@ -48,8 +42,8 @@ def test_a_shell_bearing_setup_is_proposed_whole():
 
 
 def test_connections_come_back_as_provider_names_and_never_an_account():
-    """Boundary 2, as a property of the return value: a `{provider: account}` map loses the
-    accounts, so a confirmed proposal has no account to bind and cannot carry an identity."""
+    """A `{provider: account}` map loses the accounts, so a confirmed proposal can carry no
+    identity."""
     out = _prop({"connections": {"google": "mark@example.com", "notion": "ws-7781"}})
     assert out["connections"] == ["google", "notion"]
     # the account labels, not substrings of them: "work" would match the `workdir` KEY and the
@@ -77,8 +71,8 @@ def test_a_slug_the_library_does_not_hold_is_not_proposed():
 
 
 def test_an_unresolved_placeholder_is_never_offered_as_a_path():
-    """`{{workdir}}` is a parameter for the person to fill (the machine-shell-task convention);
-    offered literally it would be a grant nobody meant to a directory that does not exist."""
+    """`{{workdir}}` is a parameter for the person to fill; offered literally it would be a grant to
+    a directory nobody named."""
     out = _prop({"workdir": "{{workdir}}", "fs_write_roots": ["{{workdir}}", "/srv/real"]})
     assert out["workdir"] == "" and out["fs_write_roots"] == ["/srv/real"]
     assert out["unresolved"] == ["{{workdir}}"]
@@ -93,15 +87,14 @@ def test_a_playbook_with_no_setup_declares_nothing():
 
 
 def test_a_string_where_a_list_belongs_is_one_entry_not_one_per_character():
-    """A hand-edited `permissions: shell` is five letters to a naive iterator — how the
-    distiller once tagged a playbook `e v a l u a` (lint/documents.lint_playbook_text)."""
+    """A hand-edited `permissions: shell` is five letters to a naive iterator."""
     out = _prop({"permissions": "shell", "rules": "ask-policy"})
     assert out["permissions"] == ["shell"] and out["rules"] == ["ask-policy"]
 
 
 def test_from_config_keeps_the_providers_and_drops_the_accounts():
-    """F954's save half: a saved playbook records the settings its conversation actually needed,
-    so the next one is offered them — minus anything naming whose account the work ran as."""
+    """A saved playbook records the settings its conversation needed, minus whose account the work
+    ran as."""
     cfg = SimpleNamespace(permissions=["shell"], rules=["fix-the-cause", "ask-policy"],
                           workdir="/srv/data", fs_write_roots=["/srv/data"], fs_read_roots=[],
                           connections={"google": "mark@example.com"})
@@ -118,10 +111,8 @@ def test_from_config_on_a_bare_conversation_writes_no_setup_block():
 
 
 def test_from_config_takes_the_workdir_off_the_real_config_shape(tmp_path):
-    """The object production passes is a `RoutineConfig`, which declares no `workdir` field at
-    all — so a stand-in carrying one proves nothing, and a saved playbook used to lose the
-    working directory its own proposal half honours. The workdir is the first write root.
-    """
+    """A `RoutineConfig` declares no `workdir` field, so a stand-in carrying one would prove
+    nothing: the working directory is the first write root."""
     cfg = RoutineConfig(slug="x", dir=tmp_path, fs_write_roots=[str(tmp_path / "w")],
                         fs_read_roots=[str(tmp_path / "r")])
     assert not hasattr(cfg, "workdir"), "a `workdir` field would make this test vacuous"
@@ -130,17 +121,12 @@ def test_from_config_takes_the_workdir_off_the_real_config_shape(tmp_path):
 
 
 def test_a_captured_setup_survives_being_written_as_front_matter(tmp_path):
-    """The captured block is YAML front matter minutes later, and `yaml.safe_dump` represents
-    no `Path`. `fs_write_roots`/`fs_read_roots` are `HomePath` fields, so a real `RoutineConfig`
-    hands over PosixPath objects: every conversation declaring folder access raised
-    RepresenterError out of `compose_main` and returned 500 — AFTER the whole distillation had
-    been paid for (84 s of inference, thrown away, on an operator's own save). The test the
-    sibling above stops one step short of: capture, then actually write it.
-    """
+    """The captured block becomes YAML front matter, and `yaml.safe_dump` represents no `Path`,
+    which is what a real config's roots are."""
     cfg = RoutineConfig(slug="x", dir=tmp_path, fs_write_roots=[str(tmp_path / "w")],
                         fs_read_roots=[str(tmp_path / "r")])
     assert all(isinstance(p, Path) for p in cfg.fs_write_roots), \
-        "string roots here would make this test vacuous — the bug is the Path"
+        "string roots here would make this test vacuous"
     out = playbook_setup.from_config(cfg)
     assert out["fs_write_roots"] == [str(tmp_path / "w")]
     assert out["fs_read_roots"] == [str(tmp_path / "r")]

@@ -155,19 +155,31 @@ ENV HOME=/home/mark \
 # git identity + trust the bind-mounted repos (git refuses "dubious ownership" otherwise)
 RUN git config --system user.name "routine-scheduler" \
     && git config --system user.email "noreply@routine-scheduler.local" \
-    && git config --system --add safe.directory '*' \
-    && mkdir -p /opt/rsched-venv && chown -R "${UID}:${GID}" /opt/rsched-venv
+    && git config --system --add safe.directory '*'
+
+# The scheduler's environment belongs to a user of its own, never to `mark`: every run works as
+# `mark`, and what a run could write here the unjailed daemon would execute. The entrypoint installs
+# into it as this user at each start, from a cache only this user writes. Its group may write too, for
+# the `uitest` container (docker-compose.yml), which has a copy of its own; `mark` is not in it.
+RUN groupadd --system --gid 970 rsched-venv \
+    && useradd --system --uid 970 --gid 970 --groups "${GID}" --no-create-home \
+        --home-dir /var/cache/rsched-uv --shell /usr/sbin/nologin rsched-venv
 
 WORKDIR /home/mark/git-repos/routine-scheduler
 
 # Pre-bake the daemon's dependencies (incl. dev → pytest, for self-audit's test gate) from the
-# lockfile alone (as root; chowned to mark after). The package itself installs editable from the
-# bind-mounted source at run time, so `uv run` still re-syncs on a self-audit dependency change.
+# lockfile alone (as root; handed over after). The package itself installs editable from the
+# bind-mounted source at each start, when the entrypoint also picks up a changed lockfile.
 COPY pyproject.toml uv.lock ./
 # --locked, not --frozen: `--frozen` never checks the lock against pyproject.toml, so a dependency
 # added without a re-lock would build a green image that lacks the package.
-RUN uv sync --locked --no-install-project \
-    && chown -R mark:mark /opt/rsched-venv /home/mark
+# ~/.cache is made here because Docker would make it root's, as the parent of the browser cache's
+# mount point, and `uitest` starts without the entrypoint that repairs it.
+RUN UV_CACHE_DIR=/var/cache/rsched-uv uv sync --locked --no-install-project \
+    && chown -R rsched-venv:rsched-venv /opt/rsched-venv /var/cache/rsched-uv \
+    && chmod -R g+w /opt/rsched-venv \
+    && mkdir -p /home/mark/.cache \
+    && chown -R mark:mark /home/mark && chmod g+rx /home/mark
 
 # The image stamps WHICH IMAGE IT IS, so /api/status can say whether the container still matches the
 # checkout: it carries no app code, so it outlives the Dockerfile it was built from with nothing else
@@ -181,8 +193,9 @@ RUN printf 'sha256:%.12s\n' "$(sha256sum /opt/rsched-image/Dockerfile | cut -d' 
     && cat /opt/rsched-image/dockerfile.sha256
 
 # Entrypoint runs as ROOT to make bind mounts writable (Docker creates missing ones root-owned),
-# then drops to `mark` and starts the daemon (which generates config+token on a fresh deploy).
+# syncs the environment as `rsched-venv`, then drops to `mark` and starts the daemon (which
+# generates config+token on a fresh deploy).
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["uv", "run", "rsched", "daemon"]
+CMD ["rsched", "daemon"]

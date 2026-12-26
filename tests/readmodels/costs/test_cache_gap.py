@@ -1,4 +1,5 @@
-"""The between-runs prompt-cache gap read model (rsched.readmodels.costs.cache_gap)."""
+"""What the gap between two fires costs: the prompt cache the provider dropped meanwhile, re-written
+by the next fire's first turn. A bill of its own, read off each retained transcript's head."""
 
 import json
 import shutil
@@ -35,11 +36,8 @@ def _fire(server, slug, ts, usage, *, lead=0):
         "".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
 
 
-def test_cold_fire_premium_is_the_write_minus_read_rate(tmp_path):
-    """A turn-1 row with cache writes and NO cache reads is a cold start: the whole prefix was
-    re-written because the provider's cache expired between fires. Its premium is the write
-    tokens at the gap between the two recorded rates — 53992 x (6.25-0.5)/1e6 = 0.310454.
-    """
+def test_a_cold_fire_costs_what_writing_the_prefix_costs_above_reading_it(tmp_path):
+    """Cache writes and no reads on the first turn: 53992 tokens at 6.25 - 0.5 dollars a million."""
     server = stats_server(tmp_path)
     _prices(server)
     _fire(server, "alpha", "20261025-140002",
@@ -57,10 +55,9 @@ def test_cold_fire_premium_is_the_write_minus_read_rate(tmp_path):
     assert out["rows"] == 1
 
 
-def test_warm_and_uncached_fires_are_not_confused(tmp_path):
-    """Three distinct turn-1 states. A row WITH cache reads is warm and costs no premium; a row
-    with no cache traffic at all is counted apart (absence is not a hit) and never priced.
-    """
+def test_a_warm_fire_and_an_uncached_one_are_told_apart_and_neither_is_billed(tmp_path):
+    """A first turn with reads is warm; one with no cache traffic at all is counted apart, since
+    absence is not a hit."""
     server = stats_server(tmp_path)
     _prices(server)
     _fire(server, "warm", "20261020-100000",
@@ -79,10 +76,24 @@ def test_warm_and_uncached_fires_are_not_confused(tmp_path):
     assert out["totals"]["cold"] == 0
 
 
-def test_unpriced_model_is_counted_never_estimated(tmp_path):
-    """A cold fire whose model the recorded table does not price is counted as unpriced and adds
-    nothing to the premium — the prices.py rule: what is not published is not estimated.
-    """
+def test_what_a_run_writes_later_is_no_part_of_the_gap(tmp_path):
+    """The gap is read off the first metered turn alone: a cache that collapses inside the run is the
+    run's own bill, and this fire stays warm."""
+    server = stats_server(tmp_path)
+    _prices(server)
+    _fire(server, "alpha", "20261025-140002",
+          {"in": 2, "out": 30, "cached_in": 40000, "cache_write": 100, "model": "proxy/m"})
+    path = server.routines_home / "alpha" / "runs" / "20261025-140002" / "transcript.jsonl"
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "assistant_action", "turn": 3,
+                             "usage": {"in": 2, "cache_write": 900_000, "model": "proxy/m"}}))
+    row = cache_gap(server)["by_routine"]["alpha"]
+    assert (row["warm"], row["cold"], row["premium_usd"]) == (1, 0, 0.0)
+    assert row["warm_write_tokens"] == 100
+
+
+def test_a_cold_fire_nobody_priced_is_counted_and_never_estimated(tmp_path):
+    """It adds nothing to the premium, and `unpriced` says so beside it."""
     server = stats_server(tmp_path)
     _prices(server, key="other|x")
     _fire(server, "alpha", "20261025-140002",
@@ -93,8 +104,8 @@ def test_unpriced_model_is_counted_never_estimated(tmp_path):
 
 
 def test_the_premium_per_cold_fire_is_read_off_the_priced_ones(tmp_path):
-    """An unpriced cold fire adds nothing to the premium, so counting it in the divisor would
-    halve what a cold fire costs; `priced_cold` says how many the figure rests on."""
+    """Counting an unpriced fire in the divisor would halve what a cold fire costs; `priced_cold`
+    says how many the figure rests on."""
     server = stats_server(tmp_path)
     _prices(server)
     for ts, model in (("20261025-140002", "proxy/m"), ("20261026-140002", "proxy/unlisted")):
@@ -106,11 +117,8 @@ def test_the_premium_per_cold_fire_is_read_off_the_priced_ones(tmp_path):
         assert row["per_cold_fire"] == row["premium_usd"] == 0.310454
 
 
-def test_routines_are_ranked_by_premium(tmp_path):
-    """The operator's question is which routine costs the most, so rows come back ordered by
-    premium descending — and a run with no metered turn at all is still a FIRE, carried as
-    undetermined rather than dropped out of the denominator.
-    """
+def test_the_dearest_routine_leads_and_an_unreadable_fire_still_counts(tmp_path):
+    """A run with no metered turn is still a fire, carried as undetermined."""
     server = stats_server(tmp_path)
     _prices(server)
     _fire(server, "small", "20261025-010000",
@@ -130,8 +138,8 @@ def test_routines_are_ranked_by_premium(tmp_path):
     assert out["totals"]["undetermined"] == 1
 
 
-def test_first_metered_turn_is_found_past_leading_lines(tmp_path):
-    """A transcript may open with unmetered lines; the first row CARRYING usage is turn 1."""
+def test_the_first_metered_turn_is_found_past_the_lines_before_it(tmp_path):
+    """The first row carrying usage is the first turn, whatever the transcript opens with."""
     server = stats_server(tmp_path)
     _prices(server)
     _fire(server, "alpha", "20261025-140002",
@@ -141,11 +149,9 @@ def test_first_metered_turn_is_found_past_leading_lines(tmp_path):
     assert (row["cold"], row["cold_tokens"]) == (1, 20000)
 
 
-def test_a_turn_one_pushed_far_down_the_head_is_still_counted(tmp_path):
-    """Injections, errors and answers push the first metered turn down the transcript, most
-    of all for the routines with inbox traffic. A tight head window would drop those fires, so
-    the scan has to clear the real distribution with room to spare.
-    """
+def test_a_first_turn_far_down_the_head_is_still_found(tmp_path):
+    """Injections, errors and answers push it down, most of all for the routines with inbox traffic;
+    a tight window would drop exactly those."""
     server = stats_server(tmp_path)
     _prices(server)
     _fire(server, "chatty", "20261025-140002",
@@ -157,12 +163,9 @@ def test_a_turn_one_pushed_far_down_the_head_is_still_counted(tmp_path):
     assert row["premium_usd"] == 0.310454
 
 
-def test_an_undeterminable_fire_reads_as_undetermined_never_as_absent(tmp_path):
-    """The one defect class this view must not have: a fire whose turn-1 usage cannot be read
-    counts as UNDETERMINED and stays visible. Silently dropping it makes a partial measurement
-    read as a complete one — and `fires` must still account for it, or the cold SHARE is
-    computed against a denominator that quietly excluded its own failures.
-    """
+def test_a_fire_that_cannot_be_read_stays_in_the_denominator(tmp_path):
+    """Dropping it would make a partial measurement read as a complete one, and the cold share would
+    exclude its own failures."""
     server = stats_server(tmp_path)
     _prices(server)
     noise = server.routines_home / "noisy" / "runs" / "20261025-010000"
@@ -181,9 +184,7 @@ def test_an_undeterminable_fire_reads_as_undetermined_never_as_absent(tmp_path):
 
 
 def test_a_turn_one_without_a_model_is_classified_and_left_unpriced(tmp_path):
-    """A turn-1 row may carry `cache_write` and NO `model`. The cache state is plainly readable
-    from the token counts, so the fire is classified; the price is not, so it is unpriced.
-    """
+    """The cache's state is plain from the token counts; the price is not."""
     server = stats_server(tmp_path)
     _prices(server)
     d = server.routines_home / "old" / "runs" / "20260717-040002"
@@ -201,9 +202,8 @@ def test_a_turn_one_without_a_model_is_classified_and_left_unpriced(tmp_path):
 
 
 def test_a_transcript_is_read_once_however_many_runs_are_retained(tmp_path, monkeypatch):
-    """More retained runs than the shared memo has room for: a second read opens no transcript,
-    leaves the other views' entries alone, and forgets the runs retention removed.
-    """
+    """More runs than the shared memo has room for: a second read opens no transcript, leaves the
+    other views' entries alone, and forgets the runs retention removed."""
     monkeypatch.setattr(memo, "_MAX_ENTRIES", 4)
     server = stats_server(tmp_path)
     _prices(server)
@@ -226,10 +226,8 @@ def test_a_transcript_is_read_once_however_many_runs_are_retained(tmp_path, monk
     assert len(cache_gap_module._FIRST_USAGE[str(server.routines_home)]) == 7
 
 
-def test_stats_route_carries_the_cache_gap(api_client, make_routine):
-    """The Stats tab's one payload grows the cost view — the seam the operator asked for:
-    extend /api/stats, do not build a surface beside it.
-    """
+def test_the_stats_route_serves_the_gap(api_client, make_routine):
+    """One payload for the Stats page, rather than a surface beside it."""
     c, tmp = api_client
     make_routine(slug="alpha")
     control = tmp / "routines" / ".control"

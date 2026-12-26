@@ -263,8 +263,9 @@ model reads the caution and decides again, and sending the same action again con
 `pre-finalize` a finish is deferred. Everywhere else a hook only informs. A predicate that raises
 counts as not fired, because a hook may not cost a run its turn.
 
-A point may also carry an action to perform (`engine/actions/perform.py`). The seam is built and
-tested, and no mechanism uses it yet.
+A rule assist may also have the engine perform one action itself, such as running a script, at a turn
+boundary and without a model turn (`engine/actions/perform.py`,
+[rule assists](rule-assists.md#an-action-the-engine-performs)).
 
 Each hold and assist fires once per **guard scope**: a routine's whole run, or one reply of a
 conversation. `engine/loop/guardscope.py` rebuilds what has fired from the transcript, so a resume

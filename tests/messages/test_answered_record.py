@@ -1,137 +1,84 @@
-"""F525 — an answered decision must survive the run that consumes it."""
+"""An answered decision outlives the run that consumes it: the pair stays readable in the archive, an
+amendment reaches the next run, and one question keeps one row."""
 
 from __future__ import annotations
 
-import json
+import pytest
 
-from rsched.messages import questions
+from rsched.messages import answerfile, questions
 
-
-def _ask(routine_dir, qid, question="Pick one", options=None):
-    questions.file_question(routine_dir, qid, question, options or ["a", "b"], "20260921-113706")
-
-
-def _answer(routine_dir, qid, text):
-    (routine_dir / "inbox").mkdir(parents=True, exist_ok=True)
-    (routine_dir / "inbox" / f"answer-{qid}.json").write_text(
-        json.dumps({"qid": qid, "text": text, "source": "web", "ts": "2026-09-21T15:11:19+02:00"}),
-        encoding="utf-8")
+QID = "q-1"
+ASK = "Which one?"
 
 
-def test_consuming_an_answer_keeps_the_record_the_user_can_read(tmp_path):
-    """The exact loss the operator hit: answer a question, let a run boot, and the answer
-    is still there to be read — not only inside that run's consumed/ audit trail.
-    """
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _ask(rd, "q-1", "Four things only you can do")
-    _answer(rd, "q-1", "1. i think it works now. i opened the tailgate port")
-
-    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
-    assert [p["qid"] for p in pairs] == ["q-1"]          # the run still receives it
-
-    settled = questions.answered_questions(rd)
-    assert len(settled) == 1
-    rec = settled[0]
-    assert rec["qid"] == "q-1"
-    assert rec["answer"] == "1. i think it works now. i opened the tailgate port"
-    assert rec["question"] == "Four things only you can do"
-    assert rec["answer_source"] == "web"
-    assert rec["answered"] is True
-    assert rec["consumed"]                                # WHEN the run took it
+@pytest.fixture
+def d(tmp_path):
+    """A routine that asked one question."""
+    questions.file_question(tmp_path, QID, ASK, ["a", "b"], "20260921-113706")
+    return tmp_path
 
 
-def test_the_archived_answer_is_not_re_delivered_to_the_next_run(tmp_path):
-    """Keeping the record must not resurrect the work: a second boot delivers nothing."""
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _ask(rd, "q-1")
-    _answer(rd, "q-1", "yes")
-    questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
-
-    assert questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed") == []
-    assert questions.open_questions(rd) == []                 # and it is no longer OPEN
-    assert len(questions.answered_questions(rd)) == 1         # but it is still readable
+def _answer(routine_dir, text: str) -> None:
+    answerfile.write(routine_dir, QID, {"text": text, "source": "web"})
 
 
-def test_revising_a_consumed_answer_re_queues_it_for_the_next_run(tmp_path):
-    """His actual request: 'i want to revise it to add the other answers.' An amended
-    answer must reach a run again — a correction nobody reads is not a correction.
-    """
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _ask(rd, "q-1", "Four things only you can do")
-    _answer(rd, "q-1", "1. it works now")
-    questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
-
-    questions.revise_answer(rd, "q-1", "1. it works now\n2. copy the gmail creds\n3. it can ask")
-
-    pairs = questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
-    assert len(pairs) == 1
-    assert "3. it can ask" in pairs[0]["answer"]
-    assert pairs[0]["question"] == "Four things only you can do"   # context came back too
-    assert pairs[0].get("revised") is True                          # marked as an amendment
-
-    settled = questions.answered_questions(rd)
-    assert len(settled) == 1                       # ONE row, amended — never a duplicate
-    assert "3. it can ask" in settled[0]["answer"]
+def _next_run_reads(routine_dir) -> list[dict]:
+    """The answers a run's boot is handed."""
+    return questions.collect_deferred_answers(routine_dir, routine_dir / "consumed")
 
 
-def test_revising_an_answer_that_was_never_filed_is_refused(tmp_path):
-    """Fail loudly rather than inventing a record for a question nobody answered."""
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    try:
-        questions.revise_answer(rd, "q-nope", "text")
-    except LookupError:
-        return
-    raise AssertionError("revise_answer must refuse an unknown qid")
+def test_a_consumed_answer_stays_readable_and_is_delivered_once(d):
+    """The person who answered can still read what they said, and when a run took it. Keeping the
+    record does not hand it to the next run again."""
+    _answer(d, "it works now")
+    assert [(p["qid"], p["answer"]) for p in _next_run_reads(d)] == [(QID, "it works now")]
+    (row,) = questions.answered_questions(d)
+    assert (row["qid"], row["question"], row["answer"]) == (QID, ASK, "it works now")
+    assert row["answered"] is True and row["answer_source"] == "web" and row["consumed"]
+    assert _next_run_reads(d) == [] and questions.open_questions(d) == []
+    assert len(questions.answered_questions(d)) == 1
 
 
-def test_an_answer_still_waiting_is_revised_in_place(tmp_path):
-    """Revising BEFORE any run consumed it rewrites the queued answer — one answer, not two."""
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _ask(rd, "q-1")
-    _answer(rd, "q-1", "first")
-
-    questions.revise_answer(rd, "q-1", "second")
-
-    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
-    assert [p["answer"] for p in pairs] == ["second"]
-
-
-def test_a_second_answer_after_consumption_still_reaches_the_next_run(tmp_path):
-    """F763 — the operator answers a card AGAIN after a run already took the first answer."""
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _ask(rd, "q-1", "Which one?", ["Apply — add the 7-day heartbeat", "Leave it"])
-    _answer(rd, "q-1", "approved & applied the proposed config change")
-    assert len(questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")) == 1
-    assert not (rd / "questions" / "pending" / "q-1.json").exists()   # consumed, as designed
-
-    _answer(rd, "q-1", "Apply — add the 7-day heartbeat")             # he clicks the option
-    pairs = questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
-
-    assert [p["answer"] for p in pairs] == ["Apply — add the 7-day heartbeat"]
-    assert pairs[0]["question"] == "Which one?"          # the ask came back from the archive
-    assert not (rd / "inbox" / "answer-q-1.json").exists()            # and it is drained
-    settled = questions.answered_questions(rd)
-    assert len(settled) == 1                             # still ONE row, carrying the latest
-    assert settled[0]["answer"] == "Apply — add the 7-day heartbeat"
-    assert settled[0]["revised"] is True                 # amended, with the original's time
-    assert settled[0]["first_consumed"]
+@pytest.mark.parametrize("amend", [
+    lambda d, text: questions.revise_answer(d, QID, text), _answer], ids=["revised", "answered"])
+def test_a_second_word_on_a_consumed_answer_reaches_the_next_run(d, amend):
+    """A correction no run reads is not a correction. The ask comes back from the archive with it,
+    and the archive keeps ONE row: the latest words, with the time the first ones were taken."""
+    _answer(d, "a")
+    first = _next_run_reads(d)
+    assert "revised" not in first[0]
+    amend(d, "a, and copy the credentials")
+    (pair,) = _next_run_reads(d)
+    assert (pair["question"], pair["answer"]) == (ASK, "a, and copy the credentials")
+    assert not answerfile.path(d, QID).exists()
+    (row,) = questions.answered_questions(d)
+    assert row["answer"] == "a, and copy the credentials"
+    assert row["revised"] is True and row["first_consumed"]
 
 
-def test_an_answer_for_a_question_nobody_ever_asked_is_left_alone(tmp_path):
-    """The control for F763: reconstruction reads the ARCHIVE, so an answer with neither a
-    pending record nor an archived ask is still not invented into a pair — that file belongs
-    to a blocking ask whose record lives in the run's status.json, and consuming it here
-    would take an answer the asking run is parked waiting for.
-    """
-    rd = tmp_path / "self-audit"
-    (rd / "questions" / "pending").mkdir(parents=True)
-    _answer(rd, "q-blocking", "yes")
+def test_a_revision_through_its_own_control_is_marked_as_one(d):
+    _answer(d, "a")
+    _next_run_reads(d)
+    questions.revise_answer(d, QID, "b")
+    assert _next_run_reads(d)[0]["revised"] is True
 
-    assert questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed") == []
-    assert (rd / "inbox" / "answer-q-blocking.json").exists()         # untouched
+
+def test_an_answer_still_waiting_is_revised_in_place(d):
+    """The next run reads one answer, not two."""
+    _answer(d, "first")
+    questions.revise_answer(d, QID, "second")
+    assert [p["answer"] for p in _next_run_reads(d)] == ["second"]
+
+
+def test_an_answer_nobody_gave_cannot_be_revised(d):
+    """Inventing one would put words in a person's mouth."""
+    with pytest.raises(LookupError, match="no answer on record"):
+        questions.revise_answer(d, QID, "text")
+
+
+def test_an_answer_to_no_question_on_record_is_left_alone(tmp_path):
+    """It belongs to a run that is parked waiting for it, whose ask is held in its own status:
+    consumed here, that run would wait on."""
+    _answer(tmp_path, "yes")
+    assert _next_run_reads(tmp_path) == []
+    assert answerfile.path(tmp_path, QID).exists()

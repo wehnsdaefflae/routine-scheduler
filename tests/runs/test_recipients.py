@@ -1,4 +1,5 @@
-"""Where a message goes when its addressee reads nothing (rsched/runs/recipients.py)."""
+"""Where a message goes when the routine it is addressed to reads nothing: to the routine that carries
+the work now, then to those that fire, store or are tagged alike."""
 
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def _routine(server, slug: str, *, enabled: bool = True, tags: tuple[str, ...] =
 
 
 def _carry(server, slug: str, tid: str, origin: str) -> None:
-    """`slug` keeps a job `tid` that used to be the routine `origin`."""
+    """`slug` keeps the routine `origin` as its job `tid`."""
     job = jobs.new_job(tid, tid, "", by="operator")
     job["origin"] = origin
     doc = jobs.empty()
@@ -41,9 +42,10 @@ def _carry(server, slug: str, tid: str, origin: str) -> None:
 
 @pytest.fixture
 def merged(server):
-    """The FAU merge in miniature: `old` was switched off when `umbrella` took it over as its
-    task `old`; `peer` shares old's store, `cousin` shares two of its tags, `far` one, and
-    `retired-peer` would rank first by every measure but reads nothing itself."""
+    """`old` was switched off when `umbrella` took its work over as the job `old-work`. `peer`
+    shares old's store, `cousin` two of its tags, `far` one; `retired-peer` would rank high by
+    every measure but reads nothing itself.
+    """
     store = sharedstores.stores_home(server.routines_home) / "grp-fau"
     store.mkdir(parents=True)
     _routine(server, "old", enabled=False, tags=("fau", "grant"), roots=(store,))
@@ -57,22 +59,25 @@ def merged(server):
     return store
 
 
-def test_the_routine_carrying_the_work_comes_first_and_names_the_task(server, merged):
+def test_the_routine_carrying_the_work_comes_first_and_names_the_job(server, merged):
+    """Then the store before the tags, more shared tags before fewer, and nobody who reads
+    nothing.
+    """
     got = recipients.suggest(server, server.routines_home, "old")
     assert [s.slug for s in got] == ["umbrella", "peer", "cousin", "far"]
     first = got[0]
     assert first.job == "old-work"
     assert "carries 'old' as its job 'old-work'" in first.why
-    # store before tags, more shared tags before fewer; nobody who reads nothing is offered
     assert got[1].why == "shares the store grp-fau"
     assert got[2].why == "shares the tags fau, grant"
     assert got[3].why == "shares the tag grant"
 
 
 def test_the_sender_and_the_unrelated_are_never_offered(server, merged):
+    """A run cannot address a report to itself."""
     got = [s.slug for s in recipients.suggest(server, server.routines_home, "old",
                                               exclude=("umbrella",))]
-    assert "umbrella" not in got          # a run cannot address a report to itself
+    assert "umbrella" not in got
     assert "unrelated" not in got and "retired-peer" not in got and "old" not in got
 
 
@@ -86,8 +91,9 @@ def test_lane_mates_rank_above_store_and_tag_sharers(server, merged):
 
 
 def test_a_routine_whose_config_cannot_be_read_still_reads(server):
-    """The registry substitutes a DISABLED config for an unloadable routine.yaml — and a report
-    about that broken config is the one that must get through."""
+    """The registry stands in a switched-off config for a file it cannot load, and a report
+    about that broken file is the one that must get through.
+    """
     _routine(server, "broken")
     (server.routines_home / "broken" / "routine.yaml").write_text(": : not yaml : :\n",
                                                                   encoding="utf-8")
@@ -104,45 +110,40 @@ def test_the_suggestions_read_as_one_sentence():
     assert recipients.render([]).startswith("No routine that would read it")
 
 
-# ---- the note channel ------------------------------------------------------------------------
+# ---- a note in a shared store ----------------------------------------------------------------
 
-
-def _ctx(server, slug: str):
-    return run_context(server.routines_home / slug, "20261007-080000", server=server,
-                       grants=GrantPolicy())
+def _write_note(server, sender: str, path) -> dict:
+    ctx = run_context(server.routines_home / sender, "20261007-080000", server=server,
+                      grants=GrantPolicy())
+    return do_write_file({"kind": "write_file", "path": str(path),
+                          "content": json.dumps({"from": sender, "text": "hi"})}, ctx)
 
 
 def test_a_note_to_a_switched_off_sharer_is_refused_with_the_sharers_that_read(server, merged):
-    """A sharer that starts no run would never drain its notes — the write is refused, and the
-    suggestions are narrowed to the store's own sharers: a note can reach nobody else."""
+    """It starts no run, so it would never drain its notes. Only the store's own sharers are
+    suggested, because a note reaches nobody else.
+    """
     path = sharedstores.notes_dir(merged, "old") / "note-1.json"
     refusal = recipients.note_refusal(server, path)
     assert refusal is not None
     assert "'old' shares the store grp-fau but is disabled" in refusal
     assert "'umbrella'" in refusal and "'peer'" in refusal
-    assert "'cousin'" not in refusal          # shares tags, not the store — a report reaches it
-    assert "name the job 'old-work' in the note" in refusal     # a note has no title
+    assert "'cousin'" not in refusal
+    assert "name the job 'old-work' in the note" in refusal
     assert "addressed `report`" in refusal
-    obs = do_write_file({"kind": "write_file", "path": str(path),
-                         "content": json.dumps({"from": "peer", "text": "hi"})},
-                        _ctx(server, "peer"))
-    assert "but is disabled" in obs.get("error", "")
+    assert "but is disabled" in _write_note(server, "peer", path).get("error", "")
     assert not path.exists()
 
 
-def test_a_note_to_a_sharer_that_reads_still_lands(server, merged):
-    assert recipients.note_refusal(
-        server, sharedstores.notes_dir(merged, "umbrella") / "note-1.json") is None
-    # and the store's own rule still comes first for a non-sharer
-    refusal = recipients.note_refusal(
+def test_a_note_reaches_a_sharer_that_reads_and_nobody_outside_the_store(server, merged):
+    reads = sharedstores.notes_dir(merged, "umbrella") / "note-1.json"
+    assert recipients.note_refusal(server, reads) is None
+    outside = recipients.note_refusal(
         server, sharedstores.notes_dir(merged, "cousin") / "note-1.json")
-    assert refusal is not None and "does not share the store" in refusal
+    assert "does not share the store" in outside
 
 
-# ---- the job's origin -----------------------------------------------------------------------
-
-
-def test_an_origin_that_is_not_a_slug_is_a_store_problem(server, merged):
+def test_a_jobs_origin_that_is_no_slug_is_reported(server, merged):
     doc = jobs.load(server.routines_home / "umbrella")
     doc["jobs"][0]["origin"] = "Not A Slug"
     jobs.save(server.routines_home / "umbrella", doc)

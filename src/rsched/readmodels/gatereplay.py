@@ -21,6 +21,7 @@ from rsched.engine.observations.render import format_observation
 from rsched.messages import channels
 from rsched.reminders import store
 from rsched.runs import fileactivity
+from rsched.runs.transcript import is_performed
 
 #: An exit check's verdict on one archived run.
 PASSED = "passed"
@@ -97,7 +98,7 @@ def turns(events: list[dict]) -> list[Turn]:
             index = int(turn) if isinstance(turn, int) else index + 1
             # with its marks restored, so a replayed turn renders the string the live one did
             action, arrived, reply = writeform.restored(ev), reply, False
-        elif etype == "observation":
+        elif etype == "observation" and not is_performed(payload):
             flush(payload)
     flush({})
     return rows

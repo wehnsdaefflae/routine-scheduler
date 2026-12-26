@@ -11,8 +11,7 @@ from rsched.endpoints.base import Completion
 from rsched.runs import conversations as conv_mod
 from servers import seeded_server
 
-#: The front matter of the operator's own saved playbook, verbatim from
-#: `<library>/playbooks/threshold-driven-text-edit-loop/MAIN.md` as the defect wrote it.
+#: A saved playbook whose tag string was iterated, as it stood on disk.
 BROKEN_PLAYBOOK = """---
 slug: threshold-driven-text-edit-loop
 title: Raise one document's evaluator score past a threshold
@@ -35,12 +34,11 @@ updated: '2026-11-19'
 
 
 def test_a_tags_string_is_split_not_iterated() -> None:
-    """The defect itself, at the shared rule: a string is ONE tag (or the tags it names),
-    never one tag per character."""
+    """A string is ONE tag (or the tags it names), never one tag per character."""
     assert ids.tag_list("evaluation") == ["evaluation"]
     assert ids.tag_list("evaluation, text-editing  scoring") == [
         "evaluation", "text-editing", "scoring"]
-    # a real list keeps working exactly as before: lowercased, punctuation to the alphabet
+    # a real list: lowercased, punctuation to the alphabet
     assert ids.tag_list(["Garden", "WEEKLY!"]) == ["garden", "weekly"]
     assert ids.tag_list(["data-cleaning"]) == ["data-cleaning"]
     # empties and non-lists reduce to nothing rather than raising
@@ -51,7 +49,7 @@ def test_a_tags_string_is_split_not_iterated() -> None:
 
 
 def test_a_distilled_playbook_keeps_a_string_tag_whole() -> None:
-    """`playbook_distill._normalize` on the exact reply shape that produced the live row."""
+    """`playbook_distill._normalize` on a reply that gives its tags as one string."""
     from rsched.authoring.playbook_distill import _normalize
 
     out = _normalize({"slug": "threshold-driven-text-edit-loop", "title": "Raise a score",
@@ -65,7 +63,7 @@ def test_a_distilled_playbook_keeps_a_string_tag_whole() -> None:
 
 
 def test_autolabel_keeps_a_string_tag_whole(tmp_path, monkeypatch) -> None:
-    """The second site: a conversation's own model answering a string must not tag it `a i`."""
+    """A conversation's own model may answer a string too."""
     server = seeded_server(tmp_path)
     d = conv_mod.create_conversation(server, slug="c-tagstr", first_message="score a document")
 
@@ -85,9 +83,7 @@ def test_autolabel_keeps_a_string_tag_whole(tmp_path, monkeypatch) -> None:
 
 
 def test_the_playbook_lint_catches_the_per_character_artefact() -> None:
-    """Why the live row survived: the lint asked for at least ONE non-empty tag, and six
-    single letters satisfied that. `rsched lint --kind playbooks` reported pass on it.
-    """
+    """Six single letters are six non-empty tags, so the lint names the letter itself."""
     from rsched.lint.documents import lint_playbook_text
 
     problems = lint_playbook_text(BROKEN_PLAYBOOK, filename="threshold/MAIN.md")

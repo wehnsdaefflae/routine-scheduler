@@ -1,4 +1,4 @@
-"""A reminder link lands on the reminder, not on the top of the development view (F832)."""
+"""A reminder link lands on the reminder, not on the top of the development view."""
 import json
 import re
 

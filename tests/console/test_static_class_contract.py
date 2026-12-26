@@ -27,24 +27,24 @@ ALLOWLIST: dict[str, frozenset[str]] = {
     # A class that exists to be LOCATED, not painted: the browser suite selects on it.
     "a DOM hook the browser suite selects on": frozenset({
         "activity-panel",    # tests/ui/messages/test_activity_feed.py
-        "att-file",          # tests/ui/transcript/test_transcript_events.py
+        "att-file",          # tests/ui/transcript/test_message_rows.py
         "avail-fold",        # tests/ui/routine/test_setup_check.py
         "chg-table",         # tests/ui/shell/test_view_teardown.py, test_bus_budget.py
         "cooldown-in",       # tests/ui/routine/settings/test_triggers.py
-        "delib",             # tests/ui/run/test_flows.py
-        "fit-table",         # tests/ui/changes/test_changes.py
+        "delib",             # tests/ui/run/test_composer.py
+        "fit-table",         # tests/ui/changes/test_measured_changes.py
         "gate-cell",         # tests/ui/routine/test_gate_history.py
         "handback-card",     # tests/ui/conversations/test_handback_card.py — the card wears `ev subrun`
         "held-accept",       # tests/ui/routine/settings/test_held_accept.py
-        "hist",              # tests/ui/run/test_flows.py (`.file-row.hist`)
-        "inbox",             # tests/ui/routine/test_routine_page.py (`.msg-item.inbox`)
+        "hist",              # tests/ui/run/test_rail.py (`.file-row.hist`)
+        "inbox",             # tests/ui/routine/test_messages.py (`.msg-item.inbox`)
         "ladder-set",        # tests/ui/routine/settings/test_ladder_settings.py
         "oneshot-at",        # tests/ui/routine/settings/test_schedule_once.py
         "oneshot-reason",    # tests/ui/routine/settings/test_schedule_once.py
         "oneshot-row",       # tests/ui/routine/settings/test_schedule_once.py
         "operator-flag",     # tests/ui/conversations/test_refusal_flag.py
-        "read",              # tests/ui/routine/test_routine_page.py (`.msg-item.read`)
-        "runs-box",          # tests/ui/routine/test_routine_page.py
+        "read",              # tests/ui/routine/test_messages.py (`.msg-item.read`)
+        "runs-box",          # tests/ui/routine/test_page_layout.py
         "tab-pane",          # components/ui/page-tabs.js — `[data-tab-pane]` shows or hides it
         "triggers-body",     # tests/ui/routine/settings/test_triggers.py
     }),

@@ -3,17 +3,16 @@ commit there, made outside the jail, runs none of it (docs/sandboxing.md)."""
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-
 import pytest
 
 from helpers import health_events, run_context, server_config
+from jail_builders import close_tmp, needs_landlock
 from rsched.core.paths import config_file
 from rsched.engine.actions.executor import dispatch
 from rsched.git import libgit
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.sandbox import sandbox
+
+pytestmark = needs_landlock
 
 SEALED = "budgets: {}\n"
 
@@ -39,17 +38,7 @@ PLANTS = {
 def jailed(make_routine, tmp_path, monkeypatch):
     """A routine with git history and the `shell` capability; the system tmp dirs, where the test
     itself lives, are read-only in its jail."""
-    if not sandbox.available():
-        pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
-    toolchain = sandbox.toolchain
-    scratch = Path(tempfile.gettempdir()).resolve()
-
-    def tmp_read_only():
-        ro, rw = toolchain()
-        moved = [r for r in rw if scratch.is_relative_to(Path(r).resolve())]
-        return [*ro, *moved], [r for r in rw if r not in moved]
-
-    monkeypatch.setattr(sandbox, "toolchain", tmp_read_only)
+    close_tmp(monkeypatch)
     server = server_config(libraries_home=tmp_path / "libraries", sandbox="strict")
     (server.libraries_home / "utils").mkdir(parents=True)
     ctx = run_context(make_routine(slug="planter"), "20260903-120000", server=server,
@@ -61,6 +50,7 @@ def jailed(make_routine, tmp_path, monkeypatch):
     return ctx
 
 
+@pytest.mark.slow     # waits for two jailed shells and the engine's git
 @pytest.mark.parametrize("plant", PLANTS)
 def test_what_a_jailed_command_plants_never_runs_outside_the_jail(jailed, tmp_path, plant):
     own = jailed.routine.dir

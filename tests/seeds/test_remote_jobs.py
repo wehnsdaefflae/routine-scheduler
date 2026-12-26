@@ -153,6 +153,7 @@ def test_the_webhook_is_told_the_job_and_its_exit_code(box, monkeypatch):
 
 # ----------------------------------------------------------------------- an exclusive machine ---
 
+@pytest.mark.slow     # waits for real queued jobs
 def test_a_job_waiting_its_turn_is_queued_not_running(box):
     """Its wrapper is alive and has written the process group, so only the ticket can say that
     the payload has not started."""
@@ -169,6 +170,7 @@ def test_a_job_waiting_its_turn_is_queued_not_running(box):
     assert box.until(box.gpu, second, "done") == {"state": "done", "exit": 0}
 
 
+@pytest.mark.slow     # waits for real queued jobs
 def test_a_job_cancelled_while_it_waited_never_ran(box):
     first = box.submit(box.gpu, "sleep 60")
     box.until(box.gpu, first, "running")
@@ -185,6 +187,7 @@ def test_a_job_cancelled_while_it_waited_never_ran(box):
                                                      "started": False, "ran": False}
 
 
+@pytest.mark.slow     # waits for real queued jobs
 @pytest.mark.parametrize("by_ticket", [False, True])
 def test_cancelling_a_queued_machines_job_ends_the_payload_itself(box, by_ticket):
     """Not only the wrapper that waited for it: a payload in a process group of its own would stay
@@ -204,6 +207,7 @@ def test_cancelling_a_queued_machines_job_ends_the_payload_itself(box, by_ticket
     assert box.remote.cmd_queue(box.gpu, "")["tickets"] == []
 
 
+@pytest.mark.slow     # waits for a job's deadline
 def test_a_job_past_its_deadline_is_killed_and_frees_the_machine(box, monkeypatch):
     build = box.remote.build_wrapper     # `submit` grants a minute at least
     monkeypatch.setattr(box.remote, "build_wrapper", lambda job, root, _s: build(job, root, 1))

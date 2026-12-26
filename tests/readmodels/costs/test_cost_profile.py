@@ -1,4 +1,5 @@
-"""What does ONE run of this routine cost, and over how many of its runs is that read?"""
+"""What one run of a routine costs, in the context volume it processed and at list price, and over how
+many of its runs that is read. The figures are the trend flag's own, so the two cannot disagree."""
 
 from __future__ import annotations
 
@@ -9,7 +10,9 @@ from rsched.measures.regression import REGRESSION_WINDOW
 from rsched.readmodels.costs.per_run import TYPICAL_WINDOW, cost_profile
 
 CHEAP = 1_000_000
-DEAR = 20_000_000          # 20× CHEAP: clears BALLOON_RATIO and VOLUME_FLOOR together
+
+DEAR = 20_000_000          # 20 x CHEAP: clears BALLOON_RATIO and VOLUME_FLOOR together
+
 SLUG = "trender"
 
 
@@ -21,9 +24,8 @@ def _leg(run_id: str, *, day: int, volume=CHEAP, depth: int = 0, turns: int = 10
 
 
 def _home(tmp_path: Path, legs: list[dict], *, slug: str = SLUG) -> Path:
-    """A fake routines home: the durable stream plus a live routine dir, which is what
-    `incarnations.live_runs` needs to claim the slug's runs as this routine's.
-    """
+    """The durable stream and a live routine dir, which is what claims the slug's runs as this
+    routine's."""
     home = tmp_path / "routines"
     (home / slug).mkdir(parents=True)
     (home / slug / "routine.yaml").write_text("name: Trender\n", encoding="utf-8")
@@ -39,10 +41,8 @@ def _series(volumes: list[int], *, start_day: int = 1, **kw) -> list[dict]:
             for i, v in enumerate(volumes)]
 
 
-# --- the per-run reading ------------------------------------------------------------------
-
-def test_typical_names_what_a_run_of_this_routine_costs(tmp_path):
-    """The headline figure: the median over its recent runs, not over a flagged window."""
+def test_what_a_run_costs_is_the_median_of_its_recent_ones(tmp_path):
+    """With the dearest beside it."""
     home = _home(tmp_path, _series([1, 2, 3, 4, 5]))
     profile = cost_profile(home, SLUG)
     assert profile["runs"] == 5
@@ -50,7 +50,17 @@ def test_typical_names_what_a_run_of_this_routine_costs(tmp_path):
     assert profile["typical"]["volume_max"] == 5
 
 
+def test_what_a_run_costs_is_its_volume_and_never_its_tokens(tmp_path):
+    """`tokens` leaves the prompt cache out, so a run re-reading a huge context would look cheap: here
+    the two orders disagree and the volume is the one served."""
+    legs = [{**leg, "tokens": tokens} for leg, tokens in
+            zip(_series([10, 20, 30]), (900, 500, 100), strict=True)]
+    typical = cost_profile(_home(tmp_path, legs), SLUG)["typical"]
+    assert (typical["volume_median"], typical["volume_max"]) == (20, 30)
+
+
 def test_another_routines_runs_are_not_this_routines_cost(tmp_path):
+    """However dear they were."""
     legs = [*_series([1, 2, 3]),
             _leg("other:20260910-020000", day=10, volume=DEAR, routine="other")]
     profile = cost_profile(_home(tmp_path, legs), SLUG)
@@ -59,15 +69,16 @@ def test_another_routines_runs_are_not_this_routines_cost(tmp_path):
 
 
 def test_an_unmeasured_run_is_no_reading_never_a_zero(tmp_path):
-    """A null volume must not drag the median to the floor — it is absent, not free."""
+    """It is absent, not free: a zero would drag the median to the floor. `measured` says how many
+    the figure rests on."""
     profile = cost_profile(_home(tmp_path, _series([10, None, 20])), SLUG)
     assert profile["typical"]["runs"] == 3
     assert profile["typical"]["measured"] == 2
     assert profile["typical"]["volume_median"] == 15
 
 
-def test_a_malformed_volume_is_skipped_as_a_reading(tmp_path):
-    """One bad row never 500s a dashboard and never counts as 0 (monthly_spend's own rule)."""
+def test_a_malformed_volume_is_no_reading(tmp_path):
+    """And the verdict beside it survives the bad row."""
     legs = _series([10, 20])
     legs.append(_leg(f"{SLUG}:20260920-020000", day=20, volume={"not": "a number"}))
     profile = cost_profile(_home(tmp_path, legs), SLUG)
@@ -76,7 +87,18 @@ def test_a_malformed_volume_is_skipped_as_a_reading(tmp_path):
     assert profile["trend"]["evaluated"] is False      # the verdict survived the bad row
 
 
-def test_notional_cost_is_carried_and_counted_separately(tmp_path):
+def test_a_malformed_turn_count_is_no_reading_either(tmp_path):
+    """The rule the volume follows, for the other number a row carries."""
+    legs = _series([10, 20])
+    legs[0]["turns"] = "many"
+    profile = cost_profile(_home(tmp_path, legs), SLUG)
+    assert profile["recent"]["runs_detail"][0]["turns"] == 0
+    assert profile["typical"]["measured"] == 2
+
+
+def test_the_list_price_is_read_off_the_priced_runs_alone(tmp_path):
+    """A run nobody priced is not a free one: the median is the two priced runs' own, and
+    `notional_priced` says so."""
     legs = _series([1, 2, 3])
     legs[0]["notional_cost"] = 0.5
     legs[2]["notional_cost"] = 1.5
@@ -85,12 +107,8 @@ def test_notional_cost_is_carried_and_counted_separately(tmp_path):
     assert profile["typical"]["notional_median"] == 1.0
 
 
-# --- one heuristic, not two ----------------------------------------------------------------
-
-def test_median_agrees_with_the_flags_median(tmp_path):
-    """The whole point of extending rather than adding: the windows this module reports are
-    the pair `recent_trend` judged, so the page and the profile can never disagree.
-    """
+def test_the_windows_reported_are_the_ones_the_trend_judged(tmp_path):
+    """The page and the flag cannot disagree about one series."""
     home = _home(tmp_path, _series([CHEAP] * 5 + [DEAR] * 5))
     profile = cost_profile(home, SLUG)
     trend = profile["trend"]
@@ -100,10 +118,8 @@ def test_median_agrees_with_the_flags_median(tmp_path):
     assert profile["recent"]["runs"] == REGRESSION_WINDOW
 
 
-def test_the_trend_verdict_is_passed_through_not_re_derived(tmp_path):
-    """Too few runs to judge: the profile still reports cost, and reports `evaluated` false
-    rather than inventing a verdict of its own.
-    """
+def test_too_few_runs_have_a_cost_and_no_verdict(tmp_path):
+    """The verdict is the trend's own, passed through."""
     profile = cost_profile(_home(tmp_path, _series([CHEAP] * 2)), SLUG)
     assert profile["trend"]["evaluated"] is False
     assert profile["trend"]["flagged"] is False
@@ -111,12 +127,9 @@ def test_the_trend_verdict_is_passed_through_not_re_derived(tmp_path):
     assert profile["baseline"]["runs"] == 0
 
 
-# --- the reading is BOUNDED to recent runs -------------------------------------------------
-
 def test_typical_reads_only_the_most_recent_runs(tmp_path):
-    """An unbounded median answers for every release the routine ever had, and never leaves
-    behind what an old defect wrote. `typical` reads the last `TYPICAL_WINDOW` runs and says
-    how many that was."""
+    """An unbounded median would answer for every release the routine ever had; how many it read is
+    served beside it."""
     home = _home(tmp_path, _series([99] * 5 + [1] * TYPICAL_WINDOW))
     profile = cost_profile(home, SLUG)
     assert profile["runs"] == TYPICAL_WINDOW + 5
@@ -127,25 +140,6 @@ def test_typical_reads_only_the_most_recent_runs(tmp_path):
 
 
 def test_a_routine_with_fewer_runs_than_the_window_reads_all_of_them(tmp_path):
+    """And says how few they are."""
     profile = cost_profile(_home(tmp_path, _series([1, 2, 3])), SLUG)
     assert profile["runs"] == profile["typical"]["runs"] == 3
-
-
-def test_the_profile_no_longer_carries_the_accounting_verdict(tmp_path):
-    """The keys the R3112 machinery served are gone with it: a consumer that still read them
-    would render a verdict about a window that can no longer hold an understated run."""
-    profile = cost_profile(_home(tmp_path, _series([1, 2, 3])), SLUG)
-    assert "integrity" not in profile
-    assert "mixed_accounting" not in profile
-    assert "understated" not in profile["recent"]["runs_detail"][0]
-
-
-def test_a_malformed_turn_count_is_no_reading_either(tmp_path):
-    """The rule the volume follows, for the other number a row carries: one bad row must not
-    take the whole profile down.
-    """
-    legs = _series([10, 20])
-    legs[0]["turns"] = "many"
-    profile = cost_profile(_home(tmp_path, legs), SLUG)
-    assert profile["recent"]["runs_detail"][0]["turns"] == 0
-    assert profile["typical"]["measured"] == 2

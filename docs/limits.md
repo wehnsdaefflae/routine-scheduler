@@ -182,7 +182,7 @@ The entries below are closed. They stay because their CHANGELOG clause names no 
 ## Closed: thirteen recommended fields were judged only on the accept route
 
 - **Not covered:** thirteen fields of a settings proposal were validated when it was accepted, not when it was filed.
-- **Evidence:** `tests/settings/test_recommend_coverage.py` holds that no field the accept judges goes unjudged at filing.
+- **Evidence:** `tests/settings/test_filing_validation.py` holds that no field the accept judges goes unjudged at filing.
 - **Declared:** 0.455.0 (2026-10-25)
 - **Clause:** "are still judged only on the accept route"
 - **Would matter when:** a field is added to the accept without its check at filing. That test fails.

@@ -1,130 +1,88 @@
-"""Blocks only the operator can clear (F796): the classification, the served count, the badge."""
+"""Which blocked work only the operator can clear: marked row by row, counted by the thing to fix, and
+retired once its condition is known to be over."""
 
-import json
 import re
-from datetime import UTC, datetime, timedelta
 
+import pytest
+
+from health_rows import write_health
+from held_clock import ago, hold_clock
 from helpers import tmp_server
-from rsched.core import memo
+from rsched.health import stream
 from rsched.health.reads import blocked_fleet
-from rsched.health.vocab import BLOCKED_EVENTS
+from rsched.health.vocab import BLOCKED_EVENTS, STANDING_EVENTS
 from rsched.readmodels.health.operator_blocks import OPERATOR_CLEARABLE, RESOLVED, annotate
 from rsched.scheduling import pause
 from servers import authed_client, make_test_server
 
 
-def _ago(hours):
-    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    hold_clock(monkeypatch, stream)
 
 
-def _write(server, rows):
-    control = server.routines_home / ".control"
-    control.mkdir(parents=True, exist_ok=True)
-    (control / "health-events.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    memo.reset()
+def _row(event: str, routine: str = "", *, hours: float = 1, detail: str = "x") -> dict:
+    return {"event": event, "routine": routine, "run_id": "", "ts": ago(hours), "detail": detail}
 
 
 def test_every_operator_clearable_name_is_a_blocked_event():
-    """The fold keeps only `BLOCKED_EVENTS`, so a name that drifts out of that set can never
-    appear in a row — this module would then count zero of them forever, silently.
-    """
+    """A name that drifted out of the blocked set could never appear in a row and would count zero
+    for ever. Each says what only the operator can do."""
     assert set(OPERATOR_CLEARABLE) <= set(BLOCKED_EVENTS)
     for name, sentence in OPERATOR_CLEARABLE.items():
-        assert name in BLOCKED_EVENTS, name
-        assert sentence.strip(), f"{name} needs a sentence naming what only he can do"
+        assert sentence.strip(), name
 
 
-def test_the_loud_run_measurements_are_not_operator_blocks():
-    """A badge that is never dark is the same as no badge. `wrong_turn_detected` fired 202
-    times in three weeks on this instance, and nothing about it waits for a person: the engine
-    re-drives the turn. Same for the other two measurements of runs that DID happen.
-    """
-    for name in ("wrong_turn_detected", "process_overhead_high", "finish_gate_failed"):
-        assert name not in OPERATOR_CLEARABLE, name
+@pytest.mark.parametrize("event", [
+    "wrong_turn_detected", "process_overhead_high", "finish_gate_failed",    # the run went on
+    "fire_refused", "scheduler_tick_error", "model_chain_exhausted", "commit_failed",
+    "obligation_overdue", "item_dropped_live", "migration_expired"])          # clears itself
+def test_what_goes_on_or_clears_by_itself_waits_for_nobody(event):
+    """A badge that is never dark is no badge: a turn the engine re-drives, and what the next fire, a
+    later commit or the routine's own run clears, are not the operator's."""
+    assert event not in OPERATOR_CLEARABLE
 
 
-def test_what_clears_itself_is_not_his_to_clear():
-    """Each of these names its own clearing in its own vocabulary line: the next fire, the
-    next tick, the cooldown lapsing, a later commit, a routine's own run.
-    """
-    for name in ("fire_refused", "scheduler_tick_error",
-                 "model_chain_exhausted", "commit_failed", "obligation_overdue",
-                 "item_dropped_live", "migration_expired"):
-        assert name not in OPERATOR_CLEARABLE, name
+@pytest.mark.parametrize(("event", "words"), [
+    ("backup_stale", "unbacked"), ("answer_undelivered", "Decisions page"),
+    ("oneshot_skipped", "nothing makes it up"), ("fire_paused", "dropped, not deferred")])
+def test_what_no_run_can_do_is_the_operators_with_the_words_for_it(event, words):
+    """The backup is a unit of the host, an answer nobody will read needs a hand, and a missed fire is
+    skipped: nothing makes it up, so its row says lost and never due."""
+    assert words in OPERATOR_CLEARABLE[event]
 
 
-def test_a_stale_backup_is_a_block_only_he_can_clear():
-    """`rsched-backup.service` is a host unit. No run can start it, and the instance keeps
-    running unbacked meanwhile — nineteen unnoticed nights before the Stats panel existed.
-    """
-    assert "backup_stale" in OPERATOR_CLEARABLE
-    assert "unbacked" in OPERATOR_CLEARABLE["backup_stale"]
-
-
-def test_the_count_is_distinct_rows_not_occurrences(tmp_path):
-    """A pause that ate eight of ONE routine's fires is one thing to go and fix. The badge
-    carries rows, so eight occurrences of one (event, subject) count once and two subjects
-    count twice — while `incident_total` keeps counting occurrences for the panel. Both
-    subjects here are `fire_paused`, an INCIDENT: each dropped fire is a fire that did not
-    happen, so counting them is counting facts (R3418 · `health.vocab.kind`).
-    """
+def test_the_count_is_things_to_fix_and_not_occurrences(tmp_path):
+    """A pause that ate eight fires of one routine is one thing to go and lift. The incidents beside it
+    keep counting every fire that did not happen."""
     server = tmp_server(tmp_path, create=False)
-    rows = [{"event": "fire_paused", "routine": "scheduler-builder", "run_id": "",
-             "ts": _ago(h), "detail": "due fire skipped because scheduling is paused"}
-            for h in range(1, 9)]
-    rows.append({"event": "fire_paused", "routine": "self-audit", "run_id": "",
-                 "ts": _ago(2), "detail": "due fire skipped because scheduling is paused"})
-    _write(server, rows)
-
+    write_health(server.routines_home,
+                 [_row("fire_paused", "scheduler-builder", hours=h) for h in range(1, 9)]
+                 + [_row("fire_paused", "self-audit", hours=2)])
     payload = annotate(blocked_fleet(server))
-
-    assert payload["incident_total"] == 9, "the panel still counts incident occurrences"
-    assert payload["operator_total"] == 2, "the badge counts rows — one per thing to fix"
+    assert (payload["incident_total"], payload["operator_total"]) == (9, 2)
 
 
-def test_a_row_carries_what_only_he_can_do_about_it(tmp_path):
-    """The sentence is SERVED, like `vocabulary`: the console renders a judgement it was not
-    compiled with, so the classification lives in one place.
-    """
+def test_a_row_is_marked_and_says_what_only_the_operator_can_do(tmp_path):
+    """The sentence is served, so the console shows a judgement it was not compiled with. Nothing is
+    filtered: a block that a run will clear stands beside it unmarked."""
     server = tmp_server(tmp_path, create=False)
-    _write(server, [{"event": "backup_stale", "routine": "", "run_id": "", "ts": _ago(3),
-                     "detail": "the last COMPLETE state snapshot finished 2026-11-02"}])
-
+    write_health(server.routines_home, [_row("backup_stale"),
+                                        _row("commit_failed", "freelance-hunter")])
     payload = annotate(blocked_fleet(server))
-
-    assert len(payload["rows"]) == 1
-    row = payload["rows"][0]
-    assert row["operator"] is True
-    assert "journalctl" in row["waiting_on_you"]
-    assert payload["operator_vocabulary"]["backup_stale"] == row["waiting_on_you"]
-
-
-def test_a_block_a_run_will_clear_is_marked_not_his(tmp_path):
-    """Both kinds reach the same fold, so the marking must distinguish them row by row rather
-    than filtering: the Stats panel still shows everything.
-    """
-    server = tmp_server(tmp_path, create=False)
-    _write(server, [
-        {"event": "backup_stale", "routine": "", "run_id": "", "ts": _ago(1), "detail": "x"},
-        {"event": "commit_failed", "routine": "freelance-hunter", "run_id": "r:1",
-         "ts": _ago(1), "detail": "a commit did not land"}])
-
-    payload = annotate(blocked_fleet(server))
-
-    marks = {row["event"]: row["operator"] for row in payload["rows"]}
-    assert marks == {"backup_stale": True, "commit_failed": False}
+    rows = {row["event"]: row for row in payload["rows"]}
+    assert (rows["backup_stale"]["operator"], rows["commit_failed"]["operator"]) == (True, False)
     assert payload["operator_total"] == 1
-    assert "waiting_on_you" not in next(r for r in payload["rows"]
-                                        if r["event"] == "commit_failed")
+    assert "journalctl" in rows["backup_stale"]["waiting_on_you"]
+    assert payload["operator_vocabulary"]["backup_stale"] == rows["backup_stale"]["waiting_on_you"]
+    assert "waiting_on_you" not in rows["commit_failed"]
 
 
 def test_zero_is_the_good_reading_and_is_served(tmp_path):
-    """A healthy instance must serve the count as 0 rather than omit it: a badge reading an
-    absent key cannot tell "nothing is blocked" from "this daemon does not answer that".
-    """
+    """A badge reading an absent key could not tell a healthy instance from a daemon that does not
+    answer the question."""
     server = tmp_server(tmp_path, create=False)
-    _write(server, [])
+    write_health(server.routines_home, [])
 
     payload = annotate(blocked_fleet(server))
 
@@ -132,41 +90,24 @@ def test_zero_is_the_good_reading_and_is_served(tmp_path):
     assert payload["rows"] == []
 
 
-def test_the_route_serves_the_operators_share(tmp_path):
-    """The endpoint, not just the fold: the badge reads `/api/health/blocked`, so the count has
-    to be on the wire.
-    """
+@pytest.mark.parametrize("paused", [True, False])
+def test_the_route_counts_a_pause_only_while_it_lasts(tmp_path, paused):
+    """Once lifted, the row leaves the badge and stays on the panel as history, with what is true
+    now."""
     server = make_test_server(tmp_path)
-    _write(server, [{"event": "lane_fire_paused", "routine": "grp-7a1c", "run_id": "",
-                     "ts": _ago(5), "detail": "nightly: due lane fire skipped"}])
-    pause.set_paused(server, True)          # the pause still holds: it is his to lift
-
+    write_health(server.routines_home, [_row("lane_fire_paused", "grp-7a1c", hours=5)])
+    pause.set_paused(server, paused)
     with authed_client(server) as client:
-        r = client.get("/api/health/blocked")
-
-    assert r.status_code == 200
-    body = r.json()
-    assert body["operator_total"] == 1
-    assert body["rows"][0]["operator"] is True
-    assert "resume scheduling" in body["rows"][0]["waiting_on_you"]
-
-
-def test_a_block_whose_condition_is_over_leaves_the_badge_and_stays_as_history(tmp_path):
-    """2026-11-09: the badge read 10 — nine fires skipped under a pause lifted five days earlier
-    and a backup that had come back. A row whose condition is KNOWN to be over is `resolved`."""
-    server = make_test_server(tmp_path)
-    _write(server, [{"event": "fire_paused", "routine": "scheduler-builder", "run_id": "",
-                     "ts": _ago(5), "detail": "due fire skipped because scheduling is paused"}])
-    with authed_client(server) as client:          # no pause file: scheduling runs
         body = client.get("/api/health/blocked").json()
     [row] = body["rows"]
-    assert body["operator_total"] == 0
-    assert row["operator"] is False and row["resolved"] is True
-    assert "no longer paused" in row["resolved_note"]
+    assert (body["operator_total"], row["operator"]) == (int(paused), paused)
+    assert bool(row.get("resolved")) is not paused
+    words = row["waiting_on_you"] if paused else row["resolved_note"]
+    assert ("resume scheduling" if paused else "no longer paused") in words
 
 
 def test_a_condition_that_cannot_be_told_keeps_counting():
-    """Only a known `False` retires a row: an unknown backup verdict is not a fresh backup."""
+    """Only a known no retires a row: an unknown backup verdict is no fresh backup."""
     payload = {"rows": [{"event": "backup_stale", "subject": "", "count": 1}]}
     unknown = annotate(payload, still_holds=lambda _e, _s: None)
     assert unknown["operator_total"] == 1 and not unknown["rows"][0].get("resolved")
@@ -174,12 +115,12 @@ def test_a_condition_that_cannot_be_told_keeps_counting():
     assert over["operator_total"] == 0 and over["rows"][0]["resolved"] is True
 
 
-def test_an_undelivered_answer_is_his_to_clear():
-    assert "answer_undelivered" in OPERATOR_CLEARABLE
-    assert "Decisions page" in OPERATOR_CLEARABLE["answer_undelivered"]
+def test_every_standing_condition_says_what_resolved_means():
+    """A retired row carries the sentence of its event."""
+    assert set(RESOLVED) >= STANDING_EVENTS
 
 
 def test_no_line_the_operator_reads_carries_an_internal_id():
-    """A finding or decision id means nothing on the panel these texts are served to."""
+    """It means nothing on the panel these texts are served to."""
     texts = [*BLOCKED_EVENTS.values(), *OPERATOR_CLEARABLE.values(), *RESOLVED.values()]
     assert [t for t in texts if re.search(r"\b[DFR]\d+\b", t)] == []

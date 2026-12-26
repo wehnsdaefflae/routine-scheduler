@@ -1,4 +1,6 @@
-"""Strict admission config and partial-patch regression coverage."""
+"""The `run_gate:` block is read strictly: a gate nobody can trust refuses the routine instead of
+recovering, and a partial patch signals a live run exactly what it saved."""
+
 import pytest
 
 from rsched.config import load_routine
@@ -31,8 +33,8 @@ def test_valid_gate_survives_scalar_recovery(make_routine, timeout):
 
 def test_enabled_gate_rejects_exhausted_recovery(make_routine, monkeypatch):
     """Should lenient recovery give up on the whole document, an enabled gate refuses the
-    defaults it would fall back to. A malformed list item (`machines: [{}]`) used to be how
-    recovery gave up; the item is dropped now and the rest loads, so the give-up is simulated."""
+    defaults it would fall back to. A malformed list item costs only itself, so the give-up is
+    simulated."""
     from rsched.config import routine as routine_mod
 
     d = make_routine()

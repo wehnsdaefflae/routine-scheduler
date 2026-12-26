@@ -1,4 +1,4 @@
-"""The ACTION CHAINING switch on the routine page (D203)."""
+"""The action chaining switch on the routine page."""
 from __future__ import annotations
 
 from playwright.sync_api import expect

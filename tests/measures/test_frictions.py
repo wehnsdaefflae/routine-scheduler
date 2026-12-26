@@ -1,5 +1,5 @@
-"""A run's FRICTIONS (measures/frictions.py) — what went wrong, by a signature every run of every
-routine names the same way, counted from the events the engine already writes."""
+"""What went wrong in a run, by a signature every run of every routine names the same way, counted
+from the events the engine already writes. An unreadable transcript is unknown, never a clean run."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ def _obs(**payload):
 
 
 def test_each_failure_the_engine_already_records_gets_its_signature():
+    """One signature per kind of failure, with how often it happened."""
     events = [
         {"type": "error", "payload": {"where": "schema", "message": "x"}},
         {"type": "error", "payload": {"where": "schema", "message": "y"}},
@@ -41,6 +42,8 @@ def test_each_failure_the_engine_already_records_gets_its_signature():
 
 
 def test_what_names_no_failure_of_the_harness_is_not_a_signature():
+    """An empty grep, a held action, a provider's outage and a model's refusal are not the harness
+    failing the run."""
     events = [
         _obs(kind="shell", command="grep x", exit=1),            # grep's "no match"
         _obs(kind="script", name="ok", exit=0),
@@ -53,6 +56,8 @@ def test_what_names_no_failure_of_the_harness_is_not_a_signature():
 
 
 def test_only_the_final_accounting_counts_and_a_goal_never_recurs():
+    """A line judged unmet and then met is met; a goal belongs to one run, so it is no recurring
+    signature."""
     events = [
         {"type": "stopping_update", "payload": {"judged": {"d1": "unmet", "d2": "met"}}},
         {"type": "stopping_update", "payload": {"judged": {"d1": "met", "d3": "unmet",
@@ -62,6 +67,8 @@ def test_only_the_final_accounting_counts_and_a_goal_never_recurs():
 
 
 def test_no_transcript_is_unknown_and_a_rotated_one_reads_the_same(tmp_path):
+    """Absent is unknown, compressed reads the same, and an empty transcript is a run where nothing
+    went wrong."""
     assert frictions.of_run(tmp_path, RUNG_KEYS) is None
     line = json.dumps({"type": "error", "payload": {"where": "schema"}}).encode()
     (tmp_path / "transcript.jsonl.gz").write_bytes(gzip.compress(line + b"\n{torn"))

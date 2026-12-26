@@ -11,6 +11,7 @@ def _evaluate(ui, page, script: str):
 
 
 def test_the_count_share_and_stamp_formatters(ui, ui_page):
+    """What is not known is a dash and never nought, and a stamp reads by the server's clock."""
     out = _evaluate(ui, ui_page, """() => import('/static/lib/format.js').then((m) => ({
         plural: [m.plural(0, 'run'), m.plural(1, 'run'), m.plural(2, 'run'),
                  m.plural(1, 'body', 'bodies'), m.plural(3, 'body', 'bodies')],
@@ -22,13 +23,31 @@ def test_the_count_share_and_stamp_formatters(ui, ui_page):
                 minute: '2-digit' }).format(new Date(2026, 6, 8, 22, 14))],
         waits: [m.waitPhrase(1), m.waitPhrase(3)] }))""")
     assert out["plural"] == ["0 runs", "1 run", "2 runs", "1 body", "3 bodies"]
-    assert out["pct"] == ["—", "—", "0%", "13%", "50%"]          # unknown is not nought
-    assert out["stamp"] == ["2026-07-08 22:14", "—", "—"]        # the server's clock, as written
+    assert out["pct"] == ["—", "—", "0%", "13%", "50%"]
+    assert out["stamp"] == ["2026-07-08 22:14", "—", "—"]
     assert len(set(out["day"])) == 1
     assert out["waits"] == ["1 waits on you", "3 wait on you"]
 
 
+def test_the_usage_line_and_the_duration(ui, ui_page):
+    """One line for what a turn cost, which leaves out what there is none of, with counts and money
+    written as everywhere else. A duration drops what does not make a whole unit, so it never shows
+    a minute of sixty seconds."""
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/format.js').then((m) => {
+        const usage = { in: 2300000, out: 1500, cached_in: 12000, cost: 0.05 };
+        return { line: m.fmtTokens(usage), count: m.fmtNum(usage.in), cost: m.fmtCost(usage),
+                 small: m.fmtTokens({ in: 999, out: 0 }), none: m.fmtTokens(null),
+                 durations: [59.6, 119.6, 7170, 3599.9, 0, 3661].map(m.fmtDur) };
+    })""")
+    assert out == {
+        "line": "2.30M in (+12.0k cached) / 1.5k out · $0.0500", "count": "2.30M",
+        "cost": "$0.0500", "small": "999 in / 0 out", "none": "",
+        "durations": ["59s", "1m 59s", "1h 59m", "59m 59s", "0s", "1h 1m"]}
+
+
 def test_only_the_newest_read_may_paint(ui, ui_page):
+    """The answer of an older read arrives after the newer one's, and one can arrive after its view
+    is gone; neither may draw."""
     out = _evaluate(ui, ui_page, """() => import('/static/lib/latest.js').then((m) => {
         const reads = m.newestRead();
         const first = reads.begin();
@@ -78,6 +97,8 @@ def _poll(ui, page, scenario: str) -> dict:
 
 
 def test_a_live_poller_reads_on_through_a_failure_and_once_more_after_the_end(ui, ui_page):
+    """One failed read is no reason to stop, and what the run's close-out wrote comes after its
+    end."""
     out = _poll(ui, ui_page, "live")
     assert out["atOnce"] == 1 and out["whileLive"] >= 3      # the second read failed
     # the read armed while live, then the one that finds what the close-out wrote; then silence
@@ -86,16 +107,19 @@ def test_a_live_poller_reads_on_through_a_failure_and_once_more_after_the_end(ui
 
 
 def test_a_live_poller_without_a_last_read_stops_with_the_run(ui, ui_page):
+    """Only the read that was already due still comes."""
     out = _poll(ui, ui_page, "no last read")
     assert out["after"] == 1 and out["later"] == 1           # the one already armed
 
 
 def test_a_run_that_had_ended_is_read_once(ui, ui_page):
+    """Nothing more can come."""
     out = _poll(ui, ui_page, "ended")
     assert out["atOnce"] == 1 and out["whileLive"] == 1 and out["later"] == 0
 
 
 def test_a_live_poller_ends_with_its_node_and_with_stop(ui, ui_page):
+    """Neither leaves a read for a page that is gone, not even one that is asked for."""
     for scenario in ("removed", "stopped"):
         out = _poll(ui, ui_page, scenario)
         assert out["whileLive"] >= 3, scenario
@@ -130,6 +154,8 @@ def test_a_refresh_overtakes_the_read_in_flight_and_costs_no_last_read(ui, ui_pa
 
 
 def test_waiting_for_another_party_ends_done_late_or_gone(ui, ui_page):
+    """The caller is told which: what it waited for came, its time was up, or its page went. A
+    failing step is the caller's to handle."""
     out = _evaluate(ui, ui_page, """async () => {
         const { pollUntil } = await import('/static/lib/poll.js');
         const node = document.body.appendChild(document.createElement('div'));
@@ -151,12 +177,15 @@ def test_waiting_for_another_party_ends_done_late_or_gone(ui, ui_page):
 
 
 def test_a_column_heading_carries_only_what_it_was_given(ui, ui_page):
+    """No empty tooltip and no empty class."""
     out = _evaluate(ui, ui_page, """() => import('/static/components/ui/table.js').then((m) => [
         m.th('runs').outerHTML, m.th('cost', 'per run', 'num').outerHTML])""")
     assert out == ["<th>runs</th>", '<th title="per run" class="num">cost</th>']
 
 
 def test_the_effort_picker_keeps_a_level_the_server_no_longer_lists(ui, ui_page):
+    """The stored value is shown and marked. Dropped, it would read as the default, and the next
+    save would make that true."""
     out = _evaluate(ui, ui_page, """() => import('/static/components/ui/model-picker.js').then((m) => {
         const read = (sel) => ({ value: sel.value, words: [...sel.options].map((o) => o.text) });
         const attributed = m.effortSelect(['low'], 'low',
@@ -176,6 +205,7 @@ def test_the_effort_picker_keeps_a_level_the_server_no_longer_lists(ui, ui_page)
 
 
 def test_a_model_the_harness_cannot_run_is_offered_disabled(ui, ui_page):
+    """It stays in the list, so that a person sees why it is not to be had."""
     out = _evaluate(ui, ui_page, """() => import('/static/components/ui/model-picker.js').then((m) =>
         [m.modelOption('a'), m.modelOption('b', { context_tokens: 8000, fit: 'tight' }),
          m.modelOption('c', { context_tokens: 4000, fit: 'impossible' }, { selected: true })]
@@ -185,6 +215,7 @@ def test_a_model_the_harness_cannot_run_is_offered_disabled(ui, ui_page):
 
 
 def test_a_long_body_is_clamped_with_a_button_that_opens_it(ui, ui_page):
+    """Long by its characters or by its lines; a short one has no button."""
     out = _evaluate(ui, ui_page, """() => import('/static/components/ui/clamped-body.js').then((m) => {
         const long = m.clampedBody('x'.repeat(181), 'msg-text');
         const seen = [[long.node.className, long.toggle.textContent]];

@@ -17,7 +17,7 @@ from rsched.core import memo
 from rsched.engine.observations.outcome import is_failure
 from rsched.redaction.marker import REDACT_MIN_CHARS, redaction
 from rsched.redaction.needles import URL_PASSWORD_RE
-from rsched.runs.transcript import read_events
+from rsched.runs.transcript import is_performed, read_events
 
 from . import transport
 
@@ -165,7 +165,7 @@ def _records(run_dir: Path) -> tuple[list[_Prose], list[Invocation], list[dict]]
             open_calls[turn, kind] = call
             prose.extend(_Prose(call, field, str(payload[field]))
                          for field in PROSE_FIELDS if payload.get(field))
-        elif ev.get("type") == "observation":
+        elif ev.get("type") == "observation" and not is_performed(payload):
             if (observed := open_calls.pop((turn, kind), None)) is not None:
                 observed.outcome = payload
             rejections.extend({"turn": turn, "event": key,

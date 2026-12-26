@@ -1,9 +1,6 @@
-"""COMMAND TEXT is screened for stored credentials on the way INTO a record (D317) — the output
-seam (`captured_output.read_capped`) screened what a command PRINTED while what the command WAS
-went into the record verbatim, so a credential inline on a command line (HTTP basic auth
-`curl -u user:pass`, URL userinfo, `--password=`) survived in retained run records next to the
-output it had already been removed from. Every value below is synthetic.
-"""
+"""COMMAND TEXT is screened for stored credentials on the way INTO a record (D317): one written
+inline on a command line (`curl -u user:pass`, URL userinfo, `--password=`) appears in the
+observation, the transcript and the health stream by its name only. Every value is synthetic."""
 
 from __future__ import annotations
 
@@ -54,7 +51,7 @@ def shell_ctx(make_routine, tmp_path):
 # -- the needle set's own redaction -----------------------------------------------------------
 
 def test_a_stored_value_is_replaced_by_the_name_it_is_stored_under():
-    """The shape that escaped every pattern: HTTP basic auth inline on a command line."""
+    """HTTP basic auth inline on a command line is a shape no name-based pattern matches."""
     out = needles.collect().redact(f'curl -sS -u "user:{PASSWORD}" https://example.invalid')
     assert PASSWORD not in out
     assert out == f'curl -sS -u "user:{redaction(PASSWORD_NAME)}" https://example.invalid'
@@ -76,8 +73,7 @@ def test_a_value_under_the_shared_floor_is_not_a_needle():
 
 
 def test_a_value_the_instance_does_not_store_stays_verbatim():
-    """THE LIMIT, stated as a test rather than left to be discovered: only a credential this
-    instance holds is a needle, so one typed into a command line is matched by nothing."""
+    """The limit of this seam: only a credential this instance holds is a needle."""
     assert needles.collect().redact(f"curl -u u:{FOREIGN} x") == f"curl -u u:{FOREIGN} x"
 
 
@@ -91,10 +87,9 @@ def test_the_longest_match_wins_so_no_remainder_is_left_behind():
     assert out == f"run {redaction('OUTER_TOKEN')} now"
 
 
-# -- the acceptance predicate: a shell observation's stored command ---------------------------
+# -- a shell observation's stored command ----------------------------------------------------
 
 def test_a_shell_observations_stored_command_shows_the_marker(shell_ctx):
-    """The decision's own proof: the command store shows `[secret NAME redacted]`."""
     obs = dispatch({"kind": "shell",
                     "command": f'echo -n "" ; : -u "user:{PASSWORD}"'}, shell_ctx)
     assert PASSWORD not in obs["command"]
@@ -128,10 +123,10 @@ def test_the_landed_action_event_carries_the_screened_command(make_routine):
     """`assistant_action` records the action itself, so screening only the observation would
     leave the same credential in the same transcript, one line above."""
     from rsched.runs.transcript import read_events
-    from scripted_run import _server
+    from scripted_run import scripted_server
 
     d = make_routine(slug="lander")
-    loop = EngineLoop(run_context(d, TS, server=_server(d), registry=None), "## Run flow", "i")
+    loop = EngineLoop(run_context(d, TS, server=scripted_server(d), registry=None), "## Run flow", "i")
     action = {"say": "fetch it", "kind": "shell",
               "command": f'curl -sS -u "user:{PASSWORD}" https://example.invalid'}
     loop._land(action)
@@ -171,11 +166,11 @@ def test_an_action_with_no_command_text_is_recorded_unchanged():
     assert commandscreen.screened_action(action) == action
 
 
-def test_a_collection_that_fails_screens_nothing_and_costs_no_turn(monkeypatch):
-    """A needle set that cannot be read must not raise into the turn loop — the behaviour that
-    preceded this seam, logged rather than silent."""
+def test_a_collection_that_fails_screens_nothing_and_costs_no_turn(monkeypatch, caplog):
+    """A needle set that cannot be read never raises into the turn loop; the log says so."""
     monkeypatch.setattr(needles, "collect",
                         lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("no store")))
     commandscreen.reset()
     assert commandscreen.screened("curl -u u:p x") == "curl -u u:p x"
+    assert "collected no needles" in caplog.text
     commandscreen.reset()

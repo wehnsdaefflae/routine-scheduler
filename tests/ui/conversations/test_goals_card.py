@@ -192,7 +192,7 @@ def test_the_card_fits_the_narrow_layout(ui, ui_page):
     card = ui_page.locator(CARD)
     expect(card).to_have_count(1)
     # Below 1100px the rail stacks in the page flow and closes, so it cannot come before the
-    # chat (the rule tests/ui/shell/test_mobile_layout.py states for the run view's rail). A person
+    # chat (the rule tests/ui/shell/test_phone_layout.py states for the run view's rail). A person
     # taps its summary; so does this.
     rail = ui_page.locator(".conv-view > .run-rail:not(.left)")
     assert rail.evaluate("e => e.open") is False, "the rail opens over the chat on a phone"

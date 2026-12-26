@@ -4,10 +4,13 @@ that memo survives a busy boot.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from rsched.core import memo
+from rsched.git import libgit
 from rsched.library import reads
+from rsched.library.repo import head_commit
 from rsched.lint.reads import library_problems
 from rsched.permissions.declarations import library_requires
 
@@ -130,3 +133,13 @@ def test_a_permissions_requirements_are_read_once_per_change(tmp_path):
         "---\ntags: [a, b, c]\nrequires:\n  actions: [shell]\n---\n# permission: sandbox — doc\n",
         encoding="utf-8")
     assert set(library_requires(perms)) == {"memory", "sandbox"}
+
+
+def test_a_library_commit_git_cannot_name_in_time_is_unknown(tmp_path, monkeypatch):
+    """The commit is best-effort provenance: a git call that runs out of time costs the name, not the
+    routine being created."""
+    def hung(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(["git"], 30)
+
+    monkeypatch.setattr(libgit, "git", hung)
+    assert head_commit(tmp_path) == ""

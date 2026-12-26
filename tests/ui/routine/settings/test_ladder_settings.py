@@ -21,10 +21,9 @@ def _config(ui, slug="uir"):
 
 
 def test_the_ladder_switch_is_in_limits_and_saves_through_the_one_accept(ui, ui_page):
-    """`ladder.enabled` + `rung_height` are CONFIG — authority over being watched is the user's —
-    so they sit with the per-run ceilings and go through the accept bar like every other config
-    field. D189: the row is labelled `rung height`, which now means the LADDER'S HEIGHT IN RUNGS
-    (the recursion limit) and no longer a turn count."""
+    """Whether and how deep a run is supervised is the operator's config, so it sits with the
+    ceilings and goes through the one accept; the number is the ladder's height in rungs, not a
+    count of turns."""
     ui_page.goto(f"{ui.url}#/routine/uir")
     unfold(ui_page)
     group = ui_page.locator(".rgroup", has=ui_page.locator(
@@ -35,7 +34,7 @@ def test_the_ladder_switch_is_in_limits_and_saves_through_the_one_accept(ui, ui_
     expect(onoff).not_to_be_checked()                      # off by default, for every routine
     height = ui_page.locator("[data-ladder-rung-height]")
     expect(height).to_be_disabled()                        # nothing to cap while off
-    # the LABEL a person reads beside the rung count, not a turn count (D189)
+    # the LABEL a person reads beside the rung count, not a turn count
     expect(ui_page.locator(".ladder-set", has=height)).to_contain_text("rung height")
 
     # The PROSE of the ROUTINE page's half, pinned in the same breath as the conversation's

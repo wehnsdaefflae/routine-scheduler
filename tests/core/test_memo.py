@@ -1,7 +1,6 @@
-"""The read-model caching discipline: stat-fingerprint memo + the shared usage-stream
-parser. A cache hit must be invisible (equal values, isolated copies); any input change
-— append, atomic rewrite, deletion — must miss; a burst of identical misses computes ONCE
-(single-flight), and a waiter never accepts a result its sources have outrun."""
+"""The read-model caching discipline: a hit is invisible (equal values, isolated copies), any
+change of an input misses, a burst of identical misses computes ONCE, a waiter never accepts a
+result its sources have outrun, and an error is nobody's cached value."""
 
 import json
 import threading
@@ -32,10 +31,8 @@ def test_memoized_hits_until_any_input_changes(tmp_path):
 
 
 def test_a_recompute_is_a_use_and_evicts_nothing_for_itself(tmp_path, monkeypatch):
-    """A dict keeps an existing key's position on assignment, so a key whose sources moved was
-    re-stored IN PLACE — at the eviction end it had reached — and a full cache first evicted a
-    bystander for room the key already held. Two inserts later the value just computed was the
-    one thrown out."""
+    """A dict keeps an existing key's position on assignment, so a key stored again in place
+    would stay at the eviction end it had reached and cost a bystander room it already held."""
     memo.reset()
     monkeypatch.setattr(memo, "_MAX_ENTRIES", 3)
     sources = {k: tmp_path / k for k in "abcde"}
@@ -59,10 +56,9 @@ def test_a_recompute_is_a_use_and_evicts_nothing_for_itself(tmp_path, monkeypatc
 
 
 def test_a_run_trees_transcripts_are_its_numbered_levels_and_nothing_else(tmp_path):
-    """The fingerprint behind the rail's polled read models. A `sub/**` glob walked every
-    directory under `sub/` on each poll — a child's artifacts and clones included — and took
-    any file there named transcript.jsonl as one of the run's. The tree is the numbered child
-    dirs, at any depth, in creation order."""
+    """The fingerprint behind the rail's polled read models: the numbered child dirs, at any
+    depth, in creation order. A child's artifacts and clones are no part of it, whatever a file
+    in them is called."""
     run = tmp_path / "run"
     for level in ("sub/2", "sub/2/sub/3", "sub/10"):
         (run / level).mkdir(parents=True)
@@ -141,19 +137,12 @@ def test_a_waiter_rejects_a_result_its_sources_outran(tmp_path):
     leader.start()
     assert entered.wait(5)
 
-    # The waiter has to be COMMITTED to the waiting path before the source moves, or this test
-    # measures something else and says nothing about it. Starting the thread does not commit it:
-    # a waiter descheduled between its entry `fingerprint` and `flight.acquire(blocking=False)`
-    # can arrive after the leader released, take the non-blocking acquire, and match the
-    # leader's entry with the fingerprint it read BEFORE the write — an ordinary cache hit
-    # returning "v1". That is correct behaviour for what actually happened; it just is not the
-    # waiter path, so the run silently asserts the wrong thing. It failed that way once in the
-    # full suite on 2026-09-20 and passed on every rerun, which is the worst shape a test has.
-    #
-    # `waited` is decided by exactly one event — that non-blocking acquire returning False — so
-    # wrap the flight lock and wait for it. The leader still holds the lock (nothing releases it
-    # until `release` is set below), so a committed waiter is guaranteed to block and to re-stat
-    # AFTER the write.
+    # The waiter has to be COMMITTED to the waiting path before the source moves. Starting its
+    # thread does not commit it: descheduled between its entry `fingerprint` and its
+    # non-blocking acquire it can arrive after the leader released and take an ordinary cache
+    # hit. That acquire returning False is the one event that decides it, so the flight lock is
+    # wrapped and waited for; the leader holds it until `release`, so a committed waiter blocks
+    # and re-stats AFTER the write.
     real_flight = memo._flights["k"]
     committed = threading.Event()
 
@@ -180,3 +169,39 @@ def test_a_waiter_rejects_a_result_its_sources_outran(tmp_path):
     waiter.join(5)
     assert sorted(results) == ["v1", "v2"] and len(calls) == 2
     assert memo.memoized("k", [f], compute) == "v2" and len(calls) == 2   # the fresh entry holds
+
+
+def test_a_compute_that_raises_is_not_cached_and_frees_the_ones_waiting(tmp_path):
+    """The error belongs to the caller whose compute raised. A waiter computes for itself, and
+    the next caller gets a value, not the error again."""
+    memo.reset()
+    f = tmp_path / "src.txt"
+    f.write_text("v1", encoding="utf-8")
+    entered, release = threading.Event(), threading.Event()
+    calls: list[int] = []
+
+    def compute():
+        calls.append(1)
+        if len(calls) == 1:
+            entered.set()
+            release.wait(5)
+            raise RuntimeError("the walk failed")
+        return "value"
+
+    outcomes: list[str] = []
+
+    def ask():
+        try:
+            outcomes.append(memo.memoized("k", [f], compute))
+        except RuntimeError as exc:
+            outcomes.append(str(exc))
+
+    leader, waiter = threading.Thread(target=ask), threading.Thread(target=ask)
+    leader.start()
+    assert entered.wait(5)
+    waiter.start()
+    release.set()
+    leader.join(5)
+    waiter.join(5)
+    assert sorted(outcomes) == ["the walk failed", "value"]
+    assert memo.memoized("k", [f], compute) == "value" and len(calls) == 2

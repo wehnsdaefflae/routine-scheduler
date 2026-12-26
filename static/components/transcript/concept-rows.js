@@ -53,12 +53,25 @@ function fired(key) {
     ruleLink(rule), id ? el("span", { class: "faint" }, `/${id}`) : null);
 }
 
+/** The strip of an action the engine performed for a rule, or did not: what it was, and which rule. */
+function performedStrip(o, keys) {
+  const ran = o.kind !== "hook_action";
+  return el("div", { class: "rule-fire", "data-rule-fire": "", "data-performed": ran ? "ran" : "refused",
+    title: "a general rule this routine practises had the engine do this — the run did not choose it "
+      + "and spent no turn on it" },
+    ran ? "⦿ the engine performed " : "⦿ the engine did NOT perform ",
+    el("code", {}, o.hook_action.action), " for a rule this routine practises: ",
+    ...keys.map((key) => fired(key)));
+}
+
 /** The strip saying a general rule the routine practises fired on this observation, or null when its
- *  payload names none. A hold stopped the action; every other moment only fired on a result the run
- *  was getting anyway, and the strip tells the two apart. */
+ *  payload names none. A hold stopped the action; an action the engine performed for the rule was no
+ *  turn of the run's; every other moment only fired on a result the run was getting anyway. The strip
+ *  tells the three apart. */
 export function ruleFireStrip(o) {
   const keys = Array.isArray(o?.assists) ? o.assists.filter(Boolean) : [];
   if (!keys.length) return null;
+  if (o.hook_action) return performedStrip(o, keys);
   const held = o.kind === "assist_hold";
   return el("div", {
     class: `rule-fire${held ? " held" : ""}`, "data-rule-fire": "",

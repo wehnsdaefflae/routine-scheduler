@@ -1,8 +1,5 @@
-"""Per-routine output-compression roll-up (rsched.readmodels.costs.compression): the
-stream is the source, records without the tally are OUTSIDE the window (never a zero) and
-children count as themselves.
-"""
-
+"""What output compression saved per routine, off the usage stream. A record without the tally is
+outside the reading, never a zero, and a child run counts as itself."""
 
 import yaml
 
@@ -22,7 +19,9 @@ def _rec(slug, ts, compression, *, depth=0):
             "turns": 3, "tokens": 900, "ts": ts, "compression": compression}
 
 
-def test_rolls_up_per_routine_and_orders_by_saving(tmp_path):
+def test_the_tallies_add_up_per_routine_and_the_most_saved_leads(tmp_path):
+    """Every outcome is a candidate, and an attempt is one where the compressor ran; a child's own
+    tally is added once."""
     server = stats_server(tmp_path)
     _routine(server, "alpha")
     _routine(server, "beta")
@@ -59,8 +58,7 @@ def test_rolls_up_per_routine_and_orders_by_saving(tmp_path):
 
 
 def test_a_continued_run_is_one_run_with_each_legs_tally_summed(tmp_path):
-    """Each leg of a continued run files its own record carrying its OWN tally. Read per
-    record, one run read as two runs."""
+    """Each leg files a record of its own tally, and the run is still one."""
     server = stats_server(tmp_path)
     _routine(server, "alpha")
     first = _rec("alpha", "2026-09-11T07:00:00+00:00",
@@ -75,10 +73,9 @@ def test_a_continued_run_is_one_run_with_each_legs_tally_summed(tmp_path):
     assert out["records"] == 1
 
 
-def test_records_without_the_tally_are_outside_the_window(tmp_path):
-    """A pre-counter record is not a routine that compressed nothing — it is a run the
-    counter never saw. It must not appear as a zero row or move `since`.
-    """
+def test_a_record_without_the_tally_is_outside_the_reading(tmp_path):
+    """The counter never saw that run: it is no routine that compressed nothing, and does not move
+    `since`."""
     server = stats_server(tmp_path)
     _routine(server, "alpha")
     write_usage_stream(server.routines_home, [
@@ -93,7 +90,7 @@ def test_records_without_the_tally_are_outside_the_window(tmp_path):
 
 
 def test_a_deleted_routine_stays_readable(tmp_path):
-    """A slug with no directory any more keeps its row: the history is still true."""
+    """Its history is still true without the directory."""
     server = stats_server(tmp_path)
     write_usage_stream(server.routines_home,
                        [_rec("gone", "2026-09-11T08:00:00+00:00", {"skipped": 3, "ms": 0.0})])
@@ -101,7 +98,8 @@ def test_a_deleted_routine_stays_readable(tmp_path):
     assert rows["gone"]["skipped"] == 3
 
 
-def test_malformed_counts_never_raise(tmp_path):
+def test_a_malformed_count_adds_nothing(tmp_path):
+    """One bad record does not cost the page."""
     server = stats_server(tmp_path)
     _routine(server, "alpha")
     write_usage_stream(server.routines_home, [
@@ -114,7 +112,8 @@ def test_malformed_counts_never_raise(tmp_path):
     assert row["seconds"] == 0.0
 
 
-def test_empty_instance_reports_an_empty_window(tmp_path):
+def test_an_instance_without_a_record_has_an_empty_reading(tmp_path):
+    """Zero totals and no start."""
     out = compression_stats(stats_server(tmp_path))
     assert out == {"rows": [], "totals": out["totals"], "since": None, "records": 0}
     assert out["totals"]["tokens_saved"] == 0

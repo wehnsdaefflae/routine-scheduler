@@ -2,8 +2,10 @@
 
 Each predicate is asked through its own code (`predicates.PREDICATES`) over a situation rebuilt
 from the transcript up to that moment, under the live layer's limits (`engine/assists/assist.py`):
-one fire per assist, at most one pre-finish deferral. A predicate whose answer depends on the
-world as it stood then is reported `replayed: false` with the reason, never guessed.
+one fire per assist, at most one pre-finish deferral, the caps on performed actions. An assist
+that performs an action is reported with what it WOULD have performed; a replay runs nothing. A
+predicate whose answer depends on the world as it stood then is reported `replayed: false` with the
+reason, never guessed.
 
 Pure, like `gatereplay`: events, assists and a context for the callee lookup in; rows out.
 """
@@ -12,10 +14,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from rsched.engine.actions.canon import canon
 from rsched.engine.assists.predicates import PREDICATES, Situation
 from rsched.engine.assists.state import AssistState
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.observations.outcome import failure_tally_key
+from rsched.runs.transcript import is_performed
 
 from .gatereplay import user_spoke
 
@@ -70,8 +74,11 @@ class _Replay:
         self.finish_deferred = False
 
     def ask(self, moment: str, situation: Situation) -> None:
+        state = self.loop.assists
         for a in self.assists:
             if a.moment != moment or a.key in self.would:
+                continue
+            if a.payload == "action" and not state.room_to_perform():
                 continue
             try:
                 hit = PREDICATES[a.predicate].check(situation)
@@ -79,12 +86,15 @@ class _Replay:
                 continue
             if hit:
                 self.would[a.key] = int(self.ctx.turn or 0)
+                if a.payload == "action":
+                    state.due.append(a)
 
     def boundary(self) -> None:
         if self.loop.assists.user_replies is None:
             self.loop.assists.user_replies = self.ctx.user_replies   # the leg's arrival edge
         self.ask(BOUNDARY, Situation(loop=self.loop))
         self.loop.assists.user_replies = self.ctx.user_replies
+        self.loop.assists.take_due()     # live, the boundary performs them here
 
     def observation(self, action: dict, obs: dict) -> None:
         from rsched.engine.finish.donothing import grounds_a_finish
@@ -104,7 +114,8 @@ class _Replay:
 
 def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
     """One row per assist: `would` (the turn it would have fired at, or None), `did` (the
-    record names it fired), `replayed` and, when not, `why`.
+    record names it fired), `performs` (the action it would have had the engine run), `replayed`
+    and, when not, `why`.
     """
     state = _Replay(assists, callee_ctx)
     pending: dict | None = None
@@ -123,7 +134,8 @@ def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
             pending = payload
             if payload.get("kind") == "finish":
                 state.finish(payload, events[:i])
-        elif etype == "observation" and pending is not None and payload.get("kind") != "finish":
+        elif (etype == "observation" and pending is not None and not is_performed(payload)
+              and payload.get("kind") != "finish"):
             state.observation(pending, payload)
             pending = None
         elif etype == "child_end":
@@ -132,7 +144,8 @@ def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
     rows = []
     for a in assists:
         row = {"key": a.key, "rule": a.rule, "predicate": a.predicate, "moment": a.moment,
-               "would": state.would.get(a.key), "did": a.key in did}
+               "would": state.would.get(a.key), "did": a.key in did,
+               **({"performs": canon(a.perform)} if a.perform else {})}
         why = (NOT_REPLAYED.get(a.predicate) or PARTIAL.get(a.predicate)
                or ("" if a.predicate in REPLAYED else "this engine has no such predicate"))
         rows.append({**row, "replayed": a.predicate in REPLAYED,
@@ -150,7 +163,7 @@ def totals(per_run: list[list[dict]]) -> list[dict]:
             t = out.setdefault(r["key"], {"key": r["key"], "predicate": r["predicate"],
                                           "replayed": r["replayed"], "runs": 0, "would": 0,
                                           "did": 0, "gained": 0, "lost": 0,
-                                          **({"why": r["why"]} if "why" in r else {})})
+                                          **{k: r[k] for k in ("why", "performs") if k in r}})
             would = r["would"] is not None
             t["runs"] += 1
             t["would"] += would

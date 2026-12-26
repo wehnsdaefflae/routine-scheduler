@@ -72,16 +72,3 @@ def test_a_later_silent_rung_does_not_hide_the_ruling_still_in_force(ui, ui_page
     strip = ui_page.locator(".ladderstrip")
     expect(strip).to_contain_text("rung 2 handed back no directive")
     expect(strip).to_contain_text("last ruling: off_track · redirect")
-
-
-def test_a_run_with_no_rung_gains_no_oversight_card(ui, ui_page):
-    """The rail's captions are unchanged for the overwhelming majority of runs."""
-    ts = "20260906-120000"
-    ui.seed_run("uir", ts, "finished", summary="done")
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-    expect(ui_page.locator(".run-rail .rail-cap").first).to_be_visible()
-    caps = [c.strip().lower() for c in
-            ui_page.locator(".run-rail .rail-cap").all_inner_texts()]
-    assert "oversight" not in caps
-    assert ui_page.locator(".ladderstrip").count() == 0

@@ -373,8 +373,10 @@ any tracked file that gives a compose command a selection of its own.
   `http://172.30.7.10:9222` — see [docs/browser-sessions.md](../docs/browser-sessions.md). Its
   profile is a bind mount and part of the migration bundle, but the sessions inside it are not
   portable off a desktop machine: signing in is a one-time human step per host.
-- **Dependency changes** committed by self-audit or scheduler-builder are picked up on the next restart (`uv run`
-  re-syncs from the mounted `pyproject.toml`), exactly like the systemd unit.
+- **Dependency changes** committed by self-audit or scheduler-builder are picked up on the next restart: the
+  entrypoint syncs `/opt/rsched-venv` to the mounted `uv.lock` before it starts the daemon. It does so
+  as the user `rsched-venv`, which owns that environment, so a run (user `mark`) cannot change the
+  packages the daemon imports. The checkout must be readable to that user, a member of `mark`'s group.
 - **A line without IPv4 needs the NAT64 override.** `deploy/nat64.sh on` writes the
   `COMPOSE_FILE` line into `.env` with `compose.nat64.yml` last
   ([one compose selection per host](#one-compose-selection-per-host)) and runs
@@ -556,6 +558,7 @@ information and keeps the exit code green, so this is safe to chain after the de
 | `served-identity` | `/api/status` at `--url` (default `http://127.0.0.1:<config port>`) | nothing answered, and the line says which kind of nothing: refused (wrong host, or the container is down), a timeout (up but busy — asked again every 5 s for up to a minute first, since a just-restarted daemon is swamped by reconnecting console tabs), a refused token, a server error, a mistyped url. Nothing below it is a verdict then. **The address and where it came from are printed with every run**, so a session is never about the wrong machine unnoticed |
 | `build-skew` | the version `/api/status` serves vs `__version__` in the checkout, plus the daemon's own `build_skew` | the deploy did NOT relaunch the process. `docker compose up -d` compares the CONFIG, finds no drift because the source is bind-mounted, and no-ops — a green `compose config` and `Container rsched Running` both look like success |
 | `zone-database` | what `UTC` and `Etc/UTC` are off by in January and in July, in the container the command runs in | the host's local time is mounted over the zone database's UTC entry, because the container runs an image built without the step under [Local time](#local-time). Rebuild and recreate |
+| `scheduler-code` | whether the scheduler's Python, packages, source or uv cache lie in a folder every jail may write, and whether an installed package file is a hard link | a run could change code that runs outside the jail. For hard links, on a host install made before the scheduler kept its own copies: `uv sync --reinstall` in the checkout ([docs/sandboxing.md](../docs/sandboxing.md)) |
 | `backup-freshness` | `.rsched-backup-completed` under `$RSCHED_MIRROR` / the default root, via `readmodels/backup_state.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all**, which is equally a FAIL here |
 | `state-path-ownership` | every home the daemon writes (`routines`, `conversations`, `background`, the library, `.config/routine-scheduler`) and the files under them | a path is owned by a uid the daemon cannot write as. One root-owned 0600 file fails its whole home for `backup.sh`, which reads every home as the host user — and a failed home keeps **no snapshot that night** |
 | `model-chain-depth` | every routine's model roles and the server's own pointers, via `rolechecks.chain_problems` | never a FAIL: a NOTE counts the roles with no fallback outside their own failure domain, or says the model catalog could not be read |
@@ -584,7 +587,7 @@ by design — a browser fetches a manifest without credentials — so no credent
 compose file or the image to probe it. It lives in compose, beside the restart policy, so a retune
 is a `docker compose up -d`, not a rebuild. The states:
 
-- **`starting`** — no probe has answered yet. The port opens only at the END of a boot (`uv run`'s
+- **`starting`** — no probe has answered yet. The port opens only at the END of a boot (the entrypoint's
   re-sync after a dependency change, the one-shot migrations, the seed sync, the library
   adoption; on a fresh host, the library clone), so misses in the first 5 minutes
   (`start_period`) do not count. A normal boot reads healthy at the first probe, ~30 s in.
@@ -778,11 +781,10 @@ docker logs rsched --since 1h 2>&1 | grep "slow request"
 
 Both debug routes take the operator's primary token only. For a native sample of the whole
 process (C frames included), the container carries `SYS_PTRACE` for exactly this. It runs as
-root, which ptrace needs — so with root's OWN uv cache: a root `uvx` in `mark`'s cache leaves
-root-owned entries that fail every util call in the instance until the entrypoint repairs them
-at the next start:
+root, which ptrace needs — so with root's OWN uv cache, which leaves no root-owned files in `mark`'s
+home. The image has no `pgrep`; the daemon is the process started from the console script:
 
 ```bash
-docker exec -e HOME=/root rsched sh -c 'uvx py-spy dump --pid $(pgrep -f "rsched daemon" | tail -1)'
+docker exec -e HOME=/root rsched sh -c 'uvx py-spy dump --pid $(grep -lzx "/opt/rsched-venv/bin/rsche[d]" /proc/[0-9]*/cmdline | head -1 | cut -d/ -f3)'
 ```
 

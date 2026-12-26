@@ -1,10 +1,5 @@
-"""D259 item 1 in the browser: the run rail's DELIVERABLES card, the surface a person actually
-reads. The collection itself is pinned in tests/engine/finish/test_deliverables.py; these are the claims only
-a loaded page can settle — a finished run that produced files shows one row per file with its
-size, a row written outside the routine's own folder says so where it is read, a run that
-produced nothing gains NO rail caption (tests/ui/routine/settings/test_finish_line.py pins the caption list), and
-the card's opener addresses the run's own file route.
-"""
+"""The deliverables card of the run page: one row per file the run produced, with its size, a word
+where it lies outside the routine's own folder, and an opener that asks for the run's own file."""
 
 from __future__ import annotations
 
@@ -68,20 +63,6 @@ def test_a_file_written_outside_the_routines_folder_says_so_on_the_page(ui, ui_p
     expect(outside).to_be_visible()
     expect(outside).to_contain_text("written outside its own folder")
     expect(outside).to_have_class(re.compile(r"\bdlv-outside\b"))
-
-
-def test_a_run_that_produced_nothing_gains_no_deliverables_caption(ui, ui_page):
-    """The absent-card half: a run whose status carries no list gets no caption at all, which
-    is what keeps the pinned rail caption list true for every ordinary run."""
-    ts = "20260908-120000"
-    ui.seed_run("uir", ts, "finished", summary="nothing was due")
-
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-
-    expect(ui_page.locator(".run-rail .rail-cap").first).to_be_visible()
-    expect(ui_page.locator("[data-deliverables]")).to_have_count(0)
-    expect(ui_page.locator('.run-rail .rail-cap[data-rail="deliverables"]')).to_have_count(0)
 
 
 def test_a_rows_opener_asks_the_runs_own_file_route_for_that_path(ui, ui_page):

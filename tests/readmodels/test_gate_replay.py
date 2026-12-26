@@ -1,13 +1,13 @@
-"""Offline replay of the deterministic gates over an archived transcript
-(`readmodels/gatereplay`) — every transcript here is BUILT by the test, since the replay takes
-parsed event rows and the suite may never reach for a real run directory
-(`tests/support/production_guard`), which is the reason the logic lives in `src/` with only a thin
-caller reading a home.
-"""
+"""What a run's deterministic gates would have done over an archived transcript: each reminder's
+fires and holds, each declared exit check's verdict, each rule assist. A gate the archive cannot
+answer says so and is never counted as passed or refuted."""
 
 from __future__ import annotations
 
-from rsched.readmodels import gatereplay
+from rsched.engine.assists.predicates import PREDICATES
+from rsched.engine.finish import exitchecks
+from rsched.library.assists import Assist
+from rsched.readmodels import gatereplay, gatereplay_assists
 from rsched.reminders import store
 
 
@@ -31,10 +31,8 @@ def _write_obs(path: str, *, error: str = "") -> dict:
     return _obs(payload)
 
 
-# ---- the turns an archive holds -------------------------------------------------------------
-
-
 def test_each_action_is_paired_with_the_observation_that_answered_it():
+    """The finish is a turn too and has no observation."""
     rows = gatereplay.turns([
         {"type": "header", "payload": {"run_id": "x"}},
         _action(1, {"kind": "util", "name": "fs-ops", "args": ["tree", "docs/"],
@@ -50,8 +48,7 @@ def test_each_action_is_paired_with_the_observation_that_answered_it():
 
 
 def test_an_action_whose_observation_the_transcript_lost_is_still_a_turn():
-    """The run died before the result was written — its pre-execution gates still ran, and
-    those are the only ones that could have held it."""
+    """The run died before the result was written, and the gates before the action still ran."""
     rows = gatereplay.turns([_action(1, {"kind": "shell", "command": "rm -rf build/"})])
     assert len(rows) == 1
     assert rows[0].observation == {}
@@ -59,6 +56,7 @@ def test_an_action_whose_observation_the_transcript_lost_is_still_a_turn():
 
 
 def test_a_user_reply_marks_the_turn_it_arrived_on():
+    """An answer belongs to the turn after it, where the live layer sees it."""
     rows = gatereplay.turns([
         _action(1, {"kind": "read_file", "path": "a.md"}),
         _obs({"kind": "read_file", "path": "a.md"}),
@@ -72,8 +70,8 @@ def test_a_user_reply_marks_the_turn_it_arrived_on():
 
 
 def test_only_the_person_speaking_is_a_user_reply():
-    """The live run counts a reply by its channel; an engine note and a machine's delivery are
-    recorded as the same event, and a `turn:answer` reminder must not fire on them."""
+    """An engine's note and a machine's delivery are recorded as the same event, and a reminder on
+    the person's answer must not fire on them."""
     def after(payload: dict) -> bool:
         [row] = gatereplay.turns([{"type": "user_injection", "payload": payload},
                                   _action(1, {"kind": "read_file", "path": "a.md"})])
@@ -86,10 +84,9 @@ def test_only_the_person_speaking_is_a_user_reply():
     assert not after({"text": "the task itself", "boot": True}), "the opening prompt, not a reply"
 
 
-# ---- the match targets, as the live layer builds them ---------------------------------------
-
-
 def test_the_action_target_is_the_engines_own_canonical_rendering():
+    """A pattern is matched against the string the live gate matches, or the replay tests another
+    pattern."""
     rows = gatereplay.turns([
         _action(1, {"kind": "util", "name": "code-search", "args": ["map", "--json"]}),
         _obs({"kind": "util", "name": "code-search", "exit": 0, "stdout": ""}),
@@ -99,6 +96,7 @@ def test_the_action_target_is_the_engines_own_canonical_rendering():
 
 
 def test_a_turn_offers_the_result_prose_and_moment_targets():
+    """What the run said, what came back, and the named moments of the turn."""
     rows = gatereplay.turns([
         _action(1, {"kind": "ask_user", "question": "which?", "say": "I will force push"}),
         _obs({"kind": "ask_user", "question": "which?", "qid": "q-1"}),
@@ -111,6 +109,7 @@ def test_a_turn_offers_the_result_prose_and_moment_targets():
 
 
 def test_a_finish_offers_its_action_string_and_its_finish_moment_only():
+    """No observation follows it, so there is no result to match."""
     rows = gatereplay.turns([_action(4, {"kind": "finish", "status": "ok",
                                          "summary": "the page is published"})])
     offered = dict(gatereplay.targets(rows[0]))
@@ -119,6 +118,7 @@ def test_a_finish_offers_its_action_string_and_its_finish_moment_only():
 
 
 def test_a_failed_observation_is_the_error_moment():
+    """A non-zero exit is what a reminder on errors waits for."""
     rows = gatereplay.turns([
         _action(1, {"kind": "util", "name": "git", "args": ["push"]}),
         _obs({"kind": "util", "name": "git", "exit": 1, "stdout": "", "stderr": "rejected"}),
@@ -126,10 +126,8 @@ def test_a_failed_observation_is_the_error_moment():
     assert "error" in gatereplay.moments(rows[0])
 
 
-# ---- what each reminder would have done -----------------------------------------------------
-
-
 def _pushing_run() -> list[dict]:
+    """The same push three times, each with something else said."""
     return [
         _action(1, {"kind": "util", "name": "git", "args": ["push", "origin", "main"],
                     "say": "pushing"}),
@@ -144,8 +142,8 @@ def _pushing_run() -> list[dict]:
 
 
 def test_an_action_reminder_reports_each_hold_and_the_re_emit_it_lets_through():
-    """Live, a reminder holds every action it matches and only the re-emit of a held action
-    runs; the replay reports that budget rather than counting every match as a turn paid."""
+    """Live, a reminder holds every action it matches and only the re-emit of a held one runs, so
+    three matches are two holds."""
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r1", "action", r"^util:git push")])
     assert row["fire_count"] == 3
@@ -157,14 +155,15 @@ def test_an_action_reminder_reports_each_hold_and_the_re_emit_it_lets_through():
 
 
 def test_a_pattern_that_fires_nowhere_is_reported_with_no_fires_at_all():
-    """The finding a curator came for: the row exists whether or not it matched, so a dead
-    pattern is visible instead of absent."""
+    """A dead pattern is a row with zero fires, not an absent one: that is what a curator looks for.
+    """
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r2", "action", r"^util:mail send")])
     assert row["fires"] == [] and row["fire_count"] == 0 and row["hold_count"] == 0
 
 
 def test_a_prose_reminder_fires_on_the_say_and_never_holds():
+    """It advises on what was said and stops nothing."""
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r3", "prose", r"pushing again")])
     assert row["holds"] is False
@@ -175,14 +174,14 @@ def test_a_prose_reminder_fires_on_the_say_and_never_holds():
 
 
 def test_a_result_pattern_is_never_tested_against_the_action_string():
-    """The kinds are separate subjects: a pattern aimed at an observation says nothing about
-    the action that produced it, so the replay must not cross them."""
+    """The kinds are separate subjects: a pattern for observations says nothing about the action."""
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r4", "result", r"^util:git push")])
     assert row["fire_count"] == 0
 
 
 def test_a_reminder_matching_several_kinds_on_one_turn_is_one_fire():
+    """One turn, one fire, whatever else on that turn carries the words."""
     rows = gatereplay.turns([
         _action(1, {"kind": "util", "name": "git", "args": ["push"], "say": "git push now"}),
         _obs({"kind": "util", "name": "git", "exit": 0, "stdout": "git push done"}),
@@ -193,73 +192,41 @@ def test_a_reminder_matching_several_kinds_on_one_turn_is_one_fire():
 
 
 def test_an_uncompilable_pattern_fires_nothing_rather_than_raising():
+    """One bad row does not cost the report on the others."""
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r6", "action", r"^util:git ([")])
     assert row["fire_count"] == 0
 
 
-# ---- what each declared exit check would have answered --------------------------------------
+def _written(declared: str, *events: dict) -> dict:
+    """The verdict of one written-this-run check over the events given."""
+    [row] = gatereplay.replay_exit_checks(gatereplay.turns(list(events)),
+                                          [{"path": declared, "check": "written_this_run"}])
+    return row
 
 
-def test_a_written_this_run_check_passes_on_the_path_the_run_wrote():
-    rows = gatereplay.turns([
-        _action(1, {"kind": "write_file", "path": "state/signal.json"}),
-        _write_obs("state/signal.json"),
-    ])
-    [row] = gatereplay.replay_exit_checks(
-        rows, [{"path": "state/signal.json", "check": "written_this_run"}])
-    assert row["verdict"] == gatereplay.PASSED
-    assert "state/signal.json" in row["evidence"]
+def test_a_written_this_run_check_passes_on_a_file_action_that_wrote_the_path():
+    """By the engine's own tail match, so a path written in full meets its relative declaration."""
+    for path in ("state/signal.json", "/home/x/routines/r/state/signal.json"):
+        row = _written("state/signal.json", _action(1, {"kind": "write_file", "path": path}),
+                       _write_obs(path))
+        assert row["verdict"] == gatereplay.PASSED
+        assert "state/signal.json" in row["evidence"]
 
 
-def test_a_written_this_run_check_is_refuted_when_no_file_action_wrote_it():
-    rows = gatereplay.turns([
-        _action(1, {"kind": "write_file", "path": "state/other.json"}),
-        _write_obs("state/other.json"),
-    ])
-    [row] = gatereplay.replay_exit_checks(
-        rows, [{"path": "state/signal.json", "check": "written_this_run"}])
-    assert row["verdict"] == gatereplay.REFUTED
-    assert "state/signal.json" in row["evidence"]
-
-
-def test_a_failed_write_does_not_satisfy_the_check():
-    rows = gatereplay.turns([
-        _action(1, {"kind": "write_file", "path": "state/signal.json"}),
-        _write_obs("state/signal.json", error="permission denied"),
-    ])
-    [row] = gatereplay.replay_exit_checks(
-        rows, [{"path": "state/signal.json", "check": "written_this_run"}])
-    assert row["verdict"] == gatereplay.REFUTED
-
-
-def test_a_neighbouring_path_does_not_satisfy_the_declaration():
-    """The engine's own tail match: `state/a.json` is not met by a write to `state/a.json.bak`,
-    and the replay shares that function rather than keeping its own."""
-    rows = gatereplay.turns([
-        _action(1, {"kind": "write_file", "path": "state/a.json.bak"}),
-        _write_obs("state/a.json.bak"),
-    ])
-    [row] = gatereplay.replay_exit_checks(rows, [{"path": "state/a.json",
-                                                  "check": "written_this_run"}])
-    assert row["verdict"] == gatereplay.REFUTED
-
-
-def test_a_run_relative_write_satisfies_a_declaration_it_ends_with():
-    rows = gatereplay.turns([
-        _action(1, {"kind": "edit_file", "path": "/home/x/routines/r/state/signal.json"}),
-        _obs({"kind": "edit_file", "path": "/home/x/routines/r/state/signal.json"}),
-    ])
-    [row] = gatereplay.replay_exit_checks(rows, [{"path": "state/signal.json",
-                                                  "check": "written_this_run"}])
-    assert row["verdict"] == gatereplay.PASSED
+def test_a_written_this_run_check_is_refuted_by_another_path_or_a_failed_write():
+    """A neighbour that only starts the same is another path, and a refused write wrote nothing."""
+    for path, error in (("state/other.json", ""), ("state/signal.json.bak", ""),
+                        ("state/signal.json", "permission denied")):
+        row = _written("state/signal.json", _action(1, {"kind": "write_file", "path": path}),
+                       _write_obs(path, error=error))
+        assert row["verdict"] == gatereplay.REFUTED, path
+        assert "state/signal.json" in row["evidence"]
 
 
 def test_a_state_or_script_check_comes_back_unknown_because_the_archive_cannot_know():
-    """The rule the engine's sensors inherit from the run gate: a check that cannot KNOW the
-    output is missing refutes nothing. Both read the filesystem as it is now, which says
-    nothing about the tree the archived run finished against.
-    """
+    """Both read the filesystem as it is now, which says nothing about the tree the archived run
+    finished against."""
     rows = gatereplay.turns([_action(1, {"kind": "finish", "status": "ok", "summary": "s"})])
     verdicts = gatereplay.replay_exit_checks(rows, [
         {"path": "state/signal.json", "check": "state", "key": "generated", "equals": "today"},
@@ -270,6 +237,7 @@ def test_a_state_or_script_check_comes_back_unknown_because_the_archive_cannot_k
 
 
 def test_a_check_kind_this_engine_does_not_answer_is_unknown_not_refuted():
+    """An unknown check refutes nothing."""
     rows = gatereplay.turns([_action(1, {"kind": "finish", "status": "ok", "summary": "s"})])
     [row] = gatereplay.replay_exit_checks(rows, [{"check": "clairvoyance", "path": "x"}])
     assert row["verdict"] == gatereplay.UNKNOWN
@@ -277,17 +245,15 @@ def test_a_check_kind_this_engine_does_not_answer_is_unknown_not_refuted():
 
 
 def test_a_declaration_naming_no_path_refutes_nothing():
+    """There is nothing it could be missing."""
     rows = gatereplay.turns([_action(1, {"kind": "finish", "status": "ok", "summary": "s"})])
     [row] = gatereplay.replay_exit_checks(rows, [{"check": "written_this_run"}])
     assert row["verdict"] == gatereplay.PASSED
 
 
 def test_every_declared_kind_of_the_live_engine_gets_a_verdict():
-    """The coupling, asked of the layer: a kind the engine gains must be answered here — with a
-    verdict or with `unknown`, never dropped from the report.
-    """
-    from rsched.engine.finish import exitchecks
-
+    """A kind the engine gains is answered here, with a verdict or with unknown, and never dropped
+    from the report."""
     rows = gatereplay.turns([_action(1, {"kind": "finish", "status": "ok", "summary": "s"})])
     checks = [{"check": kind, "path": "state/x.json", "name": "n"} for kind in exitchecks.KINDS]
     verdicts = gatereplay.replay_exit_checks(rows, checks)
@@ -296,10 +262,8 @@ def test_every_declared_kind_of_the_live_engine_gets_a_verdict():
                for v in verdicts)
 
 
-# ---- the whole report -----------------------------------------------------------------------
-
-
 def test_the_report_carries_the_turn_count_and_both_gates():
+    """One report per run, each check under the stage that declared it."""
     events = [*_pushing_run(),
               _action(4, {"kind": "write_file", "path": "state/signal.json"}),
               _write_obs("state/signal.json")]
@@ -314,5 +278,61 @@ def test_the_report_carries_the_turn_count_and_both_gates():
 
 
 def test_an_empty_archive_replays_to_an_empty_report():
+    """No events is no turns, not an error."""
     report = gatereplay.replay([])
     assert report == {"turns": 0, "reminders": [], "exit_checks": []}
+
+
+def _assist(predicate: str, moment: str) -> Assist:
+    return Assist(rule="r", id=predicate, moment=moment, predicate=predicate, payload="line",
+                  line="do the thing")
+
+
+FAIL = {"kind": "util", "name": "fetch", "exit": 1, "stdout": "", "stderr": "boom"}
+
+
+def _say(turn: int, **payload) -> dict:
+    return _action(turn, payload)
+
+
+def test_every_assist_predicate_is_replayed_or_says_why_not():
+    """A predicate the engine gains must be sorted into one of the two."""
+    assert gatereplay_assists.REPLAYED | set(gatereplay_assists.NOT_REPLAYED) == set(PREDICATES)
+    assert not gatereplay_assists.REPLAYED & set(gatereplay_assists.NOT_REPLAYED)
+    assert set(gatereplay_assists.PARTIAL) <= gatereplay_assists.REPLAYED
+
+
+def test_an_assist_on_a_second_failure_fires_once_and_the_record_says_whether_it_did():
+    """The tally reaches two on the second failing observation and a third does not fire again;
+    whether it fired live is read from the record."""
+    a = _assist("repeated-failure", "observation")
+    events = [_say(1, kind="util", name="fetch"), _obs(FAIL),
+              _say(2, kind="util", name="fetch"), _obs({**FAIL, "assists": [a.key]}),
+              _say(3, kind="util", name="fetch"), _obs(FAIL)]
+    [row] = gatereplay_assists.replay(events, [a])
+    assert (row["would"], row["did"], row["replayed"]) == (2, True, True)
+
+
+def test_an_assist_on_a_correction_fires_at_the_next_boundary_and_not_on_an_engines_note():
+    """What a person said, and neither an engine's note nor the arrival of a resumed leg."""
+    a = _assist("user-corrected", "boundary")
+    note = {"type": "user_injection", "payload": {"text": "n", "source": "engine"}}
+    said = {"type": "user_injection", "payload": {"text": "no, the other one", "via": "web"}}
+    leg = {"type": "user_injection", "payload": {"text": "resumed", "source": "engine",
+                                                 "replay": False}}
+    quiet = [_say(1, kind="note"), note, _say(2, kind="note"), leg, said, _say(3, kind="note")]
+    assert gatereplay_assists.replay(quiet, [a])[0]["would"] is None
+    [row] = gatereplay_assists.replay([_say(1, kind="note"), said, _say(2, kind="note")], [a])
+    assert row["would"] == 2
+
+
+def test_an_assist_the_archive_cannot_answer_says_why_and_the_totals_count_the_rest():
+    """The totals set what would fire against what did."""
+    gone, fell = _assist("uncheckpointed-repo-write", "pre-action"), \
+        _assist("child-fell-short", "child-exit")
+    events = [_say(1, kind="child"), {"type": "child_end", "payload": {"status": "failed"}}]
+    rows = gatereplay_assists.replay(events, [gone, fell])
+    assert rows[0]["replayed"] is False and "working tree" in rows[0]["why"]
+    assert rows[1]["would"] == 1
+    [_, t] = gatereplay_assists.totals([rows])
+    assert (t["would"], t["did"], t["gained"], t["lost"]) == (1, 0, 1, 0)

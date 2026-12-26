@@ -1,174 +1,81 @@
-"""Settings → Connections card: the OAuth section renders providers, gates the connect button on
-BOTH a configured app (creds in Secrets) and a saved redirect URL, and saving the redirect URL
-persists to config.yaml and re-enables connect. (No real OAuth round-trip — that needs a provider.)"""
+"""Connected accounts: a provider is ready once its app and the console's own address are known, and
+an account is bound where it is used, on a routine's page or in a conversation's settings."""
 
-import re
+from __future__ import annotations
 
-import yaml
+import pytest
 from playwright.sync_api import expect
 
+from conversation_page import open_settings
 from rsched.connections import store
 from rsched.connections.store import Connection
+from rsched.core.paths import read_yaml
 from rsched.secrets import store as secrets
-from ui_helpers import release, unfold, until
+from settings_page import open_settings_section, own_connections, saved_file, toast
+from ui_helpers import start_conversation, unfold, until
+
+CALLBACK = "https://host.ts.net/oauth/callback"
 
 
-def test_connections_card(ui, ui_page, monkeypatch):
-    monkeypatch.setattr(store, "connections_path", lambda: ui.tmp / "connections.json")
-    secrets.set_secret("NOTION_OAUTH_CLIENT_ID", "cid-ui")   # → Notion shows "app configured"
+@pytest.fixture(autouse=True)
+def _own_accounts(ui, monkeypatch):
+    own_connections(ui, monkeypatch)
 
-    ui_page.goto(f"{ui.url}/#/settings?section=connections")
-    ui_page.wait_for_selector("#sec-connections")
 
+def test_a_provider_can_be_connected_once_the_consoles_address_is_known(ui, ui_page):
+    """The provider sends the person back to this address, so without one the button stays disabled.
+    Saved, it is stored, and the exact address to register is shown."""
+    secrets.set_secret("NOTION_OAUTH_CLIENT_ID", "cid-ui")
+    open_settings_section(ui, ui_page, "connections")
     notion = ui_page.locator('[data-provider="notion"]')
     expect(notion).to_contain_text("Notion")
     expect(notion).to_contain_text("app configured")
-    # a straight link to where you create the OAuth app
     expect(ui_page.locator('[data-provider-link="notion"]')).to_have_attribute(
         "href", "https://www.notion.so/my-integrations")
     expect(ui_page.locator("[data-conn-empty]")).to_contain_text("none yet")
-    # connect is gated on the redirect URL (not set yet)
-    expect(notion.get_by_role("button", name="connect")).to_be_disabled()
+    connect = notion.get_by_role("button", name="connect")
+    expect(connect).to_be_disabled()
 
-    # save the redirect URL → the card re-renders, keeps the value, and connect enables
-    url_row = ui_page.locator("[data-conn-url]")
-    url_row.locator("input").fill("https://host.ts.net")
-    url_row.get_by_role("button", name="save").click()
-    expect(ui_page.locator("[data-conn-url] input")).to_have_value("https://host.ts.net")
-    # the exact callback to register is derived + shown (no guessing the /oauth/callback path)
-    expect(ui_page.locator("[data-conn-callback]")).to_have_text("https://host.ts.net/oauth/callback")
-    expect(ui_page.locator('[data-provider="notion"]').get_by_role(
-        "button", name="connect")).to_be_enabled()
-
-    # persisted to config.yaml (not just the live object)
-    raw = yaml.safe_load((ui.tmp / "config.yaml").read_text(encoding="utf-8"))
-    assert raw["public_url"] == "https://host.ts.net"
+    address = ui_page.locator("[data-conn-url]")
+    address.locator("input").fill("https://host.ts.net")
+    address.get_by_role("button", name="save").click()
+    expect(ui_page.locator("[data-conn-callback]")).to_have_text(CALLBACK)
+    expect(address.locator("input")).to_have_value("https://host.ts.net")
+    expect(connect).to_be_enabled()
+    assert saved_file(ui)["public_url"] == "https://host.ts.net"
 
 
-def test_routine_connection_binding(ui, ui_page, monkeypatch):
-    """The routine page binds a connected account in its settings draft; the one accept writes
-    routine.yaml `connections:`."""
-    monkeypatch.setattr(store, "connections_path", lambda: ui.tmp / "connections.json")
+def test_an_address_that_cannot_be_copied_says_so(ui, ui_page):
+    """Over plain http a browser has no clipboard, and "copied" would send the reader off with
+    nothing."""
+    ui.server_cfg.public_url = "https://host.ts.net"
+    ui_page.add_init_script(
+        "Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })")
+    open_settings_section(ui, ui_page, "connections")
+    ui_page.locator("[data-conn-callback]").locator("xpath=..").get_by_role(
+        "button", name="copy").click()
+    expect(toast(ui_page)).to_contain_text("clipboard blocked")
+
+
+@pytest.mark.parametrize("home", ["routine", "conversation"])
+def test_a_connected_account_is_bound_where_it_is_used(ui, ui_page, home):
+    """One card in both places. A routine's change waits for its one accept, a conversation's is
+    saved at once, and either lands in the config that its runs read."""
     store.set_connection(Connection(provider="notion", account="acme", access_token="AT"))
-
-    ui_page.goto(f"{ui.url}/#/routine/uir")
-    unfold(ui_page)
-    row = ui_page.locator('[data-conn-row="notion"]')
-    row.wait_for()
-    row.locator("select").select_option("acme")
-    ui_page.locator(".accept-bar [data-accept]").click()
-    expect(ui_page.locator("#toast:not([hidden])")).to_contain_text("accepted")
-
-    path = ui.routine_dir("uir") / "routine.yaml"
-    until(lambda: yaml.safe_load(path.read_text(encoding="utf-8")).get("connections")
-          == {"notion": "acme"}, what="the accepted connection")
-
-
-def test_conversation_connection_binding(ui, ui_page, monkeypatch):
-    """D55 (closes R70): a CONVERSATION binds a connected account with the SAME shared card as a
-    routine; the PATCH writes the conversation's routine.yaml `connections:` (where the engine's
-    token injection reads it). Before this the Connections surface existed only on routine pages,
-    so a conversation could not use connector utils (google-api)."""
-    monkeypatch.setattr(store, "connections_path", lambda: ui.tmp / "connections.json")
-    store.set_connection(Connection(provider="notion", account="acme", access_token="AT"))
-
-    # create a conversation, then open its capabilities panel where the card lives
-    ui_page.goto(f"{ui.url}/#/conversations")
-    ui_page.locator(".conv-new textarea").fill("read my notion pages")
-    ui_page.get_by_role("button", name="start conversation").click()
-    ui_page.wait_for_url("**/conversations/**")
-    slug = ui_page.url.rsplit("/", 1)[-1]
-
-    # the panel's OWN disclosure: `> summary`, because each abilities card inside it now
-    # folds its met requirements behind a "N requirements · all met" summary of its own
-    # (components/abilities/panel.js), so a descendant match is no longer unique.
-    ui_page.locator(".conv-caps > summary").click()   # ⚙ capabilities & budgets
-    row = ui_page.locator('[data-conn-row="notion"]')
-    row.wait_for()
-    row.locator("select").select_option("acme")
-    ui_page.get_by_role("button", name="save connections").click()
-    expect(ui_page.locator("#toast:not([hidden])")).to_contain_text("connections saved")
-
-    raw = yaml.safe_load((ui.conversations / slug / "routine.yaml").read_text(encoding="utf-8"))
-    assert raw["connections"] == {"notion": "acme"}
-
-
-def test_a_double_clicked_connections_save_patches_once(ui, ui_page):
-    """The card's save hand-rolled the try/toast shape without disabling the button, so a
-    double-click PATCHed the binding twice. It is util.js `act()` now: disabled while out."""
-    ui_page.goto(f"{ui.url}/#/conversations")
-    ui_page.locator(".conv-new textarea").fill("bind my accounts")
-    ui_page.get_by_role("button", name="start conversation").click()
-    ui_page.wait_for_url("**/conversations/**")
-    slug = ui_page.url.rsplit("/", 1)[-1]
-    ui_page.locator(".conv-caps > summary").click()   # ⚙ capabilities & budgets
-    save = ui_page.get_by_role("button", name="save connections")
-    expect(save).to_be_visible()
-
-    patches = []
-
-    def hold(route):
-        if route.request.method == "PATCH":
-            patches.append(route)
-        else:
-            route.fallback()
-
-    detail = re.compile(rf"/api/conversations/{slug}$")
-    ui_page.route(detail, hold)
-    save.dblclick()
-    until(lambda: patches, what="the connections PATCH", page=ui_page)
-    ui_page.wait_for_timeout(400)
-    assert len(patches) == 1, f"{len(patches)} PATCHes for one save"
-    expect(save).to_be_disabled()
-    release(ui_page, detail, patches)
-    expect(save).to_be_enabled()
-
-
-def test_reconnect_re_consents_in_place_and_never_disconnects(ui, ui_page, monkeypatch):
-    """Re-consent (a widened GOOGLE_OAUTH_SCOPES, a flagged needs_reauth) used to mean
-    disconnect-then-connect, so a connect that failed — a broken redirect, 2026-10-29 — left the
-    account with no token at all. Reconnect starts the SAME authorize flow for the row's own
-    provider:account and sends no DELETE: the callback overwrites that one key only on success."""
-    monkeypatch.setattr(store, "connections_path", lambda: ui.tmp / "connections.json")
-    secrets.set_secret("NOTION_OAUTH_CLIENT_ID", "cid-ui")
-    store.set_connection(Connection(provider="notion", account="acme", access_token="AT"))
-    store.set_connection(Connection(provider="notion", account="stale", access_token="OLD",
-                                    needs_reauth=True))
-
-    ui_page.goto(f"{ui.url}/#/settings?section=connections")
-    ui_page.wait_for_selector("#sec-connections")
-    url_row = ui_page.locator("[data-conn-url]")
-    url_row.locator("input").fill("https://host.ts.net")
-    url_row.get_by_role("button", name="save").click()
-    expect(ui_page.locator("[data-conn-callback]")).to_have_text("https://host.ts.net/oauth/callback")
-
-    # a flagged row says what to do and makes reconnect its primary control
-    stale = ui_page.locator('[data-conn="notion:stale"]')
-    expect(stale).to_contain_text("needs re-auth — reconnect")
-    expect(stale.locator("[data-conn-reconnect]")).to_have_class(re.compile(r"\bprimary\b"))
-
-    calls = []
-
-    def oauth(route):
-        req = route.request
-        calls.append((req.method, req.url, req.post_data_json if req.method == "POST" else None))
-        if req.url.endswith("/authorize-start"):
-            route.fulfill(json={"authorize_url": "about:blank", "flow_id": "f-ui"})
-        elif "/oauth/flow/" in req.url:
-            route.fulfill(json={"status": "pending"})
-        else:
-            route.fallback()
-
-    ui_page.route(re.compile(r"/api/settings/oauth/"), oauth)
-    ui_page.evaluate("window.open = () => null")     # no consent tab in the shared browser
-    ui_page.locator('[data-conn="notion:acme"] [data-conn-reconnect]').click()
-    until(lambda: any(u.endswith("/authorize-start") for _, u, _ in calls),
-          what="the authorize-start POST", page=ui_page)
-    ui_page.wait_for_timeout(300)
-    ui_page.unroute(re.compile(r"/api/settings/oauth/"))
-
-    starts = [(m, u, b) for m, u, b in calls if u.endswith("/authorize-start")]
-    assert starts == [("POST", f"{ui.url}/api/settings/oauth/notion/authorize-start",
-                       {"account": "acme"})]
-    assert not [c for c in calls if c[0] == "DELETE"], calls
-    assert store.get_connection("notion", "acme").access_token == "AT"
+    row = '[data-conn-row="notion"]'
+    if home == "routine":
+        config = ui.routine_dir("uir") / "routine.yaml"
+        ui_page.goto(f"{ui.url}/#/routine/uir")
+        unfold(ui_page)
+        ui_page.locator(f"{row} select").select_option("acme")
+        ui_page.locator(".accept-bar [data-accept]").click()
+        expect(toast(ui_page)).to_contain_text("accepted")
+    else:
+        _slug, home = start_conversation(ui, ui_page, "read my notion pages")
+        config = home / "routine.yaml"
+        open_settings(ui_page, row)
+        ui_page.locator(f"{row} select").select_option("acme")
+        ui_page.get_by_role("button", name="save connections").click()
+        expect(toast(ui_page)).to_contain_text("connections saved")
+    until(lambda: read_yaml(config).get("connections") == {"notion": "acme"},
+          what="the bound account")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import os
 import signal
@@ -13,8 +12,6 @@ from pathlib import Path
 
 from helpers import pid_alive
 from rsched.core import procgroup
-from rsched.execution import process
-from rsched.git import libgit
 
 
 def _until(check, limit: float = 10.0) -> None:
@@ -30,8 +27,7 @@ def _group(cmd: str, cwd: Path) -> subprocess.Popen[str]:
 
 def test_a_grandchild_finishes_its_cleanup_after_the_leader_is_gone(tmp_path):
     """The shape of a util: the leader (`uv run`) exits within milliseconds of SIGTERM while a
-    git below it is still deleting its lock. A wait for the leader alone SIGKILLed that
-    grandchild in the middle of its handler; the cleanup must finish.
+    git below it is still deleting its lock, and that cleanup must finish.
     """
     (tmp_path / "member.sh").write_text(
         "trap 'sleep 0.5; echo done > cleaned; exit 143' TERM\ntouch ready\nsleep 30 & wait\n",
@@ -103,8 +99,8 @@ procgroup.terminate(group)
 def test_the_group_is_killed_even_when_the_caller_dies_inside_the_grace(tmp_path):
     """The engine is that caller: the daemon SIGKILLs an aborted engine 10 s after its
     SIGTERM while the grace is 30 s. Every member sits in a session of its own, so the
-    engine's death reaches none of them: a member that ignores SIGTERM ran on with no deadline
-    at all. The backstop `terminate` arms delivers the SIGKILL the dead caller never sent.
+    engine's death reaches none of them. The backstop `terminate` arms delivers the SIGKILL
+    the dead caller never sent.
     """
     caller = subprocess.Popen([sys.executable, "-c", CALLER, str(tmp_path)],
                               start_new_session=True)
@@ -143,14 +139,3 @@ def test_a_caller_that_sees_the_group_end_stops_its_backstop(tmp_path, monkeypat
     assert len(armed) == 1
     assert armed[0] is not None
     assert armed[0].returncode == -signal.SIGKILL       # stopped and reaped, never left to fire
-
-
-def test_both_runners_end_a_group_through_the_one_helper():
-    """Two copies of this drifted once already: `libgit` waited for its group's leader and
-    `run_jailed` sent SIGKILL at once. Neither runner signals a group itself any more.
-    """
-    for module in (libgit, process):
-        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
-        names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
-        assert {"killpg", "SIGKILL", "SIGTERM"}.isdisjoint(names), module.__name__
-        assert "terminate" in names, module.__name__

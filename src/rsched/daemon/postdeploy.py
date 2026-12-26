@@ -17,13 +17,14 @@ PASS, NOTE, FAIL = "PASS", "NOTE", "FAIL"
 SERVED_IDENTITY = "served-identity"
 BUILD_SKEW = "build-skew"
 ZONE_DATABASE = "zone-database"
+SCHEDULER_CODE = "scheduler-code"
 BACKUP_FRESHNESS = "backup-freshness"
 STATE_PATH_OWNERSHIP = "state-path-ownership"
 MODEL_CHAIN_DEPTH = "model-chain-depth"
 
 #: The checklist in reading order: what answered, whether it is the build that was deployed, then
 #: the standing conditions. `postdeploy_probe.run_checks` and deploy/DOCKER.md list the same ones.
-CHECK_NAMES = (SERVED_IDENTITY, BUILD_SKEW, ZONE_DATABASE, BACKUP_FRESHNESS,
+CHECK_NAMES = (SERVED_IDENTITY, BUILD_SKEW, ZONE_DATABASE, SCHEDULER_CODE, BACKUP_FRESHNESS,
                STATE_PATH_OWNERSHIP, MODEL_CHAIN_DEPTH)
 
 #: The record, under the routines home: one JSON row per checklist run, typed or at boot.
@@ -164,6 +165,26 @@ def _signed(offset: timedelta) -> str:
     """An offset as `+02:00`."""
     minutes = round(offset.total_seconds() / 60)
     return f"{'-' if minutes < 0 else '+'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+
+
+def scheduler_code(exposed: list[str], shared: list[str]) -> Check:
+    """Could a jailed command change what the scheduler executes? `exposed` are its folders inside
+    one every jail may write, `shared` its package files that have a second name.
+    """
+    if exposed:
+        return Check(SCHEDULER_CODE, FAIL,
+                     f"the scheduler runs from {', '.join(exposed)}, inside a folder every jailed "
+                     "command may write, so a run could change code that runs outside the jail. "
+                     "Move the checkout, its environment or its Python out of the temporary "
+                     "folders")
+    if shared:
+        return Check(SCHEDULER_CODE, FAIL,
+                     f"{len(shared)} installed package file(s) are hard links ({shared[0]}), so a "
+                     "run that may write another environment on this disk could change them there. "
+                     "Give the scheduler its own copies, in its checkout: `uv sync --reinstall`")
+    return Check(SCHEDULER_CODE, PASS,
+                 "no jailed command can write the scheduler's interpreter, packages or source, "
+                 "unless a routine is granted their folder")
 
 
 def backup_freshness(state: str, detail: str) -> Check:

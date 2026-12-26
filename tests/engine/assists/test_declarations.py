@@ -44,7 +44,7 @@ def test_no_block_is_not_a_problem():
     ({"moment": "whenever"}, "'moment' must be one of"),
     ({"predicate": "reads-the-models-mind"}, "unknown predicate"),
     ({"payload": "scaffold"}, "is not built"),
-    ({"payload": "hold"}, "carries ['remind'], not 'hold'"),
+    ({"payload": "hold"}, "carries ['remind', 'action'], not 'hold'"),
     ({"moment": "pre-action", "predicate": "uncheckpointed-repo-write"},
      "carries ['hold'], not 'remind'"),
     ({"line": ""}, "operative instruction"),

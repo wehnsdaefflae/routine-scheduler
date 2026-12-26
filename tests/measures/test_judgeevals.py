@@ -1,11 +1,13 @@
-"""The judge eval set (D259 item 2): a past judge objection rebuilt as a case, the person's label
-on it, a judge model's score against those labels, the console's read and label routes, and the
-`rsched validate` note that names a judge model which has not passed."""
+"""The judge measured on its own past objections: an objection rebuilt as a case, a person's label on
+it, a model's score against those labels, the routes that serve and record them, and the note
+`rsched validate` prints for a judge model that has not passed."""
 
 from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+
+import pytest
 
 from helpers import server_config
 from rsched.cli.judge_evals import collect
@@ -67,11 +69,8 @@ def test_cases_dedupe_and_the_newest_label_is_the_label(tmp_path):
     judgeevals.label(tmp_path, cid, "run", "the turn-1 read shows it")
     assert judgeevals.labels(tmp_path)[cid]["label"] == "run"
     for bad in (("nope", "judge"), (cid, "maybe")):
-        try:
+        with pytest.raises(ValueError):
             judgeevals.label(tmp_path, *bad)
-        except ValueError:
-            continue
-        raise AssertionError(f"{bad} was accepted")
 
 
 def test_a_score_passes_only_over_enough_decisive_labels():

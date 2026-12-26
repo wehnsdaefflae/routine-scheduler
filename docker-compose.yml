@@ -168,6 +168,9 @@ services:
     init: true                       # the suite's Chromium children are reaped, as in the engine
     restart: unless-stopped
     user: "${RSCHED_UID:-1000}:${RSCHED_GID:-1000}"
+    # The environment's own group (Dockerfile), so that `uv run` can sync this container's copy. The
+    # engine's `mark` never gets it: there a run could change what the daemon executes.
+    group_add: ["970"]
     entrypoint: ["uv", "run", "--frozen", "python", "deploy/uitest/runner.py"]
     command: []
     environment:

@@ -1,4 +1,5 @@
-"""The `config_confirm` dial's FIELD POLICY (rsched/permissions/configdial.py) — D191."""
+"""Which of its own config fields a routine may change unasked, per level of the `config_confirm` dial,
+and the ones no level hands it."""
 
 from __future__ import annotations
 
@@ -23,8 +24,8 @@ def test_every_declared_field_is_a_real_patch_field():
 
 
 def test_the_operators_five_exclusions_are_in_the_sealed_set():
-    """His words, 2026-10-18: keep `permissions`, `capabilities`, `fs_read_roots`,
-    `fs_write_roots` and `models.*` out of any autonomous set."""
+    """The operator keeps `permissions`, `capabilities`, `fs_read_roots`,
+    `fs_write_roots` and `models.*` out of any autonomous set (D191)."""
     for key in ("permissions", "capabilities", "fs_read_roots", "fs_write_roots", "models"):
         assert key in configdial.SEALED, key
 
@@ -65,7 +66,7 @@ def test_own_fields_refuses_a_field_outside_the_allow_list():
                                  "fs_write_roots", "models", "grants", "connections",
                                  "machines"])
 def test_a_sealed_key_is_refused_under_every_dial_value(level, key):
-    """A role naming an absent model takes the routine dark (F643), and the rest are its
+    """A role naming an absent model takes the routine dark, and the rest are its
     authority surface — no dial value hands any of them to the routine."""
     why = configdial.refusals({key: {}}, level)
     assert why, (level, key)
@@ -81,7 +82,7 @@ def test_a_dotted_models_key_is_sealed_too(level):
 
 @pytest.mark.parametrize("level", ["always", "own_fields", "never"])
 def test_a_cross_routine_patch_is_a_decision_under_every_dial_value(level):
-    """D123/F458 keeps the target INSIDE the patch as `routine`; whatever the dial says, a
+    """A proposal keeps the target INSIDE the patch as `routine`; whatever the dial says, a
     patch for someone else's config is the operator's."""
     why = configdial.refusals({"budgets": {"max_turns": 50}}, level, cross_routine=True)
     assert why and "another routine" in why[0]

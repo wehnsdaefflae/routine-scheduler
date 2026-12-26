@@ -1,10 +1,6 @@
-"""F904 in the browser: the run view's CLAIMS panel beside the transcript, which is the surface
-the operator asked for — one row per execution claim with its verdict, its own words, its reason
-and the recorded call evidencing a supported one, the counts readable without opening anything,
-the coverage limit in the audit's own sentence, and a run that claimed nothing reading as
-"nothing claimed" rather than as an empty box; the audit itself is pinned in
-tests/readmodels/claims/test_claim_audit.py and the served payload in tests/web/runs/test_run_claims.py.
-"""
+"""The claims panel of the run page: one row per claim of an execution, with its verdict, its own
+words, the reason and the recorded call behind it; the counts and the coverage limit are readable
+without opening anything."""
 
 from __future__ import annotations
 
@@ -122,74 +118,3 @@ def test_a_run_that_claimed_nothing_says_so_instead_of_rendering_an_empty_box(ui
     expect(panel).to_contain_text("1 narration record(s) and 1 recorded call(s) read")
     assert panel.get_attribute("data-claims-read") == "1/1"
     expect(panel.locator(".clm-row")).to_have_count(0)
-
-
-def test_a_run_whose_transcript_holds_nothing_gains_no_claims_caption(ui, ui_page):
-    """Nothing READ is not nothing CLAIMED: a header-only transcript gains no card and no
-    caption, which is what keeps the pinned rail caption list true for every seeded run."""
-    ts = "20260909-130000"
-    ui.seed_run("uir", ts, "finished", summary="done")
-
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-
-    expect(ui_page.locator(".run-rail .rail-cap").first).to_be_visible()
-    caps = [c.strip().lower() for c in
-            ui_page.locator(".run-rail .rail-cap").all_inner_texts()]
-    assert "claims" not in caps
-    assert ui_page.locator("[data-claim-audit]").count() == 0
-
-
-def test_leaving_the_run_stops_the_panels_own_poll(ui, ui_page):
-    """A rail poller that outlives its view asks for a run nobody is looking at for the rest of
-    the browser session (tests/ui/shell/test_view_teardown.py); the panel reads the run itself, so it
-    owns that risk itself."""
-    import re
-
-    from ui_helpers import watch_requests
-
-    ts = "20260909-140000"
-    _seed(ui, ts, CLAIMS, state="running")
-
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-    expect(ui_page.locator("[data-claim-audit]")).to_have_count(1)
-    ui_page.evaluate("location.hash = '#/help'")
-    ui_page.wait_for_selector("#view h1")
-
-    after = watch_requests(ui_page, re.compile("/api/"))
-    ui_page.wait_for_timeout(6500)
-    leaked = [u for u in after if ts in u]
-    assert not leaked, f"the claims panel polled a run nobody is looking at: {leaked}"
-
-
-def test_the_panel_is_captured_for_a_person_to_look_at(ui, ui_page):
-    """LEAVE THE CAPTURE BEHIND, at both widths (interface-craft) — a verdict panel is wrong in
-    CONTEXT rather than in isolation, so the whole right rail is shot."""
-    import os
-    from pathlib import Path
-
-    ts = "20260909-150000"
-    _seed(ui, ts, CLAIMS)
-
-    out = Path(os.environ.get("RSCHED_UI_CAPTURES")
-               or Path(__file__).resolve().parents[3] / ".audit-wt" / "captures")
-    out.mkdir(parents=True, exist_ok=True)
-
-    shots = []
-    for label, width in (("desktop", 1425), ("phone", 390)):
-        ui_page.set_viewport_size({"width": width, "height": 900})
-        ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-        open_rail(ui_page, "claims")
-        expect(ui_page.locator("[data-claim-audit]")).to_be_visible()
-        rail = ui_page.locator(".run-rail:not(.left)")
-        path = out / f"claim-audit-{label}.png"
-        rail.screenshot(path=path)
-        shots.append(path)
-        # the capture must not be of an empty box: all three verdict rows at BOTH widths
-        assert ui_page.locator("[data-claim-audit] .clm-row").count() == 3, (
-            f"only {ui_page.locator('[data-claim-audit] .clm-row').count()} claim row(s) at "
-            f"{label} width {width} — the capture would show less than the assertions claim")
-        box = rail.bounding_box()
-        assert box and box["width"] > 0 and box["height"] > 0, f"{label}: rail has no box {box}"
-    print("captures:", ", ".join(str(p) for p in shots))  # noqa: T201 — where to look

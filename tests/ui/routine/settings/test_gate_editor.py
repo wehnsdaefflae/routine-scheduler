@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import expect
 
-from ui_helpers import hold_requests, release, stored_config, until
+from ui_helpers import held_requests, round_trip, stored_config, until
 
 CHANGED = re.compile(r"\bsf-changed\b")
 GATE_TEST = re.compile(r"/api/routines/uir/gate/test$")
@@ -91,10 +91,8 @@ def _stub_test_result(page, checks, *, asked_of=None, decision="run"):
 
 
 def test_a_gate_that_cannot_answer_says_the_fire_would_run_unjudged(ui, ui_page):
-    """What the operator decides from: a gate whose predicate raises no longer kills the fire,
-    it admits it unjudged — so the Test button may not say the fire would FAIL. Saying so sent
-    an author looking for a dead run that will not be there, and understated the cost: an
-    unjudged admission spends a whole run."""
+    """A gate whose predicate raises ADMITS the fire unjudged, so the Test button must not say it
+    would fail: the reader would look for a dead run, and miss that it spends a whole one."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("weekdays")
@@ -146,7 +144,7 @@ def test_the_component_chips_are_colour_coded_by_what_they_would_do(ui, ui_page)
         "(s) => getComputedStyle(document.querySelector(`[data-gate-chip='${s}']`)).color", state)
         for state in ("work", "idle", "unknown", "unasked")}
     assert len(set(ink.values())) == 4, f"two chip states render in the same ink: {ink}"
-    # and the green/red pair is the one he asked for, so pin their hues rather than only
+    # and the green/red pair carries the state, so pin their hues rather than only
     # their difference: a stylesheet that swapped them would still pass a distinctness check
     assert _hue(ink["work"]) == "green", ink["work"]
     assert _hue(ink["idle"]) == "red", ink["idle"]
@@ -158,9 +156,8 @@ def test_the_component_chips_are_colour_coded_by_what_they_would_do(ui, ui_page)
 
 
 def test_a_chip_states_colour_survives_the_narrow_rail(ui, ui_page):
-    """A chip row that wraps at phone width must keep its colour and its tag on one line —
-    the operator reads this surface on his phone, and the ladderstrip defect was invisible
-    until it was rendered at the width it is used at."""
+    """A row of chips that wraps at phone width keeps each chip's colour and its tag on one line,
+    because the colour is the state."""
     ui_page.set_viewport_size({"width": 400, "height": 900})
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
@@ -243,12 +240,11 @@ def test_a_double_clicked_gate_test_asks_the_checks_once(ui, ui_page):
     rests while its test is out, so a double-click asks them once."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _a_gate_to_test(ui_page)
-    held = hold_requests(ui_page, GATE_TEST)
-    panel.locator("[data-gate-test]").dblclick()
-    until(lambda: held, what="the gate test", page=ui_page)
-    ui_page.wait_for_timeout(400)
-    assert len(held) == 1, f"{len(held)} gate tests for one click"
-    release(ui_page, GATE_TEST, held)
+    with held_requests(ui_page, GATE_TEST) as held:
+        panel.locator("[data-gate-test]").dblclick()
+        until(lambda: held, what="the gate test", page=ui_page)
+        round_trip(ui_page)
+        assert len(held) == 1, f"{len(held)} gate tests for one click"
 
 
 def test_only_the_newest_gate_test_paints_its_verdict(ui, ui_page):
@@ -256,50 +252,46 @@ def test_only_the_newest_gate_test_paints_its_verdict(ui, ui_page):
     must not put the old gate's verdict under the new one."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _a_gate_to_test(ui_page)
-    held = hold_requests(ui_page, GATE_TEST)
-    panel.locator("[data-gate-test]").click()
-    until(lambda: len(held) == 1, what="the first gate test", page=ui_page)
-    timeout = panel.locator("[data-gate-timeout]")
-    timeout.fill("45")
-    timeout.press("Tab")                                   # the gate changed; it re-renders
-    panel.locator("[data-gate-test]").click()
-    until(lambda: len(held) == 2, what="the second gate test", page=ui_page)
+    with held_requests(ui_page, GATE_TEST) as held:
+        panel.locator("[data-gate-test]").click()
+        until(lambda: len(held) == 1, what="the first gate test", page=ui_page)
+        timeout = panel.locator("[data-gate-timeout]")
+        timeout.fill("45")
+        timeout.press("Tab")                                   # the gate changed; it re-renders
+        panel.locator("[data-gate-test]").click()
+        until(lambda: len(held) == 2, what="the second gate test", page=ui_page)
 
-    held[1].fulfill(json={"decision": "skip", "reason": "the newer gate", "checks": []})
-    verdict = panel.locator("[data-gate-verdict]")
-    expect(verdict).to_have_attribute("data-gate-verdict", "skip")
-    held[0].fulfill(json={"decision": "run", "reason": "the older gate", "checks": []})
-    ui_page.wait_for_timeout(500)
+        held.pop().fulfill(json={"decision": "skip", "reason": "the newer gate", "checks": []})
+        verdict = panel.locator("[data-gate-verdict]")
+        expect(verdict).to_have_attribute("data-gate-verdict", "skip")
+        older = held.pop()
+        older.fulfill(json={"decision": "run", "reason": "the older gate", "checks": []})
+        older.request.response()
+    round_trip(ui_page)
     expect(verdict).to_have_attribute("data-gate-verdict", "skip")
     expect(panel.locator(".gate-result")).to_contain_text("the newer gate")
 
 
 def test_the_predicate_is_saved_once_and_a_queued_write_is_named(ui, ui_page):
-    """A double press wrote scripts/admit.py twice. And while a run is active the PUT is QUEUED
-    to the run's end (D78-A) — the note still said "saved", so a gate test the reader then ran
-    asked the script as it was before the edit."""
+    """A double press writes scripts/admit.py once. While a run is active the write is QUEUED to
+    its end, and the note says so: `saved` would let a gate test ask the script as it was before
+    the edit."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("script")
     row = panel.locator('[data-gate-check="script"]')
     row.get_by_role("button", name="edit scripts/admit.py").click()
     expect(row.locator("textarea.code")).to_be_visible()
-    puts = []
-
-    def queued(route):                   # what the server answers while a run is active
-        if route.request.method != "PUT":
-            route.continue_()
-            return
-        puts.append(route.request.post_data_json["path"])
-        ui_page.wait_for_timeout(400)
-        route.fulfill(json={"ok": True, "queued": True, "pending": 1})
-
-    ui_page.route(re.compile(r"/api/routines/uir/file$"), queued)
-    row.get_by_role("button", name="save scripts/admit.py").dblclick()
+    writes = re.compile(r"/api/routines/uir/file$")
+    with held_requests(ui_page, writes, method="PUT") as puts:
+        row.get_by_role("button", name="save scripts/admit.py").dblclick()
+        until(lambda: puts, what="the write", page=ui_page)
+        round_trip(ui_page)
+        assert [p.request.post_data_json["path"] for p in puts] == ["scripts/admit.py"]
+        puts.pop().fulfill(  # what the server answers while a run is active
+            json={"ok": True, "queued": True, "pending": 1})
     expect(row).to_contain_text("scripts/admit.py is written when the active run ends")
     expect(row).not_to_contain_text("saved scripts/admit.py")
-    ui_page.wait_for_timeout(400)
-    assert puts == ["scripts/admit.py"], f"one press, {len(puts)} writes"
 
 
 def test_run_written_gates_can_be_switched_off_and_the_switch_rides_the_accept(ui, ui_page):

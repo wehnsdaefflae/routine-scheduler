@@ -1,6 +1,5 @@
-"""Provider-discovered model limits — the operator's "max out the token window without setting
-it up".
-"""
+"""A model's limits are DISCOVERED: what the provider publishes sizes the model unless the config states a
+value, a guess never replaces a figure once known, and nothing on the turn's path asks the network."""
 
 from __future__ import annotations
 
@@ -34,14 +33,29 @@ def _cache(server, **rows):
 # ---- precedence ---------------------------------------------------------------------------------
 
 def test_a_discovered_window_replaces_the_endpoint_guess(tmp_path):
-    """The live case: an endpoint declaring 200,000 tokens in front of a model whose
-    provider reports a 256k-token window — 4.8% of it in use."""
+    """An endpoint's declared window is a guess for every model behind it; what the provider
+    reports for this one is not."""
     server = _server(tmp_path)
     _cache(server, **{"or|moonshot/kimi-k3": {"context_tokens": 262_144,
                                               "max_output_tokens": 32_000, "source": "openrouter"}})
     _ep, ref = EndpointRegistry(server).resolve("kimi")
     assert ref.context_tokens == 262_144          # the provider and engine use the same token unit
     assert ref.max_tokens == 32_000
+
+
+def test_one_model_on_two_routes_has_the_limits_of_each_route(tmp_path):
+    """A limit belongs to the ROUTE: the same provider model behind two endpoints is served on two
+    windows, and neither figure stands in for the other, nor for a route nobody has read."""
+    server = _server(tmp_path, endpoints={
+        name: EndpointConfig(name=name, kind="openai", base_url=f"http://{name}/v1",
+                             context_tokens=50_000) for name in ("paid", "plan", "unread")},
+        models={name: ModelConfig(name=name, endpoint=name, model="glm-5")
+                for name in ("paid", "plan", "unread")})
+    _cache(server, **{"paid|glm-5": {"context_tokens": 1_000_000, "max_output_tokens": 128_000},
+                      "plan|glm-5": {"context_tokens": 200_000, "max_output_tokens": 32_000}})
+    resolved = {n: EndpointRegistry(server).resolve(n)[1] for n in ("paid", "plan", "unread")}
+    assert {n: (r.context_tokens, r.max_tokens) for n, r in resolved.items()} == {
+        "paid": (1_000_000, 128_000), "plan": (200_000, 32_000), "unread": (50_000, 16_384)}
 
 
 def test_an_explicit_config_value_still_wins(tmp_path):
@@ -60,7 +74,7 @@ def test_a_model_the_provider_does_not_list_falls_back_to_the_floor(tmp_path):
     server = _server(tmp_path)
     _cache(server)                                    # nothing discovered
     _ep, ref = EndpointRegistry(server).resolve("kimi")
-    assert ref.context_tokens == 200_000               # the endpoint default, as before
+    assert ref.context_tokens == 200_000               # the endpoint default
     assert ref.max_tokens == 16_384                   # DEFAULT_MODEL_MAX_TOKENS
 
 
@@ -227,7 +241,7 @@ def test_new_model_refreshes_inside_global_ttl(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(("model", "expected"), [
-    # the current lineup (platform.claude.com models overview, 2026-10-01)
+    # the current lineup, from the models overview on platform.claude.com
     ("claude-fable-5-1", 1_000_000), ("claude-opus-5-5", 1_000_000),
     ("claude-sonnet-5-5", 1_000_000), ("claude-haiku-4-5-20251001", 200_000),
     ("claude-haiku-5-5", 1_000_000),
@@ -253,10 +267,9 @@ def _proxy_server(tmp_path, models):
 
 
 def test_an_anthropic_base_url_gets_the_catalog_one_segment_deeper():
-    """The `openai` base_url already carries the /v1 (`…/api/v1`); the `anthropic` one does not,
-    because the Messages adapter appends `/v1/messages` itself. Live proof: the proxy answers
-    404 on /models and 200 on /v1/models, and a 404 reads exactly like "publishes no catalog".
-    """
+    """The `openai` base_url already carries the /v1 and the `anthropic` one does not, because the
+    Messages adapter appends `/v1/messages` itself: asked one segment short, the 404 reads
+    exactly like "publishes no catalog"."""
     anth = EndpointConfig(name="p", kind="anthropic", base_url="http://cliproxy:8317")
     oai = EndpointConfig(name="o", kind="openai", base_url="https://openrouter.ai/api/v1")
     assert providers.models_url(anth) == "http://cliproxy:8317/v1/models"

@@ -22,8 +22,8 @@ def _resume(ui, slug: str, ts: str, *, turn: int, base_turn: int, max_turns: int
 
 
 def test_a_resumed_runs_turn_count_names_its_window(ui, ui_page):
-    """freelance-radar's measured pair, on the page: 348 turns, a window of 200 re-based at
-    169 — so 179 of that window are spent and the ceiling plainly did not fail."""
+    """A resumed run's turn count passes its ceiling without breaking it, so the page names the
+    window it is spending and where that window began."""
     ui.seed_run("uir", "20260923-043003", "finished", summary="resumed leg")
     _resume(ui, "uir", "20260923-043003", turn=348, base_turn=169, max_turns=200,
             turns_left=21)

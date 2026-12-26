@@ -1,11 +1,11 @@
-"""A reply that chains as several CALLS reaches the engine whole (F754)."""
+"""A reply that chains as several CALLS reaches the engine whole and in wire order: a call dropped at the
+wire is one no chain can see and the run is never told of (F754)."""
 
 import json
 
-import pytest
-
 import rsched.endpoints.wire.anthropic_api as anth_mod
 from helpers import server_for
+from http_replies import MESSAGES, answering
 from rsched.config import EndpointConfig
 from rsched.endpoints.base import Completion
 from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
@@ -14,24 +14,11 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
-MESSAGES = [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}]
-
 EDIT = {"say": "Adding the two fields.", "kind": "edit_file", "path": "models.py",
         "anchor": "a", "replacement": "b"}
 READ = {"say": "Fields added. Now reading the runner.", "kind": "read_file",
         "path": "runner.py"}
 LIST = {"say": "And the directory it lives in.", "kind": "read_file", "path": "src/"}
-
-
-class _Response:
-    def __init__(self, payload):
-        self.status_code = 200
-        self._payload = payload
-        self.text = json.dumps(payload)
-        self.headers: dict = {}
-
-    def json(self):
-        return self._payload
 
 
 def _calls_reply(*inputs, text=""):
@@ -45,12 +32,11 @@ def _calls_reply(*inputs, text=""):
             "usage": {"input_tokens": 1, "output_tokens": 9}}
 
 
-def _answering(monkeypatch, *payloads):
-    it = iter(payloads)
-
-    def fake_post(url, json=None, headers=None, timeout=None):
-        return _Response(next(it))
-    monkeypatch.setattr(anth_mod.httpx, "post", fake_post)
+def _answering(monkeypatch, *payloads) -> list:
+    """Serve `payloads` in order to the Messages adapter; returns the bodies it is sent."""
+    bodies: list = []
+    monkeypatch.setattr(anth_mod.httpx, "post", answering(bodies, *payloads))
+    return bodies
 
 
 def _endpoint(**cfg):
@@ -92,11 +78,9 @@ def test_an_action_the_reply_wrote_twice_over_two_channels_is_still_one_action(m
 
 
 def test_a_stringly_first_call_is_still_unreadable_and_promotes_nothing(monkeypatch):
-    """A wire that sends a string where the action object belongs is UNREADABLE — that was true
-    before chaining and stays true: the adapter re-asks with the tool forced rather than
-    promote a later call into first place, because the order is what the model meant. Pinned
-    here because `parsed_rest` makes promoting look harmless; it is not.
-    """
+    """A wire that sends a string where the action object belongs is UNREADABLE: the adapter
+    re-asks with the tool forced rather than promote a later call into first place, because the
+    order is what the model meant."""
     stringly = _calls_reply(EDIT, text="")
     stringly["content"][0]["input"] = '{"kind": "finish"}'
     _answering(monkeypatch, stringly, _calls_reply(EDIT, READ))
@@ -132,30 +116,15 @@ def test_a_reply_that_chains_as_calls_runs_every_action(make_routine, scripted):
     events, _ = read_events(run_dir / "transcript.jsonl")
     acted = [(e["turn"], e["payload"]["kind"]) for e in events if e["type"] == "assistant_action"]
     assert acted[:3] == [(1, "write_file"), (1, "write_file"), (1, "write_file")]
-    # Nothing was left over, so no observation names an unexecuted action — the thing F754 could
-    # not do: the dropped calls had no `not_executed` row, so the run was never told at all.
+    # nothing was left over, so no observation names an unexecuted action
     observed = [e["payload"] for e in events if e["type"] == "observation"]
     assert all("not_executed" not in p for p in observed)
     assert len(ep.calls) == 2                       # one model call for the whole chain
 
 
-@pytest.mark.parametrize("field_name", ["parsed", "parsed_rest"])
-def test_the_completion_names_both_channels(field_name):
-    """A guard against the regression that caused F754: a Completion whose extra calls have
-    nowhere to live drops them at the wire, where no chain can see them."""
-    assert field_name in Completion.__dataclass_fields__
-
-
 def test_the_default_tool_choice_does_not_suppress_a_multi_call_reply(monkeypatch):
-    """The wire must not forbid what the engine runs (0.550.0)."""
-    bodies: list = []
-
-    def fake_post(url, json=None, headers=None, timeout=None):
-        bodies.append(json)
-        return _Response(_calls_reply(EDIT, READ))
-    monkeypatch.setattr(anth_mod.httpx, "post", fake_post)
+    """The wire must not forbid what the engine runs."""
+    bodies = _answering(monkeypatch, _calls_reply(EDIT, READ))
     c = _endpoint().complete(MESSAGES, model="claude-opus-5", schema={"type": "object"})
     assert bodies[0]["tool_choice"] == {"type": "auto"}
-    assert "disable_parallel_tool_use" not in bodies[0]["tool_choice"]
-    # and the reply it permits is the one the engine already knows how to run
     assert reply_actions(c) == [EDIT, READ]

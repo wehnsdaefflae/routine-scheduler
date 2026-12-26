@@ -2,12 +2,18 @@
 out-of-band library edits, and the config tokens a fresh or hand-copied install must never keep."""
 
 import shutil
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
+from rsched.cli import daemon, instance
 from rsched.config import first_boot
+from rsched.config.base import DEFAULT_CAPABILITIES
+from rsched.git import libgit, ownview
 from rsched.library import seed_sync
+from rsched.permissions.capabilities import floor_capabilities
 from rsched.utils import library
 
 # ------------------------------------------------------------------ seed syncing
@@ -16,7 +22,6 @@ from rsched.utils import library
 def test_sync_seed_utils_installs_missing_never_overwrites(tmp_path, monkeypatch):
     """A util added to util-seed after bootstrap reaches the live catalog at daemon boot;
     an existing (possibly locally-modified) util is never touched."""
-    from rsched.library import seed_sync
     fake_repo = tmp_path / "repo"
     for name in ("newutil", "oldutil"):
         (fake_repo / "util-seed" / "utils" / name).mkdir(parents=True)
@@ -33,21 +38,11 @@ def test_sync_seed_utils_installs_missing_never_overwrites(tmp_path, monkeypatch
     assert seed_sync.sync_seed_utils(lib, routines_home=tmp_path) == 0
 
 
-@pytest.mark.parametrize("bind_mounted", [True, False])
-def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatch,
-                                                            bind_mounted):
-    """A container has no install step. Its library is an EMPTY bind mount at first boot — or
-    no directory at all (a fresh HOME). The seed syncs only install into a library that
-    exists, and the repo used to be created by the web lifespan AFTER they had run: the first
-    boot started without utils (and, with no directory, without `converse`, rules or
-    patterns) until the next restart. The daemon's boot creates the repo first."""
-    from types import SimpleNamespace
-
-    from rsched.cli import daemon, instance
-
+@pytest.fixture
+def lib(tmp_path, monkeypatch) -> Path:
+    """The library home, not yet created, of a daemon whose whole boot runs for real: only the
+    web app and the listener are stand-ins, so every migration meets this minimal server."""
     lib = tmp_path / "lib"
-    if bind_mounted:
-        lib.mkdir()                                        # what a fresh bind mount leaves
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
                              port=8321, routines_home=tmp_path / "routines",
                              conversations_home=tmp_path / "conversations",
@@ -59,20 +54,28 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
     monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
+    return lib
+
+
+@pytest.mark.parametrize("bind_mounted", [True, False])
+def test_a_fresh_containers_first_boot_seeds_utils_and_docs(lib, bind_mounted):
+    """A container has no install step: its library is an EMPTY bind mount at first boot, or no
+    directory at all. The seed syncs only install into a library that exists, so the daemon
+    creates the repo before they run and the first boot already has utils and `converse`."""
+    if bind_mounted:
+        lib.mkdir()                                        # what a fresh bind mount leaves
 
     assert daemon.cmd_daemon(None) == 0
     assert (lib / ".git").is_dir()
     assert (lib / "utils" / "remote" / "main.py").is_file()       # utils at the FIRST boot
     assert (lib / "workflows" / "converse.py").is_file()          # conversations can start
     assert list((lib / "rules").glob("*.md")) and list((lib / "patterns").glob("*.yaml"))
-    from rsched.git import libgit
     assert libgit.git(lib, "status", "--porcelain").stdout.strip() == ""   # all committed
 
 
 def test_sync_seed_utils_no_library_yet(tmp_path, monkeypatch):
     """Before the library exists (the daemon's boot creates it first), the sync is a silent
     no-op."""
-    from rsched.library import seed_sync
     fake_repo = tmp_path / "repo"
     (fake_repo / "util-seed" / "utils" / "x").mkdir(parents=True)
     monkeypatch.setattr(seed_sync, "repo_root", lambda: fake_repo)
@@ -80,23 +83,19 @@ def test_sync_seed_utils_no_library_yet(tmp_path, monkeypatch):
 
 
 def test_adopt_library_edits_commits_out_of_band_writes(tmp_path):
-    """R332/R335: files written into the live library by a conversation's fs grant (or
-    the user's editor) have no committing writer — boot adopts them so they get history.
-    """
-    from rsched.git import libgit
-    from rsched.library.seed_sync import adopt_library_edits
-
+    """Files written into the live library by a conversation's fs grant, or by the user's
+    editor, have no committing writer: boot adopts them so they get history."""
     home = tmp_path / "libraries"
     (home / "rules").mkdir(parents=True)
     (home / "rules" / "seeded.md").write_text("# rule: seeded — x\n", encoding="utf-8")
     libgit.init_repo(home, first_commit="seed library repo")
-    assert adopt_library_edits(home, routines_home=tmp_path) is False           # clean repo → nothing to adopt
+    assert seed_sync.adopt_library_edits(home, routines_home=tmp_path) is False           # clean repo → nothing to adopt
     (home / "rules" / "loose.md").write_text("# rule: loose — y\n", encoding="utf-8")
     (home / "rules" / "seeded.md").write_text("# rule: seeded — edited\n", encoding="utf-8")
-    assert adopt_library_edits(home, routines_home=tmp_path) is True            # untracked + modified both adopted
+    assert seed_sync.adopt_library_edits(home, routines_home=tmp_path) is True            # untracked + modified both adopted
     assert libgit.git(home, "status", "--porcelain").stdout.strip() == ""
-    assert adopt_library_edits(home, routines_home=tmp_path) is False           # idempotent on the next boot
-    assert adopt_library_edits(tmp_path / "nogit", routines_home=tmp_path) is False   # no repo → no-op
+    assert seed_sync.adopt_library_edits(home, routines_home=tmp_path) is False           # idempotent on the next boot
+    assert seed_sync.adopt_library_edits(tmp_path / "nogit", routines_home=tmp_path) is False   # no repo → no-op
 
 
 # ------------------------------------------------------------------ the config's tokens
@@ -109,11 +108,10 @@ def _config_at(tmp_path, monkeypatch, text: str):
     return cfg
 
 
-def test_an_old_host_config_never_keeps_the_examples_routine_token(tmp_path, monkeypatch):
-    """The old host install script copied the example and generated only the PRIMARY token, so the
-    routine tier's bearer was the example's `change-me-too` — a value published in the repo,
-    which opens every GET outside the denied subtrees to anyone who read it. A known
-    placeholder is no secret: boot replaces it, and the primary is left exactly as it was."""
+def test_a_copied_config_never_keeps_the_examples_routine_token(tmp_path, monkeypatch):
+    """A config copied from the example carries its `change-me-too` as the routine tier's bearer,
+    a value published in the repo that opens every GET outside the denied subtrees. A known
+    placeholder is no secret: boot replaces it and leaves the primary exactly as it was."""
     example = (first_boot.repo_root() / "config" / "config.example.yaml").read_text(
         encoding="utf-8")
     cfg = _config_at(tmp_path, monkeypatch,
@@ -153,7 +151,7 @@ def test_both_placeholders_are_replaced_with_two_distinct_secrets(tmp_path, monk
 
 
 def test_a_routine_token_equal_to_the_primary_is_replaced(tmp_path, monkeypatch):
-    """R94: the primary must never double as the routine tier, or the seal is vacuous."""
+    """The primary must never double as the routine tier's token, or the seal is vacuous."""
     cfg = _config_at(tmp_path, monkeypatch, 'token: "same"\nroutine_token: "same"\n')
     assert first_boot.ensure_config() is False
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
@@ -174,38 +172,14 @@ def test_the_implicit_default_block_carries_the_reminders_setting():
     """A routine with no `capabilities:` key means DEFAULT_CAPABILITIES; adopt deliberately
     does not write a block for one — so the default itself must carry the one setting that is
     on by default and the floor must keep it with no permission behind it."""
-    from rsched.config.base import DEFAULT_CAPABILITIES
-    from rsched.permissions.capabilities import floor_capabilities
-
     assert DEFAULT_CAPABILITIES["reminders"] == "local"
     assert floor_capabilities([], {}, DEFAULT_CAPABILITIES)["reminders"] == "local"
 
 
-def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeypatch):
-    """R3132 stayed latent in a green suite because the one test driving the real `cmd_daemon`
-    had the offending migration patched OUT, so no migration ever ran against its own stand-in —
-    and a hard `server.conversations_home` in any of them kills the WHOLE boot: the library
-    bootstrap, every seed sync, every later migration, the web app and the scheduler. This
-    patches NOTHING out of the migration sequence, so the next migration to read a home as an
-    attribute fails HERE rather than on a fresh container."""
-    from types import SimpleNamespace
-
-    from rsched.cli import daemon, instance
-    from rsched.git import libgit, ownview
-
-    lib = tmp_path / "lib"
-    server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
-                             port=8321, routines_home=tmp_path / "routines",
-                             conversations_home=tmp_path / "conversations",
-                             background_home=tmp_path / "background",
-                             source_repo=tmp_path / "source",
-                             permissions_home=lib / "permissions")
-    server.routines_home.mkdir()
-    monkeypatch.setattr(first_boot, "ensure_config", lambda: False)
-    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
-    monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
-    monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
-
+def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, lib):
+    """A hard attribute read in any one migration kills the WHOLE boot: the library, every seed
+    sync, every later migration, the web app and the scheduler. Nothing is patched out of the
+    sequence, so a migration that reads a home the server lacks fails here."""
     deleted = tmp_path / "gone"
     deleted.mkdir()
     libgit.init_repo(deleted, first_commit="init")

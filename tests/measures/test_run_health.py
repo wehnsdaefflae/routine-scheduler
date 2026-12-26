@@ -1,168 +1,33 @@
-"""Health-by-recipe-version (rsched.run_health): the deterministic regression heuristic —
-every threshold constant exercised on both sides — and the bucketing read-model over the
-durable usage stream + a real git recipe history.
-"""
+"""A routine's health by recipe version: which runs belong to which version of its recipe, whether
+the newest change made them worse, what the last runs did whatever recipe ran them, and how its
+partial runs ended. Read from the usage stream and the routine's git history."""
 
-import json
-from datetime import UTC, datetime
+from __future__ import annotations
 
-from helpers import write_usage_stream
-from rsched.config import ServerConfig
-from rsched.measures.regression import (
-    BALLOON_RATIO,
-    FAIL_RATE_JUMP,
-    MIN_RUNS,
-    REGRESSION_WINDOW,
-    TURNS_FLOOR,
-    VOLUME_FLOOR,
-    recent_trend,
-    regression_flag,
-)
+from health_rows import write_health
+from held_clock import ago, hold_clock
+from helpers import tmp_server, write_usage_stream
+from rsched.core import memo
+from rsched.health import stream
+from rsched.measures import overhead_reading
 from rsched.measures.run_health import routine_health
-from run_builders import git_in
-
-
-def _rec(status="ok", turns=10, volume=500_000, **extra):
-    return {"status": status, "turns": turns, "volume": volume, **extra}
-
-
-# ---- the heuristic, constant by constant ---------------------------------------------
-
-
-def test_not_evaluated_below_min_runs():
-    """Fewer than MIN_RUNS on either side is a coin flip, not evidence — never judged."""
-    ok = [_rec() for _ in range(5)]
-    assert not regression_flag(ok[: MIN_RUNS - 1], ok)["evaluated"]
-    assert not regression_flag(ok, ok[: MIN_RUNS - 1])["evaluated"]
-    assert regression_flag(ok[:MIN_RUNS], ok[:MIN_RUNS])["evaluated"]
-
-
-def test_fail_rate_jump_threshold():
-    """One extra failure in 5 (+0.2) is flake; two (+0.4, the constant) is a pattern."""
-    before = [_rec() for _ in range(5)]
-    one_bad = [_rec("failed"), *[_rec() for _ in range(4)]]
-    two_bad = [_rec("failed"), _rec("aborted"), *[_rec() for _ in range(3)]]
-    assert not regression_flag(before, one_bad)["flagged"]
-    verdict = regression_flag(before, two_bad)
-    assert verdict["flagged"] and "fail rate" in verdict["reasons"][0]
-    assert verdict["after"]["fail_rate"] - verdict["before"]["fail_rate"] >= FAIL_RATE_JUMP
-
-
-def test_partial_counts_as_not_ok():
-    """A budget-stopped (partial) run is a degradation — only status ok counts as ok."""
-    before = [_rec() for _ in range(5)]
-    after = [_rec("partial"), _rec("partial"), _rec(), _rec(), _rec()]
-    assert regression_flag(before, after)["flagged"]
-
-
-def test_turns_balloon_needs_ratio_and_floor():
-    before_small = [_rec(turns=2) for _ in range(5)]
-    after_small = [_rec(turns=4) for _ in range(5)]      # 2× but +2 < TURNS_FLOOR: noise
-    assert not regression_flag(before_small, after_small)["flagged"]
-    before = [_rec(turns=10) for _ in range(5)]
-    after = [_rec(turns=10 * BALLOON_RATIO + TURNS_FLOOR) for _ in range(5)]
-    verdict = regression_flag(before, after)
-    assert verdict["flagged"] and "turns ballooned" in verdict["reasons"][0]
-    # absolute growth over the floor but ratio under BALLOON_RATIO: gradual, not a flag
-    before20 = [_rec(turns=20) for _ in range(5)]
-    grown_but_under_ratio = [_rec(turns=20 * BALLOON_RATIO - 1) for _ in range(5)]
-    assert not regression_flag(before20, grown_but_under_ratio)["flagged"]
-
-
-def test_volume_balloon_needs_ratio_and_floor():
-    before = [_rec(volume=5_000_000) for _ in range(5)]
-    flagged = regression_flag(before, [_rec(volume=5_000_000 * BALLOON_RATIO) for _ in range(5)])
-    assert flagged["flagged"] and "volume ballooned" in flagged["reasons"][0]
-    # ratio met on a tiny base but the absolute growth is under the floor: noise
-    small = [_rec(volume=100_000) for _ in range(5)]
-    assert not regression_flag(small, [_rec(volume=100_000 + VOLUME_FLOOR - 1)
-                                       for _ in range(5)])["flagged"]
-
-
-def test_windows_slice_last_before_and_first_after():
-    """Only the REGRESSION_WINDOW runs adjacent to the change are compared: ancient
-    failures before, and drift long after, don't blur the verdict."""
-    before = [_rec("failed") for _ in range(10)] + [_rec() for _ in range(REGRESSION_WINDOW)]
-    after = [_rec() for _ in range(REGRESSION_WINDOW)] + [_rec("failed") for _ in range(10)]
-    verdict = regression_flag(before, after)
-    assert verdict["evaluated"] and not verdict["flagged"]
-    assert verdict["before"]["runs"] == verdict["after"]["runs"] == REGRESSION_WINDOW
-
-
-def test_recent_trend_compares_the_last_two_windows():
-    """The time-keyed flag is version-blind: it slices the tail into two windows and
-    applies the SAME thresholds, which is the only way a library-rule revision — one that
-    moves no recipe commit anywhere — can register at all."""
-    records = [_rec(volume=1_000_000) for _ in range(REGRESSION_WINDOW)] + \
-              [_rec(volume=20_000_000) for _ in range(REGRESSION_WINDOW)]
-    verdict = recent_trend(records)
-    assert verdict["evaluated"] and verdict["flagged"]
-    assert verdict["window"] == REGRESSION_WINDOW
-    assert any("volume ballooned" in r for r in verdict["reasons"])
-    assert verdict["before"]["runs"] == verdict["after"]["runs"] == REGRESSION_WINDOW
-
-
-def test_recent_trend_needs_two_windows_of_runs():
-    """A routine with only one window of history is not judged — MIN_RUNS on both sides."""
-    assert not recent_trend([_rec() for _ in range(REGRESSION_WINDOW)])["evaluated"]
-
-
-def test_recent_trend_window_counts_runs_not_legs():
-    """The window is REGRESSION_WINDOW *runs*, and a run that finishes several times must
-    not spend the window on its own bookkeeping.
-    """
-    records = []
-    for i in range(10):
-        volume = 1_000_000 if i < 5 else 20_000_000
-        # two legs under ONE run_id: `turns` is cumulative, `volume` per-leg (fold_legs)
-        records.append(_rec(run_id=f"r{i}", turns=40, volume=volume // 2))
-        records.append(_rec(run_id=f"r{i}", turns=80, volume=volume // 2))
-
-    verdict = recent_trend(records)
-    assert verdict["before"]["runs"] == REGRESSION_WINDOW, (
-        f"the 'before' side holds {verdict['before']['runs']} runs, not "
-        f"{REGRESSION_WINDOW} — the window was sliced in legs")
-    assert verdict["after"]["runs"] == REGRESSION_WINDOW, (
-        f"the 'after' side holds {verdict['after']['runs']} runs, not "
-        f"{REGRESSION_WINDOW} — the window was sliced in legs")
-    assert verdict["evaluated"], "a routine with 10 real runs of history must be judged"
-    assert verdict["flagged"] and any("volume ballooned" in r for r in verdict["reasons"])
-    # the fold summed the per-leg volume back into whole runs
-    assert verdict["before"]["volume_median"] == 1_000_000
-    assert verdict["after"]["volume_median"] == 20_000_000
-
-
-# ---- the read-model over stream + git -------------------------------------------------
-
-
-def _git(d, *args, date="2026-07-01T10:00:00+00:00"):
-    git_in(d, *args, date=date)
+from usage_rows import commit_recipe
 
 
 def _setup(tmp_path):
-    server = ServerConfig()
-    server.routines_home = tmp_path / "routines"
+    """A server and one routine whose recipe has a single version."""
+    server = tmp_server(tmp_path)
     d = server.routines_home / "gitr"
-    d.mkdir(parents=True)
-    (d / "main.md").write_text("# v1\n", encoding="utf-8")
-    _git(d, "init", "-q")
-    _git(d, "add", "-A")
-    _git(d, "commit", "-qm", "scaffold", date="2026-07-01T10:00:00+00:00")
-    return server, d
+    return server, d, commit_recipe(d, "# v1\n", date="2026-07-01T10:00:00+00:00")
 
 
-def test_buckets_by_stamp_and_by_date(tmp_path):
-    """Stamped records bucket exactly; pre-stamp records are date-attributed (inferred);
-    the newest change is regression-evaluated against the runs before it."""
-    server, d = _setup(tmp_path)
-    from rsched.library.recipe_versions import recipe_log
-    v1 = recipe_log(d)[0]["commit"]
-    (d / "main.md").write_text("# v2\n", encoding="utf-8")
-    _git(d, "add", "-A")
-    _git(d, "commit", "-qm", "recipe: v2", date="2026-07-10T10:00:00+00:00")
-    v2 = recipe_log(d)[0]["commit"]
+def test_a_run_belongs_to_the_version_it_was_stamped_with_or_the_one_in_force(tmp_path):
+    """A stamped run is exact; a run without a stamp is dated onto the version in force and marked
+    as inferred. The newest change is judged against the runs before it."""
+    server, d, v1 = _setup(tmp_path)
+    v2 = commit_recipe(d, "# v2\n", date="2026-07-10T10:00:00+00:00")
 
-    records = [  # 3 legacy ok runs under v1 (date-mapped), then 3 stamped failures on v2
+    records = [  # 3 unstamped ok runs under v1 (date-mapped), then 3 stamped failures on v2
         {"routine": "gitr", "run_id": f"gitr:2026070{i}-070000", "depth": 0, "status": "ok",
          "turns": 8, "volume": 400_000, "ts": f"2026-07-0{i}T07:10:00+00:00"}
         for i in (2, 3, 4)
@@ -201,7 +66,7 @@ def test_buckets_by_stamp_and_by_date(tmp_path):
 def test_a_volume_median_says_how_many_runs_it_was_read_off(tmp_path):
     """Runs without a volume reading leave the median at 0, which only the count beside it tells
     from a version whose runs cost nothing."""
-    server, d = _setup(tmp_path)
+    server, d, _v1 = _setup(tmp_path)
     write_usage_stream(server.routines_home, [
         {"routine": "gitr", "run_id": f"gitr:2026070{i}-070000", "depth": 0, "status": "ok",
          "turns": 8, "volume": None, "ts": f"2026-07-0{i}T07:10:00+00:00"} for i in (2, 3)])
@@ -209,24 +74,22 @@ def test_a_volume_median_says_how_many_runs_it_was_read_off(tmp_path):
     assert (bucket["runs"], bucket["volume_runs"], bucket["volume_median"]) == (2, 0, 0.0)
 
 
-def test_current_version_shown_even_without_runs(tmp_path):
-    """A fresh recipe change with zero runs must still appear — 'unproven' is a finding."""
-    server, d = _setup(tmp_path)
+def test_the_current_version_is_shown_before_it_has_run(tmp_path):
+    """A change nothing has run yet is unproven, which is worth showing."""
+    server, d, _v1 = _setup(tmp_path)
     write_usage_stream(server.routines_home, [
         {"routine": "gitr", "run_id": "gitr:a", "depth": 0, "status": "ok",
          "turns": 5, "volume": 10_000, "ts": "2026-07-05T07:00:00+00:00"}])
-    (d / "main.md").write_text("# v2\n", encoding="utf-8")
-    _git(d, "add", "-A")
-    _git(d, "commit", "-qm", "recipe: v2", date="2026-07-10T10:00:00+00:00")
+    commit_recipe(d, "# v2\n", date="2026-07-10T10:00:00+00:00")
     h = routine_health(server, d, "gitr")
     current = next(b for b in h["versions"] if b["current"])
     assert current["runs"] == 0
     assert not h["regression"]["evaluated"]
 
 
-def test_unversioned_dir_degrades_to_untracked(tmp_path):
-    server = ServerConfig()
-    server.routines_home = tmp_path / "routines"
+def test_a_dir_without_history_keeps_its_runs_apart(tmp_path):
+    """No version to file them under, so they are counted untracked and nothing is judged."""
+    server = tmp_server(tmp_path)
     d = server.routines_home / "conv"
     d.mkdir(parents=True)
     write_usage_stream(server.routines_home, [
@@ -238,20 +101,20 @@ def test_unversioned_dir_degrades_to_untracked(tmp_path):
     assert not h["regression"]["flagged"]
 
 
-def test_no_stream_at_all(tmp_path):
-    server, d = _setup(tmp_path)
+def test_an_instance_without_a_usage_stream_has_an_empty_version(tmp_path):
+    """A missing stream is no runs, not an error."""
+    server, d, _v1 = _setup(tmp_path)
     h = routine_health(server, d, "gitr")
     assert [b["runs"] for b in h["versions"]] == [0]
     assert h["untracked"] is None
 
 
-def test_payload_carries_the_time_trend_and_the_budget_endings(tmp_path):
-    """A cost jump with NO recipe change: `regression` cannot see it (one bucket, nothing
-    to compare), `trend` does — and `endings` says a budget forced the partial finishes the
-    usage stream files indistinguishably from the ones the model chose."""
-    from rsched.core import memo
-
-    server, d = _setup(tmp_path)
+def test_a_cost_jump_without_a_recipe_change_is_in_the_trend(tmp_path, monkeypatch):
+    """With one version there is nothing for the regression to compare; the trend sees the jump, and
+    the endings say a budget forced the partial finish the usage stream cannot tell from a chosen
+    one."""
+    hold_clock(monkeypatch, stream)
+    server, d, _v1 = _setup(tmp_path)
     cheap = [{"routine": "gitr", "run_id": f"gitr:c{i}", "depth": 0, "status": "ok",
               "turns": 5, "volume": 1_000_000, "ts": f"2026-07-0{i}T07:00:00+00:00"}
              for i in range(1, 6)]
@@ -259,12 +122,9 @@ def test_payload_carries_the_time_trend_and_the_budget_endings(tmp_path):
              "turns": 5, "volume": 20_000_000, "ts": f"2026-07-1{i}T07:00:00+00:00"}
             for i in range(1, 6)]
     write_usage_stream(server.routines_home, cheap + dear)
-    control = server.routines_home / ".control"
-    (control / "health-events.jsonl").write_text(
-        json.dumps({"event": "budget_exhausted", "routine": "gitr", "run_id": "gitr:d1",
-                    "ts": datetime.now(UTC).isoformat(), "detail": "turns 5/5"}) + "\n",
-        encoding="utf-8")
-    memo.reset()
+    write_health(server.routines_home, [{"event": "budget_exhausted", "routine": "gitr",
+                                         "run_id": "gitr:d1", "ts": ago(1),
+                                         "detail": "turns 5/5"}])
 
     h = routine_health(server, d, "gitr")
     assert not h["regression"]["flagged"]             # one recipe version: nothing to compare
@@ -273,126 +133,69 @@ def test_payload_carries_the_time_trend_and_the_budget_endings(tmp_path):
     assert h["endings"]["budget_exhausted"] == 1 and h["endings"]["run_partial"] == 0
 
 
-def test_a_continued_run_is_one_run_not_three():
-    """Legs of one run are bookkeeping, not cost, and the two halves of a usage record
-    disagree about which: `turns` is cumulative across legs while `tokens` is per leg.
-    """
-    from rsched.runs.usage_stream import fold_legs
-
-    legs = [
-        {"run_id": "r1", "turns": 100, "tokens": 40_000, "cost": 0.1, "status": "ok",
-         "utils": {"fetch": {"ok": 1}}, "referrals": 1, "asks_deferred": 1,
-         "compression": {"applied": 2, "ms": 10.0}},
-        {"run_id": "r1", "turns": 148, "tokens": 2_080, "cost": 0.0, "status": "ok",
-         "utils": {"fetch": {"ok": 3}}, "referrals": 2, "asks_deferred": 1,
-         "compression": {"applied": 1, "ms": 5.0}},
-        {"run_id": "r2", "turns": 50, "tokens": 9_000, "cost": 0.0, "status": "ok"},
-    ]
-    folded = fold_legs(legs)
-    assert len(folded) == 2
-    # the cumulative fields take the LAST leg's value, the per-leg fields SUM
-    assert folded[0]["turns"] == 148
-    assert folded[0]["tokens"] == 42_080
-    assert abs(folded[0]["cost"] - 0.1) < 1e-9
-    assert folded[0]["utils"] == {"fetch": {"ok": 3}}
-    assert (folded[0]["referrals"], folded[0]["asks_deferred"]) == (2, 1)
-    assert folded[0]["compression"] == {"applied": 3, "ms": 15.0}
-    assert folded[1]["turns"] == 50 and "compression" not in folded[1]
-    # order is by first appearance — every caller slices these by recency
-    assert [r["run_id"] for r in folded] == ["r1", "r2"]
+def _leg(run: str, day: int, share: float, landed: int = 40) -> dict:
+    process = round(share * landed)
+    return {"routine": "gitr", "run_id": f"gitr:{run}", "depth": 0, "status": "ok",
+            "turns": 10, "volume": 1_000_000, "ts": f"2026-07-{day:02d}T07:00:00+00:00",
+            "quality": {"overhead": {"task": landed - process, "process": process,
+                                     "friction": 0, "by_rule": 0, "process_share": share}}}
 
 
-def test_the_leg_fold_never_raises_on_a_malformed_number():
-    """The fold sits behind one memo every usage reader shares, so a raise there would take the
-    Stats tab, the routine page's health and the cost-trend flag down together."""
-    from rsched.runs.usage_stream import fold_legs
-
-    folded = fold_legs([{"run_id": "r1", "tokens": "lots", "cost": None,
-                         "compression": {"applied": "two"}},
-                        {"run_id": "r1", "tokens": 5, "cost": 0.5,
-                         "compression": {"applied": 1}}])
-    assert folded == [{"run_id": "r1", "tokens": 5, "cost": 0.5, "compression": {"applied": 1}}]
+def _bucket(server, d):
+    return next(b for b in routine_health(server, d, "gitr")["versions"] if b["runs"])
 
 
-def test_folding_legs_is_what_stops_a_steady_routine_flagging():
-    """The live shape that cried wolf: a routine whose real cost never moved, but whose
-    window held a short continuation leg."""
-    from rsched.measures.regression import recent_trend
-
-    def run(rid, turns, volume, legs=1):
-        out = [{"run_id": rid, "turns": turns, "volume": volume, "status": "ok", "depth": 0}]
-        if legs > 1:   # a continuation: cumulative turns, a small per-leg volume
-            out.append({"run_id": rid, "turns": turns + 2, "volume": 200_000,
-                        "status": "ok", "depth": 0})
-        return out
-
-    steady = []
-    for i in range(5):
-        steady += run(f"a{i}", 100, 5_000_000)
-    for i in range(5):
-        steady += run(f"b{i}", 100, 5_000_000, legs=2)
-
-    assert recent_trend(steady)["flagged"] is False, (
-        "a routine whose per-run cost is flat must not flag because its later runs were "
-        "continued — that is the alarm everyone learns to ignore")
-    # and it must reach that verdict on a full window of RUNS, not be saved by a window too
-    # small to judge: a negative assertion alone cannot tell those two apart
-    verdict = recent_trend(steady)
-    assert verdict["evaluated"], "the verdict must be a judgment, not an abstention"
-    assert verdict["before"]["runs"] == verdict["after"]["runs"] == REGRESSION_WINDOW
-
-
-def test_version_buckets_count_runs_not_legs(tmp_path):
-    """The routine page's per-version table reports `runs`, `fail_rate` and both medians —
-    and every one of them must be per RUN.
-    """
-    from rsched.core import memo
-
-    server, d = _setup(tmp_path)
-    write_usage_stream(server.routines_home, [
-        {"routine": "gitr", "run_id": "gitr:a", "depth": 0, "status": "ok",
-         "turns": 10, "volume": 3_000_000, "ts": "2026-07-01T07:00:00+00:00"},
-        {"routine": "gitr", "run_id": "gitr:a", "depth": 0, "status": "ok",
-         "turns": 14, "volume": 200_000, "ts": "2026-07-01T08:00:00+00:00"},
-        {"routine": "gitr", "run_id": "gitr:b", "depth": 0, "status": "ok",
-         "turns": 10, "volume": 3_000_000, "ts": "2026-07-02T07:00:00+00:00"},
-        {"routine": "gitr", "run_id": "gitr:b", "depth": 0, "status": "ok",
-         "turns": 12, "volume": 200_000, "ts": "2026-07-02T08:00:00+00:00"},
-        {"routine": "gitr", "run_id": "gitr:c", "depth": 0, "status": "ok",
-         "turns": 10, "volume": 3_000_000, "ts": "2026-07-03T07:00:00+00:00"},
-    ])
+def test_a_version_carries_the_median_process_share_of_its_runs(tmp_path):
+    """The median, how many runs it was taken over, and the fleet bar beside it, so no view keeps a
+    second copy."""
+    server, d, _v1 = _setup(tmp_path)
+    write_usage_stream(server.routines_home,
+                       [_leg("a", 1, 0.1), _leg("b", 2, 0.5), _leg("c", 3, 0.3)])
     memo.reset()
 
     h = routine_health(server, d, "gitr")
     bucket = next(b for b in h["versions"] if b["runs"])
-    assert bucket["runs"] == 3, (
-        f"the bucket reports {bucket['runs']} runs for 3 runs of 5 legs — it counted legs")
-    assert bucket["ok"] == 3
-    # the per-leg volume folded back into whole runs, so the median is a run's real cost
-    assert bucket["volume_median"] == 3_200_000
-    # `turns` is cumulative across legs: the last leg's value is the run's total
-    assert bucket["turns_median"] == 12
+    assert bucket["overhead_median"] == 0.3, "the median of 0.1/0.5/0.3 is 0.3"
+    assert bucket["overhead_runs"] == 3
+    assert h["overhead_threshold"] == overhead_reading.THRESHOLD, (
+        "the bar is SERVED with the payload, so no view carries a second copy of it")
 
 
-def test_a_continued_partial_is_not_one_failure_and_one_success(tmp_path):
-    """The fail_rate defect the fold closes: a run that finished `partial` and was then
-    continued to `ok` tallied into BOTH columns of its bucket, so one run moved the fail
-    rate by a whole run in each direction at once. Only the final leg's status is the run's
-    outcome."""
-    from rsched.core import memo
-
-    server, d = _setup(tmp_path)
+def test_an_unmeasured_version_has_no_reading_rather_than_a_zero(tmp_path):
+    """Zero is the best possible share, so a version whose runs were never measured would render as
+    the healthiest one."""
+    server, d, _v1 = _setup(tmp_path)
     write_usage_stream(server.routines_home, [
-        {"routine": "gitr", "run_id": "gitr:x", "depth": 0, "status": "partial",
-         "turns": 10, "volume": 2_000_000, "ts": "2026-07-01T07:00:00+00:00"},
-        {"routine": "gitr", "run_id": "gitr:x", "depth": 0, "status": "ok",
-         "turns": 18, "volume": 500_000, "ts": "2026-07-01T09:00:00+00:00"},
-    ])
+        {"routine": "gitr", "run_id": "gitr:u", "depth": 0, "status": "ok",
+         "turns": 10, "volume": 1_000_000, "ts": "2026-07-01T07:00:00+00:00"}])
     memo.reset()
 
-    h = routine_health(server, d, "gitr")
-    bucket = next(b for b in h["versions"] if b["runs"])
+    bucket = _bucket(server, d)
     assert bucket["runs"] == 1
-    assert (bucket["ok"], bucket["partial"]) == (1, 0), (
-        "the continued run ended ok; its earlier partial leg is not a second outcome")
-    assert bucket["fail_rate"] == 0.0
+    assert bucket["overhead_median"] is None and bucket["overhead_runs"] == 0
+
+
+def test_a_run_too_short_to_judge_is_not_in_the_versions_median(tmp_path):
+    """The column admits the runs the fleet reading admits: a four-action run cannot drag a version
+    over the bar."""
+    server, d, _v1 = _setup(tmp_path)
+    write_usage_stream(server.routines_home,
+                       [_leg("s", 1, 0.9, landed=4), _leg("a", 2, 0.1), _leg("b", 3, 0.1)])
+    memo.reset()
+
+    bucket = _bucket(server, d)
+    assert bucket["runs"] == 3, "every run is still a run of this version"
+    assert bucket["overhead_runs"] == 2 and bucket["overhead_median"] == 0.1, (
+        "the short run entered the median — the column applied an admission of its own")
+
+
+def test_the_median_is_not_recomputed_from_the_counts(tmp_path):
+    """The share is the figure the run recorded; a recomputation is a second answer to one question.
+    """
+    server, d, _v1 = _setup(tmp_path)
+    rec = _leg("a", 1, 0.5)
+    rec["quality"]["overhead"]["process_share"] = 0.42        # the recorded figure disagrees
+    write_usage_stream(server.routines_home, [rec])
+    memo.reset()
+
+    assert _bucket(server, d)["overhead_median"] == 0.42

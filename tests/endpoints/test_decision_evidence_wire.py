@@ -21,8 +21,8 @@ from rsched.endpoints.decisions import (
 
 PLAIN = [
     "cannot log in",
-    "Row R3368.\nSubject: the util crashed.\nIt was already fixed.",
-    '{"id": "R3368"} — and this sentence makes it prose, not a JSON document',
+    "Row T-17.\nSubject: the util crashed.\nIt was already fixed.",
+    '{"id": "T-17"} — and this sentence makes it prose, not a JSON document',
     "42",
     '"a quoted string is valid JSON, and is not a document that collides"',
     "[not json after all",
@@ -33,14 +33,13 @@ PLAIN = [
 
 @pytest.mark.parametrize("text", PLAIN)
 def test_ordinary_text_reaches_the_wire_byte_for_byte(text: str) -> None:
-    """Only the ambiguous shape is announced. Everything else is what the caller wrote: a
-    prefix on every payload would silently change the evidence every current caller's model
-    reads, which is the one thing this fix must not do."""
+    """Only the ambiguous shape is announced: a prefix on every payload would silently change the
+    evidence every caller's model reads."""
     assert evidence_text(text) == text
 
 
 @pytest.mark.parametrize("evidence", [
-    {"id": "R3368", "subject": "the util crashed"},
+    {"id": "T-17", "subject": "the util crashed"},
     ["one", "two"],
     {},
     [],
@@ -56,14 +55,14 @@ def test_structured_evidence_is_announced_so_input_cannot_read_as_a_message_list
 def test_a_callers_own_bare_json_string_is_announced_too() -> None:
     """A run that reads a JSON file and passes its TEXT hits the identical refusal, so the
     guard reads the content rather than the Python type it arrived as."""
-    raw = '{"id": "R3368", "subject": "the util crashed"}'
+    raw = '{"id": "T-17", "subject": "the util crashed"}'
     assert evidence_text(raw) == EVIDENCE_HEADER + raw
 
 
 def test_the_announcement_is_not_applied_twice() -> None:
     """Idempotence matters because the header itself makes the text no longer a bare JSON
     document, so a second pass must leave it alone."""
-    once = evidence_text({"id": "R3368"})
+    once = evidence_text({"id": "T-17"})
     assert evidence_text(once) == once
 
 
@@ -79,22 +78,21 @@ def _systemone() -> SystemOneDecisions:
 
 
 def test_systemone_announces_its_state_rather_than_sending_a_raw_object() -> None:
-    """The live path on this instance: every configured decision model speaks `systemone`, and
-    the gateway refuses a `state` that is a JSON object (HTTP 400, measured five times)."""
-    body = _systemone().body({"id": "R3368"}, [], _questions(), "gemini:gemini-decision-1")
+    """A gateway refuses a `state` that is a JSON object, so the wire carries the same content
+    as announced text."""
+    body = _systemone().body({"id": "T-17"}, [], _questions(), "gemini:gemini-decision-1")
     assert isinstance(body["state"], str), "a raw object here is the refusal this test pins"
     assert body["state"].startswith(EVIDENCE_HEADER)
-    assert json.loads(body["state"][len(EVIDENCE_HEADER):]) == {"id": "R3368"}
+    assert json.loads(body["state"][len(EVIDENCE_HEADER):]) == {"id": "T-17"}
 
 
 def test_every_protocol_announces_structured_evidence() -> None:
-    """A pin on ONE adapter cannot speak for another: 0.535.2 announced in a protocol no model on
-    this instance spoke and fixed nothing live. Driven off the adapter table, so a protocol
-    added later is held to the same rule."""
+    """A pin on ONE adapter cannot speak for another, so this one is driven off the adapter
+    table: a protocol added later is held to the same rule."""
     fields = {"systemone": "state"}
     assert set(fields) == set(DEFAULT_BASE_URLS), "a new protocol needs its field named here"
     for protocol, field in fields.items():
         cfg = DecisionEndpointConfig(name="probe", protocol=protocol,
                                      base_url="http://example.invalid")
-        body = make_decision_endpoint(cfg).body({"id": "R3368"}, [], _questions(), "m")
+        body = make_decision_endpoint(cfg).body({"id": "T-17"}, [], _questions(), "m")
         assert body[field].startswith(EVIDENCE_HEADER), f"{protocol} sends evidence unannounced"

@@ -55,7 +55,7 @@ GUEST_MADE = ("/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/var/log")  
 HOME_CREDENTIALS = (".claude", ".claude.json", ".config/gh")
 #: Shared as an overlay — readable as on the host, written into guest memory — so one call
 #: cannot plant code every later call runs.
-HOME_OVERLAYS = (".cache", ".local/share/uv", ".local/state")
+HOME_OVERLAYS = (".cache", ".local/state")
 #: The guest's size. Memory is touched lazily, so this is a ceiling, not a reservation.
 CPUS, MEM_MB = 2, 1024
 CMDLINE = "console=ttyS0 quiet panic=0"
@@ -104,7 +104,8 @@ def _spellings(names: tuple[str, ...]) -> list[str]:
 def _candidates(spec: dict, own: str | None) -> dict[str, str] | str:
     """`{path: how}` for every root the guest must see — before nesting is folded."""
     secret = _spellings(HOME_CREDENTIALS)
-    overlay = set(_spellings(HOME_OVERLAYS))
+    overlay = _spellings(HOME_OVERLAYS)
+    granted = set(spec.get("granted") or ())
     rows: dict[str, str] = {}
     whole = [*(spec.get("carved") or ()), *([own] if own else ())]
     listed = [("ro", p) for p in spec.get("ls") or ()] + [("ro", p) for p in spec.get("ro") or ()]
@@ -113,7 +114,8 @@ def _candidates(spec: dict, own: str | None) -> dict[str, str] | str:
         if path in GUEST_MADE or any(_within(path, w) for w in whole) \
                 or any(_within(path, s) for s in secret) or not os.path.lexists(path):
             continue
-        how = "ov" if path in overlay else how
+        if path in overlay or (path not in granted and any(_within(path, o) for o in overlay)):
+            how = "ov"
         if how == "rw" and Path(path).is_file() and not Path(path).is_symlink():
             return f"its write root {path} is a file, and a guest shares directories"
         if _RANK[how] >= _RANK.get(rows.get(path, "ro"), 0):

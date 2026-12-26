@@ -1,13 +1,24 @@
-"""F858: the real console, a really slow request, and a row carrying how long it took."""
+"""The console times itself: a slow request, a page load and a navigation each leave one trace row
+with the wait in it, and a wait that spans a hidden tab says that it is not the server's
+(data/trace.js)."""
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 
-from ui_helpers import until
+import pytest
 
-HELD_MS = 1800          # over trace.js's SLOW_REQUEST_MS floor of 1000, with room for jitter
+from ui_helpers import elapse, held_requests, until
+
+HELD_MS = 1800           # over trace.js's floor for a request worth a row
+FLUSH_MS = 6000          # over its batching window
+
+#: What `document.visibilityState` says, for a tab the test can hide and show.
+VISIBILITY = """window.__vis = %r;
+Object.defineProperty(document, 'visibilityState',
+                      { configurable: true, get: () => window.__vis });"""
 
 
 def _rows(ui, kind: str) -> list[dict]:
@@ -16,150 +27,96 @@ def _rows(ui, kind: str) -> list[dict]:
             for r in [json.loads(ln)] if r.get("kind") == kind]
 
 
-def test_a_slow_request_becomes_a_row_naming_the_endpoint_and_the_wait(ui, ui_page):
-    """A request held 1.8 s is recorded as a `slow` row: which endpoint, how many ms, what else
-    was open. This is the row a "where is the console slow" question is answered from.
-    """
-    ui_page.goto(ui.url)
-    ui_page.wait_for_selector(".topbar")
+def _row(ui, page, kind: str, target: str = "") -> dict:
+    """The first stored row of `kind`, about `target` where the page may leave several, once the
+    page has sent its batch."""
+    def found() -> list[dict]:
+        return [row for row in _rows(ui, kind) if target in ("", row["target"])]
 
-    def hold(route):
-        # Playwright's sync route handler runs on this thread: sleeping in it delays the
-        # RESPONSE the page is waiting for, which is exactly the latency being measured.
-        ui_page.wait_for_timeout(HELD_MS)
-        route.continue_()
-
-    ui_page.route("**/api/stats**", hold)
-    # Not awaited: the page stays responsive while the request hangs, like the real thing.
-    ui_page.evaluate("""() => { import('/static/data/api.js').then(
-        (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
-
-    until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
-          timeout_s=30)
-    (row, *_) = _rows(ui, "slow")
-    assert row["target"] == "/api/stats", row          # the PATH, and the query stripped off it
-    assert "window=7d" not in json.dumps(row)          # a query value never reaches the store
-    held = int(row["detail"].split("ms", 1)[0])
-    assert held >= HELD_MS * 0.6, row                  # the wait itself, not a token round-trip
-    assert "status 200" in row["detail"], row
-    assert "streams open" in row["detail"], row
-    # A VISIBLE tab must NOT be marked. Without this, a guard that marked every row would pass
-    # both this test and the hidden-tab one below, and every real measurement in the store
-    # would read as unusable wall clock.
-    assert "backgrounded" not in row["detail"], row
+    until(found, what=f"the {kind} trace {target}", page=page)
+    return found()[0]
 
 
-def test_a_slow_request_measured_in_a_hidden_tab_says_so(ui, ui_page):
-    """The `slow` kind's half of F863, which the load kind got in 0.525.5 and this one did not."""
-    ui_page.add_init_script(
-        "Object.defineProperty(document, 'visibilityState', "
-        "{configurable: true, get: () => 'hidden'});")
+@pytest.mark.parametrize(("opens", "meanwhile", "marked"), [
+    ("visible", (), False), ("hidden", (), True), ("visible", ("hidden", "visible"), True)],
+    ids=["in-front", "hidden", "hidden-in-between"])
+def test_a_slow_request_leaves_a_row_that_says_whose_wait_it_was(ui, ui_page, opens, meanwhile,
+                                                                 marked):
+    """The row names the endpoint and not its query, which can carry what somebody typed, with the
+    wait, the status and the open streams. A page's clock runs on while its tab is hidden, so such
+    a wait is marked, also when the tab was back before the answer; a wait in front never is."""
+    ui_page.add_init_script(VISIBILITY % opens)
+    ui_page.clock.install()
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar", state="attached")
-
-    def hold(route):
-        ui_page.wait_for_timeout(HELD_MS)
-        route.continue_()
-
-    ui_page.route("**/api/stats**", hold)
-    ui_page.evaluate("""() => { import('/static/data/api.js').then(
-        (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
-
-    until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
-          timeout_s=30)
-    (row, *_) = _rows(ui, "slow")
-    assert "backgrounded (wall clock, not server time)" in row["detail"], row
-    # the row still carries everything it carried before — the marker ADDS, it does not replace
-    assert row["target"] == "/api/stats", row
-    assert "status 200" in row["detail"] and "streams open" in row["detail"], row
-    assert re.match(r"\d+ms", row["detail"]), row
-
-
-def test_a_slow_request_the_tab_was_hidden_during_says_so_after_it_is_back(ui, ui_page):
-    """The tab is in front again when the response lands, but the wait still counted its absence."""
-    ui_page.add_init_script(
-        "window.__vis = 'visible'; Object.defineProperty(document, 'visibilityState', "
-        "{configurable: true, get: () => window.__vis});")
-    ui_page.goto(ui.url)
-    ui_page.wait_for_selector(".topbar")
-
-    def hold(route):
-        for state in ("hidden", "visible"):
+    with held_requests(ui_page, "**/api/stats**") as held:
+        ui_page.evaluate("""() => { import('/static/data/api.js').then(
+            (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
+        until(lambda: held, what="the request", page=ui_page)
+        for state in meanwhile:
             ui_page.evaluate("(s) => { window.__vis = s;"
                              " document.dispatchEvent(new Event('visibilitychange')); }", state)
-        ui_page.wait_for_timeout(HELD_MS)
-        route.continue_()
-
-    ui_page.route("**/api/stats**", hold)
-    ui_page.evaluate("""() => { import('/static/data/api.js').then(
-        (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
-
-    until(lambda: _rows(ui, "slow"), what="the slow-request trace to be stored", page=ui_page,
-          timeout_s=30)
-    (row, *_) = [r for r in _rows(ui, "slow") if r["target"] == "/api/stats"]
-    assert "backgrounded (wall clock, not server time)" in row["detail"], row
+        ui_page.clock.run_for(HELD_MS)
+    elapse(ui_page, FLUSH_MS)
+    row = _row(ui, ui_page, "slow", "/api/stats")
+    assert "window=7d" not in json.dumps(row), row
+    assert int(re.match(r"(\d+)ms, ", row["detail"])[1]) >= HELD_MS, row
+    assert "status 200" in row["detail"] and "streams open" in row["detail"], row
+    assert ("backgrounded (wall clock, not server time)" in row["detail"]) is marked, row
 
 
-def test_a_navigation_becomes_a_render_row_naming_the_view(ui, ui_page):
-    """F861: the cost this console mostly is — a hash navigation, measured until #view settles."""
+def test_a_navigation_leaves_a_row_naming_the_page_it_drew(ui, ui_page):
+    """Only the first page of a session has a browser load; every later one is timed until its
+    content stands still."""
+    ui_page.clock.install()
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
     ui_page.click("#nav a[href='#/routines']")
     ui_page.wait_for_selector("#view h1")
-
-    until(lambda: _rows(ui, "render"), what="the render trace to be stored", page=ui_page,
-          timeout_s=30)
-    (row, *_) = _rows(ui, "render")
-    assert row["view"] == "routines", row            # which page was rendered
-    ms = int(row["detail"].split("ms", 1)[0])
-    assert 0 <= ms < 30000, row                      # a real elapsed, inside the ceiling
+    for _ in range(2):                   # it settles, then its batch goes
+        elapse(ui_page, FLUSH_MS)
+    row = _row(ui, ui_page, "render")
+    assert row["view"] == "routines", row
+    assert 0 <= int(row["detail"].split("ms", 1)[0]) < 30_000, row
 
 
-def test_the_page_load_becomes_a_row_with_its_milestones(ui, ui_page):
-    """One `load` row per page load, carrying the three Navigation Timing milestones — so the
-    cost of the page becoming usable is attributable to the server, the JS or the assets.
-    """
-    ui_page.goto(ui.url)
-    ui_page.wait_for_selector(".topbar")
-
-    until(lambda: _rows(ui, "load"), what="the page-load trace to be stored", page=ui_page,
-          timeout_s=30)
-    (row, *_) = _rows(ui, "load")
-    for milestone in ("response ", "dom ", "load "):
-        assert milestone in row["detail"], (milestone, row)
-    dom = int(row["detail"].split("dom ", 1)[1].split("ms", 1)[0])
-    assert dom > 0, row                                # a real measurement, not a zeroed entry
-    # A VISIBLE load must carry the number. The substring `load ` alone is also satisfied by
-    # `load unavailable (backgrounded)`, so without this the suppression below could silence
-    # every row and this test would still pass.
-    load_ms = int(row["detail"].rsplit("load ", 1)[1].split("ms", 1)[0])
-    assert 0 <= load_ms < 120000, row
-
-
-def test_a_backgrounded_tab_reports_no_load_milestone_rather_than_an_hour(ui, ui_page):
-    """F863: a tab backgrounded while loading does not finish loading — the browser defers the
-    `load` event until it is looked at again, so `loadEventEnd` measures how long it sat in
-    another window. The first production reading of this instrument held a 4,271,306 ms
-    (71-minute) "page load" for exactly that reason, and nothing downstream can tell such a
-    number from a real one.
-    """
-    # `document.visibilityState` is the property the instrument reads, so that is what is
-    # overridden — installed before any of the page's own script runs. The CDP route
-    # (`Emulation.setPageVisibilityOverride`) is NOT available in this Chromium build: it
-    # answers `wasn't found`, which is why this drives the property directly. What that means
-    # for what this test proves is stated plainly: it pins OUR branch (a hidden document yields
-    # no load number), not the browser's deferral of `load` itself, which is upstream behaviour
-    # this suite cannot and need not reproduce.
-    ui_page.add_init_script(
-        "Object.defineProperty(document, 'visibilityState', "
-        "{configurable: true, get: () => 'hidden'});")
+@pytest.mark.parametrize("opens", ["visible", "hidden"])
+def test_a_page_load_leaves_a_row_with_its_milestones(ui, ui_page, opens):
+    """The server's answer, the modules and the whole load are told apart. A browser puts off the
+    `load` of a hidden tab until somebody looks at it, so that number would say how long the tab
+    was away: it is left out, in words no reader of the numbers can take for one."""
+    ui_page.add_init_script(VISIBILITY % opens)
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar", state="attached")
-    until(lambda: _rows(ui, "load"), what="the page-load trace to be stored", page=ui_page,
-          timeout_s=30)
+    detail = _row(ui, ui_page, "load")["detail"]
+    assert "response " in detail, detail
+    assert int(re.search(r"dom (\d+)ms", detail)[1]) > 0, detail
+    took = re.search(r"load (\d+)ms", detail)
+    if opens == "hidden":
+        assert took is None and "load unavailable (backgrounded)" in detail, detail
+    else:
+        assert took and int(took[1]) < 120_000, detail
 
-    (row, *_) = _rows(ui, "load")
-    assert "load unavailable (backgrounded)" in row["detail"], row
-    assert "response " in row["detail"] and "dom " in row["detail"], row
-    # the shape the audit reader looks for must be ABSENT, so no median can absorb it
-    assert not re.search(r"load \d+ms", row["detail"]), row
+
+def test_two_clicks_keep_the_time_between_them(ui, ui_page):
+    """Events are sent in batches, so each carries the time it HAPPENED: stamped on arrival, all of
+    a batch would be one instant. One leaving page sends both clicks in one batch."""
+    ui_page.clock.install()
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar")
+    nav = ui_page.locator("#nav a[href='#/routines']")
+    nav.click()
+    ui_page.clock.run_for(HELD_MS)
+    nav.click()                          # the same hash, so only the click is traced
+    ui_page.evaluate("() => window.dispatchEvent(new Event('pagehide'))")
+
+    def clicks() -> list[dict]:
+        return [r for r in _rows(ui, "click") if r["target"] == "Routines"]
+
+    until(lambda: len(clicks()) >= 2, what="both click traces", page=ui_page)
+    first, second = clicks()[:2]
+    assert first["ts_src"] == second["ts_src"] == "client", (first, second)
+    assert first["received"] == second["received"], (first, second)
+    gap = (dt.datetime.fromisoformat(second["ts"])
+           - dt.datetime.fromisoformat(first["ts"])).total_seconds()
+    assert HELD_MS / 1000 <= gap < 10, (gap, first, second)

@@ -771,6 +771,18 @@ prompt can no longer state (`engine/loop/switches.py` and the modules named):
 - **Queued freight.** A message that arrived for the next fresh run is named and not delivered
   (`engine/loop/freightnote.py`), so an answered question is not reported as open.
 - **A rule's assist** at a turn boundary, in the one shape every assist has.
+- **An action performed for a rule** (`engine/actions/perform.py`, worded by
+  `engine/observations/performed.py`). It opens by saying whose action it was, because every other
+  observation answers one of the run's own; then the rule's line and the ordinary observation text.
+  One that was not performed says why and asks nothing of the run.
+
+  ```text
+  RULE ACTION (performed by the engine for a rule you practise — not your action, no turn spent): `<action>`
+  [RULE <slug> — <what fired>] <line> (the full rule: read_rule name=<slug>)
+  OBSERVATION (<kind> …): …
+  RULE ACTION (NOT performed): `<action>` — <why>
+  [RULE <slug> — <what fired>] <line> (the full rule: read_rule name=<slug>)
+  ```
 - **A smaller window.** A failover to a model with less context is announced durably
   (`engine/models/substitution.py`), because the capabilities section still states the old figure. It
   opens `CONTEXT WINDOW REDUCED`. The separate `[MODEL FAILOVER — …]` message steers only the reply in

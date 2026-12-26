@@ -1,16 +1,12 @@
-"""Landlock enforcement — REAL kernel tests (skipped where the kernel/seccomp can't):
-the child wrapper jails a throwaway subprocess and we assert what it can and cannot do.
-The decision logic itself (strict/permissive/off) is fully covered kernel-independently
-in test_sandbox.py.
-"""
+"""What the kernel enforces of a jail spec: a throwaway child behind the real wrapper, and what it can
+and cannot open. How a spec is composed is test_jail_composition.py's."""
 
 import subprocess
 import sys
 
 import pytest
 
-from jail_builders import WRAPPER, _run_jailed, needs_landlock
-from jail_builders import _base_spec as _spelled_spec
+from jail_builders import WRAPPER, base_spec, needs_landlock, run_jailed
 from rsched.sandbox import landlock, rootseal
 
 needs_net_abi = pytest.mark.skipif(
@@ -18,9 +14,9 @@ needs_net_abi = pytest.mark.skipif(
     reason=f"TCP restriction needs Landlock ABI {landlock.NET_ABI}")
 
 
-def _base_spec(*extra_rw: str) -> dict:
+def _real_spec(*extra_rw: str) -> dict:
     """The builder's spec with the real paths, which are what the wrapper opens."""
-    spec = _spelled_spec(*extra_rw)
+    spec = base_spec(*extra_rw)
     return spec | {k: rootseal.resolved(spec[k]) for k in ("ro", "rw")}
 
 
@@ -29,7 +25,7 @@ def test_jailed_child_cannot_read_outside(tmp_path):
     secret = tmp_path / "outside" / "secret.txt"
     secret.parent.mkdir()
     secret.write_text("s3cret")
-    r = _run_jailed(_base_spec(), f"open({str(secret)!r}).read()")
+    r = run_jailed(_real_spec(), f"open({str(secret)!r}).read()")
     assert r.returncode != 0 and "PermissionError" in r.stderr
 
 
@@ -38,7 +34,7 @@ def test_jailed_child_reads_and_writes_inside(tmp_path):
     allowed = tmp_path / "work"
     allowed.mkdir()
     (allowed / "in.txt").write_text("data")
-    r = _run_jailed(_base_spec(str(allowed)),
+    r = run_jailed(_real_spec(str(allowed)),
                     f"p = {str(allowed)!r}; print(open(p + '/in.txt').read()); "
                     f"open(p + '/out.txt', 'w').write('done')")
     assert r.returncode == 0, r.stderr
@@ -49,30 +45,30 @@ def test_jailed_child_reads_and_writes_inside(tmp_path):
 def test_ro_root_denies_write(tmp_path):
     visible = tmp_path / "ro"
     visible.mkdir()
-    spec = _base_spec()
+    spec = _real_spec()
     spec["ro"].append(str(visible))
-    r = _run_jailed(spec, f"open({str(visible)!r} + '/x', 'w')")
+    r = run_jailed(spec, f"open({str(visible)!r} + '/x', 'w')")
     assert r.returncode != 0 and "PermissionError" in r.stderr
 
 
 @needs_landlock
 def test_ls_root_lists_its_entries_but_refuses_their_contents(tmp_path):
-    """The third rights class the run-history depth is built on (D207, `rundepth`)."""
+    """The third rights class the run-history depth is built on (`rundepth`)."""
     tree = tmp_path / "routine"
     (tree / "runs" / "20260101-000000").mkdir(parents=True)
     (tree / "runs" / "20260101-000000" / "status.json").write_text("{}")
     (tree / "notes.md").write_text("visible")
-    spec = _base_spec()
+    spec = _real_spec()
     spec["ls"] = [str(tree)]
-    r = _run_jailed(spec, f"import os; print(sorted(os.listdir({str(tree)!r})))")
+    r = run_jailed(spec, f"import os; print(sorted(os.listdir({str(tree)!r})))")
     assert r.returncode == 0, r.stderr
     assert "runs" in r.stdout and "notes.md" in r.stdout      # names, at the top
     deep = tree / "runs" / "20260101-000000"
-    r = _run_jailed(spec, f"import os; print(sorted(os.listdir({str(deep)!r})))")
+    r = run_jailed(spec, f"import os; print(sorted(os.listdir({str(deep)!r})))")
     assert r.returncode == 0, r.stderr                        # and inherited downward
     assert "status.json" in r.stdout
     for target in (tree / "notes.md", deep / "status.json"):
-        r = _run_jailed(spec, f"open({str(target)!r}).read()")
+        r = run_jailed(spec, f"open({str(target)!r}).read()")
         assert r.returncode != 0 and "PermissionError" in r.stderr, f"{target} was readable"
 
 
@@ -88,20 +84,20 @@ def test_an_ro_child_is_a_readable_hole_in_an_ls_parent(tmp_path):
     for d in (allowed, refused):
         d.mkdir(parents=True)
         (d / "status.json").write_text('{"state": "finished"}')
-    spec = _base_spec()
+    spec = _real_spec()
     spec["ls"] = [str(tree)]
     spec["ro"].append(str(allowed))
-    r = _run_jailed(spec, f"print(open({str(allowed / 'status.json')!r}).read())")
+    r = run_jailed(spec, f"print(open({str(allowed / 'status.json')!r}).read())")
     assert r.returncode == 0, r.stderr
     assert "finished" in r.stdout
-    r = _run_jailed(spec, f"open({str(refused / 'status.json')!r}).read()")
+    r = run_jailed(spec, f"open({str(refused / 'status.json')!r}).read()")
     assert r.returncode != 0 and "PermissionError" in r.stderr
 
 
 @needs_net_abi
 def test_net_none_denies_tcp_connect():
-    spec = {**_base_spec(), "net": False}
-    r = _run_jailed(spec, "import socket; socket.create_connection(('127.0.0.1', 9), 1)")
+    spec = {**_real_spec(), "net": False}
+    r = run_jailed(spec, "import socket; socket.create_connection(('127.0.0.1', 9), 1)")
     assert r.returncode != 0 and "PermissionError" in r.stderr
 
 
@@ -115,7 +111,7 @@ def test_jail_inherited_by_grandchildren(tmp_path):
             "'import sys; print(open(sys.argv[1]).read())', sys.argv[1]], "
             "capture_output=True, text=True); "
             "sys.exit(0 if 'PermissionError' in r.stderr else 1)")
-    r = _run_jailed(_base_spec(), code, str(secret))
+    r = run_jailed(_real_spec(), code, str(secret))
     assert r.returncode == 0, r.stderr + r.stdout
 
 

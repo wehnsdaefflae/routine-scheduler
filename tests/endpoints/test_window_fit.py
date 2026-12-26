@@ -1,7 +1,6 @@
-"""endpoints/window: the picker-side window-fit derivation (R112/R128). Effective figures
-resolve like EndpointRegistry (model value, else endpoint default) without a transport;
-fit classifies against the engine's own window_ceiling_tokens math, so what the picker
-labels "impossible" is exactly what dies with context_length_exceeded on turn one."""
+"""Whether a run fits a model's window, as the picker says it: the effective figures resolve as the registry
+resolves them and the fit is judged by the engine's own ceiling, so what is labelled impossible is what
+would die on turn one."""
 
 from types import SimpleNamespace
 

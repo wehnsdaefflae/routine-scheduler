@@ -15,9 +15,10 @@ function questionHead(p) {
       ? el("div", { class: "faint small" }, `without an answer: ${p.default}`) : null);
 }
 
-/** The question rows of one transcript, read-only without `answer(qid, text, decision)`. */
-export function createQuestionRows(answer) {
-  const { questionControls, closeQuestion, reconcileQuestions } = inlineQuestions(answer, {
+/** The question rows of the transcript of `slug`, read-only without `answer(qid, text, decision)`. */
+export function createQuestionRows(answer, slug) {
+  const { questionControls, closeQuestion, reconcileQuestions, stop } = inlineQuestions(answer, {
+    slug,
     placeholder: "answer here — or on the Decisions page… (Ctrl+Enter sends)",
     deferredNote: " (queued for the next run)" });
 
@@ -27,5 +28,5 @@ export function createQuestionRows(answer) {
     return el("div", { class: "ev question" }, controls ? el("div", {}, head) : head, controls);
   }
 
-  return { questionNode, closeQuestion, reconcileQuestions };
+  return { questionNode, closeQuestion, reconcileQuestions, stop };
 }

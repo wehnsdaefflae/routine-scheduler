@@ -234,13 +234,17 @@ def lane_members(ui, lane_id: str) -> list[str]:
     return [m["slug"] for m in (rec["members"] if rec else [])]
 
 
-def hold_requests(page, pattern) -> list:
-    """Route `pattern` and HOLD every request it matches: each one waits, unanswered, in the
-    returned list until the test settles it — `fulfill`/`continue_` each, or `release` them."""
+def hold_requests(page, pattern, *, method: str | None = None) -> list:
+    """Route `pattern` and HOLD every request it matches (of one `method`, if named): each one
+    waits, unanswered, in the returned list until the test settles it — `fulfill`/`continue_` each,
+    or `release` them."""
     held = []
 
     def hold(route):        # Playwright wraps a Python function, never a bound builtin
-        held.append(route)
+        if method and route.request.method != method:
+            route.fallback()
+        else:
+            held.append(route)
 
     page.route(pattern, hold)
     return held
@@ -343,6 +347,14 @@ def round_trip(page) -> None:
                   ".then((r) => r.text())")
 
 
+def elapse(page, ms: int) -> None:
+    """Let `ms` of the page's own time pass at once: every timer due in it fires, and what they
+    asked for has been seen afterwards. The test installs the page's clock before it loads."""
+    round_trip(page)          # a read still out may arm the timer being waited for
+    page.clock.run_for(ms)
+    round_trip(page)
+
+
 def answer_waiting(ui, qid: str, text: str = "yes", *, slug: str = "uir", **verdict) -> Path:
     """File the operator's answer where the asking routine's next run reads it, as the answer route
     leaves it; returns the file. `verdict` is what became of a proposed change."""
@@ -351,11 +363,11 @@ def answer_waiting(ui, qid: str, text: str = "yes", *, slug: str = "uir", **verd
 
 
 @contextmanager
-def held_requests(page, pattern):
+def held_requests(page, pattern, *, method: str | None = None):
     """`hold_requests` for the length of a block: the list of requests held so far, released when
     the block ends, however it ends. After it every one of them has its answer, so what the page
     does with a late one can be looked at."""
-    held = hold_requests(page, pattern)
+    held = hold_requests(page, pattern, method=method)
     try:
         yield held
     finally:

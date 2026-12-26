@@ -1,4 +1,5 @@
-"""Is THIS INSTANCE's config flyable? (R2196 — rsched/config/rolechecks.py)"""
+"""Whether this instance's model chains can fail over: the declared chain is walked as the registry
+walks it, and a chain inside one failure domain is reported without failing `rsched validate`."""
 
 from helpers import server_config
 from rsched.config.rolechecks import chain_problems, system_model_problems
@@ -15,13 +16,11 @@ def _server(models: dict, endpoints: dict, **attrs):
     return server_config(models=mcs, endpoints=eps, **attrs)
 
 
-# ---- the 2026-09-14 shape: a chain that cannot fail over
+# ---- a chain that cannot fail over
 
 
 def test_a_chain_whose_every_member_shares_one_credential_is_named():
-    """The exact incident. Two models, two names, one endpoint — so the chain reads like a
-    failover and is not one. 0.344.0 fixed chain DEPTH; nothing ever checked DOMAIN.
-    """
+    """Two models, two names, one endpoint: the chain reads like a failover and is not one."""
     server = _server(
         models={"Astra high": ("cliproxy", ["Opus high"]), "Opus high": ("cliproxy", [])},
         endpoints={"cliproxy": ("http://127.0.0.1:8317/v1", "CLIPROXY_API_KEY")})
@@ -58,9 +57,7 @@ def test_the_same_host_with_two_keys_is_still_one_domain():
 
 
 def test_two_hosts_sharing_one_key_var_is_also_one_domain():
-    """And the other half of the pair: one credential expiring is the 2026-09-14 cause, so two
-    base_urls reading the same env var are one domain too.
-    """
+    """The other half of the pair: one credential expiring takes every base_url reading it."""
     server = _server(
         models={"A": ("ep_a", ["B"]), "B": ("ep_b", [])},
         endpoints={"ep_a": ("http://one.host/v1", "SHARED_KEY"),
@@ -73,10 +70,9 @@ def test_two_hosts_sharing_one_key_var_is_also_one_domain():
 
 
 def test_a_role_with_no_fallback_is_named_as_that_and_not_as_a_shared_domain():
-    """Reported separately on purpose: "add a fallback" and "move one member elsewhere" are
-    different fixes, and R1492 is why the first one matters — a classifier refusal advances the
-    chain, so a model with nowhere to go turns a refusal into a dead run.
-    """
+    """Reported separately because "add a fallback" and "move one member elsewhere" are different
+    fixes, and a classifier refusal advances the chain, so a model with nowhere to go turns a
+    refusal into a dead run."""
     server = _server(models={"Solo": ("cliproxy", [])},
                      endpoints={"cliproxy": ("http://127.0.0.1:8317/v1", "CLIPROXY_API_KEY")})
 
@@ -89,10 +85,8 @@ def test_a_role_with_no_fallback_is_named_as_that_and_not_as_a_shared_domain():
 
 
 def test_the_transitive_walk_is_what_resolve_chain_does():
-    """A fallback's OWN fallbacks are reachable (0.344.0 made resolution transitive: "the
-    reachable set finally matches what a reader of config.yaml would already assume"). A check
-    that walked only the primary's list would call this chain single-domain and be wrong.
-    """
+    """A fallback's OWN fallbacks are reachable: a check that walked only the primary's list
+    would call this chain single-domain and be wrong."""
     server = _server(
         models={"A": ("ep_a", ["B"]), "B": ("ep_a", ["C"]), "C": ("ep_c", [])},
         endpoints={"ep_a": ("http://a/v1", "KEY_A"), "ep_c": ("http://c/v1", "KEY_C")})
@@ -148,14 +142,9 @@ def test_every_role_is_checked_not_just_main():
 
 
 def test_the_audited_chain_and_the_registrys_are_the_same_one_walk(tmp_path):
-    """The walk was hand-copied here and the copy had DIVERGED: `resolve_chain` dropped a model
-    whose endpoint is broken (it catches `EndpointError`) while the copy dropped only a name
-    absent from `server.models`, so the two disagreed about the very chain this check audits.
-    Both now call `config.server.chain_names`, and what stays different is deliberate: this
-    check audits what the config DECLARES, so a catalogued model on an unconfigured endpoint is
-    IN its chain and counts toward the failure domain, while the registry cannot build that rung
-    and leaves it out of the resolved ladder — still following what it declared, so a broken
-    rung truncates nothing below it."""
+    """Both readers call `config.server.chain_names`, and what differs is deliberate: this check
+    audits what the config DECLARES, so a model on an unconfigured endpoint counts, while the
+    registry cannot build that rung and leaves it out, still following what it declared."""
     from rsched.config import chain_names
     from rsched.endpoints import EndpointRegistry
 
@@ -211,11 +200,8 @@ def test_no_system_model_configured_is_not_a_problem():
 
 
 def test_the_system_model_check_survives_a_minimal_server_stand_in():
-    """`rsched validate`'s own tests hand `instance_notes` a stand-in carrying only the
-    fields that test needs (tests/fleet/test_lanes.py gives it `routines_home` alone). A hard
-    attribute read there failed the whole command for a question it was not asked — the same
-    shape as the four-attribute server the fresh-container boot test hands `cmd_daemon`.
-    """
+    """`instance_notes` may be handed a server carrying only the fields a caller needs: a hard
+    attribute read would fail the whole command for a question it was not asked."""
     from types import SimpleNamespace
 
     assert system_model_problems(SimpleNamespace(routines_home="/nowhere")) == []
@@ -227,11 +213,7 @@ def test_the_system_model_check_survives_a_minimal_server_stand_in():
 def test_a_single_domain_chain_prints_a_note_and_never_changes_the_exit_code(
         tmp_path, monkeypatch, capsys):
     """Whether a single-domain chain is acceptable is a judgement about THIS instance's
-    providers — a one-provider instance has no other domain to reach. So it prints beside the
-    setup and recipe notes and leaves the exit code alone; making it fatal is the operator's
-    call. A check that turned that judgement into a failed command would be switched off
-    inside a week (the reasoning `cmd_validate` already gives for the recipe notes).
-    """
+    providers, so it prints beside the setup notes and the exit code stays as it was."""
     from rsched.cli import instance, validate
     from rsched.config.models import EndpointConfig, ModelConfig
 

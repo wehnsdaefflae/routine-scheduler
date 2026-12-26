@@ -1,7 +1,5 @@
-"""Routine-scoped secrets (D103, operator decision 2026-08-26 — R497): the second store
-scope, its injection into a run's util subprocesses, its exemption from the exposure gate,
-and the write API.
-"""
+"""A routine's own secrets: the second store scope, its injection into the run's util
+subprocesses, its exemption from the exposure gate, and the API that writes it (D103)."""
 
 from __future__ import annotations
 
@@ -92,8 +90,7 @@ def test_a_routine_without_a_scoped_store_contributes_nothing(make_routine):
 
 
 def test_a_scoped_value_shadows_the_central_one_in_the_child_env():
-    """The shadowing rule, end to end through the real injection function: extra_secrets win
-    the merge, so the routine's own value is what the util subprocess is handed."""
+    """`extra_secrets` win the merge, so the routine's own value is what the util is handed."""
     from rsched.execution.childenv import scoped_env
 
     secrets.set_secret("SFTP_USER", "shared")
@@ -157,11 +154,8 @@ def test_api_reports_which_central_names_are_shadowed(client):
 
 
 def test_api_names_no_secret_to_the_routine_token(tmp_path, make_routine):
-    """Invisible to every other routine — and that has to hold for the API as well as for
-    the env. The routine token rides into every util that declares RSCHED_API_TOKEN, so the
-    names list (with the central names it shadows and the store's host path) was one GET away
-    from every other routine's util; it is the per-routine half of the `/api/settings`
-    secret-name read the tier already refuses."""
+    """The routine token rides into every util that declares RSCHED_API_TOKEN, so the list of
+    names would be one GET away from every other routine's util."""
     make_routine(slug="apir")
     server = make_test_server(tmp_path, routine_token="routine-tok")
     secrets.set_routine_secret("apir", "SFTP_PASS", "hunter2")

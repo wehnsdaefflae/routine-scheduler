@@ -34,7 +34,7 @@ import { el } from "/static/lib/util.js";
  *   blobs                        the array holding the thumbnails' object URLs, when another
  *                                transcript owns it
  *
- * Returns `add(ev)`, `destroy()` (frees the object URLs), `closeQuestion` and `reconcileQuestions`
+ * Returns `add(ev)`, `destroy()` (the view's teardown), `closeQuestion` and `reconcileQuestions`
  * (question-rows.js).
  */
 export function createTranscript(container, options = {}) {
@@ -45,7 +45,8 @@ export function createTranscript(container, options = {}) {
   let openClock = null;   // … and its running clock
   let lastPhase = null;
   const referBtn = (label, snippet) => referButton(opts.onRefer, label, snippet);
-  const { questionNode, closeQuestion, reconcileQuestions } = createQuestionRows(opts.answer);
+  const { questionNode, closeQuestion, reconcileQuestions, stop: stopQuestions }
+    = createQuestionRows(opts.answer, opts.slug);
 
   function stopClock(ts, complete) {
     openClock?.stop(ts, complete);
@@ -67,6 +68,10 @@ export function createTranscript(container, options = {}) {
 
   function addObservation(ev) {
     const rows = observationRows(ev);
+    if (ev.payload.hook_action) {      // the engine's own act for a rule: it answers no turn
+      root.append(el("div", { class: "turn" }, rows));
+      return;
+    }
     stopClock(ev.ts);
     if (openTurn) openTurn.append(...rows);
     else root.append(el("div", { class: "turn" }, rows));
@@ -201,14 +206,24 @@ export function createTranscript(container, options = {}) {
     root.append(node);
   }
 
+  function draw(ev) {
+    if (ev.type === "assistant_action") addTurn(ev);
+    else if (ev.type === "observation") addObservation(ev);
+    else if (ev.type === "finish") addFinish(ev);
+    else addSimple(ev);
+  }
+
   return {
+    /** One event. A record that cannot be drawn costs its own row: thrown out of here it would stop
+     *  the tail, which then reads the same page again and draws what came before once more. */
     add(ev) {
-      if (ev.type === "assistant_action") addTurn(ev);
-      else if (ev.type === "observation") addObservation(ev);
-      else if (ev.type === "finish") addFinish(ev);
-      else addSimple(ev);
+      try { draw(ev); } catch (err) {
+        console.error("a transcript record that cannot be shown", ev, err);
+        root.append(el("div", { class: "ev error", "data-unreadable": "" },
+          `a ${ev.type} record that cannot be shown`));
+      }
     },
-    destroy() { revokeBlobs(opts.blobs); },
+    destroy() { stopQuestions(); revokeBlobs(opts.blobs); },
     closeQuestion,
     reconcileQuestions,
   };

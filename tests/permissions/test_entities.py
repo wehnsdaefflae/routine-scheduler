@@ -26,7 +26,7 @@ def test_parse_entity_rejects_malformed_ids():
     assert entities.parse_entity("util:Not A Slug") is None
     assert entities.parse_entity("secret:not-a-var!") is None
     assert entities.parse_entity("runs:sometimes") is None        # not a depth level
-    assert entities.parse_entity("workflows:generate") is None    # no such class any more
+    assert entities.parse_entity("workflows:generate") is None    # no such class
     assert entities.parse_entity("util:") is None
     assert entities.parse_entity(42) is None
     assert entities.parse_entity(None) is None
@@ -51,8 +51,8 @@ def test_never_grantable_fs_guards_the_credential_stores():
 def test_a_symlink_to_a_credential_store_is_the_store(tmp_path, monkeypatch):
     """A granted root becomes a Landlock rule by OPENING it, and opening follows symlinks —
     so a root at `/tmp/x` linking to `~/.ssh` mounts `~/.ssh`. `/tmp` is writable inside every
-    jail: a util could plant the link and the run request the innocuous-looking path. The guard
-    compared spellings only, and passed it."""
+    jail: a util could plant the link and the run request the innocuous-looking path. So the
+    guard compares what the path opens, not only how it is spelled."""
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
     (home / "projects").mkdir()

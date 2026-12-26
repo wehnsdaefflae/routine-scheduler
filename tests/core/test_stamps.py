@@ -27,9 +27,7 @@ def test_what_names_no_moment_is_none():
 
 
 def test_at_or_after_orders_stamps_across_a_dst_change():
-    """F771, measured on the real stamps of 2026-10-25, the day Europe/Berlin fell back
-    03:00 CEST -> 02:00 CET.
-    """
+    """The hour Europe/Berlin repeats when it falls back from CEST to CET (F771)."""
     generated = "2026-10-25T02:40:00+02:00"           # 00:40 UTC
     for marker in ("2026-10-25T02:07:19+01:00",       # 01:07 UTC — 27 min AFTER
                    "2026-10-25T02:17:47+01:00"):      # 01:17 UTC — 38 min AFTER
@@ -48,8 +46,7 @@ def test_a_stamp_that_names_no_moment_makes_no_claim():
     """Only POSITIVE knowledge may answer True here, because the two failure modes are not
     symmetric: this gate hides an answered decision from the operator, so a corrupt marker
     read as "answered" loses it for good, while read as "not answered" it costs one click he
-    can see. The text fallback would do exactly the losing thing — `'zzz' >= '2026-…'` is
-    True as text, and that was this helper's first draft.
+    can see. As text `'zzz' >= '2026-…'` is True, so there is no text fallback.
     """
     assert at_or_after("zzz", "2026-10-25T02:40:00+02:00") is False
     assert at_or_after("2026-10-25T02:40:00+02:00", "zzz") is False

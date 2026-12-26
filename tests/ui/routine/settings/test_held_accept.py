@@ -1,4 +1,5 @@
-"""D178 + F668: the settings accept refused mid-run SAYS so and stays visible."""
+"""An accept pressed while a run is active is HELD: the page says it is waiting and until when, as
+a state and never as a failure, and it stays there."""
 
 from __future__ import annotations
 
@@ -53,12 +54,8 @@ def _traces(ui, kind: str) -> list[dict]:
 
 
 def test_the_held_refusal_is_a_state_and_never_speaks_in_the_error_channel(ui, ui_page):
-    """F761: the held refusal arrived as an ERROR TOAST — the console's channel for failures —
-    so the answer to his click read as "your click failed", and he clicked again. MEASURED on
-    2026-10-22/23: four of the console's eight `error` events were this refusal, and
-    `routine|accept changes` was pressed at 03:06:27, 03:06:34 and 03:06:43 — three times in
-    18 seconds.
-    """
+    """The console's error channel means a click failed. This one was taken and waits, so it speaks
+    as a status beside the button: read as a failure, it is pressed again and again."""
     _running(ui)
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
@@ -84,8 +81,8 @@ def test_the_held_refusal_is_a_state_and_never_speaks_in_the_error_channel(ui, u
 
 
 def test_the_held_accept_is_visible_on_the_page_so_he_need_not_click_again(ui, ui_page):
-    """D178's words: 'persist the attempt as a visible pending accept with the run's expected
-    end, so you can see it is waiting and need not click again'. Read as a sentence."""
+    """The accept is kept on the server, so the sentence saying what waits, and until when, is
+    still there after a reload."""
     _running(ui)
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
@@ -102,8 +99,7 @@ def test_the_held_accept_is_visible_on_the_page_so_he_need_not_click_again(ui, u
 
 
 def test_three_clicks_in_one_second_leave_one_waiting_accept(ui, ui_page):
-    """The measured harm, driven through the real button: three presses, one record, one
-    sentence on the page."""
+    """Impatient presses of the real button leave one record on disk and one sentence on the page."""
     _running(ui)
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)

@@ -1,9 +1,11 @@
-"""The reserved-util gate over a call's `calls:` TREE, not just its name."""
+"""A reserved util is reserved through a caller too: the gate reads the `calls:` tree of the util named,
+so an ungated wrapper is no way round it."""
 
 from __future__ import annotations
 
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.utils import library
+from rsched.utils.calltree import util_needs
 
 RESERVED = '''"""vault — the reserved channel.
 
@@ -36,8 +38,8 @@ import subprocess
 subprocess.run(["gu", "plainvault"], check=False)
 '''
 
-# names the reserved util and never runs it — the live `captcha-fetch` shape: the name appears
-# only in an error message telling a human what to do
+# names the reserved util and never runs it: the name appears only in an error message telling a
+# human what to do
 MENTIONER = '''"""mentioner — ungated; only ADVISES using the reserved one.
 
 usage: gu mentioner
@@ -86,8 +88,6 @@ def _policy(home, **kw) -> GrantPolicy:
 
 
 def test_the_call_tree_is_part_of_what_a_util_declares(tmp_path):
-    from rsched.utils.calltree import util_needs
-
     home = _library(tmp_path)
     assert util_needs(home, "helper").tree == ("helper", "vault")
     assert util_needs(home, "plain").tree == ("plain",)
@@ -123,9 +123,8 @@ def test_an_edge_that_is_actually_exec_d_is_refused_even_without_credentials(tmp
 
 
 def test_an_edge_that_only_mentions_the_reserved_util_is_not_a_bypass(tmp_path):
-    """The live `captcha-fetch` shape: `calls: browser-session` exists so an error message can
-    advise a human, `browser-session` declares no secret, and nothing execs it. Refusing that
-    would close an ungated page fetcher to 24 routines and protect nothing."""
+    """`calls:` may name a util only so an error message can advise a human. With no secret
+    behind the edge and nothing that execs it, refusing the caller would protect nothing."""
     assert _policy(_library(tmp_path)).deny({"kind": "util", "name": "mentioner"}) is None
 
 

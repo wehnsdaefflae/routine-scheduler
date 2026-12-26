@@ -1,4 +1,4 @@
-"""Lane management on the Routines page — a lane has no subpage of its own (D80)."""
+"""Lanes are managed on the Routines page: who is in one, in what order, when it fires."""
 
 import json
 
@@ -6,7 +6,7 @@ import yaml
 from playwright.sync_api import expect
 
 from rsched.fleet import lane_runs, lanes
-from ui_helpers import TOKEN, lane_members, open_menu, until
+from ui_helpers import TOKEN, held_requests, lane_members, open_menu, round_trip, until
 
 
 def _detail(ui, ui_page, slug: str) -> dict:
@@ -31,10 +31,9 @@ def test_routine_page_reads_the_lane_without_offering_to_change_it(ui, ui_page):
 
 
 def test_status_line_names_an_unscheduled_lane(ui, ui_page):
-    """F388 (R499/R500): the sentence reads MEMBERSHIP from /api/lanes, never the detail payload's
-    `lane_managed` flag — that answers a different question ("does a SCHEDULED lane drive this
-    routine's fires?", D71) and is null here. Reading it as membership rendered a persisted
-    assignment as no lane, so the user assigned the lane again and reported data loss."""
+    """Membership is read from the lanes themselves, not from the routine's `lane_managed`, which
+    only says whether a SCHEDULED lane drives it: read as membership, a stored assignment would
+    look lost (F388)."""
     lanes.create(ui.routines, name="Unscheduled", members=[{"slug": "uir"}])
     ui_page.goto(f"{ui.url}/#/routine/uir")
     lane = ui_page.locator('[data-status-lane="read"]')
@@ -44,8 +43,8 @@ def test_status_line_names_an_unscheduled_lane(ui, ui_page):
 
 
 def test_status_line_says_a_scheduled_lane_drives_the_fires(ui, ui_page):
-    """For a SCHEDULED lane (D71) the chain fires the members in order, so this routine's own
-    cron is suppressed and the sentence says which of the two is in charge."""
+    """A lane with a schedule fires its members in order and suppresses their own cron, and the
+    sentence says which of the two is in charge."""
     lanes.create(ui.routines, name="Nightly", members=[{"slug": "uir"}], cron="0 3 * * *")
     ui_page.goto(f"{ui.url}/#/routine/uir")
     lane = ui_page.locator('[data-status-lane="read"]')
@@ -156,10 +155,8 @@ def test_routines_page_lane_pause_toggle(ui, ui_page, make_routine):
 
 
 def test_no_lane_or_group_subpage_exists(ui, ui_page):
-    """Lanes are managed on the Routines page, so they have no subpage: #/lanes hits the
-    router's fallback (the Conversations landing) rather than a broken view. `groups` is named
-    here ON PURPOSE: it is a DEAD route operators still hold bookmarks to (D80), so it has to
-    land somewhere real rather than on a view that throws."""
+    """Neither address has a page: each lands on the router's fallback and not on a view that
+    throws, because old bookmarks still name them."""
     # a route that never existed, then the dead one a bookmark can still ask for
     for route in ("lanes", "groups"):
         ui_page.goto(f"{ui.url}/#/{route}")
@@ -220,11 +217,8 @@ def test_lane_editor_offers_no_shared_config(ui, ui_page):
 
 
 def test_expanded_lane_rows_drag_to_reorder(ui, ui_page, make_routine):
-    """User order 2026-08-13: in an EXPANDED lane in the routines table, the member rows are
-    the fire order — dragging one onto a sibling reorders the lane (drop below the target's
-    midline lands after it). The store must carry the new order."""
-    import time
-
+    """In an unfolded lane the rows ARE the fire order: one dropped below another's midline fires
+    after it, and the store holds the new order."""
     make_routine(slug="gm1")
     make_routine(slug="gm2")
     lane = lanes.create(ui.routines, name="Ordered",
@@ -247,15 +241,7 @@ def test_expanded_lane_rows_drag_to_reorder(ui, ui_page, make_routine):
     tgt.dispatch_event("dragover", {"dataTransfer": dt, "clientY": y})
     tgt.dispatch_event("drop", {"dataTransfer": dt, "clientY": y})
 
-    def members():
-        rec = lanes.get(ui.routines, lane["id"])
-        return [m["slug"] for m in (rec["members"] if rec else [])]
-
-    deadline = time.time() + 8
-    while time.time() < deadline and members() != ["gm2", "gm1"]:
-        time.sleep(0.15)
-    assert members() == ["gm2", "gm1"], \
-        f"drag did not reorder the lane: {members()}"
+    until(lambda: lane_members(ui, lane["id"]) == ["gm2", "gm1"], what="the new order")
 
 
 def _open_editor(ui, ui_page, lane_id):
@@ -304,10 +290,12 @@ def test_a_double_click_on_a_member_button_saves_one_move(ui, ui_page, make_rout
                         members=[{"slug": "uir"}, {"slug": "gm1"}, {"slug": "gm2"}])
     editor = _open_editor(ui, ui_page, lane["id"])
 
-    editor.locator('[data-member="uir"]').get_by_role("button", name="↓").dblclick()
-    until(lambda: lane_members(ui, lane["id"]) != ["uir", "gm1", "gm2"], page=ui_page,
-          what="the member move")
-    ui_page.wait_for_timeout(500)                       # any second save has landed by now
+    with held_requests(ui_page, f"**/api/lanes/{lane['id']}") as sent:
+        editor.locator('[data-member="uir"]').get_by_role("button", name="↓").dblclick()
+        until(lambda: sent, what="the member move", page=ui_page)
+        round_trip(ui_page)
+        assert len(sent) == 1, f"one double click sent {len(sent)} moves"
+    round_trip(ui_page)
     assert lane_members(ui, lane["id"]) == ["gm1", "uir", "gm2"]
     expect(editor.locator("[data-member]").first).to_have_attribute("data-member", "gm1")
 
@@ -322,8 +310,8 @@ def test_escape_closes_the_lane_editor(ui, ui_page):
 
 
 def test_routines_page_lane_editor_offers_no_catchup_policy(ui, ui_page):
-    """D237 removed every make-up fire, so the lane editor has no missed-fire control: a
-    missed lane fire is skipped, whatever the cause."""
+    """A missed fire is skipped whatever the cause, so the editor offers no control that would
+    promise otherwise."""
     rec = lanes.create(ui.routines, name="Sched", members=[{"slug": "uir"}],
                        cron="0 7 * * *", tz="UTC")
     ui_page.goto(f"{ui.url}/#/routines")

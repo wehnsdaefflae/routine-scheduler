@@ -1,9 +1,7 @@
-"""The `autoresearch-a-method` seed pattern, held to what it promises: `test_seeds.py` and
-`test_lint.py` lint whatever `library-seed/workflows/` happens to hold, which proves the LINTER
-runs but not that THIS pattern carries the shape it was built to carry — and a hill-climb against
-a fixed evaluator is worthless the moment its held-out split becomes material to design against,
-so the two splits, the static check for the forbidden moves, and the skip while every ticket is
-still running are the parts a later edit must not quietly drop.
+"""The `autoresearch-a-method` seed pattern, held to what it promises beyond linting clean. A
+hill-climb against a fixed evaluator is worthless the moment its held-out split becomes material to
+design against, so the two splits, the static check for the forbidden moves, and the skip while
+every ticket is still running are the parts a later edit must not quietly drop.
 """
 
 from pathlib import Path
@@ -103,5 +101,5 @@ def test_a_fire_with_no_finished_ticket_can_stop_without_designing(source, meta)
 
 
 def test_the_pattern_is_within_the_house_size_bar(source):
-    """≤350 lines (CLAUDE.md Standards) — a pattern is read whole by every run that holds it."""
+    """A pattern is read whole by every run that holds it."""
     assert len(source.splitlines()) <= 350

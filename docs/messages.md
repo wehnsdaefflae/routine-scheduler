@@ -110,5 +110,5 @@ that one is open again ([items](items.md)).
 | `GET /api/routines/{slug}/attachment?path=…` | one attached file |
 
 A message id is the filename without its extension. Every write takes the operator's token. The page routes are tested
-in `tests/web/routines/test_messages.py`, and what a run drains in `tests/messages/test_inbox_delivery.py` and
-`tests/messages/test_inbox_freight.py`.
+in `tests/web/routines/test_messages.py`, and what a run drains in `tests/messages/test_inbox.py` and
+`tests/messages/test_channels.py`.

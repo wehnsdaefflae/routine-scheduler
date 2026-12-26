@@ -59,6 +59,7 @@ def _gate_predicate(cfg, server) -> tuple[int, str, str]:
 STARTERS = pytest.mark.parametrize("start", [_script_action, _gate_predicate])
 
 
+@pytest.mark.slow     # waits for a second engine and its jailed script
 @needs_landlock
 @pytest.mark.usefixtures("other_install")
 @STARTERS

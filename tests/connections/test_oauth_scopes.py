@@ -82,26 +82,26 @@ GAPI = (
 
 
 def test_a_util_with_one_of_its_connections_bound_is_not_sent_to_ask_for_the_other(tmp_path):
-    """google-api serves Google and Google Health. A routine binding Google whose Drive call
-    failed had a token; routing it to request a Health connection would be wrong advice."""
+    """A call that failed with one connection's token in hand did not fail for want of the
+    other, so asking for that one would be wrong advice."""
     from types import SimpleNamespace
 
     from rsched.engine.actions.exec_env import unbound_connection_request
     from rsched.utils import library
-    from util_call_ctx import _ctx
+    from util_call_ctx import call_ctx
 
     library.ensure_library(tmp_path)
     library.write_util_file(tmp_path, "gapi2", GAPI)
-    ctx = _ctx(tmp_path)
+    ctx = call_ctx(tmp_path)
     ctx.routine = SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[], fs_write_roots=[],
                                   connections={"google": "personal"}, machines=[])
     assert unbound_connection_request(ctx, "gapi2") == ""
-    assert "connection:google" in unbound_connection_request(_ctx(tmp_path), "gapi2")
+    assert "connection:google" in unbound_connection_request(call_ctx(tmp_path), "gapi2")
 
 
 def test_the_cloud_console_is_linked_for_the_project_the_client_belongs_to(client):
-    """The scope alone is not enough: Docs answered SERVICE_DISABLED with its scope granted. The
-    editor links the project's console, read off the client id."""
+    """A granted scope is useless until its API is enabled in the project, which the client id
+    names."""
     secrets.set_secret("GOOGLE_OAUTH_CLIENT_ID", "746057774400-abc.apps.googleusercontent.com")
     client.put("/api/settings/oauth/google/scopes", json={"scopes": ["openid", "documents"]})
     provs = {p["id"]: p for p in client.get("/api/settings/oauth").json()["providers"]}

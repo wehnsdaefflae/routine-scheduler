@@ -1,7 +1,6 @@
-"""The MOMENT TEST (measures/changes/moment.py): a change is judged by whether the failures
-that REPEATED before it came back after it — two runs a side, the neighbouring changes a short
-window had to reach across named, and what a recipe commit says it `Addresses:` judged on its
-own."""
+"""The moment test: a change is judged by whether the failures that repeated before it came back after
+it. Two runs a side are enough, a neighbouring change a short window had to reach across is named,
+and what a recipe commit says it `Addresses:` is judged on its own."""
 
 from __future__ import annotations
 
@@ -25,6 +24,8 @@ def _changes(tmp_path, runs):
 
 
 def test_a_repeated_failure_gone_after_the_change_is_fixed_on_two_runs_a_side(tmp_path):
+    """Where the rate test cannot say a thing, a repeated signature that is gone is fixed and a new
+    repeated one is introduced; a single slip was never a target."""
     runs = [measured_run(1, frictions={"edit_miss": 3, "schema": 1}),
             measured_run(2, frictions={"edit_miss": 1}),
             measured_run(3, recipe="c2", frictions={"script:sync": 2}),
@@ -41,6 +42,7 @@ def test_a_repeated_failure_gone_after_the_change_is_fixed_on_two_runs_a_side(tm
 
 
 def test_a_short_segment_borrows_its_neighbours_runs_and_names_them_confounded(tmp_path):
+    """A window too short for its own runs reaches across the next change, and says which."""
     runs = [measured_run(1, frictions={"edit_miss": 1}),
             measured_run(2, frictions={"edit_miss": 1}),
             measured_run(3, recipe="c2", frictions={}),
@@ -55,6 +57,7 @@ def test_a_short_segment_borrows_its_neighbours_runs_and_names_them_confounded(t
 
 
 def test_a_run_without_recorded_frictions_is_unknown_not_clean(tmp_path):
+    """No record is no evidence that the failure is gone."""
     runs = [measured_run(1, frictions={"edit_miss": 1}), measured_run(2, frictions={"edit_miss": 1}),
             measured_run(3, recipe="c2"), measured_run(4, recipe="c2")]   # no record after
     (change,) = _changes(tmp_path, runs)
@@ -63,6 +66,8 @@ def test_a_run_without_recorded_frictions_is_unknown_not_clean(tmp_path):
 
 
 def test_an_addresses_line_is_judged_as_the_changes_aim(tmp_path):
+    """Each signature the commit names is judged by itself: still there, or never repeated to begin
+    with."""
     home = tmp_path / "routines"
     d = home / "digest"
     d.mkdir(parents=True)
@@ -89,6 +94,7 @@ def test_an_addresses_line_is_judged_as_the_changes_aim(tmp_path):
 
 
 def test_a_commit_that_cannot_be_read_leaves_the_aims_unknown(tmp_path):
+    """A routine without git history aims at nothing anyone can read."""
     runs = [measured_run(1, frictions={}), measured_run(2, frictions={}),
             measured_run(3, recipe="c2", frictions={}), measured_run(4, recipe="c2", frictions={})]
     (change,) = _changes(tmp_path, runs)                   # the routine dir is no git repo

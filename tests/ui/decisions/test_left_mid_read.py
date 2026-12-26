@@ -17,19 +17,29 @@ from ui_helpers import (
     watch_requests,
 )
 
+RUN_TS = "20260714-070000"
+
 #: view -> (its hash, the first read it is left on, what it goes on asking for while mounted)
 VIEWS = {
     "decisions": ("#/questions", r"/api/questions\?settled=\d+$", r"/api/questions\?settled="),
     "messages": ("#/messages", r"/api/items\?.*type=summary", r"/api/hook-activity"),
     "conversation": ("#/conversations/{slug}", r"/api/conversations/{slug}$",
                      r"/api/conversations$"),
+    "routine": ("#/routine/uir", r"/api/routines/uir$", r"/api/routines/uir(/|$)"),
+    "routines": ("#/routines", r"/api/routines$", r"/api/routines$"),
+    "run": (f"#/run/uir:{RUN_TS}", rf"/api/runs/uir:{RUN_TS}$", rf"/api/runs/uir:{RUN_TS}"),
 }
+#: Every read but the event stream, which stays open.
+ENDING_READ = re.compile(r"/api/(?!events)")
+#: Past the longest wait between two reads a mounted view makes, and any bus settle time.
+LATER_MS = 6000
 
-#: Count every change of the nodes the view has drawn so far, wherever they are by then.
+#: Note every change of the nodes the view has drawn so far, wherever they are by then.
 WATCH_DRAWN = """() => {
   const drawn = [...document.querySelector('#view').children];
-  window.__redrawn = 0;
-  const seen = new MutationObserver((changes) => { window.__redrawn += changes.length; });
+  window.__redrawn = [];
+  const seen = new MutationObserver((changes) => { window.__redrawn.push(
+    ...changes.map((c) => c.target.outerHTML?.slice(0, 120) || c.target.textContent)); });
   for (const node of drawn) seen.observe(node, { childList: true, subtree: true });
   return drawn.length;
 }"""
@@ -42,11 +52,13 @@ def test_a_view_left_during_its_first_read_neither_draws_nor_listens(ui, ui_page
     slug, _home = start_conversation(ui, ui_page, "Plan the trip.")
     address, first_read, while_mounted = (part.replace("{slug}", slug) for part in VIEWS[name])
     ui.seed_question("uir", "q-late", "Which colour?")
+    ui.seed_run("uir", RUN_TS, "running")
+    ui_page.clock.install()
     ui_page.goto(f"{ui.url}/#/help")
     ui_page.wait_for_selector("#view h1")
     acts = re.compile(while_mounted)
     out: list = []
-    ui_page.on("request", lambda r: out.append(r) if acts.search(r.url) else None)
+    ui_page.on("request", lambda r: out.append(r) if ENDING_READ.search(r.url) else None)
     for over in ("requestfinished", "requestfailed"):
         ui_page.on(over, lambda r: out.remove(r) if r in out else None)
 
@@ -56,9 +68,10 @@ def test_a_view_left_during_its_first_read_neither_draws_nor_listens(ui, ui_page
         assert ui_page.evaluate(WATCH_DRAWN), "the view has drawn nothing to watch"
         ui_page.evaluate("() => { location.hash = '#/help'; }")
         expect(ui_page.locator("#view h1")).to_have_text("Help")
-    # a listener whose own read is still out would let the event below pass
-    until(lambda: not out, what="the end of the reads the view began", page=ui_page)
-    round_trip(ui_page)
+    # one still out paints what the view drew, and hides a listener that waits for it
+    for _answer_and_what_it_asks_for in range(3):
+        until(lambda: not out, what="the end of the reads the view began", page=ui_page)
+        round_trip(ui_page)
 
     expect(ui_page.locator("#view h1")).to_have_text("Help")
     expect(ui_page.locator("#view").locator(".question-item, .filterbar, .conv-head")
@@ -66,10 +79,12 @@ def test_a_view_left_during_its_first_read_neither_draws_nor_listens(ui, ui_page
     asked = watch_requests(ui_page, acts)
     # a list that changed is painted by every reader still subscribed, the gone page's included
     ui.seed_question("uir", "q-later", "Which size?")
-    ui_page.evaluate("() => { window.__redrawn = 0; }")
-    bus_event(ui_page, "run_finished", run_id="uir:20260714-070000", state="finished")
+    ui_page.evaluate("() => { window.__redrawn = []; }")
+    bus_event(ui_page, "run_finished", run_id=f"uir:{RUN_TS}", state="finished")
     ui_page.evaluate("() => import('/static/data/questions-store.js')"
                      ".then(async (store) => { await store.loadQuestions(); })")
+    ui_page.clock.run_for(LATER_MS)
     round_trip(ui_page)
-    assert ui_page.evaluate("window.__redrawn") == 0, f"the {name} view still paints"
+    redrawn = ui_page.evaluate("window.__redrawn")
+    assert redrawn == [], f"the {name} view still paints: {redrawn}"
     assert asked == [], f"the {name} view still acts after it was left: {asked}"

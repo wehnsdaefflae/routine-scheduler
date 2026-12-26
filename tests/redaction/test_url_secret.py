@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import io
+from urllib.parse import quote
 
 import pytest
 
@@ -36,3 +38,12 @@ def test_a_password_printed_without_its_url_is_redacted():
     out = read_capped(io.StringIO("login as u with hunter22 at db\n"), 10_000,
                       secrets={"DATABASE_URL": "postgres://u:hunter22@db/app"})
     assert out == "login as u with [secret DATABASE_URL redacted] at db\n"
+
+
+def test_an_encoded_copy_of_a_value_is_not_recognised():
+    """What the capture seam does not claim: it matches a value as it is stored, and a URL's
+    password also as a program decodes it. Any other encoding of a value passes."""
+    value = "s3cret/value+more"
+    encoded = [base64.b64encode(value.encode()).decode(), quote(value, safe="")]
+    out = read_capped(io.StringIO("\n".join([value, *encoded])), 10_000, secrets={"API_KEY": value})
+    assert out.splitlines() == ["[secret API_KEY redacted]", *encoded]

@@ -1,12 +1,12 @@
-"""OAuthRefreshManager: refreshes an expiring connection near expiry (persisting a ROTATED
-refresh_token), skips non-expiring and not-yet-due ones, flags needs_reauth + notifies on a
-provider rejection, and contains a connection whose refresh RAISES per connection (tickguard)
-instead of swallowing it into a log line. httpx is mocked — no network."""
+"""The refresh pass: an expiring connection near its expiry gets a new token and keeps a rotated
+refresh token, a refused grant is flagged, an outage is asked again, a person's fresher grant
+wins, and one connection that raises costs no other its turn. No network: httpx is replaced."""
 
 from __future__ import annotations
 
 import time
 
+import httpx
 import pytest
 
 from helpers import tmp_server
@@ -23,6 +23,8 @@ class _Resp:
         self._payload = payload
 
     def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
         return self._payload
 
 
@@ -65,17 +67,17 @@ def test_refreshes_near_expiry_and_rotates(mgr, monkeypatch):
     assert seen["data"]["grant_type"] == "refresh_token"
 
 
-def test_skips_non_expiring(mgr, monkeypatch):
-    store.set_connection(Connection(provider="notion", account="a", access_token="AT"))
-    calls = []
-    monkeypatch.setattr(exchange.httpx, "post", lambda *a, **k: calls.append(1))
-    mgr._refresh_due(time.time())
-    assert calls == []                                 # Notion: no refresh work at all
-
-
-def test_skips_not_yet_due(mgr, monkeypatch):
-    store.set_connection(Connection(provider="google", account="me", access_token="AT",
-                                    refresh_token="RT", expires_at=time.time() + 4000))
+@pytest.mark.parametrize("held", [
+    pytest.param({"provider": "notion"}, id="a provider whose tokens do not expire"),
+    pytest.param({"expires_at": 4000}, id="not due yet"),
+    pytest.param({"expires_at": 60, "refresh_token": ""}, id="nothing to refresh with"),
+    pytest.param({"expires_at": 60, "needs_reauth": True}, id="refused before"),
+    pytest.param({"provider": "retired", "expires_at": 60}, id="a provider nobody knows")])
+def test_a_connection_with_nothing_to_refresh_costs_no_request(mgr, monkeypatch, held):
+    fields = {"provider": "google", "refresh_token": "RT", **held}
+    if "expires_at" in fields:
+        fields["expires_at"] += time.time()
+    store.set_connection(Connection(account="me", access_token="AT", **fields))
     calls = []
     monkeypatch.setattr(exchange.httpx, "post", lambda *a, **k: calls.append(1))
     mgr._refresh_due(time.time())
@@ -83,9 +85,8 @@ def test_skips_not_yet_due(mgr, monkeypatch):
 
 
 def test_rejection_marks_reauth_and_the_record_is_the_notification(mgr, monkeypatch):
-    """A refresh the provider rejects flags `needs_reauth` — and that is the whole
-    notification: 0.230.0 deleted every engine/daemon-implicit outbound send, so the
-    Settings → Connections badge is the only surface (docs/notifications.md)."""
+    """The Settings → Connections badge is the only surface: no daemon path sends a message
+    by itself (docs/notifications.md)."""
     store.set_connection(Connection(provider="google", account="me", access_token="AT",
                                     refresh_token="RT", expires_at=time.time() + 60))
     monkeypatch.setattr(exchange.httpx, "post",
@@ -97,10 +98,9 @@ def test_rejection_marks_reauth_and_the_record_is_the_notification(mgr, monkeypa
 
 @pytest.mark.parametrize("status", [503, 502, 429, 408])
 def test_a_provider_hiccup_is_retried_not_a_refusal(mgr, monkeypatch, status):
-    """Only a REFUSAL (RFC 6749 §5.2: 400 invalid_grant/…, 401 invalid_client; some providers
-    say 403) means the grant is dead. Every other non-200 flagged `needs_reauth` too, and a
-    flagged connection is skipped by every later pass and withheld from every run — so one
-    provider outage at refresh time cost a re-authorization by hand."""
+    """Only a REFUSAL (RFC 6749 §5.2: 400, 401; some providers say 403) means the grant is
+    dead. A flagged connection is withheld from every run until a person re-authorizes it, too
+    high a price for an outage."""
     store.set_connection(Connection(provider="google", account="me", access_token="AT",
                                     refresh_token="RT", expires_at=time.time() + 60))
     monkeypatch.setattr(exchange.httpx, "post", lambda *a, **k: _Resp(status, {}))
@@ -114,14 +114,56 @@ def test_a_provider_hiccup_is_retried_not_a_refusal(mgr, monkeypatch, status):
     assert conn is not None and conn.access_token == "NEW"
 
 
+@pytest.mark.parametrize("answer", [
+    pytest.param(_Resp(200, {"access_token": "NEW", "expires_in": 3600}), id="renewed"),
+    pytest.param(_Resp(400, {"error": "invalid_grant"}), id="refused")])
+def test_a_grant_a_person_renewed_during_the_exchange_is_kept(mgr, monkeypatch, answer):
+    """The exchange takes seconds outside the store's lock, and either outcome of it belongs to
+    the grant it was made with."""
+    store.set_connection(Connection(provider="google", account="me", access_token="OLD",
+                                    refresh_token="RT1", expires_at=time.time() + 60))
+    fresh = Connection(provider="google", account="me", access_token="PERSON",
+                       refresh_token="RT-PERSON", expires_at=time.time() + 3600)
+
+    def reauthorize_meanwhile(*_a, **_k):
+        store.set_connection(fresh)
+        return answer
+
+    monkeypatch.setattr(exchange.httpx, "post", reauthorize_meanwhile)
+    mgr._refresh_due(time.time())
+    assert store.get_connection("google", "me") == fresh
+
+
+@pytest.mark.parametrize("answer", [
+    pytest.param(httpx.ConnectError("no route to host"), id="network"),
+    pytest.param(_Resp(503, {}), id="outage"),
+    pytest.param(_Resp(400, {"error": "invalid_grant"}), id="refused"),
+    pytest.param(_Resp(200, {"token_type": "bearer"}), id="no token in the answer"),
+    pytest.param(_Resp(200, ValueError("not JSON")), id="no JSON in the answer")])
+def test_a_failed_refresh_names_the_connection_and_no_credential(mgr, monkeypatch, caplog, answer):
+    store.set_connection(Connection(provider="google", account="me", access_token="AT-held",
+                                    refresh_token="RT-held", expires_at=time.time() + 60))
+
+    def post(*_a, **_k):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(exchange.httpx, "post", post)
+    with caplog.at_level("DEBUG"):
+        mgr._refresh_due(time.time())
+    assert "google:me" in caplog.text
+    assert not [word for word in ("AT-held", "RT-held", "gsec") if word in caplog.text]
+    kept = store.get_connection("google", "me")
+    assert kept is not None and (kept.access_token, kept.refresh_token) == ("AT-held", "RT-held")
+
+
 # -- per-connection isolation (tickguard) -----------------------------------------------------
 
 
 def test_one_connection_that_raises_never_starves_the_rest_and_is_filed_once(mgr, monkeypatch):
-    """A refresh that RAISES used to hit a bare `except Exception: log.exception(...)`: the rest
-    of the pass still ran, but NOTHING reached any surface, so a connection failing every
-    five-second tick was a log line nobody reads. `tickguard.ItemGuard` keeps the isolation and
-    files `scheduler_tick_error` ONCE — not once per pass — naming the connection key."""
+    """`tickguard.ItemGuard` isolates each connection and files `scheduler_tick_error` ONCE, not
+    once per pass, naming the connection."""
     for account in ("aaa", "zzz"):                     # iteration follows insertion order
         store.set_connection(Connection(provider="google", account=account, access_token="OLD",
                                         refresh_token="RT-" + account,

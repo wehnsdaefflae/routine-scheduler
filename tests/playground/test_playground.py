@@ -1,28 +1,27 @@
-"""The playground layer: inert for production, and what it surfaces when a conversation opts in.
-The isolation tests are the ones that matter — an experimental layer lives in the live process,
-so the property under test is not "the experiment works" but "a run that did not ask for it is
-unchanged"; if that reds, nothing else about the layer is worth measuring.
-"""
+"""The playground layer changes nothing for a run that did not ask for it, never raises into a turn,
+and tells a conversation that opted in what its experiments found. The scoring and stores under it
+are the engine's own notions of a match and of a condition."""
 
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import yaml
 
 from rsched.engine.actions.canon import canon
+from rsched.engine.loop.runtime import run_routine
 from rsched.engine.memory import recall
-from rsched.playground import features, scoring, stores
+from rsched.playground import features, runtime, scoring, stores
 from rsched.playground.scoring import LexicalBackend
+from rsched.playground.stores import Condition
+from scripted_endpoint import finish
+from scripted_run import TS, probe, scripted_server
 
 
 def test_the_lexical_baseline_is_the_engines_own_tokenizer():
-    """`scoring.STOPWORDS`/`tokens` are a deliberate copy of `engine/recall`'s, so the lexical
-    backend measures the engine's behaviour rather than a variant of it — and that claim is only
-    true while the two stay identical. Nothing enforced it, so editing recall's list would have
-    silently turned the baseline into something production does not do, which is the one reading
-    the whole comparison rests on; this pins them together the way the repo's other deliberate
-    duplicate names its own pinning test."""
+    """`scoring` copies the tokenizer of memory recall on purpose; the baseline measures the engine
+    only while the two agree."""
     assert scoring.STOPWORDS == recall._STOPWORDS
     assert scoring.MIN_TOKEN == recall._MIN_TOKEN
     for text in ("read the state file", "A utIl-call: write_file json.py", "", "a an the"):
@@ -59,13 +58,12 @@ def _conversation(tmp_path, block=None):
 
 
 def test_a_conversation_without_the_block_enables_nothing(tmp_path):
-    """The production case: no `playground:` key at all means the layer is never asked."""
     conv = _conversation(tmp_path)
     assert features.enabled_features(_Routine(conv)) == []
 
 
 def test_the_block_must_say_on(tmp_path):
-    """Features listed but `on` absent is still off — the gate is the flag, not the list."""
+    """Features listed without `on` are off."""
     conv = _conversation(tmp_path, {"features": ["util-hint"]})
     assert features.enabled_features(_Routine(conv)) == []
 
@@ -83,16 +81,12 @@ def test_an_unknown_feature_slug_is_ignored_not_fatal(tmp_path):
 
 
 def test_a_malformed_block_leaves_the_run_as_production(tmp_path):
-    """Unreadable experiment config must never change a turn."""
     conv = _conversation(tmp_path)
     (conv / "routine.yaml").write_text("playground: [this is not a mapping]\n", encoding="utf-8")
     assert features.enabled_features(_Routine(conv)) == []
 
 
 def test_the_engine_seam_adds_nothing_for_a_production_run(tmp_path):
-    """THE isolation test: the tail the loop appends for a non-playground run is empty."""
-    from rsched.playground import runtime
-
     conv = _conversation(tmp_path)
     loop = _Loop(_Routine(conv), conv / "runs" / "20260101-000000")
     out = runtime.at_observation(loop, {"kind": "shell", "say": "listing the repo",
@@ -102,8 +96,6 @@ def test_the_engine_seam_adds_nothing_for_a_production_run(tmp_path):
 
 def test_the_seam_never_raises_into_a_turn(tmp_path):
     """A broken experiment degrades to production behaviour instead of ending a conversation."""
-    from rsched.playground import runtime
-
     class _Exploding:
         @property
         def dir(self):
@@ -126,9 +118,8 @@ def test_the_query_recipe_reads_the_components_it_names():
 
 
 def test_r_and_i_are_the_same_text_until_the_intent_field_exists():
-    """Said out loud as a test: today's composition has no separate intention field, so a
-    comparison of the two recipes is measuring one signal twice. The `intent-field`
-    experiment is what makes them differ."""
+    """An action has no separate intention field, so the two recipes read one signal; the
+    `intent-field` experiment is what makes them differ."""
     action = {"kind": "util", "name": "mail", "say": "sending the digest"}
     assert (features.query_text("R", action, {}, canon)
             == features.query_text("I", action, {}, canon))
@@ -139,10 +130,6 @@ def test_an_opted_in_run_is_told_once_and_the_firing_is_logged(tmp_path):
     standing instruction rides once, each is recorded beside the run, and both stay quiet on the
     next observation — the hint through its cooldown, the instruction for the rest of the run.
     What the layer remembers belongs to the run: a second loop starts clean."""
-    from types import SimpleNamespace
-
-    from rsched.playground import runtime
-
     util = tmp_path / "lib" / "utils" / "sender"
     util.mkdir(parents=True)
     util.joinpath("main.py").write_text(
@@ -198,7 +185,6 @@ def test_memory_conditions_come_from_the_engine_owned_index(tmp_path):
     assert len(got) == 1
     assert got[0].owner == "alpha"
     assert got[0].ident == "quirks"
-    # the provenance tail is kept OUT of the indexed text but stays in what the page shows
     assert "run-verified" not in got[0].condition
     assert "run-verified" in got[0].detail
 
@@ -218,10 +204,7 @@ def test_reminder_conditions_are_the_consequence_not_the_regex(tmp_path):
 
 
 def test_lexical_ranking_normalizes_by_query_length():
-    """A long query must not outscore a short one on every item — the comparison depends on
-    scores being commensurable across recipes of very different sizes."""
-    from rsched.playground.stores import Condition
-
+    """Scores have to be comparable across recipes of very different sizes."""
     conditions = [Condition(store="utils", ident="mail", condition="send an email message")]
     short = LexicalBackend().rank("send email", conditions, 3)
     padded = LexicalBackend().rank(
@@ -231,8 +214,7 @@ def test_lexical_ranking_normalizes_by_query_length():
 
 
 def test_the_floor_is_per_conversation(tmp_path):
-    """The measurement left no single threshold that separates true hits from coincidence, so
-    the floor is a per-conversation dial rather than a constant."""
+    """No single threshold separates true hits from coincidence, so the floor is a dial."""
     conv = _conversation(tmp_path, {"on": True, "features": ["util-hint"], "min_score": 1.05})
     assert features.min_score(_Routine(conv)) == 1.05
     plain = _conversation(tmp_path / "other", {"on": True, "features": []})
@@ -240,29 +222,36 @@ def test_the_floor_is_per_conversation(tmp_path):
 
 
 def test_a_true_positive_lands_below_the_default_floor():
-    """THE finding the lab exists to expose. A hand-rolled SMTP call does rank `mail` first —
-    the retrieval is right — and still scores under the default floor, so the layer would
-    withhold it. Measured against the live catalog the same case scored 1.26 against a floor of
-    1.4; the property, not that number, is what is pinned, because the score moves with how
-    much usage text a util's condition carries."""
-    from rsched.playground.stores import Condition
-
+    """The right util is ranked first and the default floor still withholds it: a known property of
+    the default, not a wanted one."""
     conditions = [Condition(store="utils", ident="mail", condition=(
         "mail everything about a MAILBOX account (Gmail or FAU): list, read, attachments, "
         "draft, mark, delete/trash, filters, send. email, inbox, communication, send, smtp"))]
     hits = LexicalBackend().rank(
         "shell: python3 -c import smtplib sendmail email body shell sent email", conditions, 3)
-    assert hits and hits[0].ident == "mail"       # the right util IS found…
-    assert hits[0].score < features.MIN_SCORE     # …and the default floor withholds it
+    assert hits and hits[0].ident == "mail"
+    assert hits[0].score < features.MIN_SCORE
 
 
 def test_lexical_matching_is_brittle_on_morphology():
-    """Pinned because it is the lexical baseline's known ceiling — the finding the embeddings
-    comparison was built to weigh (that bench went with the console subpage, F959): `email` does
-    not match `mail` and `smtplib` does not match `smtp`, so a condition written with one
-    spelling misses a query written with the other, however relevant it is."""
-    from rsched.playground.stores import Condition
-
+    """The baseline's known ceiling: `email` does not match `mail`, nor `smtplib` `smtp`."""
     conditions = [Condition(store="utils", ident="mail",
                             condition="mail everything about a mailbox account: send smtp")]
     assert LexicalBackend().rank("sending email with smtplib", conditions, 3) == []
+
+
+def test_a_real_run_asks_the_layer_after_its_actions(make_routine, scripted):
+    """The engine's own turn reaches the layer: an opted-in run reads the experiment's line in its next
+    observation, and the same run without the block does not."""
+    def last_prompt(slug: str, **block) -> str:
+        routine = make_routine(slug=slug)
+        path = routine / "routine.yaml"
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        path.write_text(yaml.safe_dump({**config, **block}), encoding="utf-8")
+        endpoint = scripted([probe(), finish()])
+        assert run_routine(routine, scripted_server(routine), run_ts=TS)[0] == "ok"
+        return json.dumps(endpoint.calls[-1]["messages"], ensure_ascii=False)
+
+    opted_in = last_prompt("opted-in", playground={"on": True, "features": ["intent-field"]})
+    assert "[PLAYGROUND · intent-field]" in opted_in
+    assert "PLAYGROUND" not in last_prompt("production")

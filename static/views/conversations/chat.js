@@ -39,8 +39,8 @@ export function createChat(container, opts = {}) {
     root.append(node);
   }
 
-  const { questionControls, closeQuestion } = inlineQuestions(opts.answer,
-    { placeholder: "answer… (Ctrl+Enter sends)" });
+  const { questionControls, closeQuestion, stop: stopQuestions } = inlineQuestions(opts.answer,
+    { slug: opts.slug, placeholder: "answer… (Ctrl+Enter sends)" });
 
   function questionInline(p) {
     const head = el("div", { class: "msg-body" },
@@ -69,6 +69,7 @@ export function createChat(container, opts = {}) {
     // a live artifact is shown where it landed too: the reader asked for a diagram, not a filename
     if (landed && isLiveArtifact(p.path)) show(liveArtifactCard(p.path, opts.fileUrl));
     else if (p.user_command) show(commandResult(p));    // asked for by the person: never folded
+    else if (p.hook_action) folds.add(ev);    // a rule's action answers no step, so none need be open
     else folds.addIfOpen(ev);
   }
 
@@ -104,6 +105,6 @@ export function createChat(container, opts = {}) {
     /** The reply is over: nothing more joins the open group of work. */
     finishOpenFold() { folds.close(); },
     /** The view's teardown. */
-    destroy() { revokeBlobs(blobs); },
+    destroy() { stopQuestions(); revokeBlobs(blobs); },
   };
 }

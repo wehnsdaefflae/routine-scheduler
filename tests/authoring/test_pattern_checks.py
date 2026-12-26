@@ -1,4 +1,4 @@
-"""A pattern's `CHECKS` reach the stage a generated routine produces them in (D265)."""
+"""A pattern's `CHECKS` reach the stage a generated routine produces them in."""
 
 from __future__ import annotations
 

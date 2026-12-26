@@ -17,7 +17,7 @@ const COMMANDS = ["util", "script", "shell"];
 
 /** The row's state, or "" for one that is merely a result:
  *    held     the action did NOT run and waits for the run to decide again
- *    refused  the engine declined it
+ *    refused  the engine declined it, whether the run or a rule wanted it
  *    usage    the CALL was malformed; the repair is in its arguments
  *    timeout  the deadline killed it, so nothing is known about the outcome
  *    error / ok
@@ -27,6 +27,7 @@ export function obsState(o) {
   const background = backgroundState(o);
   if (background) return background;
   if (HOLDS.includes(o.kind)) return "held";
+  if (o.kind === "hook_action") return "refused";
   if (o.missing || o.declined || o.rejected || o.callers || o.jail_refused || declinedBeyond(o)) {
     return "refused";
   }
@@ -251,7 +252,7 @@ function unexecutedText(o) {
 }
 
 const OWN_REFUSAL = ["child", "detach", "finish"];
-const OWN_ERROR = ["read_file", "write_file", "edit_file", "kill", "wait", "llm"];
+const OWN_ERROR = ["read_file", "write_file", "edit_file", "kill", "wait", "llm", "hook_action"];
 
 // The words per observation kind. A function answering null has none for that payload.
 const KIND_TEXT = {
@@ -296,6 +297,8 @@ const KIND_TEXT = {
   reminder_hold: reminderHoldText,
   assist_hold: assistHoldText,
   provenance_hold: provenanceHoldText,
+  // a rule's action the engine did not perform: the strip beside it names the action
+  hook_action: (o) => `not performed — ${o.error || "no reason recorded"}`,
   finish: finishText,
   llm: (o) => o.error || o.reply || "",   // a retired kind archived transcripts still hold
 };

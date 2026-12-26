@@ -51,7 +51,7 @@ write_attempt_row() (
   # Never with -p: that would create a MISSING routines home, which the next night would then find
   # and snapshot, empty, as a complete backup.
   [ -d "${dir}" ] || mkdir "${dir}" 2>/dev/null || return 0      # nowhere to write any row
-  python3 - "$@" "${ATTEMPTS_FILE}" <<'PY' 2>/dev/null
+  python3 -I - "$@" "${ATTEMPTS_FILE}" <<'PY' 2>/dev/null
 import json, sys, datetime
 tier, outcome, elapsed, transferred, note, path = sys.argv[1:7]
 row = {"at": datetime.datetime.now().astimezone().isoformat(), "tier": tier,

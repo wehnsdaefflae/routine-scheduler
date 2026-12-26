@@ -1,4 +1,6 @@
-"""D137: confirmation approval is scoped to one run, never a capability grant."""
+"""An approval 'for the rest of this run' covers that run's later writes and nothing else: it is never
+a capability, never inherited by a child and gone with the run."""
+
 from types import SimpleNamespace
 
 import pytest
@@ -20,11 +22,15 @@ SCOPED = "approve this kind for the rest of this run"
 @pytest.mark.parametrize(("answer", "expected"), [(SCOPED, 1), ("approve", 2),
     ("  APPROVE THIS KIND FOR THE REST OF THIS RUN  ", 1),
     (SCOPED + ", except other utils", 2)])
-def test_approval_scope_and_fresh_run(tmp_path, monkeypatch, answer, expected):
+def test_only_the_exact_scoped_answer_spares_the_second_question(tmp_path, monkeypatch, answer,
+                                                                 expected):
+    """The scope is an answer the user picks: a plain approval, or the scope with a condition
+    typed after it, covers one write, and a fresh run asks again."""
     prompts = []
     tests = []
     ctx = SimpleNamespace(depth=0, server=SimpleNamespace(
-        libraries_home=tmp_path, libraries_remote="", sandbox="off", vm_isolation="off", routines_home=None),
+        libraries_home=tmp_path, libraries_remote="", sandbox="off", vm_isolation="off",
+        routines_home=None),
         grants=GrantPolicy(confirm="always"), granted_now=set(), aborted=lambda: False)
     loop = SimpleNamespace(ctx=ctx)
     monkeypatch.setattr(authoring.library, "ensure_library", lambda *a, **k: None)
@@ -41,8 +47,7 @@ def test_approval_scope_and_fresh_run(tmp_path, monkeypatch, answer, expected):
         prompts.append(args[1])
         return {"answered": True, "answer": answer}
 
-    # F584: the selftest runs inside the staged transaction (utils_stage) — the candidate is
-    # tested under a throwaway slug and installed only on green.
+    # the selftest runs inside the staged transaction, on the candidate under a throwaway slug
     monkeypatch.setattr(authoring.utils_stage.utils_run, "selftest", selftest)
     monkeypatch.setattr(authoring, "handle_ask", ask)
     action = {"kind": "write_util", "name": "sample", "content": BODY}

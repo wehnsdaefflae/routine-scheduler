@@ -5,7 +5,9 @@ who fires. `pre-action` HOLDS the action and `pre-finish` defers the finish, a t
 other moment is free. An assist fires at most once per guard scope (`engine/loop/guardscope.py`) —
 twice on one situation livelocks a stubborn model — and at most one finish is deferred across all
 of them. A resumed leg rebuilds both guards from its transcript, so every event carrying an
-assist's line NAMES it (`assists`).
+assist's line NAMES it (`assists`). One that PERFORMS an action is only queued here
+(`AssistState.due`): the turn boundary runs it, after the reply's own actions
+(`engine/actions/perform.py`).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from rsched.engine.memory import notes
 from rsched.library import assists as lib
 from rsched.library.assists import Assist
 from rsched.reminders import assist_stats
+from rsched.runs.transcript import is_performed
 
 from . import holdlabels, points
 from .predicates import PREDICATES, Situation, satisfied
@@ -41,6 +44,7 @@ def rebuild(loop, events: list[dict]) -> None:
     """
     state = loop.assists
     state.fired, state.undo_points, state.finish_deferred = set(), set(), False
+    state.due, state.performed = [], 0
     state.owed = holdlabels.owed_from(events)
     for ev in events:
         if ev.get("type") not in ("observation", "user_injection"):
@@ -49,6 +53,7 @@ def rebuild(loop, events: list[dict]) -> None:
         state.fired.update(str(k) for k in payload.get("assists") or [])
         if payload.get("kind") == "finish" and payload.get("assist"):
             state.finish_deferred = True
+        state.performed += is_performed(payload)
         if payload.get("undo_point"):
             state.undo_points.add(Path(str(payload["undo_point"])))
 
@@ -70,23 +75,35 @@ def rules_bound(loop, slugs: list[str]) -> None:
 
 def rules_unbound(loop, slugs: list[str]) -> None:
     """Rules unbound mid-run take their assists with them, or the rule would still govern."""
-    loop.assists.declared = [a for a in loop.assists.declared if a.rule not in slugs]
+    state = loop.assists
+    state.declared = [a for a in state.declared if a.rule not in slugs]
+    state.due = [a for a in state.due if a.rule not in slugs]
 
 
 def _fires(loop, assist: Assist, situation: Situation) -> bool:
-    """Should this assist fire now? Marks and tallies it when yes — once per guard scope."""
-    if assist.key in loop.assists.fired or not satisfied(assist, situation):
+    """Should this assist fire now? Marks and tallies it when yes — once per guard scope — and
+    queues the action of one that performs one.
+    """
+    state = loop.assists
+    performs = assist.payload == "action"
+    if (assist.key in state.fired or (performs and not state.room_to_perform())
+            or not satisfied(assist, situation)):
         return False
-    loop.assists.fired.add(assist.key)
+    state.fired.add(assist.key)
+    if performs:
+        state.due.append(assist)
     assist_stats.record_fire(loop.ctx.routine.dir, assist)
     return True
 
 
 def _matching(loop, moment: str, situation: Situation) -> list[Assist]:
-    """The assists that fire at this moment, decided by the one hook-point evaluator."""
-    return points.firing(points.for_moment(moment),
-                         [a for a in loop.assists.declared if a.moment == moment],
-                         lambda a: _fires(loop, a, situation), payload=lambda a: a.payload)
+    """The assists whose LINE is due at this moment, decided by the one hook-point evaluator. One
+    that performs an action is queued instead: its line arrives with the action's result.
+    """
+    fired = points.firing(points.for_moment(moment),
+                          [a for a in loop.assists.declared if a.moment == moment],
+                          lambda a: _fires(loop, a, situation), payload=lambda a: a.payload)
+    return [a for a in fired if a.payload != "action"]
 
 
 def _note(loop, moment: str, situation: Situation) -> None:

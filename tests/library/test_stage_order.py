@@ -1,6 +1,5 @@
-"""The stage order a recipe STATES (stages.declared_order): its numbered `## Run flow` list or
-its arrow chain — never the first place prose happens to name a stage. First mention mis-ordered
-10 of 29 live routines (scheduler-builder's phase graph started at `build`)."""
+"""The stage order a recipe STATES: its numbered `## Run flow` list or its arrow chain, and never
+the first place prose happens to name a stage."""
 
 from rsched.library import stages
 
@@ -10,7 +9,7 @@ def test_an_intro_naming_a_stage_file_does_not_outrank_the_flow_list():
           "1. **orient** — look around.\n2. **build** — the change.\n3. **record** — close.\n")
     assert stages.declared_order(md, ["build", "orient", "record"]) == [
         "orient", "build", "record"]
-    assert stages.module_rank(md, "build") < stages.module_rank(md, "orient")  # the old way
+    assert stages.module_rank(md, "build") < stages.module_rank(md, "orient")  # by first mention
 
 
 def test_an_arrow_chain_is_a_stated_order_even_across_a_wrapped_line():

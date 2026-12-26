@@ -13,7 +13,7 @@ from rsched.config.timezone import server_tz
     ({"frequency": "hourly", "minute": 15}, "15 * * * *"),
     ({"frequency": "daily", "time": "07:30"}, "30 7 * * *"),
     ({"frequency": "weekly", "time": "08:00", "weekdays": [1]}, "0 8 * * 1"),
-    # F347: weekly is a SET of days — "not on weekends" round-trips as a dow list
+    # weekly is a SET of days — "not on weekends" round-trips as a dow list
     ({"frequency": "weekly", "time": "10:00", "weekdays": [1, 2, 3, 4, 5]},
      "0 10 * * 1,2,3,4,5"),
     ({"frequency": "monthly", "time": "06:05", "day": 3}, "5 6 3 * *"),
@@ -35,7 +35,7 @@ def test_unrecognized_cron_is_custom():
 def test_custom_is_a_cadence_the_reader_writes():
     """Custom is written as cron and stored as written — the spec cron_to_friendly hands the
     editor for a stored cron comes back through friendly_to_cron unchanged, so a page save never
-    rewrites one (it used to be refused as an unknown frequency, a 400 on any save)."""
+    rewrites one."""
     assert friendly_to_cron({"frequency": "custom", "cron": "  0 6,14 * * *  "}) == "0 6,14 * * *"
     for cron in ("0 6,14 * * *", "*/5 9-17 * * 1-5", "0 10 * * MON-FRI"):
         assert friendly_to_cron(cron_to_friendly(cron)) == cron
@@ -80,12 +80,9 @@ def test_the_routine_patch_saves_a_custom_cron(api_client, make_routine):
     ({"frequency": "daily", "hour": 18}, "'hour'"),
 ])
 def test_a_key_of_another_cadence_is_refused_not_ignored(spec, stray):
-    """F973. Every cadence but `weekly` reads its keys with `spec.get`, so a key belonging to
-    a DIFFERENT cadence was accepted and IGNORED: the save answered `updated: ["schedule"]`
-    for a schedule nobody asked for — "asked weekly, got daily", firing 7x as often with
-    nothing saying the day list was dropped. The refusal names the stray key and the keys the
-    cadence does take, because that is where the spelling is learned.
-    """
+    """A key belonging to a DIFFERENT cadence, read past in silence, would save a schedule nobody
+    asked for: weekly asked, daily got. The refusal names the stray key and the keys the cadence
+    does take, because that is where the spelling is learned (F973)."""
     problem = schedule.spec_problem(spec)
     assert stray in problem and "weekdays" in problem, problem
     with pytest.raises(ValueError, match="not a"):
@@ -118,10 +115,8 @@ def test_the_vocabulary_is_derived_from_the_translator_not_copied():
 
 
 def test_the_patch_route_refuses_a_stray_inner_key_as_a_422(api_client, make_routine):
-    """F973: `extra="forbid"` guarded the OUTER schedule keys and nothing guarded the inner
-    ones. A stray key inside `friendly` is now a 422 naming it, exactly as a stray key beside
-    it is — and the stored schedule is untouched.
-    """
+    """A stray key inside `friendly` is a 422 naming it, exactly as a stray key beside it is, and
+    the stored schedule is untouched."""
     c, _ = api_client
     root = make_routine(slug="vocab")
     before = routine_yaml(root)["schedule"]["cron"]
@@ -138,7 +133,7 @@ def test_the_patch_route_refuses_a_stray_inner_key_as_a_422(api_client, make_rou
                   json={"schedule": {"friendly": {"frequency": "weekly", "time": "08:00",
                                                   "weekdays": [9]}}})
     assert bad.status_code == 400 and "invalid schedule" in bad.json()["detail"]
-    # the regression half: a valid spec of each cadence still saves
+    # and a valid spec of each cadence still saves
     for spec, cron in (({"frequency": "hourly", "minute": 15}, "15 * * * *"),
                        ({"frequency": "daily", "time": "07:30"}, "30 7 * * *"),
                        ({"frequency": "weekly", "time": "08:00", "weekdays": [1]}, "0 8 * * 1"),
@@ -150,7 +145,7 @@ def test_the_patch_route_refuses_a_stray_inner_key_as_a_422(api_client, make_rou
 
 
 def test_dow_range_reads_as_weekly_set():
-    """F347: a hand-written '1-5' dow (how cron-literate users say weekdays) reads back
+    """A hand-written '1-5' dow (how cron-literate users say weekdays) reads back
     as the same weekly SET the editor produces — not as an opaque custom cron."""
     f = cron_to_friendly("0 10 * * 1-5")
     assert f == {"frequency": "weekly", "time": "10:00", "weekdays": [1, 2, 3, 4, 5]}
@@ -231,8 +226,7 @@ def test_server_tz_reads_the_localtime_symlinks_target(etc):
 def test_a_tz_no_zoneinfo_loads_falls_through_to_the_next_source(monkeypatch, etc, tz):
     """The answer is WRITTEN beside every cron the console saves, so a TZ value ZoneInfo cannot
     load — the systemd idiom `:/etc/localtime` where that is a bind-mounted plain FILE (a
-    container's), a POSIX rule, a typo — must not win. It used to be returned verbatim,
-    poisoning every routine.yaml saved after it."""
+    container's), a POSIX rule, a typo — must not win and poison each routine.yaml saved after."""
     (etc / "localtime").write_bytes(b"TZif2-binary-blob")
     (etc / "timezone").write_text("Europe/Vienna\n", encoding="utf-8")
     monkeypatch.setenv("TZ", tz.format(localtime=etc / "localtime"))

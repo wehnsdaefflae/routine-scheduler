@@ -2,10 +2,12 @@
 and every scanner of it names the stem it selects: a second writer drifts and is invisible at
 runtime, and a scanner that excludes `answer-*` instead admits a write's in-flight temp file."""
 
+import ast
 import re
 
 import pytest
 
+from rsched.messages import channels
 from tree_index import SRC, Parsed, over
 
 #: The ONE writer. Everything else that needs an inbox message calls it — with `name=` for a
@@ -213,3 +215,33 @@ def test_every_sanctioned_writer_writes_and_says_what_it_owns(rel, reason):
 def test_the_one_writer_is_seen_writing():
     assert WRITER in SANCTIONED_WRITERS
     assert _used()[WRITER][2], "the scan no longer sees a real write, so it sees none"
+
+
+#: `via` also says how a record that is no inbox message arrived. Listed one by one, so another
+#: has to be looked at: an inbox message belongs in `channels.VIAS`.
+_NOT_INBOX_VIAS = {
+    "vision-util",   # how an image was described
+    "web-settings",  # who asked for a restart
+    # what wrote a line of the config change log
+    "grant apply", "grant decision", "root command warning",
+}
+
+
+@over(SRC)
+def _vias(file: Parsed) -> set[str]:
+    """Every literal one file passes as `via=` or writes under a `"via"` key."""
+    said = [node.value for node in file.nodes
+            if isinstance(node, ast.keyword) and node.arg == "via"]
+    said += [value for node in file.nodes if isinstance(node, ast.Dict)
+             for key, value in zip(node.keys, node.values, strict=True)
+             if isinstance(key, ast.Constant) and key.value == "via"]
+    return {value.value for value in said
+            if isinstance(value, ast.Constant) and isinstance(value.value, str)}
+
+
+def test_every_via_the_source_writes_is_a_channel():
+    """A `via` is a delivery policy. The writer refuses one it does not know, so a channel missing
+    from the closed set is a message lost at the moment it is filed."""
+    written = set().union(*_vias().values())
+    assert {"report", "web", "pending"} <= written, "the scan no longer sees the writers"
+    assert written - channels.VIAS <= _NOT_INBOX_VIAS, sorted(written - channels.VIAS)

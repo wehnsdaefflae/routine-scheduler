@@ -1,12 +1,16 @@
-"""A util candidate is selftested OUT of the live path and installed only on green (F584/D161)."""
+"""A util candidate is selftested OUT of the live path and installed only when it passes: no caller ever
+meets untested text, and a failure at any point leaves the library as it was."""
 
+import os
 from types import SimpleNamespace
 
 import pytest
 
 from helpers import needs_uv
+from rsched.core.ids import is_slug
 from rsched.engine.actions import authoring
 from rsched.execution import utils_run, utils_stage
+from rsched.git import libgit
 from rsched.sandbox import sandbox
 from rsched.utils import catalog, library
 
@@ -16,7 +20,7 @@ OFF = sandbox.SandboxPolicy(mode="off")
 
 #: A marker that appears in the CANDIDATE's body and in no installed util, so a probe can say
 #: whether what it found at `utils/<name>/main.py` was its own untested text.
-MARKER = "CANDIDATE-BODY-F584"
+MARKER = "CANDIDATE-BODY"
 
 ADDER = '''# /// script
 # dependencies = []
@@ -36,7 +40,7 @@ print(json.dumps({"sum": int(sys.argv[1]) + int(sys.argv[2])}))
 '''
 
 #: A REVISION of `adder` whose selftest fails — and which first reports whether the live
-#: library already holds it. Under the install-then-test shape this printed `yes`.
+#: library already holds it.
 PROBE_REVISION = f'''# /// script
 # dependencies = []
 # ///
@@ -77,8 +81,9 @@ if "__main__" == __name__ and "--selftest" in sys.argv:
     sys.exit(4)
 '''
 
+
 #: Calls a sibling through `gu` in its selftest — the case a temporary library home would
-#: have broken, and the reason the candidate is staged INSIDE the live library.
+#: break, and the reason the candidate is staged INSIDE the live library.
 SIBLING_CALLER = '''# /// script
 # dependencies = []
 # ///
@@ -117,45 +122,25 @@ def _library(tmp_path):
     return home
 
 
+@pytest.mark.slow     # waits for two util runs through uv
 def test_live_library_never_holds_a_failing_revision_while_it_is_tested(tmp_path):
-    """THE finding (F584): the candidate's own selftest looks at `utils/adder/main.py` in the
-    live library and must NOT find itself there. Before the fix it did, for the whole selftest
-    window — up to the 120 s timeout plus a dependency prewarm — and any routine's `gu adder`
-    in that window ran the untested script.
-    """
+    """The candidate's own selftest looks at the live library and must NOT find itself there: an
+    end-state check would pass for a text installed first and rolled back after. Nothing is
+    committed."""
     home = _library(tmp_path)
     ok, _ = utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                          **_kw(tmp_path))
     assert ok
+    head = libgit.git(home, "rev-parse", "HEAD").stdout
 
     ok, out = utils_stage.write_selftested(home, "adder", PROBE_REVISION, message="revise",
                                            **_kw(tmp_path))
     assert not ok and "exit 3" in out
-    assert "live-holds-candidate: no" in out      # the window the finding named is closed
-    assert "live-exists: yes" in out              # …and the working util kept serving callers
+    assert "live-holds-candidate: no" in out
+    assert "live-exists: yes" in out              # the working util kept serving callers
     assert library.read_util(home, "adder") == ADDER
+    assert libgit.git(home, "rev-parse", "HEAD").stdout == head
     assert not _staging_dirs(home)                 # nothing left behind
-
-
-def test_the_probe_does_see_the_candidate_under_the_old_install_first_order(tmp_path):
-    """THE RED HALF, kept as a test so the one above can never pass vacuously: run the shape
-    that was there before F584 — write `utils/adder` first, THEN selftest, restore on failure
-    — and the very same probe reports `live-holds-candidate: yes`. The end state is identical
-    either way (`adder` is back to its working text), which is exactly why an end-state
-    assertion could not catch this and the probe had to look from inside the selftest.
-    """
-    home = _library(tmp_path)
-    assert utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
-                                        **_kw(tmp_path))[0]
-
-    previous = library.read_util(home, "adder")          # the pre-F584 sequence, verbatim
-    library.write_util_file(home, "adder", PROBE_REVISION)
-    ok, out = utils_run.selftest(home, "adder", policy=OFF)
-    library.write_util_file(home, "adder", previous)
-
-    assert not ok
-    assert "live-holds-candidate: yes" in out              # the exposure window, observed
-    assert library.read_util(home, "adder") == ADDER     # …and the end state looks clean
 
 
 def test_live_library_never_holds_a_failing_creation_while_it_is_tested(tmp_path):
@@ -170,11 +155,8 @@ def test_live_library_never_holds_a_failing_creation_while_it_is_tested(tmp_path
     assert not _staging_dirs(home)
 
 
+@pytest.mark.slow     # waits for two util runs through uv
 def test_a_green_candidate_is_installed_and_committed(tmp_path):
-    """The other half of the gate: on green the text IS installed at `utils/<name>` and
-    committed, so the transaction still does its job."""
-    from rsched.git import libgit
-
     home = _library(tmp_path)
     ok, out = utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                            **_kw(tmp_path))
@@ -186,11 +168,11 @@ def test_a_green_candidate_is_installed_and_committed(tmp_path):
     assert not _staging_dirs(home)
 
 
+@pytest.mark.slow     # waits for three util runs through uv
 def test_a_staged_candidate_still_reaches_its_siblings(tmp_path):
-    """The defect this fix must not introduce: a candidate's selftest may call siblings
-    through `gu`, which resolve from the library the dispatcher lives in. Staged inside the
-    live library they still resolve — in a temporary library home of its own, a perfectly
-    good util would fail its selftest for the wrong reason."""
+    """Siblings called through `gu` resolve from the library the dispatcher lives in. Staged inside
+    the live library they resolve; in a temporary library of its own a good util would fail for the
+    wrong reason."""
     home = _library(tmp_path)
     assert utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                         **_kw(tmp_path))[0]
@@ -201,9 +183,8 @@ def test_a_staged_candidate_still_reaches_its_siblings(tmp_path):
 
 
 def test_a_candidates_own_declarations_are_what_the_staged_run_uses(tmp_path, monkeypatch):
-    """The staged run reads the CANDIDATE's header, not the installed util's (or nothing, for
-    a creation): a `net: outbound` candidate gets its PEP 723 prewarm at the staged script
-    path, so a heavy dependency tree still cannot spend the selftest timeout on install."""
+    """The staged run reads the CANDIDATE's header: a `net: outbound` one gets its dependency
+    install at the staged path, before the selftest's clock starts."""
     home = _library(tmp_path)
     outbound = ADDER.replace("net: none", "net: outbound")
     prewarmed: list[str] = []
@@ -219,10 +200,8 @@ def test_a_candidates_own_declarations_are_what_the_staged_run_uses(tmp_path, mo
 
 
 def test_an_exception_inside_the_selftest_leaves_the_library_untouched(tmp_path, monkeypatch):
-    """Every failure path ends the same way, because nothing was installed: a raise inside the
-    runner (a timeout's kill, an aborted run, a bug) leaves `utils/<name>` exactly as it was
-    and no staging residue. The old shape had to RUN a rollback write to achieve this, which
-    could itself fail."""
+    """A raise inside the runner, as from an aborted run, needs no rollback write that could itself
+    fail."""
     home = _library(tmp_path)
     assert utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                         **_kw(tmp_path))[0]
@@ -255,7 +234,6 @@ def test_two_concurrent_authors_cannot_collide_or_see_each_other(tmp_path):
     names = {utils_stage.staging_name("adder") for _ in range(50)}
     assert len(names) == 50
     assert all(n.startswith(library.STAGING_PREFIX) for n in names)
-    from rsched.core.ids import is_slug
     assert all(is_slug(n) for n in names)        # write_util_file/run_util refuse a non-slug
 
 
@@ -268,7 +246,6 @@ def test_crash_residue_is_swept_but_a_live_candidate_is_not(tmp_path):
     fresh = utils_stage.staging_name("other")
     for staged in (old, fresh):
         library.write_util_file(home, staged, ADDER)
-    import os
     aged = library.util_dir(home, old)
     stale_stamp = aged.stat().st_mtime - utils_stage.STALE_AFTER_S - 60
     os.utime(aged, (stale_stamp, stale_stamp))

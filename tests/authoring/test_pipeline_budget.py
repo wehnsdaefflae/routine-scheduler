@@ -27,8 +27,6 @@ def _asked(**ref_fields) -> list[int]:
 
     def complete(_messages, **kw):
         asked.append(kw["max_tokens"])
-        # A REAL Completion, never a namespace standing in for one: `generate_recipe` reads whatever
-        # fields an endpoint fills, and a hand-built surface lacks the next one added (F766).
         return Completion(parsed=next(answers), text="")
 
     ref = SimpleNamespace(model="m", effort="", temperature=None, **ref_fields)
@@ -39,7 +37,6 @@ def _asked(**ref_fields) -> list[int]:
 
 
 def test_a_model_that_cannot_return_the_constant_is_asked_for_what_it_can(tmp_path):
-    """The reported case: a discovered output cap of 8,192 was asked for 16,000 anyway."""
     assert _asked(max_tokens=8_192) == [8_000, 8_192, 8_192]
 
 

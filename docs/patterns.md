@@ -143,8 +143,7 @@ A field is judged in one of three ways, and every governed field is in exactly o
 Machines, models, rules and shared reminders are checked against the instance's catalogs, and only
 where the caller has them: a missing catalog is no evidence that a value is bad. The judge is never
 stricter than the accept, since a stricter one would refuse a proposal that works.
-`tests/settings/test_recommend_coverage.py` keeps the split complete, and
-`tests/settings/test_proposal_validation.py` pins the refusals.
+`tests/settings/test_filing_validation.py` keeps the split complete and pins the refusals.
 
 ## Where patterns meet a routine
 

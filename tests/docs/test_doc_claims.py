@@ -52,7 +52,7 @@ _SUFFIXES = ("py", "js", "css", "md", "json", "toml", "yaml", "yml", "html", "sh
 _PATHCITE = re.compile(r"`([A-Za-z_][\w./-]*\.(?:" + "|".join(_SUFFIXES) + r"))(?::(\d+))?`")
 #: Where a doc's relative path can be rooted: the repo itself, the package (`rsched/x.py`), the
 #: package's own namespace (`engine/actions/validate.py`), `static` (`views/run/page.js`) and `tests`
-#: (`ui/run/test_flows.py`) — the five spellings these guides actually use.
+#: (`ui/run/test_phases.py`) — the five spellings these guides actually use.
 _ROOTS = ("", "src", "src/rsched", "static", "tests")
 
 

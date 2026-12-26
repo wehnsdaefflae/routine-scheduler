@@ -45,11 +45,27 @@ routine's directory, so the daemon starts it with `python -P`, which leaves the 
 import path (`daemon/engine_process.py`). A run-gate child starts with `-I`. A routine's script does import
 the modules beside it, inside the jail.
 
-One gap is open, on host installs. The jail mounts `~/.local/share/uv` and `~/.cache` writable. A Python
-that uv downloaded keeps the scheduler's standard library in the first, and uv hard-links the packages of
-the scheduler's venv to its cache in the second, so a write there changes what the scheduler imports. The
-Docker image has neither: its Python is in `/usr/local`, which every jail mounts read-only, and its venv
-is a copy (`UV_LINK_MODE=copy`).
+**No jailed command may change a file the scheduler executes**: its interpreter, its installed packages, its
+source, or the uv cache its next package comes from (`sandbox/owncode.py`).
+
+- **Python**: `~/.local/share/uv`, where a host install keeps the Python uv downloaded, is read-only in
+  every jail. The image's Python is root's, in `/usr/local`.
+- **uv's cache**: jailed commands build their environments in a cache of their own, `~/.cache/rsched-uv`,
+  which also holds the Pythons they download. On a host install the scheduler was installed from
+  `~/.cache/uv`, so a jail reads that folder and cannot write it. `~/.cache` is then writable entry by
+  entry, and a jailed command cannot add a folder directly in it: a tool that wants a new one there needs
+  it created once, by hand.
+- **Packages**: `link-mode = "copy"` in `pyproject.toml` gives the scheduler files of its own. With uv's
+  default they are hard links, which any other environment on the disk could share, a routine's
+  `scripts/.venv` included. An environment installed before that setting keeps its links until
+  `uv sync --reinstall`.
+- **The image**: `/opt/rsched-venv` belongs to the user `rsched-venv`, and the entrypoint installs into it
+  as that user, so a run cannot write it even where no jail engages. Its cache is outside HOME, and
+  `~/.cache` stays one writable folder.
+
+`rsched postdeploy` reports what is left open as `scheduler-code`. Two things are outside this: a routine
+granted the scheduler's checkout may change it, which is what such a grant is for, and where the jail does
+not engage a host install's files are only as safe as the user they belong to.
 
 ## What a command can see
 
@@ -59,10 +75,10 @@ is live therefore applies from its next call.
 
 - **Read and write**: the granted write roots (as the `fs:` line admits them), `/tmp`,
   `/var/tmp`, `/dev`, the unsealed parts of the routine's own directory, and tool state under HOME
-  (`~/.cache`, `~/.local/share/uv`, `~/.local/state`, `~/.claude`, `~/.claude.json`).
+  (`~/.cache` without the scheduler's own uv cache, `~/.local/state`, `~/.claude`, `~/.claude.json`).
 - **Read and execute**: the granted read roots, the util library, the system trees (`/usr`, `/bin`,
   `/sbin`, `/lib*`, `/etc`, `/opt`, `/run`, `/sys`, `/proc`, `/var/log`), the daemon's Python, and under
-  HOME `~/.local/bin`, `~/.local/share/claude`, `~/.gitconfig`, `~/.config/git` and `~/.config/gh`.
+  HOME `~/.local/bin`, `~/.local/share/claude`, `~/.local/share/uv`, `~/.gitconfig`, `~/.config/git` and `~/.config/gh`.
 - **Shared assets**: where a call gets the run's roots, it also reads the asset directory the operator
   staged for every run (`.control/nopecha-extension` under the routines home), when it exists.
 - **Nothing else.** The rest of HOME is invisible: the config directory with its secrets store,
@@ -391,8 +407,8 @@ Each of these ends the whole group: SIGTERM first, so that git can remove its lo
 30 seconds. A helper outside the group delivers the kill even if the engine dies first. What the command had
 printed is kept.
 
-**Never run `uv` in the container as root.** `docker exec` defaults to root, and one such call leaves root-owned
-directories in `~/.cache/uv` that the daemon's user cannot write, after which every util call fails.
+**Never run `gu` or a routine in the container as root.** `docker exec` defaults to root, and one such call can
+leave root-owned directories in `~/.cache/rsched-uv` that the daemon's user cannot write, after which every util call fails.
 Use `docker exec -u 1000:1000`. The entrypoint repairs the ownership at start.
 
 ## The mode — `sandbox:` in `config.yaml`
@@ -440,7 +456,7 @@ differs is what exists there:
 | a root: a system tree, the library, a granted folder | shared at its own path, read-only unless the spec grants writing |
 | `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`, `/var/log` | the guest's own |
 | `~/.claude`, `~/.claude.json`, `~/.config/gh` | **withheld** |
-| `~/.cache`, `~/.local/share/uv`, `~/.local/state` | readable; writes stay in guest memory, so a call cannot plant code for a later one |
+| `~/.cache`, `~/.local/state` | readable; writes stay in guest memory, so a call cannot plant code for a later one |
 | the routine's own directory, and a write root mounted child by child | one writable share each, narrowed by the guest's own Landlock |
 
 A util that needs a withheld login therefore fails inside the guest. When a guest call exits non-zero, its stderr

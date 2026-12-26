@@ -1,4 +1,6 @@
-"""A new routine is born MEASURING what it was created to produce."""
+"""A new routine is born with a script that measures what it was created to produce: a stub that
+says it is one, derived from the declared measures, reporting whatever the routine's own records
+hold."""
 
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ from rsched.authoring.outcome_stub import render
 from rsched.authoring.scaffold import scaffold
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.finish import outcome as outcome_reader
+from rsched.setup.routine import outcome_nodes
 
 SEED = Path(__file__).resolve().parents[2] / "library-seed"
 
@@ -40,7 +43,7 @@ def _run(script: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def test_a_new_routine_is_born_measuring_its_declared_outcome(tmp_path):
-    """The whole item: the engine's OWN reader takes the stub's output at the first run."""
+    """The engine's own reader takes the stub's output at the first run."""
     server = _server(tmp_path)
     declared = _declared()
 
@@ -56,12 +59,7 @@ def test_a_new_routine_is_born_measuring_its_declared_outcome(tmp_path):
     assert set(reading["values"]) == {"interviews", "weight_kg"}, reading
 
 
-def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path):
-    """The row that reported the defect. `recipe:outcome` has three gaps; this closes the
-    SECOND (no script to measure the declared contract) and must not fake the third.
-    """
-    from rsched.setup.routine import outcome_nodes
-
+def test_the_setup_surface_finds_nothing_unmeasured_in_a_new_routine(tmp_path):
     server = _server(tmp_path)
     d = scaffold(server, slug="surfaced", name="Surfaced", instruction="x",
                  workflow_slug="general-task", outcome=_declared())
@@ -74,7 +72,7 @@ def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path
 
 
 def test_a_routine_that_declares_no_outcome_gets_no_stub(tmp_path):
-    """Nothing to derive from, and the engine runs no script for a routine with no contract."""
+    """The engine runs no script for a routine with no contract."""
     server = _server(tmp_path)
 
     d = scaffold(server, slug="no-contract", name="No contract", instruction="x",
@@ -84,9 +82,7 @@ def test_a_routine_that_declares_no_outcome_gets_no_stub(tmp_path):
 
 
 def test_the_stub_is_derived_from_the_produces_lines_and_names_every_measure(tmp_path):
-    """Derived, not guessed: each measure's id, its label in the person's words, its kind and
-    which way is better all come off the line that declared it.
-    """
+    """Each measure's id, its label in the person's words, its kind and which way is better."""
     text = render(_declared())
 
     assert "interviews" in text and "weight_kg" in text
@@ -97,9 +93,7 @@ def test_the_stub_is_derived_from_the_produces_lines_and_names_every_measure(tmp
 
 
 def test_the_stub_says_it_is_a_stub_and_what_a_real_measurement_would_read(tmp_path):
-    """A stub that reads as finished code is worse than a missing one: the next author has no
-    way to know the number is a placeholder. The TODO is part of the deliverable.
-    """
+    """The next author has to be able to tell that the number is a placeholder."""
     text = render(_declared())
 
     assert "TODO" in text
@@ -108,9 +102,8 @@ def test_the_stub_says_it_is_a_stub_and_what_a_real_measurement_would_read(tmp_p
 
 
 def test_the_stub_reports_what_the_routines_own_records_hold(tmp_path):
-    """The bridge that makes the stub worth scaffolding: a stage that writes numbers into
-    `state/outcome.json` is measured for real, with no edit to the script at all.
-    """
+    """A stage that writes numbers into `state/outcome.json` is measured with no edit to the
+    script."""
     server = _server(tmp_path)
     d = scaffold(server, slug="recording", name="Recording", instruction="x",
                  workflow_slug="general-task", outcome=_declared())
@@ -126,10 +119,7 @@ def test_the_stub_reports_what_the_routines_own_records_hold(tmp_path):
 
 
 def test_a_record_that_is_not_a_number_is_left_out_rather_than_coerced(tmp_path):
-    """The outcome reader's own rule: a measure the records cannot support is left out, never
-    estimated. Leaving it out costs the reading; coercing a word to a number corrupts the
-    series, which is permanent.
-    """
+    """A measure left out costs one reading; a coerced word corrupts the series."""
     server = _server(tmp_path)
     d = scaffold(server, slug="worded", name="Worded", instruction="x",
                  workflow_slug="general-task", outcome=_declared())

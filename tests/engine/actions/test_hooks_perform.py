@@ -1,14 +1,17 @@
-"""A hook performs one of the engine's own actions at a point: under the firing routine's
-capabilities, recorded as the hook's own, and never at a point that can change what runs."""
+"""The engine performs an authored action at a point: under the firing routine's capabilities,
+recorded and shown as the rule's own, and never at a point that can change what runs."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import get_args
 
 import pytest
 
+from helpers import server_config
 from rsched.engine.actions import perform as perform_mod
 from rsched.engine.assists import points
+from rsched.engine.finish.donothing import grounds_a_finish
 
 
 def test_action_is_in_the_payload_vocabulary():
@@ -49,6 +52,11 @@ class _Ctx:
 
     def __init__(self):
         self.transcript = _Transcript()
+        self.server = server_config()
+        self.routine = SimpleNamespace(root_check="off")
+        self.granted_once = set()
+        self.grants = None
+        self.turn = 1
 
     def write_status(self):
         pass
@@ -61,6 +69,16 @@ class _Loop:
         # no grant layer: the kind gate, the half these tests are about, still applies
         self.grants = None
         self.executed_actions = 0
+        self.messages = []
+        self.admin_leg = False
+        self.ingested = None
+        self._finish_reserved = False
+
+
+@pytest.fixture(autouse=True)
+def _no_root_check(monkeypatch):
+    """The mode is read off the run's transcript file, which the double has none of."""
+    monkeypatch.setattr(perform_mod.rootcheck, "run_mode", lambda _ctx: "off")
 
 
 def test_a_point_that_does_not_carry_an_action_refuses_it_and_names_the_ones_that_do():
@@ -98,11 +116,11 @@ def test_a_malformed_action_is_an_observation_not_an_exception():
     assert obs["error"]
 
 
-def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypatch):
+def test_a_performed_action_is_dispatched_recorded_and_grounds_no_finish(monkeypatch):
     """The happy path, and the three things it must leave behind: the observation the action
-    produced, a transcript row flagged as a HOOK's action (not the model's, not the user's) and
-    naming its point and author, and `executed_actions` incremented so a later model finish is
-    grounded exactly as a slash command grounds one.
+    produced, a transcript row flagged as a RULE's action (not the model's, not the user's) and
+    naming its point and author, and `executed_actions` untouched: a run that did nothing itself
+    may not finish on what a rule had the engine do.
     """
     from rsched.engine.actions import route
 
@@ -110,20 +128,22 @@ def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypa
 
     def _ok(loop, action, ctx):
         seen["action"] = action
-        return {"kind": "util", "exit_code": 0, "stdout": "ok"}
+        return {"kind": "util", "name": action["name"], "exit": 0, "stdout": "ok"}
 
     monkeypatch.setattr(route, "dispatch_action", _ok)
     loop = _Loop()
     obs = perform_mod.perform(loop, {"say": "x", "kind": "util", "name": "websearch"},
                               point="post-action", source="rule:evidence-discipline")
-    assert obs["exit_code"] == 0
+    assert obs["exit"] == 0
     assert seen["action"]["name"] == "websearch"
-    assert loop.executed_actions == 1
+    assert loop.executed_actions == 0 and not grounds_a_finish(obs)
     kind, payload = loop.ctx.transcript.events[-1]
     assert kind == "observation"
-    assert payload[perform_mod.OBS_FLAG] is True
-    assert payload["point"] == "post-action"
-    assert payload["source"] == "rule:evidence-discipline"
+    mark = payload[perform_mod.OBS_FLAG]
+    assert mark["point"] == "post-action"
+    assert mark["by"] == "rule:evidence-discipline"
+    [message] = loop.messages
+    assert message["content"].startswith("RULE ACTION (performed by the engine")
 
 
 def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):

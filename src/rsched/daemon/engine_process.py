@@ -19,6 +19,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core import pidident
 from rsched.core.paths import config_file
+from rsched.execution import childenv
 from rsched.runs.registry import homes_fingerprint
 
 #: How much of an engine's stderr is kept: the tail, which is all anything reads. Keeping every
@@ -62,18 +63,12 @@ def engine_cmd(server: ServerConfig, target: str, run_ts: str, *,
 
 
 def engine_env() -> dict[str, str]:
-    """The daemon's environment for an engine, its PYTHONPATH made absolute and without empty
-    entries: Python reads both kinds against the working directory, which `-P` does not prevent.
+    """The daemon's environment for an engine, without import folders relative to its directory.
 
     PYTHONSAFEPATH stays out: a routine's own scripts would inherit it, and they import the
     modules beside them.
     """
-    env = dict(os.environ)
-    if folders := env.pop("PYTHONPATH", ""):
-        kept = [str(Path(entry).absolute()) for entry in folders.split(os.pathsep) if entry]
-        if kept:
-            env["PYTHONPATH"] = os.pathsep.join(kept)
-    return env
+    return childenv.with_absolute_imports(dict(os.environ))
 
 
 async def wait_keeping_stderr_tail(proc: asyncio.subprocess.Process) -> bytes:

@@ -135,9 +135,12 @@ def _assist_line(row: dict) -> str:
     replayed.
     """
     head = f"  assist {row['key']} ({row['predicate']}): "
+    if row.get("performs"):
+        head += f"performs `{row['performs']}`; "
     if not row["replayed"]:
         return head + f"not replayed — {row['why']}; fired in {row['did']} of {row['runs']} runs"
-    return (head + f"would fire in {row['would']}, did in {row['did']} of {row['runs']} runs — "
+    would = "would have performed it in" if row.get("performs") else "would fire in"
+    return (head + f"{would} {row['would']}, did in {row['did']} of {row['runs']} runs — "
             f"{row['gained']} gained, {row['lost']} lost"
             + (f" (partial: {row['why']})" if row.get("why") else ""))
 

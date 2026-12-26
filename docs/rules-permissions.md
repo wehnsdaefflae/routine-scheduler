@@ -139,6 +139,8 @@ There is one copy, so a revision reaches every holder at its next run.
 
 `write_rule` has its own approval dial, `rule_confirm`, apart from the `confirm` of `write_util`,
 because rewording a rule affects everyone holding it. A new rule binds nobody until you bind it.
+A rule that has the engine perform an action is put to you whatever the dial says, and the question
+names each action ([rule assists](rule-assists.md#an-action-the-engine-performs)).
 
 There is deliberately no action that removes a rule: deleting one would unbind every holder with
 nothing to catch it. A run that believes a rule should go says so in a report, and you delete it.
@@ -496,8 +498,8 @@ declined. Where two checks reach one entity, the worse severity wins, and then t
 
 A kind is emitted once, in a `node` call, and registered in four places:
 
-1. **Its words:** `REMEDIES` in `setup/remedies.py`. `test_every_remedy_can_be_said_in_words` holds
-   the table equal to the emitted kinds.
+1. **Its words:** `REMEDIES` in `setup/remedies.py`. `test_every_kind_of_remedy_has_its_words_and_its_panel`
+   holds the table and the next one equal to the emitted kinds.
 2. **Its panel:** the `FIX` map in `static/views/routine/remedies.js`.
    `test_no_fix_kind_reaches_the_console_without_a_case_here` holds its keys equal to `REMEDIES`.
 3. **Its anchor:** the section id of the panel that owns the control, or the attribute stamped on the

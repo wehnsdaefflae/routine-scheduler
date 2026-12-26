@@ -27,13 +27,13 @@ def _table(first_column: str) -> list[list[str]]:
 
 
 def test_every_moment_has_its_documentation_row():
-    """Name and payload are the engine's, in both directions; the cost column says a turn exactly
+    """Name and payloads are the engine's, in both directions; the cost column says a turn exactly
     where the moment holds the turn."""
     rows = {name: (payload, cost) for name, _fires, _delivery, payload, cost in _table("moment")}
     assert rows == {
-        moment: (payload, "one turn" if points.for_moment(moment) in points.HOLDING_POINTS
+        moment: ("`, `".join(payloads), "one turn" if points.for_moment(moment) in points.HOLDING_POINTS
                  else "none")
-        for moment, (payload,) in assists.MOMENT_PAYLOADS.items()}
+        for moment, payloads in assists.MOMENT_PAYLOADS.items()}
 
 
 def test_every_predicate_has_its_documentation_row():

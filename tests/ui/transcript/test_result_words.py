@@ -6,20 +6,10 @@ import pytest
 from playwright.sync_api import expect
 
 from rsched.core.actionkinds import KINDS
+from transcript_page import mount, results
 
-_FIXTURE = """async (payloads) => {
-  const {createTranscript} = await import('/static/components/transcript/transcript.js');
-  const box = document.createElement('div'); box.id = 'words'; document.body.append(box);
-  const t = createTranscript(box, {isLive: () => true});
-  payloads.forEach((payload, i) => {
-    t.add({type: 'assistant_action', turn: i + 1, ts: '2026-01-01T00:00:00Z',
-           payload: {kind: payload.kind, say: 'fixture'}});
-    t.add({type: 'observation', turn: i + 1, ts: '2026-01-01T00:00:01Z', payload});
-  });
-  return [...box.querySelectorAll('.obs-collapse')].map((row) => ({
-    line: row.querySelector('summary').textContent, cls: row.className,
-    text: row.querySelector('.obs').textContent }));
-}"""
+READ = """rows => rows.map((row) => ({ line: row.querySelector('summary').textContent,
+  cls: row.className, text: row.querySelector('.obs').textContent }))"""
 
 #: A result → the summary line it reads as, and the state its row is coloured by.
 CASES = [
@@ -102,12 +92,11 @@ CASES = [
 
 
 def _rows(ui, ui_page, payloads):
-    ui_page.goto(f"{ui.url}/#/routines")
-    ui_page.wait_for_selector("h1")
-    return ui_page.evaluate(_FIXTURE, payloads)
+    return mount(ui, ui_page, results(*payloads)).locator(".obs-collapse").evaluate_all(READ)
 
 
 def test_each_result_says_what_happened(ui, ui_page):
+    """One sentence on the line a reader scans, in the colour of its outcome."""
     rows = _rows(ui, ui_page, [payload for payload, _, _ in CASES])
     assert [r["line"] for r in rows] == [f"result — {line}"[:len("result — ") + 122]
                                          for _, line, _ in CASES]
@@ -124,6 +113,8 @@ def test_no_action_kind_falls_back_to_its_payload(ui, ui_page):
 
 
 def test_a_path_that_led_elsewhere_and_a_riding_script_the_jail_refused_are_said(ui, ui_page):
+    """A relative path can lead out of the working directory, and a script that never ran has no
+    exit code to show."""
     rows = _rows(ui, ui_page, [
         {"kind": "delete", "path": "x.md", "bytes_freed": 3, "resolved_path": "/data/x.md"},
         {"kind": "edit_file", "path": "a.md", "replacements": 1, "then_script": {
@@ -149,9 +140,10 @@ def test_a_read_or_write_that_led_elsewhere_says_where(ui, ui_page, payload):
 
 
 def test_a_rule_is_rendered_as_the_prose_it_is(ui, ui_page):
+    """A rule is written in markdown, and read as such."""
     _rows(ui, ui_page, [{"kind": "read_rule", "name": "r", "held": False, "lines": 1,
                          "content": "Say **why**."}])
-    expect(ui_page.locator("#words .obs strong")).to_have_text("why")
+    expect(ui_page.locator("#rows .obs strong")).to_have_text("why")
 
 
 @pytest.mark.parametrize(("payload", "said"), [
@@ -165,6 +157,8 @@ def test_a_rule_is_rendered_as_the_prose_it_is(ui, ui_page):
     ({"kind": "util", "name": "fetch", "exit": 126, "jail_refused": "no root"},
      "util fetch NOT run — the jail refused it: no root")])
 def test_a_typed_command_answers_in_the_same_words(ui, ui_page, payload, said):
+    """A command a person types in a chat has its own card, and must not tell the same result
+    differently."""
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")
     assert ui_page.evaluate("""async (p) => {

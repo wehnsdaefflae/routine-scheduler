@@ -45,8 +45,8 @@ _WRITE_UTIL_CONFIRM = {
 
 _WRITE_RULE_CONFIRM = {
     "always": "every write needs the user's approval",
-    "creations": "NEW rules need approval, revisions do not",
-    "never": "no approval asked",
+    "creations": "NEW rules need approval, revisions do not unless the rule performs an action",
+    "never": "no approval asked unless the rule performs an action",
 }
 
 

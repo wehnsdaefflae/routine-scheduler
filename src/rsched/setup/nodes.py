@@ -34,8 +34,8 @@ def node(eid: str, state: str, severity: str, why: str, effect: str = "",
     parsing `why`. `fix` is the remedy; a kind is emitted by the call that names it and
     consumed in FOUR registrations (docs/rules-permissions.md, "Adding a `fix` kind"): its
     words (`remedies.REMEDIES`), its panel (the console's `FIX` map), its anchor and its
-    browser journey. tests/setup/test_surface.py reads the kinds off the emitters' source, so a call
-    names its severity and its `fix` literally.
+    browser journey. tests/policy/test_policy_setup_remedies.py reads the kinds off the
+    emitters' source, so a call names its severity and its `fix` literally.
 
     UNMET decides who carries a fix, whatever the row costs; a row that is not unmet carries
     none, so an absent fix always means "nothing has to be done".

@@ -15,10 +15,12 @@ from rsched.config import (
     load_tuning,
     write_tuning,
 )
+from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL, MIN_OVERSIGHT_TURNS
 from rsched.core.paths import atomic_write_json
 from rsched.engine.files.write import do_edit_file, do_write_file
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.switches import apply_deliberation_switch
+from rsched.engine.oversight.ladder import ladder_settings
 from rsched.engine.prompt import deliberation
 from rsched.engine.prompt.harness import harness_contract
 from rsched.permissions.grantpolicy import GrantPolicy
@@ -54,10 +56,8 @@ def test_config_reads_the_level_from_tuning_yaml(make_routine):
 
 
 def test_the_ladders_two_machine_tunable_knobs_load_from_tuning(make_routine):
-    """`n` and the rung's own turn cap live HERE and not in routine.yaml precisely so a
-    meta-routine can raise `n` for a routine whose supervisor keeps answering `continue` —
-    on measured evidence rather than on anyone's guess.
-    """
+    """The turn interval and a rung's own turn cap live here and not in routine.yaml so a meta
+    routine can raise them on measured evidence."""
     d = make_routine(slug="ladder-tuning")
     cfg, problems = load_routine(d)
     assert not problems and cfg.tuning == {}        # absent file: the formula's defaults apply
@@ -78,15 +78,9 @@ def test_a_nonsense_ladder_knob_is_reported_and_dropped(make_routine):
     assert any("oversight_turns" in p for p in problems), problems
 
 
-def test_the_old_rung_height_tuning_key_is_not_read(make_routine):
-    """D189 renamed the TURN INTERVAL knob; `rung height` now means the recursion limit, which
-    is config. There is no alias (one deployment, house rule: change the thing), so the old
-    `ladder_rung_height` must be reported as an unknown tuning key and dropped — and the engine
-    must fall back to DEFAULT_TURN_INTERVAL rather than honour it.
-    """
-    from rsched.config.base import DEFAULT_TURN_INTERVAL
-    from rsched.engine.oversight.ladder import ladder_settings
-
+def test_a_tuning_key_nobody_defines_is_reported_and_changes_nothing(make_routine):
+    """There is no alias for a renamed knob: `ladder_rung_height`, once the turn interval, is an
+    unknown key, and the engine escalates at the default instead of honouring it."""
     d = make_routine(slug="ladder-tuning-old")
     (d / "tuning.yaml").write_text("ladder_rung_height: 7\n", encoding="utf-8")
     cfg, problems = load_routine(d)
@@ -96,15 +90,14 @@ def test_the_old_rung_height_tuning_key_is_not_read(make_routine):
     assert settings["turn_interval"] == DEFAULT_TURN_INTERVAL != 7
 
 
-def test_the_ladder_defaults_are_a_50_turn_interval_and_3_rungs():
-    """D189 (operator, 2026-10-22): the TURN INTERVAL defaults to 50 and `rung height` means
-    the recursion limit, default 3. The two numbers are pinned here because they are the whole
-    cost model of the ladder — 50 turns between rungs, at most 3 rungs deep."""
-    from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL, TUNING_KEYS
-
-    assert DEFAULT_TURN_INTERVAL == 50
-    assert DEFAULT_LADDER["rung_height"] == 3
-    assert "max_depth" not in DEFAULT_LADDER and "ladder_rung_height" not in TUNING_KEYS
+def test_a_routine_without_tuning_escalates_at_the_default_interval(make_routine):
+    """The turn interval and the rung height are the ladder's whole cost model, so both numbers
+    are held here, as the engine resolves them."""
+    cfg, _ = load_routine(make_routine(slug="ladder-untuned"))
+    settings = ladder_settings(SimpleNamespace(routine=cfg))
+    assert settings["turn_interval"] == DEFAULT_TURN_INTERVAL == 50
+    assert settings["rung_height"] == DEFAULT_LADDER["rung_height"] == 3
+    assert settings["oversight_turns"] >= MIN_OVERSIGHT_TURNS
 
 
 def test_routine_yaml_never_carries_deliberation(make_routine):
@@ -145,9 +138,9 @@ def test_tuning_yaml_is_recipe_classed(make_routine, tmp_path):
     assert "recipe" in obs["error"]
 
 
-def test_improver_tunes_a_target_through_tuning_yaml(make_routine, tmp_path):
-    """The improver's whole flow, no key-level machinery: fs_write_roots + recipe_unlocked
-    let it edit a target's tuning.yaml like any recipe file; the loader applies it."""
+def test_a_run_holding_the_recipe_tunes_a_target_through_tuning_yaml(make_routine, tmp_path):
+    """A write root over the target plus `recipe_unlocked` is the whole of what tuning another
+    routine takes: tuning.yaml is a recipe file, and the loader applies it."""
     target = make_routine(slug="delib-target")
     write_tuning(target, {"deliberation": "standard"})
     ctx = _ctx(make_routine, tmp_path, slug="improver-like")
@@ -162,9 +155,9 @@ def test_improver_tunes_a_target_through_tuning_yaml(make_routine, tmp_path):
     assert not problems
 
 
-def test_routine_yaml_stays_sealed_for_everyone(make_routine, tmp_path):
-    """The invariant is absolute again: config is the user's — no run edits routine.yaml,
-    not even the improver, and the denials route to tuning.yaml for the knobs."""
+def test_no_run_edits_routine_yaml_and_the_refusal_names_tuning(make_routine, tmp_path):
+    """Config is the user's: no run edits routine.yaml, whatever it holds, and the refusal
+    points at the file that carries the knobs."""
     target = make_routine(slug="delib-sealed")
     ctx = _ctx(make_routine, tmp_path, slug="improver-like2")
     ctx.routine.fs_write_roots = [target.parent]
@@ -231,6 +224,3 @@ def test_control_switch_applies_once_and_notes_the_new_contract(make_routine, tm
     apply_deliberation_switch(loop)                   # unknown level → ignored, no note
     assert ctx.deliberation == "deliberate"
     assert len(loop.messages) == 1
-
-
-# ---- wizard suggestion fallback ------------------------------------------------------------

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import ast
-from pathlib import Path
-
 import pytest
 
 from helpers import run_context, server_config
@@ -18,7 +15,7 @@ from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.permissions.rundepth import RUNS_DIR
 from rsched.runs import finishline, ledger
-from rsched.sandbox import ownseal, sealednames, sealtable
+from rsched.sandbox import ownseal, sealtable
 
 TS = "20261121-060000"
 SEALS = sealtable.SEALS
@@ -110,13 +107,3 @@ def test_the_lexical_gates_say_what_the_resolved_gate_says(make_routine, tmp_pat
 
     problems = validate_action({"say": "x", "kind": "read_file", "path": ".memory/a.md"})
     assert sealtable.MEMORY.worded(kind="read_file", lexical=True) in problems
-
-
-def test_the_sealed_names_module_imports_nothing_of_this_project():
-    """The modules that write the sealed entries read their name from `sealednames`, and the
-    table's own imports reach those modules — so one project import there closes a cycle.
-    """
-    tree = ast.parse(Path(sealednames.__file__).read_text(encoding="utf-8"))
-    imported = {node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
-                for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))}
-    assert imported == {"__future__"}

@@ -70,6 +70,11 @@ path = "src/rsched/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/rsched"]
 
+# The environment's files are its own copies, never hard links into uv's cache: a file with a second
+# name can be changed through it, and other environments share that cache (docs/sandboxing.md).
+[tool.uv]
+link-mode = "copy"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests/support"]

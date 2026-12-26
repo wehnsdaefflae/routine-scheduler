@@ -1,8 +1,6 @@
-"""What a run PRODUCED, beyond the run page (D259 item 1): the routine's CARD names up to three of
-the engine-collected files, each opening its own file, and counts the rest on a link to the run;
-the Messages page's summary card lists them all. The table the Routines page opens on stays quiet
-(its last-run cell is an age). A run that produced nothing adds no line.
-"""
+"""What a run produced, beyond its own page: the routine's card names up to three files, each
+opening itself, and counts the rest on a link to the run; the Messages page lists them all; a run
+that produced nothing adds no line."""
 
 from __future__ import annotations
 

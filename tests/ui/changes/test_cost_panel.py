@@ -1,4 +1,5 @@
-"""Per-run cost on the routine's DEVELOPMENT page, in the real console (D163)."""
+"""What one run costs, on the development page of its routine: the figure, and how much history it
+was read from."""
 
 from __future__ import annotations
 

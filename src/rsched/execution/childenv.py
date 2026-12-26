@@ -18,6 +18,7 @@ from pathlib import Path
 
 from rsched.permissions.admin import ADMIN_TOKEN_ENV
 from rsched.redaction.urlsecret import without_userinfo
+from rsched.sandbox import owncode
 from rsched.secrets import store
 from rsched.utils import calltree, verbs
 
@@ -42,6 +43,8 @@ _NOT_CREDENTIALS = frozenset({"PWD", "OLDPWD"})
 
 #: The variable Playwright reads to skip its browser garbage collection.
 BROWSER_GC_SWITCH = "PLAYWRIGHT_SKIP_BROWSER_GC"
+#: The variable uv reads for its cache.
+UV_CACHE_VAR = "UV_CACHE_DIR"
 #: The variable uv reads for the directory it installs managed Pythons into.
 UV_PYTHON_DIR_VAR = "UV_PYTHON_INSTALL_DIR"
 #: Where the `gu` dispatcher looks for sibling utils.
@@ -62,20 +65,29 @@ def with_browser_gc_off(env: dict[str, str]) -> dict[str, str]:
 
 
 def uv_python_dir(home: Path) -> str:
-    """Where a uv-managed interpreter goes: under `<home>/.cache/uv`, beside uv's own cache — a
-    toolchain root every jail mounts read-write and the daemon user can always create, which
-    uv's XDG default is not on every host.
+    """Where a uv-managed interpreter goes: inside the jails' own uv cache."""
+    return str(owncode.jail_uv_dir(home) / "python")
+
+
+def with_jail_uv(env: dict[str, str]) -> dict[str, str]:
+    """`env` with uv pointed at the jails' own cache under the env's HOME — FORCED, since the
+    daemon's own value names the cache its packages come from — and its managed Pythons beside it,
+    a default a non-empty value wins over.
     """
-    return str(home / ".cache" / "uv" / "python")
+    home = Path(env.get("HOME") or Path.home())
+    return {**env, UV_CACHE_VAR: str(owncode.jail_uv_dir(home)),
+            UV_PYTHON_DIR_VAR: env.get(UV_PYTHON_DIR_VAR) or uv_python_dir(home)}
 
 
-def with_uv_default(env: dict[str, str]) -> dict[str, str]:
-    """`env` with uv's managed-Python directory defaulted under the env's own HOME. A default,
-    never an override: a non-empty value already there wins.
+def with_absolute_imports(env: dict[str, str]) -> dict[str, str]:
+    """`env` with its PYTHONPATH made absolute and without empty entries: Python reads both kinds
+    against the working directory, which a run may write, and `-P` does not prevent it.
     """
     out = dict(env)
-    if not out.get(UV_PYTHON_DIR_VAR):
-        out[UV_PYTHON_DIR_VAR] = uv_python_dir(Path(out.get("HOME") or Path.home()))
+    if folders := out.pop("PYTHONPATH", ""):
+        kept = [str(Path(entry).absolute()) for entry in folders.split(os.pathsep) if entry]
+        if kept:
+            out["PYTHONPATH"] = os.pathsep.join(kept)
     return out
 
 
@@ -92,10 +104,10 @@ def _holds_credential(name: str, value: str) -> bool:
 
 
 def build_environ() -> dict[str, str]:
-    """The environment of a dependency INSTALL, with the uv default. A package's build runs its
-    author's code with the network open, so it holds what an undeclared call would: no credential.
+    """The environment of a dependency INSTALL. A package's build runs its author's code with the
+    network open, so it holds what an undeclared call would: no credential.
     """
-    return with_uv_default(scoped_env(set()))
+    return scoped_env(set())
 
 
 def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = None,
@@ -119,7 +131,7 @@ def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = Non
             env.pop(key, None)
     for key in STRIP_VARS:
         env.pop(key, None)
-    return with_browser_gc_off(env)
+    return with_absolute_imports(with_jail_uv(with_browser_gc_off(env)))
 
 
 def daemon_only(declared: set[str]) -> dict[str, str]:
@@ -146,9 +158,8 @@ def util_env(home: Path, name: str, extra_secrets: Mapping[str, str] | None = No
     whole call tree declares, minus the verb-bound secrets this argv may not see.
     """
     verb_withheld, _verb = verbs.withheld_for_verb(home, name, args)
-    return with_uv_default(
-        scoped_env(calltree.util_needs(home, name).secrets, extra_secrets,
-                   set(withhold or set()) | set(verb_withheld)))
+    return scoped_env(calltree.util_needs(home, name).secrets, extra_secrets,
+                      set(withhold or set()) | set(verb_withheld))
 
 
 def add_library_handle(env: dict[str, str], home: Path) -> None:

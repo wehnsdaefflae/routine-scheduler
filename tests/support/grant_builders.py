@@ -1,4 +1,4 @@
-"""A library of permission sets for the grant tests, and the two sets they grant from."""
+"""A library of permission sets for the grant tests, and the sets they grant from."""
 
 from __future__ import annotations
 
@@ -30,6 +30,26 @@ requires:
   utils: [discord]
 ---
 # permission: discord messaging — reach a person on Discord
+body
+"""
+
+
+REVISION = """---
+tags: [tool-use, utils, authoring]
+requires:
+  actions: [revise_util]
+---
+# permission: util revision — change an existing util
+body
+"""
+
+
+SIGNAL_DOC = """---
+tags: [communication, messaging, outbound]
+requires:
+  utils: [signal]
+---
+# permission: signal messaging
 body
 """
 

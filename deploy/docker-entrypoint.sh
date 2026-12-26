@@ -6,7 +6,7 @@
 # The list is every WRITABLE bind of docker-compose.yml's rsched service that Docker would create
 # (tests/deploy/test_deploy_state.py holds it to that file: it once stopped at the homes that existed
 # when it was written, so conversations, background tasks, the messenger session stores and the
-# `claude /login` store all arrived root-owned and unusable on a fresh host), then two XDG
+# `claude /login` store all arrived root-owned and unusable on a fresh host), then the XDG
 # directories that are not binds at all (see below).
 set -e
 for d in \
@@ -24,20 +24,16 @@ for d in \
   "/home/mark/.cache/ms-playwright" \
   "/home/mark/.local/state" \
   "/home/mark/.local/share/rsched-vm" \
-  "/home/mark/.cache/uv" ; do
+  "/home/mark/.cache" \
+  "/home/mark/.cache/rsched-uv" ; do
   mkdir -p "$d"
   chown mark:mark "$d" 2>/dev/null || true
 done
-# ~/.cache/uv needs a RECURSIVE repair, not just its top dir: uv creates per-script
-# environments under it at every util call, and anything that runs uv in this container as
-# root (a `docker exec` without -u, which is what root-by-default gives you) leaves
-# environments-v2/ — or a wheels-v6/ entry — owned by root INSIDE an otherwise mark-owned
-# tree. The uid-1000 daemon then fails to create its env and EVERY util call in the instance
-# dies with "failed to create directory .../environments-v2/...: Permission denied", for every
-# routine at once (2026-08-26; same class as the F97 ~/.local/state bug above and the
-# util-stats root:root one). Only the offenders are touched, so this stays cheap on a warm
-# cache.
-find /home/mark/.cache/uv ! -user mark -exec chown mark:mark {} + 2>/dev/null || true
+# The jails' uv cache needs a RECURSIVE repair, not just its top dir: uv creates per-script
+# environments under it at every util call, and a util run in this container as root (a `docker exec`
+# without -u) leaves some of them root-owned, after which every util call of the instance fails to
+# create its own. Only the offenders are touched, so this stays cheap on a warm cache.
+find /home/mark/.cache/rsched-uv ! -user mark -exec chown mark:mark {} + 2>/dev/null || true
 # NOTE ~/.local/state above: the util-stats snapshot (util_calls.snapshot_path(), the Stats
 # tab + `util-stats` util's single source of truth) is written to ~/.local/state/routine-
 # scheduler/. That dir is NOT a bind mount, so Docker created ONLY the sibling bind parent
@@ -71,5 +67,15 @@ if [ -c /dev/net/tun ] && [ -f /opt/rsched-vm/src/net-setup.sh ]; then
     || echo "rsched-vm: guest links not made — selected util calls fall back to the jail" >&2
 fi
 gosu mark sh -c 'command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && gh auth setup-git 2>/dev/null' || true
+
+# The scheduler's environment, brought to the checkout's lockfile: the editable install on a first
+# start, and any dependency change committed since. Not as root, because it builds the package from a
+# checkout runs may edit; not as `mark`, whose files every run may write (Dockerfile). TMPDIR is the
+# user's own because /tmp is the host's, where another user's lock file would be in the way.
+if [ "$1" = rsched ]; then
+  gosu rsched-venv env HOME=/var/cache/rsched-uv UV_CACHE_DIR=/var/cache/rsched-uv \
+    TMPDIR=/var/cache/rsched-uv uv sync --frozen --inexact
+fi
+export VIRTUAL_ENV=/opt/rsched-venv PATH="/opt/rsched-venv/bin:$PATH"
 
 exec gosu mark "$@"

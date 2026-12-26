@@ -1,12 +1,13 @@
-"""A file attached to a routine's inbox message, in the browser (D275)."""
+"""A file attached to a message for a routine's next run."""
 
 from __future__ import annotations
 
 import json
+import re
 
 from playwright.sync_api import expect
 
-from ui_helpers import visible_toast
+from ui_helpers import until, visible_toast
 
 # a 1x1 transparent PNG, byte-for-byte (the same bytes tests/ui/transcript/test_view_image_thumbnail.py
 # decodes — a real image, so a thumbnail that loads can be told from one that does not)
@@ -53,8 +54,9 @@ def test_a_queued_message_carries_its_attachment_and_shows_it_back(ui, ui_page, 
     card = ui_page.locator(".msg-item.inbox", has_text="look at this before you start")
     thumb = card.locator("img.att-thumb")
     expect(thumb).to_be_visible()
-    assert thumb.evaluate("el => el.src.startsWith('blob:')")
-    assert thumb.evaluate("el => el.naturalWidth") == 1, "the thumbnail never loaded"
+    expect(thumb).to_have_attribute("src", re.compile("^blob:"))      # it is there before its bytes
+    until(lambda: thumb.evaluate("el => el.naturalWidth") == 1, what="the thumbnail to load",
+          page=ui_page)
     expect(card.locator("button.att-file")).to_contain_text("notes.txt")
 
     # the composer is clear again — a queued file must not be queued twice by the next message
@@ -62,9 +64,8 @@ def test_a_queued_message_carries_its_attachment_and_shows_it_back(ui, ui_page, 
 
 
 def test_an_attachment_is_a_message_even_with_nothing_typed(ui, ui_page, tmp_path):
-    """The case the operator will actually hit: drag a screenshot in and say nothing. The
-    composer must send it (an empty text field used to be refused before the request was even
-    made, which reads as a broken upload), and the queued message shows the image."""
+    """A screenshot sent without a word is a message: the empty text field must not refuse it, and
+    the queued message shows the image."""
     ui_page.goto(f"{ui.url}#/routine/uir")
     ui_page.wait_for_selector("h2:has-text('Messages')")
     ui_page.locator(".msg-composer input[type=file]").set_input_files([_png(tmp_path)])
@@ -79,4 +80,5 @@ def test_an_attachment_is_a_message_even_with_nothing_typed(ui, ui_page, tmp_pat
 
     thumb = ui_page.locator(".msg-item.inbox img.att-thumb")
     expect(thumb).to_be_visible()
-    assert thumb.evaluate("el => el.naturalWidth") == 1, "the thumbnail never loaded"
+    until(lambda: thumb.evaluate("el => el.naturalWidth") == 1, what="the thumbnail to load",
+          page=ui_page)

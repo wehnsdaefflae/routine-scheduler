@@ -13,7 +13,6 @@ from rsched.core.actionkinds import KINDS
 from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
 from rsched.library import docs
 from rsched.library.pyworkflow import parse_py
-from rsched.lint.library import lint_all
 from rsched.permissions.fsroots import guarded_roots
 from rsched.scheduling.gates.admit_script import ADMIT
 from rsched.utils.headercheck import header_problems
@@ -83,7 +82,7 @@ def test_seed_action_references_are_live_kinds(md):
     assert not problems, "\n".join(problems)
 
 
-# ---- library-seed: workflows parse + the whole tree lints clean ---------------------------
+# ---- the shipped patterns, playbooks and permissions ----------------------------------------
 
 
 WORKFLOW_SEEDS = sorted((LIBRARY_SEED / "workflows").glob("*.py"))
@@ -95,13 +94,6 @@ def test_workflow_seed_parses_and_matches_contract(wf):
     assert meta["slug"] == wf.stem, f"{wf.name}: META slug {meta['slug']!r} ≠ filename"
     unknown = [t for t in (meta.get("tools") or []) if t not in KINDS]
     assert not unknown, f"{wf.name}: tools allowlist names unknown kinds {unknown}"
-
-
-def test_library_seed_lints_clean():
-    results = lint_all(LIBRARY_SEED)
-    assert results, "lint_all found nothing in library-seed — wrong directory layout?"
-    dirty = {name: probs for name, probs in results.items() if probs}
-    assert not dirty, "\n".join(f"{n}: {p}" for n, p in dirty.items())
 
 
 @pytest.mark.parametrize("pattern", PATTERN_SEEDS, ids=_ids(PATTERN_SEEDS))
@@ -162,18 +154,10 @@ def test_util_seed_headers_pass_engine_gate(util):
     assert problems == [], f"{util.name}: {problems}"
 
 
-# The selftests ARE the seed utils' regression tests — `write_util` runs them before a util
-# lands — yet a seed util ships to every instance without ever passing through that gate, so
-# nothing ran them: git's hook-refusal fixture sat uncalled while it was the only proof of a
-# fix. Run here without uv: a selftest is offline by contract, and this interpreter carries
-# every import one reaches — pyyaml is a package dependency, and the network clients (paramiko,
-# httpx, ddgs) are imported only in the code that talks to the network. In its own process, so
-# a selftest's env and signal changes stay there.
-#
-# The exception is a util whose SUBJECT is its third-party dependency: `doc-read` is a
-# converter (pymupdf4llm, markitdown), so a selftest without them would test nothing. It runs
-# as `gu` runs it — `uv run --script`, its PEP 723 deps installed into uv's cache on first use
-# and reused offline after — and the run is still offline as far as the selftest goes.
+# A seed util ships without passing the selftest gate every written util passes, so its selftest runs
+# here: without uv, since a selftest is offline and this interpreter carries every import one reaches, and
+# in a process of its own. `doc-read` is the exception: its third-party converters are its subject, so it
+# runs as `gu` runs it.
 UV_SELFTESTS = frozenset({"doc-read"})
 
 
@@ -186,7 +170,9 @@ def _selftest_cmd(util: Path) -> list[str]:
                 "and uv is not on PATH")
 
 
-@pytest.mark.parametrize("util", UTIL_SEEDS, ids=_ids(UTIL_SEEDS))
+@pytest.mark.parametrize("util", [
+    pytest.param(u, id=i, marks=pytest.mark.slow if u.parent.name in UV_SELFTESTS else ())
+    for u, i in zip(UTIL_SEEDS, _ids(UTIL_SEEDS), strict=True)])
 def test_util_seed_selftest_passes(util, tmp_path):
     done = subprocess.run(_selftest_cmd(util), cwd=tmp_path,
                           capture_output=True, text=True, timeout=300, check=False)

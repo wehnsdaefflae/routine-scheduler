@@ -1,4 +1,4 @@
-"""The GATE HISTORY beside the run history, on the routine page (R2764)."""
+"""The gate history beside the run history, on the routine page."""
 
 from playwright.sync_api import expect
 
@@ -76,8 +76,8 @@ def test_on_a_phone_the_gate_chip_says_it_is_the_gate(ui, ui_page):
 
 
 def test_an_ungated_routine_reads_exactly_as_it_did(ui, ui_page):
-    """Most of the fleet has no gate. Their rows get no column and no tally — an empty cell
-    per run would be noise on every routine that never opted in (F457)."""
+    """Most routines have no gate: their run list gains no column and no tally, which would be an
+    empty cell per run."""
     ui.seed_run("uir", RUN_TS, "finished", summary="did the thing")
     ui_page.goto(f"{ui.url}/#/routine/uir")
     runs = ui_page.locator(".runs-box")

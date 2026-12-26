@@ -1,4 +1,5 @@
-"""A bill the wire REPORTS is the usage's `cost` — on both adapters (0.484.0)."""
+"""A bill the wire REPORTS is the usage's `cost`, on every adapter, and one nobody reports is absent: the
+reading has one implementation, so a usage means the same whichever endpoint produced it."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
 MESSAGES = [{"role": "user", "content": "hi"}]
 GATEWAY = "http://172.17.0.1:4000/api"
-#: The usage blocks as the gateway returned them, measured 2026-10-31.
+#: The usage blocks as a gateway returns them.
 ANTHROPIC_USAGE = {"input_tokens": 3, "output_tokens": 1, "cache_creation_input_tokens": 0,
                    "cache_read_input_tokens": 0, "cost_usd": "0.000005",
                    "pricing_source": "deployment"}
@@ -91,8 +92,8 @@ def test_the_anthropic_adapter_invents_no_cost(monkeypatch, usage):
 
 
 def test_a_reasked_turn_bills_both_requests_in_dollars(monkeypatch):
-    """The forced re-ask sums the two requests' usage. It used to sum every key as an integer,
-    which would have turned two sub-dollar bills into 0."""
+    """The forced re-ask sums the two requests' usage, and a bill below a dollar must not be
+    summed as an integer."""
     unreadable = {"content": [{"type": "thinking", "thinking": "", "signature": "s"}],
                   "stop_reason": "tool_use",
                   "usage": {"input_tokens": 5, "output_tokens": 40, "cost_usd": "0.001250"}}
@@ -139,7 +140,7 @@ def test_the_openai_adapter_prefers_openrouters_own_cost(monkeypatch):
 
 
 def test_the_openai_adapter_survives_a_malformed_cost(monkeypatch):
-    """`float(usage["cost"])` raised on a value it could not parse, ending the call."""
+    """A value that is no number is no figure: raising on it would end a call that succeeded."""
     usage = {"prompt_tokens": 3, "completion_tokens": 1, "cost": "n/a"}
     monkeypatch.setattr(oai_mod.httpx, "post", _post(_oai_reply(usage)))
     assert _oai().complete(MESSAGES, model="m").usage == {"in": 3, "out": 1}
@@ -165,12 +166,9 @@ def _decide(monkeypatch, usage: dict):
 
 
 def test_every_adapter_normalises_its_usage_through_the_one_implementation(monkeypatch):
-    """The usage-dict vocabulary is `endpoints/usage.py`'s, and each adapter spelled the same
-    assembly out for itself: `in`/`out`, cache traffic omitted when zero, `cost` exactly when
-    the provider reported a bill. Three copies of one rule drift one at a time — the key a
-    fourth adapter forgets is invisible until a budget reads short. So the assembly has ONE
-    implementation and every caller reaches it: break `usage.reading` and all three go red.
-    """
+    """The usage vocabulary is `endpoints/usage.py`'s, and copies of one rule drift one at a
+    time: the key a new adapter forgets is invisible until a budget reads short. Break
+    `usage.reading` and every adapter goes red."""
     seen: list[str] = []
     real = usage_mod.reading
 
@@ -206,10 +204,9 @@ def test_a_usage_reading_means_the_same_thing_whichever_endpoint_produced_it(mon
 
 
 def test_the_one_implementation_keeps_the_rules_each_copy_had_to_remember():
-    """What the three copies each spelled out, now pinned once: zero cache traffic adds no key
-    (absent and zero are the same reading), an unreported bill adds no `cost` rather than a
-    zero, and a breakdown exceeding its own total cannot make `in` negative.
-    """
+    """Zero cache traffic adds no key (absent and zero are the same reading), an unreported bill
+    adds no `cost` rather than a zero, and a breakdown exceeding its own total cannot make `in`
+    negative."""
     assert usage_mod.reading({}, fresh_in=3, out=1) == {"in": 3, "out": 1}
     assert usage_mod.reading({}, fresh_in=3, out=1, cached_in=0, cache_write=0) == {
         "in": 3, "out": 1}

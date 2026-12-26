@@ -50,7 +50,7 @@ of them is held by default. A reply on such a channel answers no decision.
   implicit send is ever wanted, it needs one module that every such send goes through, never a call placed in some
   caller.
 
-`tests/permissions/test_grants.py` covers the gate and
+`tests/permissions/test_denials.py` covers the gate and
 `tests/daemon/test_push.py` the push.
 
 ## Example: a blocking ask, end to end

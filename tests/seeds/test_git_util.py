@@ -81,6 +81,7 @@ def slow_hook(tmp_path):
     return repo, pidfile
 
 
+@pytest.mark.slow     # waits for a one second deadline
 def test_a_git_that_outlives_its_deadline_cleans_up_and_takes_its_hook_along(gu_git, slow_hook):
     """`commit -a` holds the index lock while its hook runs. Git deletes that lock only in its
     SIGTERM handler; the hook's child is reached only through the process group."""

@@ -2,9 +2,10 @@
 
 `EVENTS` is the list every reader of `.control/health-events.jsonl` filters on, and each entry
 says what a row means, which structured keys it carries, and how a reader must treat it —
-blocked work, a standing condition, repeat-governed. `tests/health/test_health_events.py` holds the
-table to the real call sites in both directions, so an event written and documented nowhere, or
-a payload key no entry declares, fails the suite instead of being read by nobody.
+blocked work, a standing condition, repeat-governed.
+`tests/policy/test_health_event_vocabulary.py` holds the table to the real call sites in both
+directions, so an event written and documented nowhere, or a payload key no entry declares, fails
+the suite instead of being read by nobody.
 """
 
 from __future__ import annotations

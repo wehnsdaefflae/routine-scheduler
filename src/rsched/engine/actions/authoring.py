@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from rsched.core.frontmatter import parse_lenient
 from rsched.core.ids import is_slug
 from rsched.core.paths import resolve_rel
 from rsched.engine.asks.dialog import still_pending
@@ -21,12 +22,14 @@ from rsched.execution import utils_stage
 from rsched.git import libgit
 from rsched.library import docs
 from rsched.library import rules as rules_mod
+from rsched.library.assists import performed_by
 from rsched.lint.documents import lint_rule_text
 from rsched.sandbox import sandbox
 from rsched.setup.library_impact import impact, impact_lines
 from rsched.utils import catalog, headercheck, library
 
 from .anchoredit import anchor_edit
+from .canon import canon
 
 if TYPE_CHECKING:
     from rsched.engine.loop.loop import EngineLoop
@@ -177,9 +180,10 @@ def handle_write_rule(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
     """Author or revise a GENERAL RULE in the shared library — the write_util shape, applied
     to prose instead of code, gated by the rule-authoring permission.
 
-    Its approval dial is its OWN (`rule_confirm`), since a rule binds many routines; its gate
-    is the library LINTER (run before the approval ask) instead of a selftest. DELETION is
-    deliberately not an action — it would silently un-bind every holder; the user deletes it.
+    Its approval dial is its OWN (`rule_confirm`), since a rule binds many routines — and a rule
+    that performs an action is always asked about; its gate is the library LINTER (run before the
+    approval ask) instead of a selftest. DELETION is deliberately not an action — it would silently
+    un-bind every holder; the user deletes it.
     """
     ctx = loop.ctx
     name = action["name"]
@@ -218,13 +222,15 @@ def handle_write_rule(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
     creating = existing is None
     # WHO ELSE this lands on — named in the approval question.
     holders = _rule_holders(ctx, name)
-    if ctx.grants is None or ctx.grants.needs_rule_confirm(creating):
+    # A rule that has the engine ACT in every holder's run is asked about whatever the dial says.
+    acts = _performs_note(name, content)
+    if acts or ctx.grants is None or ctx.grants.needs_rule_confirm(creating):
         verb = "author" if creating else "revise"
         excerpt = (f"anchor:\n{str(action.get('anchor'))[:200]}\nreplacement:\n"
                    f"{str(action.get('replacement') or '')[:200]}" if raw_content is None
                    else f"First lines:\n{content.strip()[:400]}")
         ask = handle_ask(loop, {
-            "question": f"Approve {verb} of general rule '{name}'?"
+            "question": f"Approve {verb} of general rule '{name}'?{acts}"
                         f"{_impact_note(ctx, 'rule', name, content)}. {excerpt}",
             "mode": "blocking", "options": ["approve", "decline"],
             "default": "the rule is NOT changed until approved"}, poll_s,
@@ -240,6 +246,18 @@ def handle_write_rule(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
                   routines_home=ctx.server.routines_home, paths=[f"rules/{name}.md"])
     return {"kind": "write_rule", "name": name, "created": creating, "written": True,
             "holders": holders}
+
+
+def _performs_note(name: str, content: str) -> str:
+    """The sentence naming every action this rule text has the engine perform; "" for none. Whole,
+    never an excerpt: it is what the operator is approving.
+    """
+    acts = performed_by(parse_lenient(content)[0].get("assists"), rule=name)
+    if not acts:
+        return ""
+    return (" It makes the ENGINE ACT in every run of a routine holding it, with no decision of "
+            "that run: " + "; ".join(f"on {a.predicate}, `{canon(a.perform or {})}`"
+                                     for a in acts) + ".")
 
 
 def _rule_holders(ctx: RunContext, slug: str) -> list[str]:

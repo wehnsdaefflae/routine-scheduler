@@ -95,6 +95,7 @@ def test_every_field_of_a_header_reads_the_same_on_both_sides(gu, sources):
         assert seed == {field: engine[field] for field in FIELDS}, src
 
 
+@pytest.mark.slow     # waits for one dispatcher process per header
 def test_what_the_engine_refuses_in_a_header_the_dispatcher_refuses(gu, sources):
     """One direction only: `gu lint` asks for more than the save gate does."""
     verdicts = {True: 0, False: 0}
@@ -105,6 +106,7 @@ def test_what_the_engine_refuses_in_a_header_the_dispatcher_refuses(gu, sources)
     assert min(verdicts.values()) > 100, f"the generator reaches one verdict only: {verdicts}"
 
 
+@pytest.mark.slow     # waits for one dispatcher process per header
 def test_each_rule_behind_the_verdict_is_the_engines(gu, sources):
     for src in sources:
         doc = parse_header(src)["doc"]

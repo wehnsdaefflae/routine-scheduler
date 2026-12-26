@@ -12,8 +12,8 @@ export const CONFIRM_OPTIONS = [
 ];
 export const RULE_CONFIRM_OPTIONS = [
   ["always", "on — every rule change asks you"],
-  ["creations", "on — new rules ask; revisions are autonomous"],
-  ["never", "on — fully autonomous (lint-gated)"],
+  ["creations", "on — new rules ask, and any that performs an action"],
+  ["never", "on — only a rule that performs an action asks"],
 ];
 // A run reads its last run whatever this says, so `none` would change nothing.
 export const RUNS_OPTIONS = [

@@ -1,4 +1,6 @@
-"""A contract names only the task (P2) — the fixed vocabulary in `library/taskcontract.py`."""
+"""A contract names only the task: the fixed vocabulary that finds a Done-when line about nothing
+but the run's own record, and a sentence telling the run to write or rotate the ledger the engine
+writes."""
 
 from __future__ import annotations
 
@@ -109,7 +111,7 @@ READS = [
     ("Never print, echo, log or quote its contents anywhere — not in state files, not in the "
     "LEDGER, not in the finish report."),
     "Record the regression debt in the ledger row beside the checkpoint.",
-    # a repaired recipe explaining the mechanism (live, 2026-11-06)
+    # a recipe explaining the mechanism
     ("The engine writes the LEDGER entry from this summary, so it carries what a ledger entry "
     "used to."),
     "**LEDGER.md is engine-written and sealed in every routine**, this one included.",
@@ -119,8 +121,7 @@ READS = [
     "engine writes `LEDGER.md` from the finish summary; a run never writes it."),
     ("Was sie dokumentiert hat, steht in `index.md` und im LEDGER; `next_steps/` ist eine "
     "Arbeitsliste, kein Archiv."),
-    # llmsectest-weekday's main.md, verbatim — the ledger named BEFORE the engine, and the run
-    # told NEITHER to append NOR to rotate: `rsched validate` FAILed it (2026-11-19)
+    # the ledger named BEFORE the engine, and the run told NEITHER to append NOR to rotate
     ("**`LEDGER.md` is the engine's: it\nwrites one entry per finished run from the finish "
      "summary, so a run neither appends to it nor\nrotates it, and an attempt is refused.**"),
 ]
@@ -132,7 +133,7 @@ def test_reading_the_ledger_or_a_product_ledger_is_no_instruction(text):
 
 
 def test_a_rotation_of_something_else_is_not_a_ledger_rotation():
-    """llmsectest-weekday's d3 rotates its HEAVY PHASES; the bare word read as the record."""
+    """A recipe may rotate its heavy phases; the bare word is not the record."""
     d3 = ("a heavy phase ran with its one decision executed — a correction of his redirects the "
           "heavy phase and outranks the rotation")
     assert taskcontract.names_a_record(d3) is None

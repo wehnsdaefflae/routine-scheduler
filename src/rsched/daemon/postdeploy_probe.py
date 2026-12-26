@@ -1,5 +1,6 @@
 """The post-deploy checklist's reads: `/api/status`, the checkout's version, the zone database, the
-backup record, the owners of the state homes, and every routine's model chain.
+scheduler's own files, the backup record, the owners of the state homes, and every routine's model
+chain.
 
 `run_checks` hands them to the pure verdicts in `postdeploy`. Read-only: nothing here restarts,
 repairs or records anything, because each finding needs a different fix and the operator picks it.
@@ -22,6 +23,7 @@ from rsched.config import ServerConfig, load_routine
 from rsched.config.rolechecks import chain_problems, system_model_problems
 from rsched.core.paths import config_file
 from rsched.readmodels import backup_state
+from rsched.sandbox import owncode, sandbox
 
 from .postdeploy import (
     Check,
@@ -29,6 +31,7 @@ from .postdeploy import (
     backup_freshness,
     build_skew,
     model_chain_depth,
+    scheduler_code,
     served_identity,
     state_path_ownership,
     zone_database,
@@ -247,6 +250,7 @@ def run_checks(server: ServerConfig, url: str, source: str, *, wait_s: float = S
              build_skew(status, checkout_version(server.source_repo),
                         str(server.source_repo or "")),
              zone_database(utc_offsets()),
+             scheduler_code(owncode.exposed(sandbox.toolchain()[1]), owncode.shared_packages()),
              backup_freshness(state, detail),
              state_path_ownership(stats, reference, truncated),
              model_chain_depth(chains, routines, catalog_read)], status)

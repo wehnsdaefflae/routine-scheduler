@@ -1,9 +1,6 @@
-"""The dashboard "this week" strip: the live green "now" cursor advances on its own between
-data refreshes (F230); the routines of one LANE merge onto a single labelled strip row — a
-SCHEDULED lane's row chains its members at the LANE's fires (D71/R313); and bars drag: onto a
-sibling to reorder the lane, onto another lane's row to join it, onto the remove strip to
-leave, and along the own row to reschedule.
-"""
+"""The week strip of the Routines page: the cursor that marks now, one row per lane with its
+members chained, and the bars a drag reorders, moves to another lane, takes out of one, or
+reschedules."""
 
 import re
 from datetime import datetime
@@ -52,8 +49,7 @@ def test_now_cursor_advances_on_its_own(ui, ui_page):
     # morning hour). Keeping the real DATE means the browser's day columns and now-cursor still
     # align with the server's fire computation (fires land in the 7-day window from today's
     # midnight, day-0 is still TODAY); pinning the HOUR to the morning means the +2h fast-forward
-    # below can never cross local midnight (F241: a real wall-clock install near midnight wrapped
-    # day-0 and failed this assertion).
+    # below can never cross local midnight.
     morning = datetime.now().astimezone().replace(hour=8, minute=0, second=0, microsecond=0)
     ui_page.clock.install(time=morning)
     ui_page.goto(f"{ui.url}/#/routines")
@@ -68,22 +64,15 @@ def test_now_cursor_advances_on_its_own(ui, ui_page):
     ui_page.clock.fast_forward("02:00:00")
 
     # the cursor moved right; two hours of a seven-day span is ~12px on the 1008px strip, well
-    # above any rounding — a frozen cursor (the bug) would leave x1 unchanged. Poll for the
+    # above any rounding — a frozen cursor would leave x1 unchanged. Poll for the
     # re-render (the interval fires under the advanced clock) before the hard assertion.
-    x_after = x_before
-    for _ in range(50):
-        x_after = float(ui_page.locator("line.wg-now").first.get_attribute("x1"))
-        if x_after > x_before + 2:
-            break
-        ui_page.wait_for_timeout(200)
-    assert x_after > x_before + 2, f"now-cursor did not advance: {x_before} -> {x_after}"
+    until(lambda: float(ui_page.locator("line.wg-now").first.get_attribute("x1")) > x_before + 2,
+          what=f"the cursor's move from {x_before}")
 
 
 def test_same_lane_routines_share_one_week_row(ui, ui_page, make_routine):
-    """F271 (operator ask): routines in the same lane are drawn on the SAME week-strip row, in
-    the lane's member (execution) order — so a lane reads as one chain on the timeline rather
-    than scattered across separate rows. Two scheduled routines in one lane → ONE wg-row
-    carrying both their bars; a routine in no lane keeps its own row."""
+    """The routines of one lane are drawn on one row in the order they fire, so a lane reads as one
+    chain; a routine in no lane keeps its own row."""
     from rsched.fleet import lanes
 
     # uir already exists (ui fixture); add a second scheduled routine and a solo one.
@@ -103,8 +92,7 @@ def test_same_lane_routines_share_one_week_row(ui, ui_page, make_routine):
                                has=ui_page.locator("a[href='#/routine/uir2']")).first
     expect(lane_row.locator("a[href='#/routine/uir'] .wg-bar")).to_have_count(1)
     expect(lane_row.locator("a[href='#/routine/uir2'] .wg-bar")).to_have_count(1)
-    # The row names itself in the name column (the legend is retired — color identity
-    # lives on the routine rows/cards as swatches).
+    # The row names itself in the name column; the colours have no legend here.
     expect(ui_page.locator(".weekpanel .wg-lane-label",
                            has_text="⛓ Nightly")).to_have_count(1)
 
@@ -135,9 +123,8 @@ def test_a_row_label_keys_its_own_bar_colours(ui, ui_page, make_routine):
 
 
 def _chained_lane(ui, make_routine):
-    """Two fresh routines in a SCHEDULED lane 'Chained' (daily 09:30 — the members' own
-    weekly fixture crons are suppressed, D71); the harness routine 'uir' stays beside it
-    on a row of its own, in no lane."""
+    """Two fresh routines in the scheduled lane 'Chained' (daily 09:30, which suppresses their own
+    weekly crons); 'uir' stays beside it on its own row, in no lane."""
     from rsched.fleet import lanes
 
     make_routine(slug="gm1")
@@ -147,10 +134,9 @@ def _chained_lane(ui, make_routine):
 
 
 def test_scheduled_lane_chains_on_one_labelled_row(ui, ui_page, make_routine):
-    """D71/R313: a lane WITH a cron owns its members' schedule. The row draws the LANE's
-    fires — each member once per fire, chained — so both members carry the SAME bar count,
-    the daily count, not their own (suppressed) weekly crons' 1-2. Every row names itself
-    in the name column; the lane label's hover carries the lane's schedule."""
+    """A lane with a cron owns its members' schedule: the row draws the LANE's fires, each member
+    once per fire, so both carry the daily count and not their own weekly one; the row's label
+    carries the lane's schedule."""
     _chained_lane(ui, make_routine)
 
     ui_page.goto(f"{ui.url}/#/routines")
@@ -294,10 +280,9 @@ def test_a_drag_whose_release_never_arrived_ends_at_the_next_move(ui, ui_page):
 
 
 def test_a_pressed_bar_holds_the_strip_until_it_is_released(ui, ui_page):
-    """A press already names its bar and, by INDEX, the row it was grabbed from. A redraw between
-    the press and the drag threshold swapped the rows out from under that record, so a drop
-    after a re-sort resolved against another row — another lane's schedule. The strip now holds
-    a redraw from the press to the release, and draws it once the gesture is over."""
+    """A press remembers its row by INDEX, so a redraw between the press and the drop would resolve
+    the drop against another lane's row: the strip holds a redraw until the release, then draws it.
+    """
     ui_page.set_viewport_size({"width": 1400, "height": 900})
     ui_page.goto(f"{ui.url}/#/routines")
     bar = ui_page.locator(".weekpanel a[href='#/routine/uir'] .wg-bar").first
@@ -311,7 +296,9 @@ def test_a_pressed_bar_holds_the_strip_until_it_is_released(ui, ui_page):
     ui_page.mouse.move(x, y)
     ui_page.mouse.down()
     ui_page.set_viewport_size({"width": 1100, "height": 900})   # re-fits the strip's width
-    ui_page.wait_for_timeout(500)
+    # a re-fit is drawn within the frame that sees the new width
+    ui_page.evaluate("() => new Promise((r) => requestAnimationFrame("
+                     "() => requestAnimationFrame(() => setTimeout(r))))")
     assert svg.evaluate("e => e.dataset.pressed") == "1", "the strip was redrawn under a press"
 
     ui_page.mouse.move(x + 3, y + 120)                    # off the bar, under the threshold

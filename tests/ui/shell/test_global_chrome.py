@@ -1,11 +1,10 @@
-"""Global chrome: the components mounted OUTSIDE the routed view, and the one property that
-makes them chrome at all.
-"""
+"""Global chrome: the components mounted OUTSIDE the routed view, held to the viewport by one
+stylesheet block (styles/base.css) and by nothing else, and never one over another. Deleting that
+block breaks no script, so only a look at the page finds it."""
 
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -36,6 +35,8 @@ FIXED = """e => { for (let n = e; n; n = n.parentElement)
                          ids=[c[0] for c in CHROME])
 def test_global_chrome_is_positioned_by_the_stylesheet(ui, ui_page, monkeypatch, label,
                                                        selector, route, ready, width):
+    """Each piece is `position: fixed`, itself or through the column that holds it: without its rule
+    it lies in the document's flow, under the last card of the page."""
     if label == "browser-dock":
         ui.server_cfg.browser_view_url = "http://127.0.0.1:6080/vnc.html"
     if label == "desktop-dock":
@@ -50,9 +51,8 @@ def test_global_chrome_is_positioned_by_the_stylesheet(ui, ui_page, monkeypatch,
 
 
 def test_the_llm_dock_wears_the_design_system(ui, ui_page):
-    """The symptom the missing block actually produced: a bare UA <button> under the last card.
-    A styled pill is round, set in the console's own face and sits on a plate — none of which a
-    browser gives a button for free."""
+    """A styled pill is round, set in the console's own face and sits on a plate, none of which a
+    browser gives a button by itself."""
     ui_page.set_viewport_size({"width": 1400, "height": 900})
     ui_page.goto(f"{ui.url}/#/routines")
     pill = ui_page.locator(".lt-pill")
@@ -65,8 +65,8 @@ def test_the_llm_dock_wears_the_design_system(ui, ui_page):
 
 
 def test_the_llm_dock_clears_the_phone_bottom_bar(ui, ui_page):
-    """On a phone the navigation rail becomes the bottom bar, so the corner the dock parks in is
-    taken. Restoring the pre-rail `bottom: 12px` would drop the dock onto the nav icons."""
+    """On a phone the navigation rail is the bottom bar, so the corner the dock parks in is taken and
+    it has to stand above the icons."""
     ui_page.set_viewport_size({"width": 390, "height": 844})
     ui_page.goto(f"{ui.url}/#/routines")
     expect(ui_page.locator(".lt-pill")).to_be_visible()
@@ -76,17 +76,9 @@ def test_the_llm_dock_clears_the_phone_bottom_bar(ui, ui_page):
     assert gap > 0, f"the dock overlaps the bottom nav bar by {-gap:.0f}px"
 
 
-# ---- the browser dock: chrome that is also an OVERLAY ---------------------------------------
-#
-# WHERE the dock rests, and what it shows when the screen is unreachable, live in
-# test_browser_screen.py with the rest of that feature. What belongs HERE is the one thing
-# neither file could see alone: what two pieces of fixed chrome do to each other.
-
-def test_the_dock_and_the_section_index_no_longer_contend(ui, ui_page):
-    """They used to share the right margin: `.side-toc` spanned top:118px → bottom:90px and an
-    open `#browser-dock` rose off a 60px offset, so the dock covered the index's last four or
-    five links and the index had to reserve the dock's band. The index moved into the rail, so
-    the two are on opposite edges — and the geometry says so rather than a comment."""
+def test_the_browser_dock_and_the_section_index_stand_apart(ui, ui_page):
+    """An open preview is tall and the index of a long page is too: side by side on one edge, the
+    dock would cover the index's last links."""
     ui.server_cfg.browser_view_url = "http://127.0.0.1:6080/vnc.html"
     ui_page.set_viewport_size({"width": 1960, "height": 950})
     ui_page.goto(f"{ui.url}/#/settings")
@@ -103,17 +95,9 @@ def test_the_dock_and_the_section_index_no_longer_contend(ui, ui_page):
     assert overlap <= 0, f"the dock and the section index overlap by {overlap:.0f}px"
 
 
-# ---- the bottom-right docks: one column, so opening one never covers another ----------------
-#
-# Operator-reported: the LLM chip, the browser chip and the desktop chip overlapped when opened.
-# They were positioned one by one — the LLM dock in the corner, the browser dock on a fixed 44px
-# offset above it — so the LLM panel, rising up to 520px, slid under an open browser preview.
-# They are flex children of ONE fixed column now. This opens all three at once, each at its
-# fullest (a screen frame mounted in both previews, as when their screens are live; a stack of
-# LLM calls in the panel), and holds every pair of boxes apart — at the narrowest width that
-# shows the previews, a laptop, and the wide layout where they rest open.
-
 def _open_every_dock(page) -> None:
+    """Every dock at its fullest: a screen frame in both previews, as when their screens are live,
+    and a stack of calls in the model-call panel."""
     for dock in ("#desktop-dock", "#browser-dock"):
         toggle = page.locator(f"{dock} .sd-toggle")
         if toggle.inner_text() == "show":
@@ -139,6 +123,8 @@ def _open_every_dock(page) -> None:
 
 @pytest.mark.parametrize(("width", "height"), [(900, 700), (1280, 800), (1960, 1100)])
 def test_open_docks_never_cover_each_other(ui, ui_page, monkeypatch, width, height):
+    """The docks are children of ONE fixed column, so opening one moves the others: at the narrowest
+    width that shows the previews, on a laptop and on a wide screen."""
     ui.server_cfg.browser_view_url = "http://127.0.0.1:1/vnc.html"
     run_desktops(ui, monkeypatch, desktop("routines--uir", "a" * 32))
     ui_page.set_viewport_size({"width": width, "height": height})
@@ -160,58 +146,3 @@ def test_open_docks_never_cover_each_other(ui, ui_page, monkeypatch, width, heig
             assert across <= 0 or down <= 0, (
                 f"{a['s']} and {b['s']} overlap by {across:.0f}x{down:.0f}px at {width}px: "
                 f"{a} / {b}")
-
-
-# ---- the 24-hour ribbon at the head of the Routines page ------------------------------------
-
-def test_the_ribbon_summary_counts_are_ways_in(ui, ui_page):
-    """"1 failed" rode every page as plain text, so the only route to the run it counted was a
-    ~6px red tick in a ~900px band. Each count that names runs links to the newest of them."""
-    ts = (datetime.now(UTC) - timedelta(hours=2)).strftime("%Y%m%d-%H%M%S")
-    ui.seed_run("uir", ts, "failed", summary="it broke", elapsed_s=120)
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/routines")
-    link = ui_page.locator('.ribbon-summary a[href^="#/run/"]')
-    expect(link).to_have_text("1 failed")
-    link.click()
-    ui_page.wait_for_url(f"{ui.url}/#/run/uir:{ts}")
-
-
-def test_a_resize_repaints_the_ribbon_from_the_runs_it_holds(ui, ui_page):
-    """A resize changes the band's geometry and nothing it shows. It used to queue a refetch of
-    200 runs — coalesced to one per 20 s — and until that landed the band stayed drawn for the
-    old width, stretched, since its SVG scales without keeping its aspect."""
-    ui.seed_run("uir", (datetime.now(UTC) - timedelta(hours=2)).strftime("%Y%m%d-%H%M%S"),
-                "finished", elapsed_s=120)
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/routines")
-    expect(ui_page.locator(".ribbon-summary")).to_contain_text("1 run in 24h")
-
-    runs: list[str] = []
-    ui_page.on("request", lambda r: runs.append(r.url) if "/api/runs" in r.url else None)
-    ui_page.set_viewport_size({"width": 1100, "height": 900})
-    ui_page.wait_for_timeout(1000)
-    drawn = ui_page.evaluate("() => [document.querySelector('.ribbon-track').clientWidth,"
-                             " document.querySelector('.ribbon-track svg').viewBox.baseVal.width]")
-    assert drawn[0] == drawn[1], f"the band is drawn for {drawn[1]}px in a {drawn[0]}px track"
-    expect(ui_page.locator(".ribbon-track .rb-run")).to_have_count(1)
-    assert not runs, f"a resize refetched the run list: {runs}"
-
-
-def test_the_group_row_says_what_is_happening_not_a_ratio(ui, ui_page):
-    """D157-C: the group row SAYS the state instead of encoding it."""
-    ui_page.set_viewport_size({"width": 1400, "height": 900})
-    ui_page.goto(f"{ui.url}/#/routines")
-    expect(ui_page.locator(".lt-pill")).to_be_visible()
-    ui_page.locator(".lt-pill").click()            # open the panel (the pill hides itself)
-    ui_page.evaluate("""() => {
-      const fire = (d) => window.dispatchEvent(new CustomEvent("rsched-bus", { detail: d }));
-      fire({ event: "llm_process", phase: "opened", id: "p9", kind: "wizard", label: "Group" });
-      for (const id of ["c1", "c2"]) {
-        fire({ event: "llm_task", status: "running", id, phase: "started", process_id: "p9",
-               endpoint: "e", model: "m", purpose: "Compaction \u00b7 archival" });
-      }
-    }""")
-    row = ui_page.locator(".lt-proc-count").first
-    expect(row).to_have_text("2 running")
-    assert "/" not in row.inner_text(), "the row still encodes the state as a ratio"

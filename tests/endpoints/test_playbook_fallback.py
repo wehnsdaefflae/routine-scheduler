@@ -1,4 +1,5 @@
-"""F907 — saving a conversation as a playbook tries the configured fallback chain."""
+"""Saving a conversation as a playbook tries the configured fallback chain: a transport failure advances it,
+an auth failure or a bad answer does not, and an exhausted one surfaces and writes nothing (F907)."""
 
 from __future__ import annotations
 
@@ -10,9 +11,8 @@ import pytest
 from rsched.authoring import playbook_distill
 from rsched.endpoints.base import Completion, EndpointError
 
-#: A reply in the shape `_normalize` consumes — the body key is `main`, not `main_body`
-#: (`main_body` is what `_normalize` RETURNS, and using it here made the fixture look fine
-#: while the refuse-to-degrade guard rejected it as an empty body).
+#: A reply in the shape `_normalize` consumes — the body key is `main`, not `main_body`,
+#: which is what `_normalize` RETURNS and its guard would reject here as an empty body.
 GOOD = {"slug": "a-playbook", "title": "A playbook", "when": "when asked",
         "axis": "the axis", "tags": ["one"], "main": "## Instructions\n1. Do the thing.",
         "details": []}
@@ -29,7 +29,7 @@ class _Ref:
 
 #: A rung's reply is the REAL dataclass: a hand-rolled stand-in lacks whatever production reads
 #: next, and here that is `is_empty()` — `endpoints/subcall` consults it on every engine subcall,
-#: so silence is named rather than parsed as JSON (F766, F921). `text` is defaulted because
+#: so silence is named rather than parsed as JSON. `text` is defaulted because
 #: these rungs answer with a parsed object; a rung that answers TEXT passes its own.
 _Comp = functools.partial(Completion, text="")
 
@@ -95,7 +95,7 @@ def test_a_retryable_failure_advances_to_the_configured_backup(monkeypatch):
 
     assert out["slug"] == "a-playbook"
     assert len(rungs[0].calls) == 1, "the head was not even tried"
-    assert len(rungs[1].calls) == 1, "the configured backup was never tried (F907)"
+    assert len(rungs[1].calls) == 1, "the configured backup was never tried"
     # each rung keeps its own parameters, and the schema and timeout are untouched
     assert rungs[1].calls[0]["effort"] == "high"
     assert rungs[1].calls[0]["timeout"] == 180

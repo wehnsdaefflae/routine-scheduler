@@ -1,5 +1,5 @@
-"""OAuth provider registry: the Notion entry is load-bearing (auth-code, non-expiring, no
-device flow), and client creds resolve from the central Secrets store."""
+"""The provider registry: what the connect flow and the refresh pass key off, and the names under
+which a provider's app credentials and tokens live in the central Secrets store."""
 
 from __future__ import annotations
 

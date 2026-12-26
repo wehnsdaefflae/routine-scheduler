@@ -93,11 +93,24 @@ async function recordApplied(q) {
   markAnswered(q.qid, text);   // or a read begun before this POST repaints the card as open
 }
 
+/** The proposal of `q` in a slot of its own, over the form that answers it, or null when there is
+ *  nothing to approve. It stands ABOVE the form because answering never applies a patch, and an
+ *  answer clears the form away. `clearWarn` and `onApplied` are configProposal's. */
+export function proposalSlot(q, { clearWarn, onApplied } = {}) {
+  const slot = el("div", {});
+  const band = configProposal(q, { host: slot, clearWarn, onApplied });
+  if (!band) return null;
+  slot.append(band, el("div", { class: "small faint mt" },
+    "answering never applies it — take the change here first; afterwards the proposal "
+    + "waits on the Decisions page"));
+  return slot;
+}
+
 /** The proposal band for `q`, or null when there is nothing left to approve: no patch, an audit
  *  decision, a patch already applied, or a card its routine took back, which takes no further act.
  *  `host` is the element the applied receipt replaces, `clearWarn` drops the panel's warning tint,
  *  `onApplied` runs once the change is live and recorded. */
-export function configProposal(q, { host, clearWarn, onApplied = null }) {
+export function configProposal(q, { host, clearWarn = null, onApplied = null }) {
   if (!q.config_patch || q.meta || q.config_patch_applied || q.withdrawn) return null;
   const dest = destination(q);
   const where = dest.target || `the ${dest.noun}`;
@@ -115,7 +128,7 @@ export function configProposal(q, { host, clearWarn, onApplied = null }) {
     } catch (err) { toastError(err, 5000); lock(false); return; }
     q.config_patch_applied = true;
     toast(`config change applied to ${where}`);
-    clearWarn();
+    clearWarn?.();
     surface.close();
     host.replaceChildren(el("div", { class: "flow-note" },
       chip("applied", "ok"),

@@ -1,14 +1,23 @@
-"""Transcript JSONL: roundtrip, partial-line hold-back, gzip reads, the on_event
-observer, and malformed-line skipping (logged, never silent)."""
+"""A run's transcript file: what the writer appends, and what a tailer reads back from it while it
+grows, after retention rotated it, and past a line it cannot read."""
 
 import gzip
 import json
 import logging
 
-from rsched.runs.transcript import Transcript, read_events
+import pytest
+
+from rsched.cli.render import render_event
+from rsched.engine.actions import route
+from rsched.runs.transcript import Transcript, read_events, stream_events
+from scripted_endpoint import finish
+from scripted_run import probe, run_scripted
 
 
-def test_roundtrip_and_offsets(tmp_path):
+def test_what_is_written_reads_back_and_a_tail_from_the_end_is_empty(tmp_path):
+    """The offset a read returns is where the next one starts, so a poll with nothing new is
+    empty.
+    """
     path = tmp_path / "transcript.jsonl"
     t = Transcript(path)
     t.header(run_id="r:20260708-070000", routine="r", workflow={"slug": "w"},
@@ -26,7 +35,32 @@ def test_roundtrip_and_offsets(tmp_path):
     assert more == [] and offset2 == offset
 
 
-def test_partial_line_held_back(tmp_path):
+def test_an_observer_sees_every_event_the_file_holds(tmp_path):
+    """The command line's live stream rides on it."""
+    seen = []
+    t = Transcript(tmp_path / "t.jsonl", on_event=seen.append)
+    t.header(run_id="r:1", routine="r", workflow={"slug": "w"},
+             orchestrator={"endpoint": "e", "model": "m"})
+    t.event("finish", {"status": "ok", "summary": "s"})
+    t.close()
+    assert [o["type"] for o in seen] == ["header", "finish"]
+    events, _ = read_events(tmp_path / "t.jsonl")
+    assert [e["type"] for e in events] == ["header", "finish"]   # disk saw the same events
+
+
+def test_reopening_a_transcript_appends_to_it(tmp_path):
+    """A resumed leg opens the same file: what the earlier leg wrote is never rewritten."""
+    path = tmp_path / "transcript.jsonl"
+    for summary in ("first leg", "second leg"):
+        leg = Transcript(path)
+        leg.event("finish", {"summary": summary})
+        leg.close()
+    events, _ = read_events(path)
+    assert [e["payload"]["summary"] for e in events] == ["first leg", "second leg"]
+
+
+def test_a_line_still_being_written_is_held_back_until_it_ends(tmp_path):
+    """A tailer polls while the engine writes: it never sees half an event, and never loses one."""
     path = tmp_path / "t.jsonl"
     full = json.dumps({"type": "finish", "payload": {}}) + "\n"
     partial = json.dumps({"type": "error", "payload": {}})[:-4]  # no newline, broken JSON
@@ -40,85 +74,10 @@ def test_partial_line_held_back(tmp_path):
     assert len(events2) == 1 and events2[0]["type"] == "error" and offset2 > offset
 
 
-def test_on_event_observes_every_write(tmp_path):
-    """The optional on_event callback sees every event object after it hits disk —
-    the CLI's live stream rides on it (no write-path override needed)."""
-    seen = []
-    t = Transcript(tmp_path / "t.jsonl", on_event=seen.append)
-    t.header(run_id="r:1", routine="r", workflow={"slug": "w"},
-             orchestrator={"endpoint": "e", "model": "m"})
-    t.event("finish", {"status": "ok", "summary": "s"})
-    t.close()
-    assert [o["type"] for o in seen] == ["header", "finish"]
-    events, _ = read_events(tmp_path / "t.jsonl")
-    assert [e["type"] for e in events] == ["header", "finish"]   # disk saw the same events
-
-
-def test_malformed_line_skipped_with_log_trace(tmp_path, caplog):
-    path = tmp_path / "t.jsonl"
-    good = json.dumps({"type": "header"}) + "\n"
-    good2 = json.dumps({"type": "finish", "payload": {}}) + "\n"
-    path.write_text(good + "{this is not json}\n" + good2, encoding="utf-8")
-    with caplog.at_level(logging.WARNING, logger="rsched.transcript"):
-        events, offset = read_events(path)
-    assert [e["type"] for e in events] == ["header", "finish"]
-    assert offset == len((good + "{this is not json}\n" + good2).encode())  # bytes still counted
-    assert "skipping malformed line" in caplog.text
-
-
-def test_a_line_that_is_json_but_not_an_object_is_skipped(tmp_path, caplog):
-    """Every reader does `ev.get(...)`: one valid-JSON line that is a list, a string or a
-    number used to come back as an "event" and crash subruntree, fileactivity and stages."""
-    path = tmp_path / "t.jsonl"
-    body = (json.dumps({"type": "header"}) + "\n" + '["a", "list"]\n"a string"\n42\nnull\n'
-            + json.dumps({"type": "finish", "payload": {}}) + "\n")
-    path.write_text(body, encoding="utf-8")
-    with caplog.at_level(logging.WARNING, logger="rsched.transcript"):
-        events, offset = read_events(path)
-    assert [e["type"] for e in events] == ["header", "finish"]
-    assert offset == len(body.encode())
-    assert caplog.text.count("skipping malformed line") == 4
-
-
-def test_gzip_read(tmp_path):
-    path = tmp_path / "t.jsonl.gz"
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
-        fh.write(json.dumps({"type": "header"}) + "\n")
-        fh.write(json.dumps({"type": "finish", "payload": {}}) + "\n")
-    events, _ = read_events(path)
-    assert [e["type"] for e in events] == ["header", "finish"]
-    # plain path that only exists gzipped is found too
-    events, _ = read_events(tmp_path / "t.jsonl")
-    assert len(events) == 2
-
-
-def test_a_rotated_transcript_keeps_events_quoting_unicode_line_separators(tmp_path):
-    """The writer dumps with ensure_ascii=False, which leaves U+2028, U+2029 and U+0085 RAW
-    inside a line — and scraped web text carries them. `str.splitlines()` breaks a line at
-    every one of them, so the gz path cut those events in half and dropped both halves as
-    malformed: a transcript lost them the moment retention gzipped it."""
-    plain = tmp_path / "transcript.jsonl"
-    t = Transcript(plain)
-    for text in ("line separator", "paragraph separator", "next\x85line"):
-        t.event("observation", {"kind": "util", "stdout": text})
-    t.event("finish", {"status": "ok", "summary": "done"})
-    t.close()
-    live, _ = read_events(plain)
-    with plain.open("rb") as src, gzip.open(tmp_path / "transcript.jsonl.gz", "wb") as dst:
-        dst.write(src.read())
-    plain.unlink()                         # what retention does (registry._gzip_in_place)
-
-    rotated, _ = read_events(plain)
-    assert rotated == live
-    assert [e["payload"].get("stdout") for e in rotated[:3]] == [
-        "line separator", "paragraph separator", "next\x85line"]
-
-
 def test_a_line_cut_inside_a_multibyte_character_is_held_back(tmp_path):
-    """A tailer polls while the engine writes. A partial last line is held back by design —
-    but text-mode decoding raised UnicodeDecodeError when the cut fell INSIDE a multi-byte
-    character (an em dash is three bytes, and the engine's own prose is full of them), so the
-    read crashed instead of waiting for the rest of the line."""
+    """Only a complete line is decoded: a poll can land in the middle of an em dash, and the
+    reader waits for the rest of the line instead of raising.
+    """
     path = tmp_path / "t.jsonl"
     full = (json.dumps({"type": "finish", "payload": {}}) + "\n").encode()
     line = json.dumps({"type": "error", "payload": {"message": "a — b"}},
@@ -135,10 +94,72 @@ def test_a_line_cut_inside_a_multibyte_character_is_held_back(tmp_path):
     assert offset2 == len(full) + len(line)
 
 
+@pytest.mark.parametrize("bad", ["{this is not json}", '["a", "list"]', '"a string"', "42", "null"])
+def test_a_line_that_is_not_an_event_object_is_skipped_and_said(tmp_path, caplog, bad):
+    """Every reader does `ev.get(...)`, so valid JSON that is no object is as unreadable as broken
+    JSON. The events around it survive, and its bytes count, so it is skipped exactly once."""
+    path = tmp_path / "t.jsonl"
+    body = json.dumps({"type": "header"}) + f"\n{bad}\n" + json.dumps({"type": "finish"}) + "\n"
+    path.write_text(body, encoding="utf-8")
+    with caplog.at_level(logging.WARNING, logger="rsched.transcript"):
+        events, offset = read_events(path)
+    assert [e["type"] for e in events] == ["header", "finish"]
+    assert offset == len(body.encode())
+    assert caplog.text.count("skipping malformed line") == 1
+    assert [e["type"] for e in stream_events(path)] == ["header", "finish"]
+
+
+def test_a_type_the_reader_does_not_know_costs_it_nothing_else(tmp_path):
+    """The vocabulary is held where an event is written. A reader meeting a type from another
+    version hands it on in its place, and the events after it are read."""
+    path = tmp_path / "t.jsonl"
+    types = ["header", "from_a_newer_engine", "finish"]
+    path.write_text("".join(json.dumps({"type": t}) + "\n" for t in types), encoding="utf-8")
+    assert [e["type"] for e in read_events(path)[0]] == types
+    assert [e["type"] for e in stream_events(path)] == types
+
+
+def test_a_rotated_transcript_is_read_under_either_name(tmp_path):
+    """Retention leaves `<path>.gz` in the plain file's place; a caller keeps asking for the
+    plain one.
+    """
+    path = tmp_path / "t.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "header"}) + "\n")
+        fh.write(json.dumps({"type": "finish", "payload": {}}) + "\n")
+    events, _ = read_events(path)
+    assert [e["type"] for e in events] == ["header", "finish"]
+    # plain path that only exists gzipped is found too
+    events, _ = read_events(tmp_path / "t.jsonl")
+    assert len(events) == 2
+
+
+def test_a_rotated_transcript_keeps_events_quoting_unicode_line_separators(tmp_path):
+    """The writer leaves U+2028, U+2029 and U+0085 raw inside a line, and scraped web text
+    carries them: a line ends at the newline byte alone, or rotation would cut those events in
+    half.
+    """
+    plain = tmp_path / "transcript.jsonl"
+    t = Transcript(plain)
+    for text in ("line separator", "paragraph separator", "next\x85line"):
+        t.event("observation", {"kind": "util", "stdout": text})
+    t.event("finish", {"status": "ok", "summary": "done"})
+    t.close()
+    live, _ = read_events(plain)
+    with plain.open("rb") as src, gzip.open(tmp_path / "transcript.jsonl.gz", "wb") as dst:
+        dst.write(src.read())
+    plain.unlink()
+
+    rotated, _ = read_events(plain)
+    assert rotated == live
+    assert [e["payload"].get("stdout") for e in rotated[:3]] == [
+        "line separator", "paragraph separator", "next\x85line"]
+
+
 def test_a_rotated_transcript_honours_the_offset(tmp_path):
-    """An offset is a byte position in the transcript, and the gz file holds the SAME bytes —
-    so a tailer that read the plain file up to N and then met the rotated one must get only
-    what follows N, not the whole run again."""
+    """An offset is a byte position and both files hold the same bytes, so a tailer that meets
+    the rotated file gets only what follows its offset, not the whole run again.
+    """
     first = (json.dumps({"type": "header"}) + "\n").encode()
     second = (json.dumps({"type": "finish", "payload": {}}) + "\n").encode()
     with gzip.open(tmp_path / "t.jsonl.gz", "wb") as fh:
@@ -148,3 +169,34 @@ def test_a_rotated_transcript_honours_the_offset(tmp_path):
     assert [e["type"] for e in events] == ["finish"]
     assert offset == len(first) + len(second)
     assert read_events(tmp_path / "t.jsonl", offset) == ([], offset)   # nothing new, ever
+
+
+def test_a_call_a_person_stopped_leaves_its_own_event_and_no_other_call_does(
+        make_routine, scripted, monkeypatch):
+    """In outcomes alone a stopped call reads like one that failed fast. An aborted run's call is
+    not one either: `aborted` already says that."""
+    ran = route.dispatch_checked
+    ends = {"stopped": {"cancelled": True, "exit": 125}, "aborted": {"aborted": True, "exit": 125}}
+
+    def ending(loop, action, ctx):
+        return {**ran(loop, action, ctx), **ends.get(action.get("say"), {})}
+
+    monkeypatch.setattr(route, "dispatch_checked", ending)
+    *_, events = run_scripted(make_routine, scripted, [
+        probe(), probe(say="stopped"), probe(say="aborted"), finish()])
+    stopped = [e for e in events if e["type"] == "action_cancelled"]
+    assert [(e["turn"], e["payload"]) for e in stopped] == [
+        (2, {"kind": "write_file", "brief": "state/probe.txt", "exit": 125})]
+    at = events.index(stopped[0])
+    assert (events[at - 1]["type"], events[at - 1]["turn"]) == ("observation", 2)
+
+
+@pytest.mark.parametrize(("payload", "names"), [
+    ({"kind": "shell", "brief": "sleep 600", "exit": 125}, ("shell", "sleep 600")),
+    ({"kind": "util"}, ("util",)),
+])
+def test_a_stopped_call_reads_as_the_persons_act_on_the_command_line(payload, names):
+    """What matters is that somebody intervened, so a call with no brief says it too."""
+    line = render_event({"type": "action_cancelled", "turn": 7, "payload": payload})
+    assert "cancelled by the user" in line
+    assert all(name in line for name in names)

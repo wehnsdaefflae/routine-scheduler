@@ -181,7 +181,7 @@ export async function render(view, runId, query = {}) {
       pendingAction = ev.type === "assistant_action" ? ev.payload : null;
       showWaiting();
     }
-    if (ev.type === "child_start") children.add(ev.payload.n, ev.payload.label);
+    if (ev.type === "child_start" && ev.payload) children.add(ev.payload.n, ev.payload.label);
     rail.onEvent(ev);
     transcript.add(ev);
     if (children.selected() == null) follow.down();

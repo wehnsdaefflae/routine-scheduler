@@ -1,6 +1,5 @@
-"""The INFERENCE injection carries the catalog's model NAMES, so a util can serve the `llm`
-action's `model` field (D288, goal b6).
-"""
+"""The inference injection carries the catalog's model NAMES, so a util can serve a call that asks for a
+model by name, and exposes no key for it that the roles do not."""
 
 from __future__ import annotations
 
@@ -89,7 +88,7 @@ def test_a_model_on_no_configured_endpoint_is_left_out_rather_than_offered():
 
 
 def test_the_catalog_does_not_widen_which_keys_ride():
-    """The keys discipline is unchanged: ROLE endpoints only."""
+    """Keys ride for the ROLE endpoints only, whatever else the catalog names."""
     env = routine_env.llm_env_for_routine(
         "r", {"main": "opus"}, _server(endpoints={"omen": _ep("omen", key_var="OMEN_AGENT_KEY"),
                                                   "otari": _ep("otari", kind="anthropic",
@@ -100,8 +99,8 @@ def test_the_catalog_does_not_widen_which_keys_ride():
     assert "omen" not in keys
 
 
-def test_the_role_map_and_the_endpoint_map_are_untouched():
-    """A pure addition: nothing that existed before this change reads differently."""
+def test_the_role_map_and_the_endpoint_map_ride_beside_the_catalog():
+    """A util that reads only its roles finds them as it would without the catalog."""
     meta = _meta()
     assert meta["roles"]["main"] == {"catalog": "opus", "endpoint": "otari",
                                      "model": "claude-opus-5"}

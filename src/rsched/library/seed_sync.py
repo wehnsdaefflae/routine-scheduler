@@ -19,6 +19,8 @@ from rsched.core.paths import atomic_write, repo_root
 from rsched.git import libgit
 from rsched.utils import library as util_library
 
+from .assists import performed_by
+
 log = logging.getLogger(__name__)
 
 #: The glob of the curated reminders. They are seeded into a store that holds none and never
@@ -120,6 +122,8 @@ def sync_seed_rule_assists(libraries_home: Path, *, routines_home: Path) -> list
     An `assists:` block is not prose but the list of candidates a hook point evaluates, and a
     point with no candidates is indistinguishable from a dead one. Run after
     `sync_seed_library_docs`; a rule the live library does not have is that function's question.
+    An entry that has the engine PERFORM an action is never carried: it would act in every routine
+    already holding the rule, which is the operator's to confirm. `seed_declarations` names it.
     """
     library, seed_root = Path(libraries_home), repo_root() / "library-seed" / "rules"
     if not (library / "rules").is_dir() or not seed_root.is_dir():
@@ -164,8 +168,13 @@ def _carry(library: Path, rel: str, seed: Path) -> tuple[list[str], str]:
         return [], ""
     removed = _removed_ids(library, rel, missing)
     missing = [name for name in missing if name not in removed]
+    acting = {a.id for a in performed_by(seed_meta.get("assists"), rule=live.stem)}
+    withheld = [name for name in missing if name in acting]
+    missing = [name for name in missing if name not in acting]
     if not missing:
-        return [], "every missing declaration was removed from this rule deliberately"
+        return [], (f"{', '.join(withheld)} would perform an action, which the operator adds"
+                    if withheld else
+                    "every missing declaration was removed from this rule deliberately")
     entries = _entry_lines(seed_text, missing)
     if not entries:
         return [], "the seed's entries could not be located"

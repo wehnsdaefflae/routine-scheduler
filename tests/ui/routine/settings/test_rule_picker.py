@@ -23,8 +23,8 @@ def _live_conversation(ui, ui_page) -> str:
 
 
 def test_the_erase_choice_stands_beside_a_staged_unbind_and_nothing_else(ui, ui_page):
-    """It used to stay on screen after the unbind it belonged to was withdrawn, and after the
-    save — still ticked, so the next unbind went out erasing text the reader never chose to."""
+    """The choice to erase a rule's text belongs to one staged unbind: withdrawing that unbind or
+    saving it takes the choice away, or the next one would erase text nobody chose to."""
     _live_conversation(ui, ui_page)
     picker = ui_page.locator(".rulepicker")
     erase = picker.locator(".rule-erase")
@@ -53,10 +53,9 @@ def test_the_erase_choice_stands_beside_a_staged_unbind_and_nothing_else(ui, ui_
 
 
 def test_a_draft_picker_offers_no_live_run_controls(ui, ui_page):
-    """On the routine page the picker edits the settings DRAFT, which reaches a routine only
-    through the page's accept — refused while a run is active, and carrying no erase at all. A
-    live run there used to raise the erase offer and a status line promising the run in flight
-    the change: one control that did nothing, one sentence that was not true."""
+    """Here the picker edits the settings DRAFT, which reaches a routine only through the page's
+    accept and carries no erase: with a run live it offers no erase and promises that run nothing.
+    """
     path = ui.routines / "uir" / "routine.yaml"
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     cfg["rules"] = ["ask-policy"]
@@ -95,7 +94,7 @@ def test_the_rules_section_promises_a_run_in_flight_nothing(ui, ui_page):
     panel = ui_page.locator("#sec-general-rules + .panel")
     panel.locator('.avail-row[data-rule="git-checkpoint"] input[type="checkbox"]').check()
     ui_page.locator(".accept-bar [data-accept]").click()
-    # The refusal is a HELD state in the banner's own channel, not an error toast (F761):
+    # The refusal is a HELD state in the banner's own channel, not an error toast:
     # tests/ui/routine/settings/test_held_accept.py owns that contract, this asserts the rules change rode the
     # one accept and so got the same answer.
     expect(ui_page.locator(".held-accept")).to_contain_text("applies when the run ends")

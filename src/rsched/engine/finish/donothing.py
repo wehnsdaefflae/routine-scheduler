@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from rsched.runs.transcript import is_hold
+from rsched.runs.transcript import is_hold, is_performed
 
 #: Observation kinds that dispatched but establish nothing a finish could rest on (a hold,
 #: owned by `engine/loop/hold.py`, never dispatched at all). `outcome_unknown`
@@ -23,11 +23,13 @@ NON_GROUNDING_KINDS = frozenset({"do_nothing", "outcome_unknown"})
 def grounds_a_finish(obs: dict) -> bool:
     """May this observation ground a top-level `finish(ok)`?
 
-    False for an action the engine did not run (a hold) and for one whose whole content is a
-    statement about there being nothing to run (`do_nothing`). The live loop and the resume
+    False for an action the engine did not run (a hold), for one whose whole content is a
+    statement about there being nothing to run (`do_nothing`), and for one the engine performed
+    for a rule: a run that did nothing itself must not finish on it. The live loop and the resume
     rebuild both ask this one predicate, so the counter means the same in both.
     """
-    return bool(obs) and not is_hold(obs) and obs.get("kind") not in NON_GROUNDING_KINDS
+    return (bool(obs) and not is_hold(obs) and not is_performed(obs)
+            and obs.get("kind") not in NON_GROUNDING_KINDS)
 
 
 def record_grounding(loop: Any, action: dict, obs: dict) -> None:

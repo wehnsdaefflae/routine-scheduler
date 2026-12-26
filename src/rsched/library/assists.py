@@ -1,7 +1,8 @@
 """Rule ASSISTS: what a rule's `assists:` block may declare, how it is validated and read back.
 
 An assist is a `(moment, predicate) -> line` declaration: a deterministic check over the
-situation that surfaces the rule's operative line when the rule becomes relevant. Whether a run
+situation that surfaces the rule's operative line when the rule becomes relevant, and may have
+the engine PERFORM one action with it (`performable.py`). Whether a run
 COMPLIED is usually not in its trace, but whether a rule is relevant is, so a rule nobody can
 check can still be timed. A document names a check and never ships one: the predicates are
 code, in `engine/assists/predicates.py`, beside the runtime that delivers the line.
@@ -10,21 +11,25 @@ code, in `engine/assists/predicates.py`, beside the runtime that delivers the li
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rsched.core.frontmatter import parse_lenient
 
+from . import performable
+
 #: What an assist does when it fires. `remind` puts the line in front of the model; `note` files
-#: it to `state/notes.md`, whose tail the NEXT run's prompt carries; `hold` stops the action.
-PAYLOADS = ("remind", "note", "hold")
+#: it to `state/notes.md`, whose tail the NEXT run's prompt carries; `hold` stops the action;
+#: `action` has the engine run the entry's `perform:` and shows the model line and result.
+PAYLOADS = ("remind", "note", "hold", "action")
 
 #: moment -> the payloads it can carry. They are coupled because a chosen action can only be
 #: reached by stopping it, a moment with no action in hand has nothing to stop, and at `run-end`
 #: and `restart` there is no model left to remind. `pre-action` and `pre-finish` cost the run a
-#: turn; `restart` alone is fired from outside the run, by a daemon that is exiting.
-MOMENT_PAYLOADS = {"pre-action": ("hold",), "observation": ("remind",),
-                   "boundary": ("remind",), "pre-finish": ("remind",),
+#: turn; `restart` alone is fired from outside the run, by a daemon that is exiting. An `action`
+#: belongs to the two moments of the run's own work, where a turn still follows to read it.
+MOMENT_PAYLOADS = {"pre-action": ("hold",), "observation": ("remind", "action"),
+                   "boundary": ("remind", "action"), "pre-finish": ("remind",),
                    "child-exit": ("remind",), "spawn": ("remind",),
                    "run-end": ("note",), "restart": ("note",)}
 MOMENTS = tuple(MOMENT_PAYLOADS)
@@ -49,7 +54,7 @@ PREDICATE_MOMENTS = {
 
 MAX_LINE_CHARS = 500
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-_KEYS = {"id", "moment", "predicate", "payload", "line"}
+_KEYS = {"id", "moment", "predicate", "payload", "line", "perform"}
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,8 @@ class Assist:
     predicate: str
     payload: str
     line: str
+    #: The action an `action` payload has the engine run, as authored; None for every other.
+    perform: dict | None = field(default=None, hash=False)
 
     @property
     def key(self) -> str:
@@ -101,16 +108,19 @@ def _entry(item: object, *, rule: str, seen: set[str]) -> tuple[Assist | None, s
         return None, "each entry must be a mapping"
     if unknown := set(item) - _KEYS:
         return None, (f"unknown key(s) {sorted(unknown)} — an assist is "
-                      "id / moment / predicate / payload / line")
+                      "id / moment / predicate / payload / line, and `perform` with "
+                      "payload `action`")
     assist = Assist(rule=rule, id=str(item.get("id") or ""),
                     moment=str(item.get("moment") or ""),
                     predicate=str(item.get("predicate") or ""),
                     payload=str(item.get("payload") or "remind"),
-                    line=" ".join(str(item.get("line") or "").split()))
+                    line=" ".join(str(item.get("line") or "").split()),
+                    perform=item.get("perform"))
     if problem := _id_problem(assist.id, seen):
         return None, problem
     seen.add(assist.id)
-    problem = _moment_problem(assist) or _line_problem(assist.line)
+    problem = (_moment_problem(assist) or _line_problem(assist.line)
+               or _perform_problem(assist))
     return (None, problem) if problem else (assist, "")
 
 
@@ -141,6 +151,14 @@ def _moment_problem(assist: Assist) -> str:
                 f"{payload!r} — a chosen action can only be reached by STOPPING it, and a "
                 "moment with no action in hand has nothing to stop")
     return ""
+
+
+def _perform_problem(assist: Assist) -> str:
+    """Why the entry's `perform:` and its payload do not fit; "" when they do."""
+    if assist.payload == "action":
+        return performable.problem(assist.perform)
+    return ("" if assist.perform is None else
+            f"'perform' needs payload `action`, not {assist.payload!r}")
 
 
 def _line_problem(line: str) -> str:
@@ -179,3 +197,8 @@ def for_rules(rules_home: Path, held: list[str]) -> list[Assist]:
     """
     slugs = set(held or [])
     return [a for a in read_library_assists(rules_home) if a.rule in slugs]
+
+
+def performed_by(raw: object, *, rule: str) -> list[Assist]:
+    """The valid entries of a rule's `assists:` block that have the engine PERFORM something."""
+    return [a for a in normalize_assists(raw, rule=rule)[0] if a.payload == "action"]

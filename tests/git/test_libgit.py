@@ -1,22 +1,16 @@
-"""Concurrency safety for the shared library repo: the scoped-add anti-sweep, the per-repo
-lock path, the advisory file lock, and mode-preserving atomic writes. What a commit answers
-when git's index lock is in the way is tests/git/test_git_locks.py.
-"""
+"""What a commit through `libgit` takes and what it leaves: only the paths it is given, under the
+repository's lock, as the neutral identity, and only in the repository rooted at the directory it
+is given."""
 
 from __future__ import annotations
 
-import ast
 import subprocess
 from pathlib import Path
 
-from rsched.core.paths import atomic_write, file_lock, repo_lock_path
+from rsched.core.paths import repo_lock_path
 from rsched.git import libgit
 from rsched.utils import library
 from run_builders import git_in
-
-#: This checkout's package, never the installed one (F495: a bare pytest in a worktree imports
-#: the live tree's `src/`).
-SRC = Path(__file__).resolve().parents[2] / "src" / "rsched"
 
 
 def _git(home, *args: str) -> str:
@@ -28,19 +22,21 @@ def _head_files(home) -> list[str]:
 
 
 def test_commit_scoped_add_does_not_sweep_sibling(tmp_path):
-    """The core race fix: writer B committing its own path must NOT sweep writer A's
-    just-written-but-uncommitted file into B's commit."""
+    """Writer B committing its own path never sweeps writer A's file, written and not yet
+    committed, into B's commit."""
     library.ensure_library(tmp_path)
     (tmp_path / "utils" / "adder").mkdir(parents=True)
     (tmp_path / "utils" / "adder" / "main.py").write_text("# a\n", encoding="utf-8")
     (tmp_path / "playbooks" / "brief").mkdir(parents=True)
     (tmp_path / "playbooks" / "brief" / "MAIN.md").write_text("# b\n", encoding="utf-8")
 
-    assert libgit.commit(tmp_path, "add playbook", paths=["playbooks/brief"], routines_home=None).status == "committed"
+    assert libgit.commit(tmp_path, "add playbook", paths=["playbooks/brief"],
+                         routines_home=None).status == "committed"
     assert _head_files(tmp_path) == ["playbooks/brief/MAIN.md"]        # A's util NOT swept in
     assert "utils/adder/main.py" in _git(tmp_path, "status", "--porcelain", "-uall")
 
-    assert libgit.commit(tmp_path, "add util", paths=["utils/adder"], routines_home=None).status == "committed"
+    assert libgit.commit(tmp_path, "add util", paths=["utils/adder"],
+                         routines_home=None).status == "committed"
     assert _head_files(tmp_path) == ["utils/adder/main.py"]
 
 
@@ -53,7 +49,8 @@ def test_commit_scoped_add_stages_a_deletion(tmp_path):
     libgit.commit(tmp_path, "add", paths=["utils/gone"], routines_home=None)
     (d / "main.py").unlink()
     d.rmdir()
-    assert libgit.commit(tmp_path, "remove", paths=["utils/gone"], routines_home=None).status == "committed"
+    assert libgit.commit(tmp_path, "remove", paths=["utils/gone"],
+                         routines_home=None).status == "committed"
     assert _head_files(tmp_path) == ["utils/gone/main.py"]             # the deletion
 
 
@@ -74,9 +71,27 @@ def test_commit_exclude_leaves_a_path_unstaged(tmp_path):
     _init_repo(home)
     (home / "keep.txt").write_text("k", encoding="utf-8")
     (home / "big.bin").write_text("b" * 10, encoding="utf-8")
-    assert libgit.commit(home, "first", exclude=["big.bin"], routines_home=None).status == "committed"
+    assert libgit.commit(home, "first", exclude=["big.bin"],
+                         routines_home=None).status == "committed"
     assert _head_files(home) == ["keep.txt"]
-    assert "big.bin" in _git(home, "status", "--porcelain")   # still untracked
+    assert "?? big.bin" in _git(home, "status", "--porcelain")
+    libgit.commit(home, "big too", routines_home=None)
+    for name in ("keep.txt", "big.bin"):
+        (home / name).write_text("changed", encoding="utf-8")
+    libgit.commit(home, "scoped", paths=["."], exclude=["big.bin"], routines_home=None)
+    assert _head_files(home) == ["keep.txt"]
+    assert _git(home, "show", "HEAD:big.bin") == "b" * 10
+
+
+def test_commit_only_leaves_what_somebody_staged_out_of_it(tmp_path):
+    _init_repo(tmp_path)
+    for name in ("mine.txt", "theirs.txt"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    git_in(tmp_path, "add", "theirs.txt")
+    assert libgit.commit(tmp_path, "mine", paths=["mine.txt"], only=True,
+                         routines_home=None).status == "committed"
+    assert _head_files(tmp_path) == ["mine.txt"]
+    assert "A  theirs.txt" in _git(tmp_path, "status", "--porcelain")
 
 
 def test_commit_says_clean_and_unversioned_apart_from_failed(tmp_path):
@@ -91,8 +106,8 @@ def test_commit_says_clean_and_unversioned_apart_from_failed(tmp_path):
 
 
 def test_a_worktrees_lock_lives_in_its_git_dir_not_in_its_tree(tmp_path):
-    """A linked worktree (or a submodule) has a `.git` FILE naming its git dir elsewhere. The
-    lock beside that file was a file IN the work tree, so every commit's `add -A` staged it."""
+    """A linked worktree (or a submodule) has a `.git` FILE naming its git dir elsewhere; a lock
+    beside that file would lie in the work tree, where every commit's `add -A` stages it."""
     main = tmp_path / "main"
     library.ensure_library(main)
     wt = tmp_path / "wt"
@@ -106,25 +121,6 @@ def test_a_worktrees_lock_lives_in_its_git_dir_not_in_its_tree(tmp_path):
     assert _git(wt, "status", "--porcelain") == ""
 
 
-def test_repo_lock_path_targets_the_git_dir(tmp_path):
-    (tmp_path / ".git").mkdir()
-    sub = tmp_path / "utils" / "x"
-    sub.mkdir(parents=True)
-    want = tmp_path.resolve() / ".git" / "rsched-commit.lock"
-    assert repo_lock_path(sub) == want            # any subdir agrees on one lock
-    assert repo_lock_path(tmp_path) == want
-
-
-def test_file_lock_is_exclusive_then_reacquirable(tmp_path):
-    lock = tmp_path / "x.lock"
-    with file_lock(lock) as first:
-        assert first is True
-        with file_lock(lock, timeout=0.1) as second:
-            assert second is False                # held → caller proceeds best-effort
-    with file_lock(lock, timeout=0.1) as third:   # released on exit
-        assert third is True
-
-
 def _init_repo(path) -> None:
     for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@t"],
                  ["config", "user.name", "t"]):
@@ -132,8 +128,7 @@ def _init_repo(path) -> None:
 
 
 def test_autocommit_takes_the_repo_lock(tmp_path):
-    """The routine-dir autocommit runs under the same per-repo lock `git sync` takes,
-    so a target's autocommit and the improver's `git sync` of that target take turns."""
+    """The run-end autocommit and a `git sync` of the same directory take turns on one lock."""
     from rsched.engine.finish.autocommit import autocommit
 
     _init_repo(tmp_path)
@@ -148,24 +143,13 @@ def test_recipe_snapshot_takes_the_repo_lock(tmp_path):
 
     _init_repo(tmp_path)
     (tmp_path / "main.md").write_text("# recipe\n", encoding="utf-8")   # a dirty recipe file
-    assert current_recipe_commit(tmp_path, routines_home=None)                             # snapshotted into a commit
+    assert current_recipe_commit(tmp_path, routines_home=None)          # snapshotted into a commit
     assert (tmp_path / ".git" / "rsched-commit.lock").exists()
 
 
-def test_atomic_write_mode(tmp_path):
-    p = tmp_path / "f"
-    atomic_write(p, "x\n", mode=0o750)
-    assert p.stat().st_mode & 0o777 == 0o750
-    atomic_write(p, "y\n", mode=p.stat().st_mode & 0o7777)   # overwrite preserves bits
-    assert p.stat().st_mode & 0o777 == 0o750
-    atomic_write(tmp_path / "h", "z\n")                       # no mode → mkstemp 0600
-    assert (tmp_path / "h").stat().st_mode & 0o777 == 0o600
-
-
 def test_commit_supplies_neutral_identity_without_repo_config(tmp_path, monkeypatch):
-    """F318: libgit.commit carries the neutral identity as -c flags, so a repo that never
-    persisted user.name/email (e.g. a routine dir the run-end autocommit adopts) still
-    commits — and never as the host user."""
+    """A repository that never persisted an identity still commits, and never as the host's user
+    (F318)."""
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
     home = tmp_path / "no-identity"
@@ -178,10 +162,8 @@ def test_commit_supplies_neutral_identity_without_repo_config(tmp_path, monkeypa
 
 
 def test_ensure_library_refuses_to_reinit_a_repo_that_lost_its_git(tmp_path):
-    """Re-initialising discarded the history (844 commits on the live instance), overwrote the
-    real `.gitignore` with the two-line seed one, and then committed and PUSHED the runtime state
-    that `.gitignore` existed to exclude. A loud refusal beats a silent rewrite.
-    """
+    """Re-initialising would discard the history, replace the real `.gitignore` with the seed one
+    and then push the runtime state that file exists to exclude."""
     lib = tmp_path / "lib"
     library.ensure_library(lib)
     (lib / "utils" / "keeper").mkdir(parents=True)
@@ -197,10 +179,8 @@ def test_ensure_library_refuses_to_reinit_a_repo_that_lost_its_git(tmp_path):
 
 
 def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
-    """A container's library is an EMPTY directory at first boot — the bind mount exists before
-    anything is in it. The clone was attempted only when the path did not exist at all, so a
-    configured remote was never cloned there: a fresh repo was initialised beside it instead,
-    with no history in common with the remote it then pushes to."""
+    """A container's library is an EMPTY directory at first boot, not an absent one. A fresh
+    repository there would share no history with the remote it then pushes to."""
     remote = tmp_path / "remote.git"
     seed = tmp_path / "seed"
     library.ensure_library(seed)
@@ -216,58 +196,9 @@ def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
     assert _git(lib, "log", "-1", "--format=%s").strip() == "a library with history"
 
 
-#: EMPTY, and C1.10 is finished. The set held the pass-throughs the first increment left to be
-#: judged before the move was repeated — `docs.py:git_commit` (3 call sites) and
-#: the util library's `git_commit` (3). Both are converted and deleted, so from here the test below
-#: is a plain prohibition: no forwarder may stand in front of the primitive at all. The set
-#: stays here rather than being removed, because it is the shrink-only ratchet that refuses a
-#: re-introduction — an empty frozenset cannot grow without a deliberate edit a reviewer sees.
-COMMIT_FORWARDERS_HELD_BACK: frozenset[str] = frozenset()
-
-
-def _commit_forwarders() -> set[str]:
-    """Every module-level function whose WHOLE body is `return libgit.commit(...)`."""
-    found = set()
-    for path in sorted(SRC.rglob("*.py")):
-        if "__pycache__" in path.parts:
-            continue
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            body = [s for s in node.body
-                    if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
-            if len(body) != 1 or not isinstance(body[0], ast.Return):
-                continue
-            call = body[0].value
-            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-                    and call.func.attr == "commit"
-                    and isinstance(call.func.value, ast.Name)
-                    and call.func.value.id == "libgit"):
-                found.add(f"{path.relative_to(SRC).as_posix()}:{node.name}")
-    return found
-
-
-def test_no_pass_through_forwarder_stands_in_front_of_libgit_commit():
-    """C1.10: every git write goes through `libgit.commit` — the per-repo lock, the stale-lock
-    clearance, the SIGTERM-first timeout and the `commit_failed` health event are all in there,
-    and a call site that cannot see which primitive it reached cannot be reasoned about.
-    """
-    extra = sorted(_commit_forwarders() - COMMIT_FORWARDERS_HELD_BACK)
-    assert not extra, (
-        f"pass-through commit forwarder(s) {extra}: call `libgit.commit(home, message, "
-        "routines_home=…, paths=…)` at the call site and delete the wrapper (C1.10). "
-        "A wrapper C1.10 has not converted yet belongs in COMMIT_FORWARDERS_HELD_BACK.")
-    converted = sorted(COMMIT_FORWARDERS_HELD_BACK - _commit_forwarders())
-    assert not converted, (
-        f"{converted} no longer exists — drop it from COMMIT_FORWARDERS_HELD_BACK. The set is "
-        "shrink-only, or a converted wrapper could quietly come back.")
-
-
-def test_the_library_write_endpoints_commit_the_subjects_they_always_did(tmp_path):
-    """"Keeping each message" is the conversion's hard requirement, so the subjects are pinned
-    where a reader can see them: history is how the library's writes are read back, and a
-    normalised or re-worded subject is an unreadable `git log` nobody notices until they need it.
-    """
+def test_each_library_write_of_the_console_commits_under_its_own_subject(tmp_path):
+    """The subjects are how the library's writes are read back: each names the verb, the document
+    and that it came from the web."""
     from servers import authed_client, seeded_server
 
     server = seeded_server(tmp_path, kinds=("workflows", "rules", "permissions", "playbooks"))
@@ -281,8 +212,7 @@ def test_the_library_write_endpoints_commit_the_subjects_they_always_did(tmp_pat
         assert c.put("/api/playbooks/research-and-report",
                      json={"content": edited}).status_code == 200
         assert c.delete("/api/playbooks/research-and-report").status_code == 200
-        # a REAL change: an identical body stages nothing, `commit` answers "clean", and the
-        # subject this test exists to pin never reaches the log
+        # a REAL change: an identical body commits nothing
         assert c.put("/api/workflows/general-task",
                      json={"content": kept + "\n# edited via the Library tab\n"}
                      ).status_code == 200

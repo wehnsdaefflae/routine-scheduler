@@ -421,7 +421,11 @@ run reports the case and the user deletes. A rule may carry `expects:`, which is
 
 **A rule's `assists:` surface its line at the moment it matters** (docs/rule-assists.md). The predicate is
 resolved by name from `engine/assists/predicates.py`, because a rule may never ship code. A `pre-action`
-assist can only hold; the other moments can only remind.
+assist can only hold; the other moments remind, and two of them (`observation`, `boundary`) may have the
+engine PERFORM an action. That action is a subset of what the routine may do itself: it reaches nobody,
+asks nobody, stops no chain, fires no hook, and is recorded as the rule's and never as the run's. A run
+that writes such a rule always waits for the operator, whatever `rule_confirm` says, because the rule
+then acts in every routine holding it.
 
 **Every hold goes through one seam** (`engine/loop/hold.py`). The canonical action string is computed once,
 and the sources are asked in order: reminder, rule, provenance. Provenance is the first outbound action
@@ -690,6 +694,8 @@ test, by the engine, or stands because of a failure it prevents.
   every run may write: a module planted there would run outside the jail. `-P` in `engine_cmd` keeps the
   directory off the import path, and `engine_env` keeps relative `PYTHONPATH` entries from naming it.
   Never use `PYTHONSAFEPATH` for this: scripts would inherit it and lose the modules beside them.
+- **No jail may write a file the scheduler executes** (`sandbox/owncode.py`): its Python, packages, source
+  and uv cache. Jailed uv calls use `~/.cache/rsched-uv`; in the image the packages have an owner of their own.
 
 - **Under memory pressure the kernel takes a run, never the daemon** (`rsched/core/oomrank.py`). The daemon
   is the container's main process, so killing it ends the container and orphans every live run.
@@ -716,7 +722,7 @@ test, by the engine, or stands because of a failure it prevents.
     deliberate; lengthening it would make every stop wait out the disk.
   - `libgit.commit` returns a `Commit` that says what happened, and requires `routines_home` so every
     caller decides where a failure lands. Call it directly: a per-module pass-through hides which
-    primitive was reached, and `tests/git/test_libgit.py` forbids one.
+    primitive was reached, and `tests/policy/test_one_git_seam.py` forbids one.
   - A lock is removed only when `indexlock` proves it stale. Never widen its conditions to clear a lock
     faster.
 
@@ -865,17 +871,19 @@ test, by the engine, or stands because of a failure it prevents.
   - The third is a visible state, the Decisions page's **Unapplied** band, and the rail's badge counts it
     with the same predicate (`static/components/decisions/taxonomy.js`). Such a row is served at any age.
   - An **unproven** decision is a state on the page and is not counted, since nothing is owed by the
-    operator. `tests/ui/shell/test_unapplied_badge.py` pins both.
+    operator. `tests/ui/shell/test_rail_badges.py` pins both.
   - The predicate is `=== false`. An absent field means nobody recorded a verdict.
   - A dismissal is a recorded act with its own control, never inferred from the answer's text.
   - A run told that an unapplied change is live, or the reverse, plans against a ceiling that is not
     there.
 
 - **The apply control belongs on every surface that renders the question.** One factory,
-  `static/components/decisions/config-proposal.js`, serves the Decisions page and the pinned question
-  panel. The live question therefore describes itself: `handle_ask` (`engine/asks/protocol.py`) publishes
-  the patch into `status.json`, because everything shown while a run blocks is built from that copy. A
-  field added to the durable record alone reaches no waiting operator.
+  `static/components/decisions/config-proposal.js`, serves the Decisions page, the pinned question panel, a
+  question asked in a chat or transcript, and the closing asks of a finish banner. The last two read the
+  change from the ask's filed record, because neither event carries it. The pinned question describes
+  itself instead: `handle_ask` (`engine/asks/protocol.py`) publishes the patch into `status.json`, because
+  everything shown while a run blocks is built from that copy. A field added to the durable record alone
+  reaches no waiting operator there.
 
 ### The console
 
@@ -1189,9 +1197,9 @@ seconds, not hours. Three things cover it:
    what still runs. A run parked on a person is named, not waited for. The pause stays on until
    `rsched drain --resume`. This command is also how a tool outside the package quiesces the
    scheduler (below).
-2. `rsched postdeploy` **after**: six checks of the live instance (the build it serves, the build skew, what
-   the zone named UTC means there, the backup's age, the owner of the state paths, the model chains). It
-   leaves one row in `.control/postdeploy.jsonl`.
+2. `rsched postdeploy` **after**: seven checks of the live instance (the build it serves, the build skew, what
+   the zone named UTC means there, whether a run could write the scheduler's own code, the backup's age,
+   the owner of the state paths, the model chains). It leaves one row in `.control/postdeploy.jsonl`.
 3. **The shutdown mark**: every graceful exit leaves one (`mark_graceful_exit`), so the next boot can tell a
    restart from a crash and re-opens the runs it cut (`daemon/reap/resume.py`). `RESTART_RESUMES` caps
    that, so a boot loop cannot storm. A crash or an OOM is not resumed here, and a parked run keeps its

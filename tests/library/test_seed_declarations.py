@@ -1,4 +1,6 @@
-"""The add-only seed sync is right for PROSE and cannot carry a DECLARATION the engine reads, so a live library doc's `requires:` / `assists:` can sit stale indefinitely with nothing saying so — this pins the read-only boot detector that finally says it: which keys are compared and which are the operator's to edit freely, the two directions worth reporting (`stale`, `missing`) against the `extra` one that is not, that an entry list differing only in ORDER is NOT a divergence (the live library's own first report was exactly that false positive), that a real change is still caught, and that the row is latched to one a day because a stale declaration is a standing condition rather than an incident."""
+"""The daemon says when a live library document's `requires:` or `assists:` differs from the seed's:
+the add-only sync keeps the operator's prose and so cannot carry a declaration the engine reads. An
+added or merely reordered entry is no difference, and the finding is filed once a day."""
 
 from __future__ import annotations
 
@@ -60,8 +62,8 @@ def test_a_differing_non_declaration_key_is_not_a_divergence(tmp_path):
 # ---- the two directions worth reporting, and the one that is not ---------------------------
 
 def test_a_declaration_the_live_copy_lacks_is_reported_as_missing(tmp_path):
-    """The shape that cost three releases: the seed declared assists, the live copy declared
-    none, so three wired hook points fired against ZERO candidates."""
+    """A hook point whose declaration never arrived fires against no candidate, and nothing else
+    says so."""
     bare = "---\ntags: [a]\n---\n# rule: a-rule — a summary\n\nThe prose.\n"
     seed, live = _pair(tmp_path, _RULE, bare)
     (row,) = sd.divergences(live, seed_root=seed)
@@ -96,14 +98,10 @@ def test_a_doc_the_live_library_does_not_have_is_skipped(tmp_path):
     assert sd.divergences(live, seed_root=seed) == []
 
 
-# ---- the false positive the live library itself produced ------------------------------------
+# ---- order is no difference -----------------------------------------------------------------
 
 def test_entry_lists_differing_only_in_order_are_the_same_declaration(tmp_path):
-    """MEASURED: the first run of this detector against the real library reported
-    `evidence-discipline`'s assists stale, and the two blocks held the same four entries in a
-    different ORDER. Each entry is a candidate a hook point evaluates BY ID and nothing reads
-    them positionally, so that is one declaration, not two. A detector whose first report is
-    noise teaches its reader to skip the row."""
+    """Each entry is evaluated BY ID and nothing reads them by position."""
     two = _RULE.replace("""assists:
   - id: on-a-thing
     moment: run-end
@@ -129,8 +127,7 @@ def test_entry_lists_differing_only_in_order_are_the_same_declaration(tmp_path):
 
 
 def test_a_reordered_list_that_is_also_changed_is_still_caught(tmp_path):
-    """The excuse is for ORDER alone: a dropped entry or an edited line must still report, or
-    the fix for the false positive would have hidden the defect it was built to find."""
+    """The excuse is for ORDER alone."""
     assert sd._comparable([{"id": "a", "x": 1}]) != sd._comparable([{"id": "a", "x": 9}])
     assert sd._comparable([{"id": "a"}, {"id": "b"}]) != sd._comparable([{"id": "a"}])
 
@@ -175,9 +172,8 @@ def test_a_clean_library_files_nothing(tmp_path):
 
 
 def test_the_row_is_latched_to_one_a_day_because_the_condition_stands(tmp_path):
-    """A stale declaration is true until somebody edits a file, so a second boot must not file
-    a second row: without the latch the stream would count daemon restarts, measured elsewhere
-    at four copies of one day's fact."""
+    """A stale declaration is true until somebody edits a file; without the latch the stream would
+    count daemon restarts."""
     bare = "---\ntags: [a]\n---\n# rule: a-rule — a summary\n\nThe prose.\n"
     seed, live = _pair(tmp_path, _RULE, bare)
     routines = tmp_path / "routines"

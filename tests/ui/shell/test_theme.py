@@ -1,4 +1,4 @@
-"""The colour-theme toggle (auto / light / dark) in the REAL console."""
+"""The colour theme: the one a reader chose paints the page, in the tokens of that theme alone."""
 
 from __future__ import annotations
 
@@ -20,44 +20,54 @@ def _luminance(rgb: str) -> float:
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def test_light_theme_actually_makes_the_surface_light(ui, ui_page):
-    """Picking light must compute a light `color-scheme` on the root and a light rail surface —
-    the operator's report is that it stays dark (screenshot 2026-09-04)."""
-    _load_with_theme(ui, ui_page, "light")
-    state = ui_page.evaluate(
-        "() => ({"
-        "  theme: document.documentElement.dataset.theme,"
-        "  scheme: getComputedStyle(document.documentElement).colorScheme,"
-        "  deck: getComputedStyle(document.documentElement).getPropertyValue('--deck').trim(),"
-        "  railBg: getComputedStyle(document.querySelector('.topbar')).backgroundColor"
-        "})")
-    assert state["theme"] == "light", state
-    assert state["scheme"] == "light", state
-    # the rail surface (--deck-2) must resolve to a LIGHT colour, not the dark arm of light-dark()
-    lum = _luminance(state["railBg"])
-    assert lum > 160, f"light theme left the rail dark: {state} (luminance {lum:.0f})"
+@pytest.mark.parametrize(("theme", "light"), [("light", True), ("dark", False)])
+def test_the_chosen_theme_paints_the_surfaces(ui, ui_page, theme, light):
+    """The page declares the theme and its rail resolves to that theme's arm of the token."""
+    _load_with_theme(ui, ui_page, theme)
+    state = ui_page.evaluate("""() => ({
+      theme: document.documentElement.dataset.theme,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      rail: getComputedStyle(document.querySelector('.topbar')).backgroundColor })""")
+    assert (state["theme"], state["scheme"]) == (theme, theme), state
+    lum = _luminance(state["rail"])
+    assert lum > 160 if light else lum < 96, f"{theme} painted {state} (luminance {lum:.0f})"
 
 
-def test_dark_theme_keeps_the_surface_dark(ui, ui_page):
-    """The shipped default: dark computes a dark `color-scheme` and a dark surface."""
-    _load_with_theme(ui, ui_page, "dark")
-    state = ui_page.evaluate(
-        "() => ({"
-        "  theme: document.documentElement.dataset.theme,"
-        "  scheme: getComputedStyle(document.documentElement).colorScheme,"
-        "  railBg: getComputedStyle(document.querySelector('.topbar')).backgroundColor"
-        "})")
-    assert state["theme"] == "dark", state
-    assert state["scheme"] == "dark", state
-    lum = _luminance(state["railBg"])
-    assert lum < 96, f"dark theme surface is not dark: {state} (luminance {lum:.0f})"
+#: What a chip or a banner says, and the token each state is drawn in.
+STATE_INKS = """() => {
+  const probe = (cls, style) => {
+    const e = document.createElement('span');
+    if (cls) e.className = cls; if (style) e.style.color = style;
+    document.body.append(e);
+    const c = getComputedStyle(e).color; e.remove(); return c;
+  };
+  const token = (name) => probe('', `var(${name})`);
+  return { failed: [probe('chip failed'), token('--err')],
+           finished: [probe('chip finished'), token('--ok')],
+           running: [probe('chip running'), token('--live')],
+           waiting_user: [probe('chip waiting_user'), token('--summons')] };
+}"""
 
 
-def test_document_declares_dual_scheme_support_to_defeat_force_dark(ui, ui_page):
-    """A browser that force-darkens pages (Android "Auto Dark Theme", some desktop dark-mode
-    extensions) keys its opt-out off the DOCUMENT-level `<meta name="color-scheme">`, not only
-    tokens.css's `color-scheme` property — so without the meta a user's `light` choice can be
-    re-darkened over the top. Pin that the meta is present and declares both schemes."""
+def test_a_states_ink_is_its_token_and_differs_between_the_themes(ui, ui_page):
+    """Colour is STATE and comes from the tokens, which hold a value for each theme: an ink written
+    out as a literal would stay the other theme's, and two states of one ink say nothing."""
+    seen = {}
+    for theme in ("light", "dark"):
+        ui_page.goto(f"{ui.url}/#/help")
+        ui_page.wait_for_selector("#view h1")
+        ui_page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+        seen[theme] = ui_page.evaluate(STATE_INKS)
+        for state, (ink, token) in seen[theme].items():
+            assert ink == token, f"{state} is not drawn in its token on {theme}: {ink} / {token}"
+        assert len({ink for ink, _ in seen[theme].values()}) == len(seen[theme]), seen[theme]
+    for state, (ink, _token) in seen["light"].items():
+        assert ink != seen["dark"][state][0], f"{state} has one ink for both themes: {ink}"
+
+
+def test_the_document_declares_both_schemes(ui, ui_page):
+    """A browser that darkens pages by itself reads its opt-out from the document's own meta element
+    and not from the stylesheet, so without it a light choice is painted dark over the top."""
     _load_with_theme(ui, ui_page, "light")
     content = ui_page.evaluate(
         "() => document.querySelector('meta[name=\"color-scheme\"]')?.content || ''")
@@ -66,11 +76,8 @@ def test_document_declares_dual_scheme_support_to_defeat_force_dark(ui, ui_page)
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_search_icon_is_drawn_in_the_themes_own_ink(ui, ui_page, theme):
-    """Every colour is a token defined for both themes — and the search box's magnifier was not.
-    It was a data-URI background, whose SVG cannot read a custom property, so its stroke was the
-    dark theme's --ink-3 written out as a literal: on the light theme the icon stayed a grey the
-    palette does not have, beside a placeholder drawn in the real --ink-3. It is a mask filled
-    with --ink-3 now, so it follows the theme like everything else."""
+    """An icon in a data URI cannot read a token, so its stroke would be one theme's literal: the
+    magnifier is a mask filled with the token instead."""
     _load_with_theme(ui, ui_page, theme)
     ui_page.wait_for_selector(".gsearch .gs-input")
     state = ui_page.evaluate("""() => {
@@ -83,4 +90,3 @@ def test_the_search_icon_is_drawn_in_the_themes_own_ink(ui, ui_page, theme):
     }""")
     assert state["icon"] == state["ink3"], f"the search icon is not --ink-3 on {theme}: {state}"
     assert state["image"] == "none", f"a literal-coloured icon still rides the input: {state}"
-

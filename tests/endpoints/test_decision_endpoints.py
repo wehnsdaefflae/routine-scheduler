@@ -1,4 +1,5 @@
-"""Decision-model transports (endpoints/decisions.py) and their config (config/decisions.py)."""
+"""Decision models: the catalog and its mistakes, which model a call goes to, and what the `systemone` wire
+is sent and answers."""
 
 from __future__ import annotations
 
@@ -152,8 +153,8 @@ def test_systemone_sends_and_reads_jevs_shape(monkeypatch):
 
 
 def test_systemone_sends_images_as_data_urls(monkeypatch, tmp_path):
-    """An Otari gateway's `/systemone` (and llama-server's) reads an optional `images` list of
-    data URLs; a text-only call sends no such key, so Jev itself never meets one."""
+    """The wire reads an optional `images` list of data URLs, and a text-only call sends no such
+    key, so a server without one never meets it."""
     img = tmp_path / "a.png"
     img.write_bytes(b"\x89PNG")
     seen: list = []

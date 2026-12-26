@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from rsched.engine.actions import thenscript, writeform
 from rsched.engine.actions.canon import canon
-from rsched.runs.transcript import HOLD_SOURCES, is_hold
+from rsched.runs.transcript import HOLD_SOURCES, is_hold, is_performed
 
 
 def configure(loop) -> None:
@@ -62,7 +62,8 @@ def rebuild(loop, events: list[dict]) -> None:
         elif ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
             loop.holds.update((source, key) for key in hold_keys(payload))
-        elif ev.get("type") == "observation" and action is not None:
+        elif (ev.get("type") == "observation" and action is not None
+              and not is_performed(payload)):     # the engine's action answers none of the run's
             rearm(loop, action)
         elif ev.get("type") == "compaction":
             after_compaction(loop, payload)

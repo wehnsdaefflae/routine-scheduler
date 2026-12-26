@@ -11,6 +11,7 @@ from collections.abc import Callable
 from rsched.core.actionkinds import BRIEF_FIELD
 from rsched.engine.children import child
 from rsched.engine.finish import recipeproposal
+from rsched.runs.transcript import PERFORMED, is_performed
 
 
 def render_event(event: dict) -> str:
@@ -105,6 +106,10 @@ _OBSERVATIONS: dict[str, Callable[[dict], str]] = {
 
 def _observation(p: dict) -> str:
     kind = p.get("kind")
+    if is_performed(p):     # it answers no action above it, so the line names its own
+        ended = (f"not performed: {p.get('error')}" if kind == PERFORMED
+                 else f"exit {p['exit']}" if "exit" in p else "error" if p.get("error") else "ok")
+        return f"    ⦿ for rule {p[PERFORMED]['by']}, {p[PERFORMED]['action']} → {ended}"
     if renderer := _OBSERVATIONS.get(str(kind)):
         return f"    ← {renderer(p)}"
     if isinstance(rode := p.get("then_script"), dict):

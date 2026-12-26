@@ -1,5 +1,5 @@
-"""D62 admin conversation mechanism: RSCHED_ADMIN_TOKEN validation, the one-shot per-leg
-marker lifecycle, and the admin audit trail."""
+"""An admin conversation leg: the token that opens it fails closed, its marker is spent with the leg, and
+each action taken under it is on record."""
 
 from __future__ import annotations
 

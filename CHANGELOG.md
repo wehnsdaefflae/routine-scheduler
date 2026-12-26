@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.800.0] — 2026-12-26
+
+### Changed
+
+- **No jailed command can write what the scheduler itself executes.** A jail could write uv's
+  managed Python and uv's cache on a host install, and through hard links the scheduler's own
+  packages. Jails now get those read-only and build their environments in a cache of their own
+  (`~/.cache/rsched-uv`); in the image, `/opt/rsched-venv` belongs to a user of its own and the
+  daemon's user cannot write it. **An existing install rebuilds its image and recreates its
+  containers** (image, entrypoint and compose file changed together); a host install runs
+  `uv sync --reinstall` once. Until then the new postdeploy check `scheduler-code` fails and
+  says so. The first util calls after the change are slower: their environments are rebuilt.
+- **A general rule can have the engine do one thing itself.** A rule's assist may `perform` a
+  `read_rule`, a `read_file`, one of the routine's own scripts or a library util at an
+  observation or boundary moment; the run reads the result on its next turn and spends none.
+  Nothing else is ever performed, and nothing that sends, uses a reserved util or a remote
+  machine, or would ask. A run that writes such a rule always waits for the operator's approval,
+  and the question names each action. The transcript shows a row of its own
+  (`docs/rule-assists.md`).
+- **A proposed config change shows its apply control on every surface that shows the question**:
+  a deferred question in a chat or run transcript and a closing ask on the finish banner now
+  carry it too, through the component the Decisions page uses.
+- **The tests of twenty-eight more packages and six console pages say in one file each what they
+  hold**, each surviving test proven against broken code; about forty contracts that had no test
+  have one.
+
+### Fixed
+
+- **A transcript record without its payload stopped the page.** The tail redrew forever, and on
+  the run page every record after a payload-less `child_start` never showed; it costs one row now.
+- **A run started while leaving a routine's page pulled the reader to it.**
+- **The operator's stop of a call could kill a rule's action as it started**, and the claim audit
+  counted a refusal inside a rule's action among the run's own.
+- **A micro-VM call lost what it wrote to a write root inside `~/.cache` or `~/.local/state`.**
+- **A jail started by a daemon with a relative `PYTHONPATH` inherited it**; it is made absolute.
+
 ## [0.799.0] — 2026-12-26
 
 ### Fixed

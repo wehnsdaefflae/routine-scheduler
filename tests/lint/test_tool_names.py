@@ -1,4 +1,6 @@
-"""The operator's standing order of 2026-11-13: prose names the CAPABILITY, never a tool."""
+"""Library and recipe prose names the CAPABILITY a step needs, never the tool that has it: only a
+CALL counts as naming one, a tool that is itself the subject does not, and a recipe may carry no
+more than the baseline allows it."""
 
 from __future__ import annotations
 
@@ -6,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from rsched.lint import documents, library, recipe, toolnames, workflows
+from rsched.lint import documents, recipe, toolnames, workflows
+
+SEED = Path(__file__).resolve().parents[2] / "library-seed"
 
 RULE = """---
 tags: [a, b, c]
@@ -23,7 +27,7 @@ The principle, stated for every routine that holds it.
 
 
 def test_a_recipe_naming_a_tool_is_a_note(tmp_path: Path) -> None:
-    """The live-recipe half: a note, naming the tool and what to say instead."""
+    """A note names the tool and what to say instead, and is no contract error."""
     (tmp_path / "main.md").write_text("# r\n\nRead the inbox with `gu mail list`.\n")
     notes = [n for n in recipe.recipe_notes(tmp_path) if "names the tool" in n]
     assert len(notes) == 1
@@ -44,7 +48,7 @@ def test_the_action_call_form_counts_too(tmp_path: Path) -> None:
 
 
 def test_a_tool_word_in_prose_is_not_a_finding(tmp_path: Path) -> None:
-    """The narrowness that keeps the check alive: only a CALL names a tool."""
+    """Only a CALL names a tool."""
     (tmp_path / "main.md").write_text(
         "# r\n\nCheck the mail account, read the git history, open the browser.\n"
         "Use whatever reaches the mailbox.\n")
@@ -52,7 +56,6 @@ def test_a_tool_word_in_prose_is_not_a_finding(tmp_path: Path) -> None:
 
 
 def test_asking_the_catalog_what_exists_is_not_naming_a_tool(tmp_path: Path) -> None:
-    """The one false positive the live fleet produced, pinned."""
     (tmp_path / "main.md").write_text(
         "# r\n\nRun `util name=list` for the catalog, or `util name=search` to find one "
         "by need.\n")
@@ -60,7 +63,6 @@ def test_asking_the_catalog_what_exists_is_not_naming_a_tool(tmp_path: Path) -> 
 
 
 def test_a_library_rule_naming_a_tool_fails_the_lint() -> None:
-    """The library half: a breach FAILS, because nothing the library holds breaches today."""
     clean = documents.lint_rule_text(RULE, filename="a-rule.md")
     assert not clean, clean
     breach = documents.lint_rule_text(
@@ -70,7 +72,6 @@ def test_a_library_rule_naming_a_tool_fails_the_lint() -> None:
 
 
 def test_a_permission_and_a_playbook_are_held_to_it_too() -> None:
-    """All three library text kinds, so a tool name cannot simply move next door."""
     perm = """---
 requires: {}
 effect:
@@ -101,32 +102,16 @@ Render it with `gu doc`.
     assert [p for p in found if "names the tool `doc`" in p], found
 
 
-def test_the_live_library_is_clean_so_the_check_can_be_fatal() -> None:
-    """The measurement the severity rests on, held as a test."""
-    home = Path("/home/mark/.local/share/routine-scheduler-libraries")
-    if not home.is_dir():  # the library is not part of the repo's own test fixtures
-        return
-    offenders = {name: [p for p in problems if "names the tool" in p]
-                 for name, problems in library.lint_all(home).items()}
-    assert not {k: v for k, v in offenders.items() if v}
-
-
 def test_a_workflow_pattern_is_held_to_it_because_it_becomes_a_recipe() -> None:
-    """The half 0.540.0 missed: a WORKFLOW's prose is what create_routine materializes."""
-    home = Path("/home/mark/.local/share/routine-scheduler-libraries")
-    src_path = home / "workflows" / "general-task.py"
-    if not src_path.is_file():  # the library is not part of the repo's own test fixtures
-        return
-    rules = [p.stem for p in (home / "rules").glob("*.md")]
-    clean = src_path.read_text()
-    assert workflows.lint_workflow_py(clean, filename="general-task.py",
-                                 rule_slugs=rules) == []
+    rules = [p.stem for p in (SEED / "rules").glob("*.md")]
+    clean = (SEED / "workflows" / "general-task.py").read_text(encoding="utf-8")
+    assert workflows.lint_workflow_py(clean, filename="general-task.py", rule_slugs=rules) == []
     breached = clean + "\n# Fetch the listing with `gu web-request` first.\n"
     found = workflows.lint_workflow_py(breached, filename="general-task.py", rule_slugs=rules)
     assert [p for p in found if "names the tool `web-request`" in p], found
 
 
-# Subject excerpts from the actual recipes, not exemptions keyed by their routine names.
+# Recipes whose SUBJECT is a tool; no exemption is keyed by a routine's name.
 REVIEW_SUBJECT = """The concrete miss: `yt-fetch` was deleted despite its reuse value.
 `video-extract` — which already extracts audio/frames/keyframes — owns its
 subject exactly. The right verdict was `gu video-extract fetch URL`, one entry either way.
@@ -197,7 +182,7 @@ def test_a_subject_occurrence_does_not_hide_an_implementation_call(subject, impl
     assert any(f"names the tool `{tool}`" in p for p in found), found
 
 
-# ── the ratchet under the note half (R4230) ──────────────────────────────────────────────
+# ---- how many a recipe may carry ----------------------------------------------------------------
 
 def _recipe(tmp_path: Path, body: str) -> Path:
     (tmp_path / "main.md").write_text(body, encoding="utf-8")
@@ -205,8 +190,6 @@ def _recipe(tmp_path: Path, body: str) -> Path:
 
 
 def test_a_recipe_the_baseline_does_not_name_may_carry_no_tool_name(tmp_path, monkeypatch):
-    """The floor the note half never had: a recipe nobody exempted breaches on its FIRST tool
-    name, so the order binds every recipe instead of only the ones nobody checked."""
     monkeypatch.setattr(recipe, "TOOL_NAME_BASELINE", {})
     d = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
     found = recipe.tool_name_breaches("newcomer", d)
@@ -216,9 +199,6 @@ def test_a_recipe_the_baseline_does_not_name_may_carry_no_tool_name(tmp_path, mo
 
 
 def test_an_exempt_recipe_keeps_what_it_has_and_may_not_gain_one(tmp_path, monkeypatch):
-    """Over the bar nobody may GROW — the `size_ratchet.json` shape, for the same reason: a
-    standard everything violates is enforced by freezing the arrears, not by a flat check that
-    gets switched off in a week."""
     monkeypatch.setattr(recipe, "TOOL_NAME_BASELINE", {"legacy": 1})
     at_bar = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
     assert recipe.tool_name_breaches("legacy", at_bar) == []
@@ -228,8 +208,7 @@ def test_an_exempt_recipe_keeps_what_it_has_and_may_not_gain_one(tmp_path, monke
 
 
 def test_a_cleaned_recipe_loses_its_exemption_rather_than_banking_it(tmp_path, monkeypatch):
-    """Shrinking is ONE-WAY. Without this the ratchet is an allowlist: a routine rewritten
-    clean would keep a spent exemption and could re-acquire a tool name for free."""
+    """A spent exemption that stayed would let the recipe acquire a tool name again for free."""
     monkeypatch.setattr(recipe, "TOOL_NAME_BASELINE", {"legacy": 2})
     clean = _recipe(tmp_path, "# r\n\nRead the inbox; the capability is mail.\n")
     [found] = recipe.tool_name_breaches("legacy", clean)
@@ -237,21 +216,17 @@ def test_a_cleaned_recipe_loses_its_exemption_rather_than_banking_it(tmp_path, m
     assert "recipe.TOOL_NAME_BASELINE" in found
 
 
-def test_the_baseline_is_empty_because_the_fleet_measured_clean(tmp_path):
-    """The arrears this ratchet was built to freeze are GONE: measured over the live fleet,
-    every one of the thirteen recipes that justified the note half has been rewritten. An
-    entry added later is a decision about that routine's prose, so the emptiness is pinned —
-    a future entry has to be deliberate."""
+def test_no_recipe_is_exempt(tmp_path):
+    """No recipe is exempt; an entry is a decision about that routine's prose, so it has to be made
+    here too."""
     assert recipe.TOOL_NAME_BASELINE == {}
     clean = _recipe(tmp_path, "# r\n\nThe capability is mail; discover the tool from the "
                               "catalog.\n")
     assert recipe.tool_name_breaches("anyone", clean) == []
 
 
-def test_the_note_half_is_untouched_by_the_ratchet(tmp_path):
-    """The two halves answer different questions and must not be welded: `recipe_notes` still
-    reports the finding as a NOTE whatever the baseline says, so a reader of `rsched validate`
-    sees what is wrong even for a recipe that is within its arrears."""
+def test_an_allowed_tool_name_is_still_noted(tmp_path):
+    """A recipe within its allowance is still told what is wrong with it."""
     d = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
     assert [n for n in recipe.recipe_notes(d) if "names the tool" in n]
     assert not recipe.recipe_errors(d)

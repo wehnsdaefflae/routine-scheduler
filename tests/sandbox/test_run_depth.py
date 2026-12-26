@@ -1,17 +1,18 @@
-"""The run-history depth is a REAL boundary: the jail refuses what the action gate refuses (D207)."""
+"""How much run history a run may read is one boundary with two enforcers: the jail refuses what the
+action gate refuses, and the run is told what it may read and where the boundary does not bind."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from helpers import run_context, server_config
+from jail_builders import close_tmp, needs_landlock
 from rsched.engine.actions.executor import dispatch
 from rsched.permissions import rundepth
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.sandbox import ownseal, sandbox
+from rsched.sandbox import landlock, ownseal, sandbox
 from rsched.sandbox.jailnotes import jail_notes
 
 OLD, MID, NEW = "20260101-000000", "20260102-000000", "20260103-000000"
@@ -55,10 +56,8 @@ def test_all_admits_every_prior_run_and_none_refuses_them_all(tmp_path):
 
 
 def test_the_last_depth_is_computed_by_one_function_for_both_enforcers(tmp_path):
-    """`last_prior` is what the action gate and the jail both read. A second implementation
-    kept in step by hand is how one path refuses what the other serves — which is the defect
-    D207 exists to end, so it is asserted rather than assumed.
-    """
+    """`last_prior` is what the action gate and the jail both read, so neither can serve a run the
+    other refuses."""
     own = _tree(tmp_path, OLD, MID, CURRENT)
     runs = own / "runs"
     assert rundepth.last_prior(runs, CURRENT) == MID
@@ -100,7 +99,7 @@ def test_the_jail_mounts_only_the_run_dirs_the_depth_allows(tmp_path):
     runs = own / "runs"
     # the own dir is LIST-ONLY: a command still cds into it and lists it…
     assert str(own) in ls
-    # …but it is NOT readable wholesale, which is the hole D207 closed
+    # …but it is NOT readable wholesale
     assert not _granted(ro, own / "runs" / OLD / "status.json")
     assert not _granted(ro, own / "runs" / MID / "status.json")
     assert not _granted(rw, own / "runs" / OLD / "status.json")
@@ -120,21 +119,17 @@ def test_depth_all_mounts_every_prior_run(tmp_path):
 
 
 def test_depth_none_mounts_no_prior_run_but_keeps_the_current_one(tmp_path):
-    """A sub-workflow child runs without run history: its context is its brief, not the
-    archive. Its own workspace lives under runs/<ts>/sub/<n>/ and must stay reachable."""
+    """A child run has no run history: its context is its brief. Its own workspace lies under the
+    current run and stays reachable."""
     own = _tree(tmp_path, OLD, CURRENT)
     ro, _rw, _ls = _mounts(own, _scope(own, "none"))
     assert not _granted(ro, own / "runs" / OLD / "status.json")
     assert _granted(ro, own / "runs" / CURRENT / "status.json")
 
 
-def test_the_second_door_carves_too_without_a_run_behind_it(tmp_path):
-    """BOTH doors into `sandbox.wrap`. The daemon's admission jails build their own
-    `SandboxPolicy` (scheduling/gates/prepare.py) before a run exists, so they carry no depth —
-    and a change covering only the util path would leave that door open, which is exactly the
-    shape of half-fix the obvious test sweep misses. A policy with a routine dir and no run
-    falls to the CLOSED `last` floor, never to the old mount-everything shape.
-    """
+def test_a_policy_without_a_run_falls_to_the_last_depth(tmp_path):
+    """The daemon's admission jails are composed before a run exists and carry no depth; they get
+    the closed `last` floor, never the whole tree."""
     own = _tree(tmp_path, OLD, MID, NEW)
     ro, _rw, ls = _mounts(own, None)
     assert str(own) in ls
@@ -143,27 +138,17 @@ def test_the_second_door_carves_too_without_a_run_behind_it(tmp_path):
     assert not _granted(ro, own / "runs" / MID / "status.json")
 
 
-def test_wrap_drops_the_routine_dir_from_the_wholesale_roots_mount(tmp_path):
-    """A granted root EQUAL to the routine dir would re-grant read beneath it and undo the
-    carve — and every child run holds exactly that root (F185/children/build.py). Rights are
-    additive downward, so the carve only holds if that root is not also mounted `ro`.
-    """
-    import json
-
-    from rsched.sandbox import landlock
-
+def test_wrap_drops_the_routine_dir_from_the_wholesale_roots_mount(tmp_path, monkeypatch):
+    """Rights are additive downward, so a granted root EQUAL to the routine directory, which every
+    child run holds, would undo the carve if it were also mounted readable."""
     own = _tree(tmp_path, OLD, NEW, CURRENT)
     (tmp_path / "lib" / "utils").mkdir(parents=True)
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(own,), own_dir=own,
                                    run_depth=_scope(own, "last"))
-    monkey = landlock._abi
-    try:
-        landlock._abi = 4
-        spec = json.loads(sandbox.wrap(["/bin/true"], policy=policy,
-                                       libraries_home=tmp_path / "lib", net=True,
-                                       fs_roots=True, fs_paths=())[2])
-    finally:
-        landlock._abi = monkey
+    monkeypatch.setattr(landlock, "_abi", 4)
+    spec = json.loads(sandbox.wrap(["/bin/true"], policy=policy,
+                                   libraries_home=tmp_path / "lib", net=True,
+                                   fs_roots=True, fs_paths=())[2])
     assert str(own) in spec["ls"]
     assert str(own) not in spec["ro"]
     assert not _granted(set(spec["ro"]), own / "runs" / OLD / "status.json")
@@ -174,10 +159,8 @@ def test_wrap_drops_the_routine_dir_from_the_wholesale_roots_mount(tmp_path):
 
 
 def test_the_refusal_teaches_what_the_cap_is_and_that_it_is_configurable(tmp_path):
-    """A refusal that teaches nothing is a defect in this project, and a jailed command meets
-    a bare kernel permission error — which says nothing about why. So the engine names the
-    depth, what IS readable, and that the depth is the operator's setting.
-    """
+    """A jailed command meets a bare kernel permission error, so the engine names the depth, what IS
+    readable, and that the depth is the operator's setting."""
     own = _tree(tmp_path, OLD, MID, NEW, CURRENT)
     policy = sandbox.SandboxPolicy(own_dir=own, run_depth=_scope(own, "last"))
     note = jail_notes(policy)["run_depth"]
@@ -192,11 +175,8 @@ def test_the_refusal_teaches_what_the_cap_is_and_that_it_is_configurable(tmp_pat
 
 
 def test_a_root_above_the_routine_dir_is_reported_not_quietly_untrue(tmp_path):
-    """A granted root that CONTAINS the routine dir (`~/routines`: the meta routines hold it)
-    is mounted as one hierarchy, so the depth cannot bind inside it. The operator asked for a
-    boundary with its cost named — so the run is told where it does NOT bind, rather than
-    being left to believe in a boundary it does not have.
-    """
+    """A granted root that CONTAINS the routine directory is mounted as one hierarchy, so the depth
+    cannot bind inside it, and the run is told where it does not."""
     own = _tree(tmp_path, OLD, NEW, CURRENT)
     scope = _scope(own, "last")
     assert rundepth.uncarvable(scope, (tmp_path,)) == [str(tmp_path.resolve())]
@@ -214,28 +194,15 @@ def test_no_depth_scope_adds_no_field(tmp_path):
     assert jail_notes(sandbox.base_policy(SimpleNamespace(sandbox="permissive", vm_isolation="off"))) == {}
 
 
-# ---- the kernel, which is the only proof that counts ---------------------------------------
+# ---- the kernel --------------------------------------------------------------------------
 
 
+@needs_landlock
 def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
         make_routine, tmp_path, monkeypatch):
-    """THE test for this decision: the exact bypass the measurement recorded, run for real."""
-    import tempfile
-
-    if not sandbox.available():
-        pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
-    real_toolchain = sandbox.toolchain
-    scratch = Path(tempfile.gettempdir()).resolve()
-
-    def _is_scratch(root: str) -> bool:
-        p = Path(root).resolve()
-        return p == scratch or scratch.is_relative_to(p)
-
-    def _no_tmp():
-        ro, rw = real_toolchain()
-        return [r for r in ro if not _is_scratch(r)], [r for r in rw if not _is_scratch(r)]
-
-    monkeypatch.setattr(sandbox, "toolchain", _no_tmp)
+    """By ABSOLUTE path. The run ids stay listable at every depth, so a glob that enumerates and
+    then opens fails loudly at the open."""
+    close_tmp(monkeypatch, readable=False)
     server = server_config(libraries_home=tmp_path / "libraries", sandbox="permissive")
     (server.libraries_home / "utils").mkdir(parents=True)
     ctx = run_context(make_routine(slug="capped"), CURRENT, server=server,
@@ -246,7 +213,7 @@ def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
         (own / "runs" / ts / "status.json").write_text(f'{{"run": "{ts}"}}', encoding="utf-8")
     (own / "runs" / CURRENT / "status.json").write_text('{"run": "current"}', encoding="utf-8")
 
-    # refused: every run older than the depth allows, by ABSOLUTE path — the measured bypass
+    # refused: every run older than the depth allows, by ABSOLUTE path
     for ts in (OLD, MID):
         obs = dispatch({"kind": "shell",
                         "command": f"cat {own / 'runs' / ts / 'status.json'}"}, ctx)
@@ -260,9 +227,6 @@ def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
         assert obs["exit"] == 0, obs
         assert "run" in obs["stdout"]
 
-    # and the run ids stay ENUMERABLE: a list-only mount is inherited downward, so `ls` works
-    # at any depth while the contents stay shut. A glob that enumerates then opens therefore
-    # fails loudly at the open, instead of silently seeing nothing.
     obs = dispatch({"kind": "shell", "command": f"ls {own / 'runs'}"}, ctx)
     assert obs["exit"] == 0, obs
     for ts in (OLD, MID, NEW, CURRENT):
@@ -270,9 +234,7 @@ def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
 
 
 def test_the_action_gate_and_the_jail_refuse_the_same_path(make_routine, tmp_path):
-    """One depth, two enforcers, no gap: `read_file` and the jail must disagree about nothing.
-    This is the pairing the decision rests on — the action gate alone was the defect.
-    """
+    """One depth, two enforcers: `read_file` and the jail disagree about nothing."""
     server = server_config(libraries_home=tmp_path / "libraries", sandbox="permissive")
     ctx = run_context(make_routine(slug="paired"), CURRENT, server=server,
                       grants=GrantPolicy(run_history="last"))

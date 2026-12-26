@@ -12,10 +12,12 @@ deliberately.
 | what | where |
 |---|---|
 | the declaration, its validation, the moments and payloads | `library/assists.py` |
+| what a rule may have the engine perform | `library/performable.py` |
 | the checks | `engine/assists/predicates.py` (`engine/assists/notebook.py` for the notebook one) |
 | which moment exists and what it may do | `engine/assists/points.py` |
 | firing, delivery and the once-only guards | `engine/assists/assist.py`, `engine/assists/state.py` |
 | the daemon's exit | `engine/assists/restart_hook.py` |
+| performing an action | `engine/actions/perform.py`, worded by `engine/observations/performed.py` |
 | outcome labels and the tally | `engine/assists/holdlabels.py`, `reminders/assist_stats.py` |
 
 ## Why timing and not enforcement
@@ -56,7 +58,8 @@ assists:
 | `id` | short kebab-case, unique within the rule; `<rule>/<id>` is the assist's key |
 | `moment` | one of the eight below |
 | `predicate` | a name the engine implements, whose moment is this one |
-| `payload` | `remind`, `note` or `hold`, as the moment allows; `remind` when omitted |
+| `payload` | `remind`, `note`, `hold` or `action`, as the moment allows; `remind` when omitted |
+| `perform` | the action to perform; required with `action` and refused with any other payload |
 | `line` | the operative instruction, at most 500 characters |
 
 The block is called `assists:` because `routine.yaml` already has a `triggers:` key, for the events
@@ -75,8 +78,8 @@ Library page shows. At run time an invalid entry is dropped and the rest of the 
 | moment | fires | delivery | payload | cost |
 |---|---|---|---|---|
 | `pre-action` | on the action about to run | the action is held | `hold` | one turn |
-| `observation` | on the observation that just came back | a tail on that observation | `remind` | none |
-| `boundary` | at a turn boundary | an appended `ENGINE NOTE` | `remind` | none |
+| `observation` | on the observation that just came back | a tail on that observation | `remind`, `action` | none |
+| `boundary` | at a turn boundary | an appended `ENGINE NOTE` | `remind`, `action` | none |
 | `spawn` | on a child run just started | an appended `ENGINE NOTE` | `remind` | none |
 | `child-exit` | on a child run's hand-back | an appended `ENGINE NOTE` | `remind` | none |
 | `pre-finish` | as the run tries to end | the finish is deferred | `remind` | one turn |
@@ -85,7 +88,9 @@ Library page shows. At run time an invalid entry is dropped and the rest of the 
 
 The moment and the payload are coupled, and the linter enforces it. A chosen action can only be
 reached by stopping it, so `pre-action` can only hold. A moment with no action in hand has nothing
-to stop. At `run-end` and `restart` no model is left to remind.
+to stop. At `run-end` and `restart` no model is left to remind. Only `observation` and `boundary`
+may have the engine perform an action, because there the run goes on and a turn follows to read the
+result.
 
 - **`observation`, `boundary`, `spawn` and `child-exit`** are free because they append to a message
   the run was getting anyway, or add one at the turn boundary (`enginenote.append`, which writes
@@ -110,6 +115,70 @@ In the console, a row whose observation names a fired assist carries a strip out
 (`ruleFireStrip` in `static/components/transcript/concept-rows.js`), with the rule linked to its
 prose. The strip says whether the action was held. It reads the structured `assists` field only,
 because matching rule names in prose would link ordinary words.
+
+### An action the engine performs
+
+An assist whose payload is `action` has the engine do one thing itself, and the run reads the result
+on its next turn:
+
+```yaml
+assists:
+  - id: look-at-the-check
+    moment: observation
+    predicate: repeated-failure
+    payload: action
+    line: The same call has failed twice. This is what the check says about it.
+    perform:
+      kind: script
+      name: check
+      args: ["--brief"]
+```
+
+It suits a step that needs no judgment: the same action with the same arguments every time the
+moment comes. `line` stays required, because it tells the model why the result is there.
+
+| `kind` | fields | what it does |
+|---|---|---|
+| `read_rule` | `name` | brings a rule's full text |
+| `read_file` | `path`, `start_line`, `max_lines` | reads one file |
+| `script` | `name`, `args`, `timeout_s` | runs the routine's own script |
+| `util` | `name`, `args`, `timeout_s` | runs a library util |
+
+Every other kind is refused with its reason, both when the rule is written and at the moment. The
+two lists (`PERFORMABLE` and `NEVER`) together cover every action kind, so a new kind has to be
+decided about. Writing, deleting, asking, reporting, starting child runs and finishing stay the
+run's own.
+
+**It can do no more than the routine, and in places less.** The action passes the routine's
+permissions, its file roots and the sandbox like one the model sent. It is not performed at all when:
+
+- it could reach a person or a machine: a verb such as `send`, a util a permission document reserves
+  or one that calls it, a script that reaches the network, or a command for a remote machine;
+- a gate would put it to a person: a secret nobody has decided about, or a check of commands on a
+  machine where the run is root;
+- the run holds a permission given for one use, which the action could spend;
+- a person has just stopped a call of the same turn;
+- only the reserved finish turn is left.
+
+None of these asks anybody anything. The run reads that the action was not performed, and why.
+
+**When it runs.** The assist fires at its moment, and its action waits for the next turn boundary,
+after every action of the reply in hand. So it stops no chain, and no action of the run's is decided
+in ignorance of it. At most two are performed at one boundary and six in a guard scope; an assist
+that meets the limit has not fired and may fire later. The performed action fires no assist, no
+reminder and no hold, so one can never set off another.
+
+**What it counts as.** It costs no turn, and its failure neither ends the run nor counts as the
+run's. It does not let a run finish that has done nothing itself. In the overhead measure it is
+by-rule work and enters no share. Its observation event has no turn number and carries `hook_action`
+with the assist, the action and the line, so a resumed leg shows the model the same words and
+performs nothing again. The console shows it as a row of its own, naming the rule.
+
+**Who can write one.** The operator, in the Library tab. A run with the `rule-authoring` permission
+may propose one through `write_rule`, and that always waits for the operator's approval, whatever
+`rule_confirm` says: the question names every action in full. A run that holds a write grant on the
+library folder itself is past that question, as it is for the code of a util, so grant that folder
+with this in mind. No seed rule performs an action.
 
 ### The shared hold seam
 
@@ -210,7 +279,8 @@ This replays the assists of the rules the routine holds, plus those of a candida
 `--rule`, over its archived runs (`readmodels/gatereplay_assists.py`). Each predicate runs its own
 code over a situation rebuilt from the transcript, under the live guards. Per assist it reports the
 runs it would fire in beside those the record says it did: `gained` is a fire the record lacks,
-`lost` a recorded fire the replay cannot reproduce, which is the sign of a regression.
+`lost` a recorded fire the replay cannot reproduce, which is the sign of a regression. An assist that
+performs an action is listed with what it would have performed; a replay performs nothing.
 
 A predicate that depends on the world as it stood then is listed as not replayed, with the reason
 (`NOT_REPLAYED`). `REPLAYED` and that table together cover the registry. `capability-denied` is
@@ -218,10 +288,9 @@ replayed in part (`PARTIAL`): a refusal at the validation seam leaves no transcr
 
 ## Payloads that do not exist
 
-`remind`, `note` and `hold` are all a rule can declare. Pre-filling a draft for the model
+`remind`, `note`, `hold` and `action` are all a rule can declare. Pre-filling a draft for the model
 (`scaffold`) is not built, so it is not in the vocabulary: a value the engine does not honour would
-be a false statement in the library's own contract. No hook performs an action either: the hook-point
-table reserves an `action` payload for it, and nothing uses that yet.
+be a false statement in the library's own contract.
 
 ## Reaching a live instance
 
@@ -229,5 +298,8 @@ The seed sync only adds files, so on its own it would never carry a new entry in
 library already has. `sync_seed_rule_assists` in `library/seed_sync.py` does, at every daemon boot
 and entry by entry. It inserts the seed entries a live rule is missing, never changes one that is
 there, never brings back an id the rule's git history shows somebody removed, and edits nothing but
-the `assists:` block. Adding the entry to the seed rule is therefore the whole delivery. A seed rule
+the `assists:` block. Adding the entry to the seed rule is therefore the whole delivery, with one
+exception: an entry that performs an action is never carried into a live rule, because it would act
+in every routine already holding it. The health check names the missing entry and the operator adds
+it in the Library tab. A seed rule
 whose prose must change on a live instance needs a one-shot migration instead.

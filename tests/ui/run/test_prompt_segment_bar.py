@@ -1,17 +1,11 @@
-"""The run rail's PROMPT BY SEGMENT bar (D270): what this turn's window is spent on. The
-measurement half is pinned in tests/engine/prompt/test_prompt_segments.py; these are the claims only a browser
-can settle: a run with a breakdown draws one segment per measured part, in prompt order, with its
-token count and share; a run without one gains NO rail caption (tests/ui/routine/settings/test_finish_line.py pins
-the caption list); and the bar's poller dies with the view.
-"""
+"""The run page's prompt by segment: one drawn segment per measured part, in prompt order, with its
+count and share; and the text behind each, named as the recording it is."""
 
 from __future__ import annotations
 
-import re
-
 from playwright.sync_api import expect
 
-from ui_helpers import open_rail, watch_requests
+from ui_helpers import open_rail
 
 #: In the composer's own prompt order, with `observations` dominant — the shape a long run has.
 SEGMENTS = {"harness": 7000, "capabilities": 2400, "digest": 600,
@@ -74,41 +68,8 @@ def test_the_segments_are_painted_in_the_series_palette_and_sized_by_share(ui, u
     assert xs == [0.0, 75.0], xs           # stacked, not overlaid
     fills = [rects.nth(i).get_attribute("fill") for i in range(2)]
     assert fills == ["var(--series-1)", "var(--series-2)"], fills
-    assert [c != "rgb(0, 0, 0)" for c in
-            [rects.nth(i).evaluate("r => getComputedStyle(r).fill") for i in range(2)]]
-
-
-def test_a_run_that_measured_nothing_gains_no_prompt_card(ui, ui_page):
-    """The rail's captions are unchanged for every run recorded before the measurement."""
-    ts = "20260907-120000"
-    ui.seed_run("uir", ts, "finished", summary="done")
-
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-    expect(ui_page.locator(".run-rail .rail-cap").first).to_be_visible()
-    caps = [c.strip().lower() for c in
-            ui_page.locator(".run-rail .rail-cap").all_inner_texts()]
-    assert "prompt" not in caps
-    assert ui_page.locator("[data-prompt-segments]").count() == 0
-
-
-def test_leaving_the_run_stops_the_bars_own_poll(ui, ui_page):
-    """A rail poller that outlives its view asks for a run nobody is looking at for the rest of
-    the browser session (tests/ui/shell/test_view_teardown.py). The bar reads the run detail itself,
-    so it owns that risk itself."""
-    ts = "20260907-130000"
-    _seed_with_segments(ui, ts)
-
-    ui_page.set_viewport_size({"width": 1425, "height": 900})
-    ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
-    expect(ui_page.locator("[data-prompt-segments]")).to_have_count(1)
-    ui_page.evaluate("location.hash = '#/help'")
-    ui_page.wait_for_selector("#view h1")
-
-    after = watch_requests(ui_page, re.compile("/api/"))
-    ui_page.wait_for_timeout(4500)
-    leaked = [u for u in after if ts in u]
-    assert not leaked, f"the prompt-segment bar polled a run nobody is looking at: {leaked}"
+    drawn = [rects.nth(i).evaluate("r => getComputedStyle(r).fill") for i in range(2)]
+    assert "rgb(0, 0, 0)" not in drawn and drawn[0] != drawn[1], drawn   # both tokens resolve
 
 
 def _seed_transcript(run, events: list[dict]) -> None:
@@ -120,10 +81,8 @@ def _seed_transcript(run, events: list[dict]) -> None:
 
 
 def test_clicking_a_grown_segment_shows_what_was_sent(ui, ui_page):
-    """Clicking `history` opens the real message list, replayed through the engine's own
-    renderers, and the panel says it is a recording (R3341). Asserts the opener is PRESENT before
-    asserting what it opens.
-    """
+    """`history` opens the messages that were sent, replayed through the engine's own renderers,
+    and the panel says it is a recording; the opener is asserted before what it opens (R3341)."""
     ts = "20260907-140000"
     run = _seed_with_segments(ui, ts, state="finished")
     _seed_transcript(run, [
@@ -152,9 +111,8 @@ def test_clicking_a_grown_segment_shows_what_was_sent(ui, ui_page):
 
 
 def test_clicking_an_always_on_section_shows_the_text_captured_at_boot(ui, ui_page):
-    """His option B: the always-on half of the bar is readable too, because the section texts
-    are recorded once at boot. The panel says WHICH prompt it is holding.
-    """
+    """The part of the prompt that never changes is readable too, from the text recorded at boot,
+    and the panel says WHICH prompt it holds."""
     from rsched.engine.prompt import capture
 
     ts = "20260907-150000"

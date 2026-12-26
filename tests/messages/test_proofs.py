@@ -1,122 +1,102 @@
-"""D220 — a decision's option carries a PROOF, and recording an answer is not the end of it."""
+"""A decision's proof: per option, what would show that its answer was carried out. Recording the
+answer does not settle such a decision; a positive proof does."""
 
 from __future__ import annotations
 
 import pytest
 
-from rsched.messages import proofs, questions
+from decision_builders import pending_question
+from rsched.core.paths import read_json
+from rsched.messages import answerfile, proofs, questions
 
-_PROOF = {
-    "a: ship it": {"predicate": "release_names_item",
-                   "reads": "state/shipped.jsonl", "category": "routine_act"},
-    "b: leave it": {"predicate": "item_row_dropped",
-                    "reads": "audit/report.json", "category": "routine_act"},
+SHIP, LEAVE = "a: ship it", "b: leave it"
+PROOF = {
+    SHIP: {"predicate": "release_names_item", "reads": "state/shipped.jsonl",
+           "category": "routine_act"},
+    LEAVE: {"predicate": "item_row_dropped", "reads": "audit/report.json",
+            "category": "routine_act"},
 }
 
 
-def _answered(choice: str) -> dict:
-    """A record as it stands after the operator picked `choice`."""
-    return {"qid": "q-1", "options": list(_PROOF), "answered": True,
-            "proof": proofs.answered(proofs.filed(_PROOF), choice)}
+def _states(proof: dict) -> dict[str, str]:
+    return {option: entry["state"] for option, entry in proof.items()}
 
 
-def test_every_option_needs_a_predicate_what_it_reads_and_its_category():
-    """Required AT FILING: a proof invented after the fact is the thing this decision
-    exists to prevent. Each complaint names the option and the missing field."""
-    assert proofs.problems(_PROOF, list(_PROOF)) == []
-
-    missing = proofs.problems({"a: ship it": {"predicate": "release_names_item"}},
-                              ["a: ship it"])
-    assert len(missing) == 1
-    assert "reads" in missing[0] and "category" in missing[0]
-
-    uncovered = proofs.problems({"a: ship it": _PROOF["a: ship it"]},
-                                ["a: ship it", "b: leave it"])
-    assert any("b: leave it" in p for p in uncovered)
-
-    bad_cat = proofs.problems(
-        {"a: ship it": {**_PROOF["a: ship it"], "category": "whatever"}}, ["a: ship it"])
-    assert any("whatever" in p for p in bad_cat)
-    # his OWN split, not a free vocabulary: an act only he can perform, or one of mine
-    assert set(proofs.CATEGORIES) == {"operator_act", "routine_act"}
+@pytest.mark.parametrize(("spec", "names"), [
+    (PROOF, []),
+    ({**PROOF, SHIP: {"predicate": "release_names_item"}}, [SHIP, "reads", "category"]),
+    ({SHIP: PROOF[SHIP]}, [LEAVE]),
+    ({**PROOF, SHIP: {**PROOF[SHIP], "category": "whatever"}}, [SHIP, "whatever"]),
+    ({**PROOF, "c: typo": PROOF[SHIP]}, ["c: typo"]),
+])
+def test_every_option_needs_a_whole_proof_at_filing(spec, names):
+    """Invented after the answer, a proof proves whatever its author now wishes had been promised.
+    One complaint names the option and everything it lacks."""
+    found = proofs.problems(spec, list(PROOF))
+    assert len(found) == bool(names)
+    assert all(name in found[0] for name in names)
 
 
-def test_a_filed_proof_starts_open_and_an_answer_moves_exactly_one_option_on():
-    """His words: `open` = an option offered, not yet selected; `in_progress` = selected,
-    the actions not yet performed; `declined` = an option not selected."""
-    filed = proofs.filed(_PROOF)
-    assert {spec["state"] for spec in filed.values()} == {proofs.OPEN}
-    assert filed["a: ship it"]["predicate"] == "release_names_item"   # the spec is kept
-
-    after = proofs.answered(filed, "a: ship it")
-    assert after["a: ship it"]["state"] == proofs.IN_PROGRESS
-    assert after["b: leave it"]["state"] == proofs.DECLINED
-    assert after["a: ship it"]["reads"] == "state/shipped.jsonl"
+def test_a_decision_is_filed_with_every_option_open(tmp_path):
+    record = read_json(questions.file_question(tmp_path, "q-1", "Ship it?", list(PROOF),
+                                               "20261108-140001", proof=PROOF))
+    assert _states(record["proof"]) == {SHIP: proofs.OPEN, LEAVE: proofs.OPEN}
+    assert {k: v for k, v in record["proof"][SHIP].items() if k != "state"} == PROOF[SHIP]
 
 
-def test_a_free_text_answer_selects_no_option_and_so_proves_nothing():
-    """He answers in prose more often than he picks (D220 itself was answered that way).
-    Nothing may read that as a selection — and nothing may read it as unanswered either."""
-    after = proofs.answered(proofs.filed(_PROOF), "do whichever is cheaper")
-    assert {spec["state"] for spec in after.values()} == {proofs.OPEN}
-    assert proofs.unproven({"answered": True, "proof": after}) is True
+@pytest.mark.parametrize(("choice", "states", "told"), [
+    (SHIP, {SHIP: proofs.IN_PROGRESS, LEAVE: proofs.DECLINED}, True),
+    ("whichever is cheaper", {SHIP: proofs.OPEN, LEAVE: proofs.OPEN}, False),
+])
+def test_an_answer_moves_the_chosen_option_on_and_settles_nothing(tmp_path, choice, states, told):
+    """Prose selects no option, and is not unanswered either. The run that asked learns that a
+    chosen answer is conditional, and on what: one that reads a yes as done plans on work nobody
+    has shown."""
+    pending_question(tmp_path, "q-1", options=list(PROOF), proof=proofs.filed(PROOF))
+    answerfile.write(tmp_path, "q-1", {"text": choice})
+    (pair,) = questions.collect_deferred_answers(tmp_path, tmp_path / "consumed")
+    assert _states(pair["proof"]) == states
+    assert proofs.unproven({"answered": True, "proof": pair["proof"]}) is True
+    said = questions.verdict_lines(pair)
+    assert bool(said) is told
+    if told:
+        assert "CONDITIONAL" in said
+        assert all(PROOF[choice][field] in said for field in ("predicate", "reads"))
 
 
-def test_only_a_positive_proof_or_an_override_stops_the_decision_being_unproven():
-    """The load-bearing rule: recording his answer is NOT what settles the item."""
-    record = _answered("a: ship it")
-    assert proofs.unproven(record) is True
-    assert proofs.state_of(record) == proofs.IN_PROGRESS
-
-    checked = {**record, "proof": proofs.checked(record["proof"], "a: ship it", found=True)}
-    assert checked["proof"]["a: ship it"]["state"] == proofs.POSITIVE
-    assert proofs.unproven(checked) is False
-    assert proofs.state_of(checked) == proofs.POSITIVE
-
-    negative = {**record, "proof": proofs.checked(record["proof"], "a: ship it", found=False)}
-    assert negative["proof"]["a: ship it"]["state"] == proofs.NEGATIVE
-    assert proofs.unproven(negative) is True          # performed, and the proof is ABSENT
+@pytest.mark.parametrize(("found", "state", "unproven"), [
+    (True, proofs.POSITIVE, False), (False, proofs.NEGATIVE, True)])
+def test_only_a_proof_that_was_found_settles_the_decision(found, state, unproven):
+    """Checked and absent is the case nobody expects: the run is told to say what happened."""
+    proof = proofs.checked(proofs.answered(proofs.filed(PROOF), SHIP), SHIP, found=found)
+    record = {"answered": True, "proof": proof}
+    assert proofs.state_of(record) == state
+    assert proofs.unproven(record) is unproven
+    assert ("came back ABSENT" in proofs.digest_line(record)) is unproven
 
 
-def test_a_negative_proof_renders_louder_than_an_unanswered_one():
-    """His ordering: `negative` flags unexpected events, so it outranks `open` on any
-    surface. A positive one outranks everything, because it CLEARS the row."""
-    filed = proofs.filed(_PROOF)
-    assert proofs.state_of({"proof": filed}) == proofs.OPEN
-    mixed = proofs.checked(proofs.answered(filed, "a: ship it"), "a: ship it", found=False)
-    assert proofs.state_of({"proof": mixed}) == proofs.NEGATIVE
-    # one positive is enough, whatever the others say
-    both = proofs.checked(mixed, "b: leave it", found=True)
-    assert proofs.state_of({"proof": both}) == proofs.POSITIVE
+def test_a_page_shows_the_state_that_matters_most():
+    """An absent proof is louder than an open option, and one found clears the row whatever the
+    others say."""
+    proof = proofs.filed(PROOF)
+    seen = [proofs.state_of({"proof": proof})]
+    for option, found in ((SHIP, False), (LEAVE, True)):
+        proof = proofs.checked(proof, option, found=found)
+        seen.append(proofs.state_of({"proof": proof}))
+    assert seen == [proofs.OPEN, proofs.NEGATIVE, proofs.POSITIVE]
 
 
-def test_a_record_with_no_proof_at_all_is_never_called_unproven():
-    """Every ask the engine files today carries no proof, and must keep behaving exactly as
-    it does — otherwise this mechanism would re-open the whole fleet's settled history."""
-    assert proofs.unproven({"answered": True}) is False
-    assert proofs.unproven({"answered": True, "proof": {}}) is False
-    assert proofs.state_of({}) == ""
-    assert proofs.unproven({"proof": proofs.filed(_PROOF)}) is False   # not answered yet
+def test_a_decision_with_no_proof_is_settled_by_its_answer(tmp_path):
+    """The key is absent, not empty, and nothing is said about it."""
+    record = read_json(questions.file_question(tmp_path, "q-1", "Ship it?", ["yes"], "20261108"))
+    assert "proof" not in record
+    for settled in ({**record, "answered": True}, {"answered": True, "proof": {}}):
+        assert proofs.unproven(settled) is False
+        assert proofs.state_of(settled) == proofs.digest_line(settled) == ""
+    assert proofs.unproven({"proof": proofs.filed(PROOF)}) is False   # and nobody answered this
 
 
-def test_the_asking_run_is_told_its_answer_is_conditional_and_on_what():
-    """The line a RUN reads under its answer: what will be checked, and that the decision is
-    not settled by the answer. A run that reads "yes" and plans as if the item were closed is
-    the failure this sentence prevents."""
-    pair = proofs.carry({"question": "Ship it?", "answer": "a: ship it"},
-                        _answered("a: ship it"))
-    line = proofs.digest_line(pair)
-    assert "release_names_item" in line
-    assert "state/shipped.jsonl" in line
-    assert questions.verdict_lines(pair).startswith("\n  ")
-    # nothing to say about an answer whose decision carried no proof
-    assert proofs.digest_line({"question": "?", "answer": "yes"}) == ""
-    assert questions.verdict_lines({"question": "?", "answer": "yes"}) == ""
-
-
-def test_checking_an_option_the_decision_never_offered_is_refused():
-    """A typo in a predicate id would otherwise write a proof state nobody asked for, onto a
-    record that looks proven afterwards."""
-    filed = proofs.filed(_PROOF)
-    with pytest.raises(KeyError):
-        proofs.checked(filed, "c: something else", found=True)
+def test_an_option_never_offered_cannot_be_checked():
+    """A typo would write a state nobody asked for onto a record that then looks proven."""
+    with pytest.raises(KeyError, match="offers no option"):
+        proofs.checked(proofs.filed(PROOF), "c: something else", found=True)

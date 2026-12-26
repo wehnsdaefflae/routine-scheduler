@@ -58,6 +58,7 @@ def closed_tmp(monkeypatch):
         toolchain()[0], [p for p in toolchain()[1] if p not in scratch]))
 
 
+@pytest.mark.slow     # waits for a scripted run and its jailed script
 @needs_landlock
 def test_a_run_executes_a_script_that_uses_the_api(make_routine, scripted):
     d = make_routine(slug="apir")
@@ -79,6 +80,7 @@ def test_an_undeclared_import_fails_and_says_which_line_is_missing(routine):
     assert "uses: rsched-api" in err
 
 
+@pytest.mark.slow     # waits for jailed scripts, one with a venv of its own
 @needs_landlock
 @pytest.mark.usefixtures("closed_tmp")
 def test_the_declaration_adds_the_package_and_nothing_else(routine):
@@ -121,6 +123,7 @@ def test_a_failed_script_is_told_the_package_is_outside_only_when_it_is(make_rou
     assert (obs.get("blocked_paths", {}).get("paths") == [str(named)]) is blocked
 
 
+@pytest.mark.slow     # waits for a jailed script
 @needs_landlock
 @pytest.mark.usefixtures("closed_tmp")
 def test_the_writer_writes_where_the_jail_lets_it(routine):
@@ -160,6 +163,7 @@ def _wheel(folder: Path, name: str, version: str) -> str:
     return f"{name} @ {path.as_uri()}"
 
 
+@pytest.mark.slow     # waits for a venv built by uv
 @needs_landlock
 def test_a_script_with_dependencies_of_its_own_uses_the_api_too(routine, tmp_path):
     needed = _wheel(tmp_path, "tinydep", "1.0")
@@ -175,6 +179,7 @@ def test_a_script_with_dependencies_of_its_own_uses_the_api_too(routine, tmp_pat
     assert scriptenv._api_venv_steps(routine / "scripts" / ".venv-api") == []
 
 
+@pytest.mark.slow     # waits for a venv build by uv
 @needs_landlock
 def test_a_dependency_at_odds_with_the_engine_is_refused_at_the_build(routine, tmp_path):
     needed = _wheel(tmp_path, "pydantic", "0.0.1")

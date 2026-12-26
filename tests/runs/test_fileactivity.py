@@ -1,22 +1,16 @@
-"""fileactivity: the per-file read/write read-model over a run's transcript."""
+"""Which files a run touched, per path: read, written, edited or failed, its child runs' included."""
 
-import json
+from __future__ import annotations
 
+from conversation_events import write_events
 from rsched.runs.fileactivity import file_activity
 
 
-def _write_transcript(d, events):
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "transcript.jsonl").write_text(
-        "".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
-
-
-def test_file_activity_aggregates_per_path(tmp_path):
-    """Reads (single + batched, view_image too), writes, and edits aggregate per path in
-    first-touched order; a failed touch counts as an error, not an op; bytes total the
-    successful write_file payloads; user slash commands (observation payloads with a
-    user_command flag) count like any other touch."""
-    _write_transcript(tmp_path, [
+def test_every_touch_of_a_path_adds_to_its_one_row(tmp_path):
+    """Rows stand in first-touched order. A failed touch is an error, not an operation, and a
+    person's slash command counts like any other touch.
+    """
+    write_events(tmp_path, [
         {"type": "header", "payload": {}},
         {"type": "assistant_action", "turn": 1, "payload": {"kind": "read_file"}},
         {"type": "observation", "turn": 1,
@@ -31,15 +25,12 @@ def test_file_activity_aggregates_per_path(tmp_path):
          "payload": {"kind": "edit_file", "path": "artifacts/report.html", "replacements": 1}},
         {"type": "observation", "turn": 5,
          "payload": {"kind": "view_image", "files": [{"path": "shot.png"}]}},
-        # a user slash command's observation — no model turn, same payload shape
         {"type": "observation",
          "payload": {"kind": "write_file", "path": "artifacts/report.html", "bytes": 30,
                      "user_command": True}},
-        # a failed write is an error, not a write
         {"type": "observation", "turn": 6,
          "payload": {"kind": "write_file", "path": "routine.yaml",
                      "error": "routine.yaml is never writable"}},
-        # non-file kinds contribute nothing
         {"type": "observation", "turn": 7, "payload": {"kind": "util", "name": "gu", "exit": 0}},
     ])
     assert file_activity(tmp_path) == [
@@ -56,23 +47,22 @@ def test_file_activity_aggregates_per_path(tmp_path):
     ]
 
 
-def test_file_activity_includes_children(tmp_path):
-    """A subtask's touches fold into the parent's rows (recursively), flagged `sub` —
-    a path the parent also touched keeps one row, and `bases` records every run-relative
-    directory the path was touched under, in first-touched order. That is what the file
-    server resolves a relative row against (R1193): a child's working-dir file lives under
-    its own `sub/<n>/`, not the parent's dir."""
-    _write_transcript(tmp_path, [
+def test_a_child_runs_touches_join_its_parents_rows(tmp_path):
+    """At every depth, flagged `sub`. A path the parent touched too keeps one row, and `bases`
+    names each run directory it was touched under: the file server resolves a child's relative
+    path there, not in the parent's directory.
+    """
+    write_events(tmp_path, [
         {"type": "observation", "turn": 1,
          "payload": {"kind": "write_file", "path": "state/shared.md", "bytes": 10}},
     ])
-    _write_transcript(tmp_path / "sub" / "1", [
+    write_events(tmp_path / "sub" / "1", [
         {"type": "observation", "turn": 1,
          "payload": {"kind": "write_file", "path": "state/shared.md", "bytes": 5}},
         {"type": "observation", "turn": 2,
          "payload": {"kind": "read_file", "path": "docs/child-only.md", "content": "y"}},
     ])
-    _write_transcript(tmp_path / "sub" / "1" / "sub" / "1", [
+    write_events(tmp_path / "sub" / "1" / "sub" / "1", [
         {"type": "observation", "turn": 1,
          "payload": {"kind": "edit_file", "path": "deep.md", "replacements": 2}},
     ])
@@ -87,15 +77,14 @@ def test_file_activity_includes_children(tmp_path):
 
 
 def test_children_are_read_in_the_order_they_were_created(tmp_path):
-    """`n` in `sub/<n>/` is the tree-wide counter. Sorted as TEXT, child 10 was read before
-    child 2, so its files were listed first in a list that promises first-touched order."""
-    _write_transcript(tmp_path, [])
+    """`sub/<n>/` counts across the whole tree, and as text 10 sorts before 2."""
+    write_events(tmp_path, [])
     for n in (2, 10):
-        _write_transcript(tmp_path / "sub" / str(n), [
+        write_events(tmp_path / "sub" / str(n), [
             {"type": "observation", "turn": 1,
              "payload": {"kind": "write_file", "path": f"out/child-{n}.md", "bytes": 1}}])
     assert [r["path"] for r in file_activity(tmp_path)] == ["out/child-2.md", "out/child-10.md"]
 
 
-def test_file_activity_empty_without_transcript(tmp_path):
+def test_a_run_with_no_transcript_touched_nothing(tmp_path):
     assert file_activity(tmp_path) == []

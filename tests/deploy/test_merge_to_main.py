@@ -66,7 +66,7 @@ def test_a_version_not_declared_exactly_once_is_refused(init):
     ([], "prose", ()),                            # an unmoved main
     (["README.md", "NOTES.txt"], "prose", ()),    # root documents under no contract
     (["tests/engine/loop/test_finish_turn.py"], "tests", ("quality", "fast")),
-    (["tests/ui/run/test_flows.py", "README.md"], "tests", ("quality", "ui")),
+    (["tests/ui/run/test_composer.py", "README.md"], "tests", ("quality", "ui")),
     (["src/rsched/x.py"], "source", ("quality", "fast", "ui")),
     ([*(f"NOTES-{n}.txt" for n in range(50)), "src/rsched/x.py"],
      "source", ("quality", "fast", "ui")),        # the dearest file decides for all

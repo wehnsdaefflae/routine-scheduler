@@ -156,6 +156,7 @@ def test_the_suites_deadline_sits_inside_the_calls(util, monkeypatch, budget, ti
     assert util.TERM_GRACE_S == procgroup.TERM_GRACE_S
 
 
+@pytest.mark.slow     # waits for a suite's own deadline
 def test_an_overrunning_suite_is_ended_whole_and_reported(call, tmp_path):
     pidfile = tmp_path / "child.pid"
     suite = ("import subprocess, time; print('collected 3 items', flush=True); "
