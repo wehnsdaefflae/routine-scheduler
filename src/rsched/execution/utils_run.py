@@ -9,13 +9,12 @@ so a util that declares no network can still be built.
 
 from __future__ import annotations
 
-import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
 from rsched.core.ids import is_slug
-from rsched.sandbox import sandbox, sandboxprofile
+from rsched.sandbox import landlock, sandbox, sandboxprofile
 from rsched.sandbox.microvm import microvm
 from rsched.utils import calltree
 from rsched.utils.catalog import list_utils
@@ -40,7 +39,7 @@ def prewarm_script_deps(script: str, policy: sandbox.SandboxPolicy, home: Path, 
                            fs_roots=False, fs_paths=())
     except sandbox.SandboxRefusal:
         return
-    process.run_jailed(cmd, env={**os.environ}, cwd=home, timeout=_PREWARM_TIMEOUT_S,
+    process.run_jailed(cmd, env=childenv.build_environ(), cwd=home, timeout=_PREWARM_TIMEOUT_S,
                        label="the dependency prewarm", aborted=aborted)
 
 
@@ -84,7 +83,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
                            policy=policy, libraries_home=home, net=net,
                            fs_roots=needs.fs_roots, fs_paths=needs.fs_paths)
     except sandbox.SandboxRefusal as exc:
-        return 2, "", str(exc)
+        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
 
     def go(command: list[str]) -> process.Jailed:
         return process.run_jailed(
@@ -96,7 +95,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
         res = microvm.run(cmd, go, mode=policy.vm_isolation, profile=profile,
                           own_dir=policy.own_dir, env=env, cwd=cwd or home)
     except sandbox.SandboxRefusal as exc:
-        return 2, "", str(exc)
+        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
     return res.exit_code, res.stdout, res.stderr
 
 

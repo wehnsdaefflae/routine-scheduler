@@ -1,16 +1,7 @@
-"""The REAL `RunContext` a test gets when it has no scaffolded routine dir to load one from.
-
-`helpers.run_context` is the builder for a test that already has a routine on disk (the
-`make_routine` fixture): it loads that routine's own config. `make_ctx` is the builder for the
-far more common case — a test that needs a context only so the code under test can read
-`ctx.server`, `ctx.run_id` or `ctx.routine.slug` off it — and it answers with the same real
-class rather than a hand-built namespace holding the three fields that test happens to need.
-
-Why it exists (F1063): 103 `ctx = SimpleNamespace(...)` stand-ins across 71 test files each
-supplied only its own test's fields, so production code grew 45 `getattr(ctx, "<field>",
-<default>)` guards against fields the dataclass declares REQUIRED. The guards were defending the
-engine against its own fixtures. A stand-in cannot be kept honest — the field list drifts the
-moment `RunContext` grows one — while a real context is correct by construction.
+"""The REAL `RunContext` for a test that has no scaffolded routine dir to load one from:
+`make_ctx`. (`helpers.run_context` builds one over a routine already on disk.) It is the real
+class, never a namespace of the three fields a test happens to read: a stand-in's field list
+drifts the moment `RunContext` grows one, and production then grows guards against its fixtures.
 """
 
 from __future__ import annotations

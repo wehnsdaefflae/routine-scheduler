@@ -41,6 +41,7 @@ for a slot.
 | `RSCHED_DESKTOP_MEM_MB` | 3072 | memory of each |
 | `RSCHED_DESKTOP_IDLE_MIN` | 20 | minutes without a command before it stops |
 | `RSCHED_DESKTOP_HOME_GB` | 16 | the most a new home disk may grow to |
+| `RSCHED_DESKTOP_ROOT_GB` | 12 | the size in GB of the running system's own disk, discarded when it stops |
 | `RSCHED_DESKTOP_VNC_PORT` | 6082 | the screen's port on the host's loopback |
 
 Three choices behind it:

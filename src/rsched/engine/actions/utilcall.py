@@ -64,17 +64,20 @@ def do_util(action: dict, ctx: RunContext) -> dict:
         cancelled=cancelled_for_turn(ctx))
     killed = note_if_killed(ctx, "util", name, code)
     ended = ended_by_a_person(ctx, code)
-    # Per-util reliability telemetry; a call a person ended says nothing about the util.
-    if ended is None:
+    notes = jail_notes(policy, out, err, code)
+    refused = "jail_refused" in notes
+    # Per-util reliability telemetry; a call a person ended or the jail refused says nothing
+    # about the util.
+    if ended is None and not refused:
         ctx.count_util(name, "ok" if code == 0
                        else ("usage_error" if code == USAGE_ERROR_EXIT else "error"))
     obs = {"kind": "util", "name": name, "args": args, "exit": code,
            **command_output(ctx, name, out, err, code), **withheld.note(ctx), **killed,
            **exposure.withheld_verb_scoped(ctx, name, args),
-           **jail_notes(policy, out, err, code)}
+           **notes}
     if ended is not None:
         obs[ended] = True   # not a failure, so no repair route
-    elif code != 0:
+    elif code != 0 and not refused:
         # A failed call teaches the correct one — and the repair path, so a broken util is
         # fixed or escalated instead of silently worked around.
         entry = next((u for u in catalog.list_utils(home) if u["name"] == name), None)

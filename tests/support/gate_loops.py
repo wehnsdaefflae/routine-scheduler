@@ -4,18 +4,18 @@ control."""
 from __future__ import annotations
 
 
-def _gate_loop(monkeypatch, *, usage, phase="", stages=(), entered=(), stage_mark=None,
+def gate_loop(monkeypatch, *, usage, phase="", stages=(), entered=(), stage_mark=None,
                turn=40, turns_left=None, body=6070, remaining=None, real_compact=False):
-    """A minimal loop stub for compact_if_needed: 40 messages estimated at 70k tokens
-    against a 100k window - between the 0.6 (60k) and 0.8 (80k) thresholds.
+    """A loop stub for `compact_if_needed`: 40 messages estimated at 70k tokens against a 100k
+    window, between the 0.6 and 0.8 thresholds. Returns (it, the compaction calls made): a pass
+    records "llm" for the archival it queued and "digest" for the digest the prompt got, unless
+    `real_compact` leaves the digest to the real code.
     """
     from types import SimpleNamespace
 
     from rsched.engine.prompt import window
 
     calls = []
-    # The gate now takes the INSTANT digest and starts the archival off the hot path, so a
-    # pass shows up as both: "digest" is what the prompt got, "llm" is what was queued.
     monkeypatch.setattr(window.archival, "start",
                         lambda *_a, **_k: calls.append("llm"))
     if not real_compact:
@@ -43,3 +43,7 @@ def _gate_loop(monkeypatch, *, usage, phase="", stages=(), entered=(), stage_mar
                            messages=[{"role": "user", "content": "x" * body}
                                      for _ in range(40)])
     return loop, calls
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_gate_loop = gate_loop

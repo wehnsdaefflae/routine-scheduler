@@ -1,4 +1,5 @@
-"""Static JS md-helper imports are consistent — a call to md()/mdInline() must import it."""
+"""What a console module calls it has imported, a live stream is built in one place, and an export
+somebody imports is the only kind there is (static_export_ratchet.json holds the rest)."""
 import re
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import static_exports
 STATIC = Path(__file__).resolve().parents[2] / "static"
 MD_MODULE = "/static/lib/md.js"
 #: `components/ui/prose.js` is console prose: the same `md`/`mdInline` with every item id in them
-#: linked to its item (b9). It PROVIDES both names, so importing them from there satisfies this
+#: linked to its item. It PROVIDES both names, so importing them from there satisfies this
 #: invariant exactly as importing them from `md.js` does — what the check exists to catch is a
 #: call to a name the module never imported, which is a ReferenceError the moment it renders,
 #: and that is about whether a BINDING exists rather than about which module supplied it.
@@ -108,8 +109,8 @@ def test_md_helpers_are_imported_where_used():
 
 def test_the_prose_module_really_wraps_the_renderer_it_stands_in_for():
     """`prose.js` is accepted as a source of `md`/`mdInline` above, so it has to BE one: it must
-    import both from `md.js` and it must linkify what it returns, or the exemption would let a
-    module satisfy the import check while rendering nothing (b9)."""
+    import both from `md.js` and linkify what it returns, or the exemption would let a module
+    satisfy the import check while rendering nothing."""
     text = _without_comments((STATIC / "components" / "ui" / "prose.js").read_text(encoding="utf-8"))
     from_md = _imported_from(text, MD_MODULE)
     assert {"md", "mdInline"} <= from_md, f"prose.js imports {from_md} from {MD_MODULE}"
@@ -124,9 +125,8 @@ DATA_HELPERS = {
 
 
 def test_api_stream_gauge_is_imported_where_used():
-    """F263: openStreamCount (the open live-stream gauge stamped into reconnect/freeze
-    traces) is defined in live-stream.js; any module calling it must import it — same
-    ReferenceError class the md-helper guard catches. The defining module is excluded."""
+    """The open-stream gauge and the request-latency hook, whose callers are traces: an unimported
+    name there is a ReferenceError in the one path nobody is looking at."""
     problems = []
     for path in _js_files():
         text = path.read_text(encoding="utf-8")
@@ -162,9 +162,8 @@ def _panel_section_callbacks(text: str) -> list[tuple[int, str]]:
 
 
 def test_a_settings_section_that_reloads_declares_the_reload_it_was_handed():
-    """F536: `panelSection` hands `reload` to its render callback as the THIRD argument, and a
-    section that omits the parameter but calls `reload()` throws ReferenceError at runtime.
-    """
+    """`panelSection` hands `reload` to its render callback as the THIRD argument, and a section
+    that omits the parameter but calls `reload()` throws ReferenceError at runtime."""
     problems = []
     for path in _js_files():
         text = _without_comments(path.read_text(encoding="utf-8"))
@@ -194,7 +193,9 @@ SOCKETS_ELSEWHERE = {
 
 
 def test_every_live_stream_is_a_websocket_built_in_live_stream_js():
-    """F606: the operator could not open more than three console tabs — the fourth did not load."""
+    """A browser holds about six HTTP connections per origin across all its tabs, and an
+    EventSource keeps one for good: a few open tabs would block every request of the next. A
+    WebSocket is not counted there (F606)."""
     offenders = []
     for path in _js_files():
         text = _without_comments(path.read_text(encoding="utf-8"))
@@ -204,7 +205,7 @@ def test_every_live_stream_is_a_websocket_built_in_live_stream_js():
                 offenders.append(f"{path.relative_to(STATIC.parent)}:{line} ({ctor})")
     assert not offenders, (
         "a live stream is built outside static/data/live-stream.js's liveStream(), or as an EventSource "
-        "that would hold one of the ~6 per-origin HTTP connections again (F606): "
+        "that would hold one of the ~6 per-origin HTTP connections: "
         + ", ".join(offenders))
     stream_js = _without_comments((STATIC / "data" / "live-stream.js").read_text(encoding="utf-8"))
     assert "new WebSocket" in stream_js and "openStreamCount" in stream_js
@@ -225,11 +226,10 @@ def test_a_helper_named_only_in_prose_is_not_a_call():
     assert "https://example.test/a//b" in stripped   # a `//` inside a string is not a comment
 
 
-# ---- F985: an export no other static/ module imports, held shrink-only -------------------
+# ---- an export no other static/ module imports, held shrink-only ---------------------------
 # The symbol is NOT dead — it is used inside its own module — so the fix is dropping the
-# `export` keyword, and the ones already there are held in a baseline rather than fixed in
-# bulk. `static_exports` owns the scan and the `--update` that records a shrink; what each
-# import form means for the claim is pinned module by module below.
+# `export` keyword. `static_exports` owns the scan and the `--update` that records a shrink; what
+# each import form means for the claim is pinned below.
 
 
 def _tree(tmp_path, files: dict[str, str]) -> Path:

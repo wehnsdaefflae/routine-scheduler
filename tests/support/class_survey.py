@@ -1,6 +1,5 @@
 """What `static/` MOUNTS and what its stylesheets NAME — the extraction half of the class
-contract (R2885). The rules that judge the answer live in tests/console/test_static_class_contract.py;
-this module only reads, and is a helper like tests/support/render_guard.py, not a test module.
+contract. The rules that judge the answer live in tests/console/test_static_class_contract.py.
 """
 from __future__ import annotations
 
@@ -11,7 +10,7 @@ from pathlib import Path
 STATIC = Path(__file__).resolve().parents[2] / "static"
 
 HOLE = "\x00"
-#: a map whose NAME says its values are class names — the 0.399.2 idiom
+#: a map whose NAME says its values are class names
 CLASS_MAP = re.compile(r"_(?:CLASS|CLS|TONE|CHIP)$")
 CLASS_ATTR = re.compile(r"""class: ([`"'])(.*?)\1""", re.DOTALL)
 CLASS_PROP = re.compile(r"""className\s*=\s*([`"'])(.*?)\1""", re.DOTALL)
@@ -26,7 +25,7 @@ TOKEN = re.compile(r"[A-Za-z][\w-]*")
 
 def css_rules(css: str) -> str:
     """The stylesheet without its comments. rail.css NAMES selectors in its prose, so a check
-    reading the raw text passes on a comment alone (the superseded check's own lesson)."""
+    reading the raw text passes on a comment alone."""
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
 
 
@@ -172,7 +171,7 @@ def survey() -> dict:
 def reachable(token: str, rel: str, s: dict) -> str | None:
     """The first rule naming `token` that the module `rel` can actually match, as a selector:
     the token's OWN compound satisfied by what that module mounts, every ancestor compound by
-    its import closure. None when no rule is reachable — the 0.399.2 shape."""
+    its import closure. None when no rule is reachable."""
     for compounds in s["parts"].get(token, []):
         own = compounds[-1]
         if (own - {token}) <= s["context"][rel] \

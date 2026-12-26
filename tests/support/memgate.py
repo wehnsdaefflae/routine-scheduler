@@ -14,43 +14,20 @@ from pathlib import Path
 MEMINFO = Path("/proc/meminfo")
 CGROUP = Path("/sys/fs/cgroup")
 
-#: MB each selection must find free before it starts — the WHOLE cgroup's measured hold while it
-#: ran (`held_peak_bytes` in `.gate-evidence/memory-peaks.jsonl`: anon + swap, never page cache),
-#: rounded up to the next 256 MB on the MB figure:
-#:
-#:     selection   measured hold                                  charge
-#:     fast        3.08-3.29 GB, n=7, controller + 4 workers      3584 (worst 3,367)
-#:     serial      876-2700 MB, n=21, `-n 0`                      2816 (worst 2,700)
-#:     browser     2440 MB, full suite at 4 workers, uitest's 4 GiB  2560 (memory.current peak)
-#:
-#: `browser` is measured in ANOTHER cgroup: `deploy/uitest/submit.py` hands the job to the
-#: `uitest` container, so there this module reads that container's cgroup (see `READERS_FOR`).
-#: The worker count did not move for these figures: `memory.current` reads 96-100 % on fast
-#: stages because it counts reclaimable cache, while the deciding figure sits at 61.6-65.8 %.
+#: MB each selection must find free before it starts: the WHOLE cgroup's measured hold while it ran
+#: (`held_peak_bytes` in `.gate-evidence/memory-peaks.jsonl`: anon + swap, never page cache),
+#: rounded up to the next 256 MB on the MB figure. `browser` is measured in ANOTHER cgroup, the
+#: `uitest` container's, and read against that one (`READERS_FOR`).
 NEED_MB = {"fast": 3584, "browser": 2560, "serial": 2816}
 
-#: The fast charge is DERIVED from the worker count (D291). The fast rows' median increment over a
-#: bare controller is 2.25 GB (2.38 GB at worst) — the WORKERS, 2.38 GB / 4 = 610 MB each — and
-#: 930 + 4 x 610 = 3,370 reproduces the worst four-worker hold's rounding to 3,584 exactly.
-#:
-#: RE-MEASURED 2026-11-28 against the grown tree, from the gate's own `held_peak_bytes` series
-#: (`.gate-evidence/memory-peaks.jsonl`) — only stages that RAN TO COMPLETION can calibrate it,
-#: because a stage killed part-way understates its own footprint:
-#:
-#:     stamp (fast stage)      held      workers   (held - controller) / workers
-#:     1795794549274374979     2,913 MB  3         661 MB
-#:     1795798044095941639     2,970 MB  3         680 MB
-#:
-#: So a worker now holds ~680 MB, not 610 — 11 % more, which `SLACK_MB` was already absorbing
-#: (the 17:52 stage was never near its 3,328 MB cap). 700 carries the measurement plus a little.
-#: The figure to calibrate on is `held` (anon + swap), NEVER `memory.current`: that counts
-#: reclaimable page cache and read 78.7 % where the held figure read 58.0 % on the same stage.
-#: Converting a `memory.current` percentage into a per-worker charge overstates it by ~60 %.
+#: The fast charge is DERIVED from the worker count: a bare controller plus this much per worker.
+#: Calibrate on `held` figures of stages that RAN TO COMPLETION — one killed part-way understates
+#: its footprint, and `memory.current` counts reclaimable cache and overstates it.
 CONTROLLER_HOLD_MB = 930
 PER_WORKER_HOLD_MB = 700
 
-#: What each selection is called in the wait's message — a "fast suite" named on a two-file
-#: `-n 0` call read as a memory leak and sent R3376's author looking for one.
+#: What each selection is called in the wait's message: "the fast suite" named on a two-file
+#: `-n 0` call reads as a memory leak in the candidate.
 SELECTION_PROSE = {
     "fast": "the fast suite at 4 xdist workers",
     "browser": "the browser suite",
@@ -59,8 +36,7 @@ SELECTION_PROSE = {
 
 #: Which readings bound a selection. Everything in THIS container is bound by host and cgroup
 #: alike; the browser stage runs inside `uitest`, whose `mem_limit` bounds it whatever the host's
-#: reclaimable total — measured 2026-11-19, its cgroup had 4,040 MB of headroom while the host
-#: read 2,413 MB, so reading the host refused a stage with room to spare.
+#: reclaimable total, so reading the host would refuse a stage with room to spare.
 READERS_FOR = {"browser": ("this container's cgroup",)}
 
 #: MB a session may hold above its charge before the watchdog ends it: the charge already carries
@@ -73,7 +49,7 @@ INTERVAL_S = 0.25
 
 def fast_need_mb(workers: int) -> int:
     """A fast selection's charge at `workers` xdist workers, rounded UP to 256 MB — never below
-    the `serial` charge it contains (a serial row was measured holding 2,700 MB)."""
+    the `serial` charge it contains."""
     raw = CONTROLLER_HOLD_MB + max(0, int(workers)) * PER_WORKER_HOLD_MB
     return max(-(-raw // 256) * 256, NEED_MB["serial"])
 
@@ -86,7 +62,7 @@ def need_mb(selection: str, workers: int = 0) -> int:
 
 
 def prose_for(selection: str, workers: int = 0) -> str:
-    """How the wait NAMES what it waits for, with the worker count it settled on (D291)."""
+    """How the wait NAMES what it waits for, with the worker count it settled on."""
     if selection == "fast" and workers:
         return f"the fast suite at {workers} xdist workers"
     return SELECTION_PROSE.get(selection, f"the {selection} suite")
@@ -195,15 +171,15 @@ def readings_for(selection: str, read, read_cgroup) -> tuple[tuple[str, int | No
 
 def should_wait(config) -> bool:
     """Is this the CONTROLLER of a real session — the one process that may block? A worker
-    carries `workerinput`; a unit test's config stub has no `pluginmanager` (two such stubs once
-    blocked a fast stage for the 300 s timeout while holding the shared gate lock)."""
+    carries `workerinput`; a unit test's config stub has no `pluginmanager`, and one that waited
+    would hold the shared gate lock until the test timeout."""
     return not hasattr(config, "workerinput") and hasattr(config, "pluginmanager")
 
 
 def wait_for_config(config, markexpr: str) -> None:
     """Wait for what THIS session will really start, then watch it: the cap is the charge, or
     what the deadline admitted when that is larger, plus `SLACK_MB` — never the memory that
-    happens to be free, which would kill a fast stage (3.08-3.29 GB) on a box with 2.8 GB free."""
+    happens to be free, which would end a healthy stage on a busy box."""
     selection = selection_for(config, markexpr)
     workers = getattr(config.option, "numprocesses", 0) or 0
     admitted = wait_for_memory(selection, workers)
@@ -216,7 +192,7 @@ def wait_for_memory(selection: str, workers: int = 0, *, read=available_mb,
                     clock=time.monotonic) -> int | None:
     """Block until `selection` fits, then say what it was admitted at in MB of CGROUP HOLD: its
     charge, or — past the deadline — what was free PLUS what the cgroup already holds (the unit
-    the watchdog reads; the free MB raw would sit below the daemon's own ~1.3 GB and kill the
+    the watchdog reads; the free MB alone would sit below the daemon's own hold and end the
     session at collection). None when the wait is switched off."""
     if os.environ.get("RSCHED_TEST_MEM_WAIT", "") == "0":
         return None
@@ -269,11 +245,9 @@ class Watchdog:
         return held
 
     def _blame(self, held: float) -> str:
-        """Say WHOSE memory this was. The cap is charged to the session, but the reading is the
-        whole cgroup's, so a co-tenant's allocation ends a suite that is inside its own charge —
-        measured 2026-11-27, when a micro-VM probe in a sibling process killed two gates at
-        101-105 % while the same stage held 58 % alone. Naming only the selection sent its owner
-        to re-measure the per-worker constant, which was not the cause."""
+        """Say WHOSE memory this was: the cap is charged to the session, but the reading is the
+        whole cgroup's, so a co-tenant can end a suite that is inside its own charge — and the
+        two call for opposite actions."""
         mine = self._read_session(self.pid)
         if mine is None:
             return (" Retry with a narrower selection or on a quieter box — and check what else"

@@ -49,8 +49,7 @@ def _system_prompt(make_routine, tmp_path, depth=0) -> str:
 
 
 def test_doc_carries_every_system_prompt_section_header(make_routine, tmp_path):
-    # collect headers from both a top-level prompt AND a subrun prompt — the # INSTRUCTION section
-    # is subrun-only now (a top-level routine's instruction is the compile seed, not in the prompt)
+    # from a top-level prompt AND a subrun's: only a subrun carries an # INSTRUCTION section
     prompts = (_system_prompt(make_routine, tmp_path, depth=0),
                _system_prompt(make_routine, tmp_path, depth=1))
     # the composer's own section headers are "# UPPERCASE …" — trait/workflow bodies may
@@ -88,7 +87,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # renderer that raises costs the run a line, never the run
         "NOT written): ",
         "the engine could not word this result",
-        # the finish-window race (R108, loop.run + _finish_run): a message landing as the
+        # the finish-window race (loop.run + _finish_run): a message landing as the
         # model finishes defers the finish — or, on the spent reserved turn, is surfaced
         # as still queued in the summary
         "OBSERVATION (finish deferred)",
@@ -97,17 +96,14 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # back on — a finish that stands has no observation for the operator's words to ride
         "the user replied to the approval this finish asked for WITHOUT deciding",
         # write_util doc-standard rejections carry their own head, never the selftest one
-        # (R93, render.format_observation)
+        # (render.format_observation)
         "docstring HEADER violations",
         # the terminal acknowledgment (kindsurface report bullet + ACTION_SCHEMA `closes`):
         # a reply that completes an exchange ends the thread settled instead of ratcheting
         "sets `closes: true` BESIDE its `answers`/`settles`",
         "it settles its target(s) AND is itself born settled",
-        # the FOLD (F492) + the open-thread cap (D110): routing that leaves the original
-        # behind is a copy, and a cap is only fair beside an operation that can consolidate.
-        # The needle moved to ACTION_SCHEMA's `supersedes` description in 0.536.0: the kind
-        # bullet said the same thing in prose nothing enforced, so the recital was cut and the
-        # field's own words are now the engine's only statement of it.
+        # the FOLD + the open-thread cap (D110): routing that leaves the original behind is a copy,
+        # and a cap is only fair beside an operation that can consolidate
         "it leaves triage now and settles when this one settles",
         "a new report is REFUSED and the open ids are named",
         # the say contract (composer harness line + ACTION_SCHEMA description)
@@ -115,9 +111,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # the note channel (ACTION_SCHEMA description + composer contract sentence)
         "worth keeping beyond this context window",
         # the finish summary's two labelled parts — static/lib/md.js `outcomeLine` reads the Work
-        # label back. ACTION_SCHEMA's `summary` description is the engine's only statement of
-        # the shape since 0.536.0: the `finish` bullet recited the same two parts, and that
-        # recital was cut with every other field recital the enforced wire already carries.
+        # label back
         "a SHORT summary in TWO labelled parts",
         "1-2 lines on HOW the run went",
         "2-5 lines on the task",
@@ -126,8 +120,8 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "instead of re-running the util",
         "rather than re-running the util",
         # ACTION CHAINING (D203, harness paragraph + engine/actions/chain.py): the order, the `&&`
-        # stop, the batched return, the finish's one place — and the `paths` advice F180's
-        # anti-batching override left behind, which a chain of reads does not replace
+        # stop, the batched return, the finish's one place — and the `paths` advice, which a chain
+        # of reads does not replace
         "they run IN ORDER, like commands typed in a",
         "result comes back together at the start of your NEXT turn",
         "The chain STOPS at the first action that",
@@ -147,17 +141,15 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "OBSERVATION (ask_user — access request decided)",
         "Granted for THIS RUN only",
         "[reserved — declined by the user]",
-        # allow-once (D65): the decision phrase, the consuming observation's engine line,
+        # allow-once: the decision phrase, the consuming observation's engine line,
         # and the CAPABILITIES annotation for a boot-seeded once-grant
         "allowed for ONE action only",
         "ONCE-GRANT SPENT",
         "(one action only)",
         # A blocking ask answered with "ask back": the user's own words ARE the observation
-        # (observations/asks.py) — it fell through to the plain deferred line, and the model never saw them
+        # (observations/asks.py)
         "the user replied WITHOUT deciding",
-        # …on ANY blocking decision, in ONE wording (observations.asks.dialog_reply): the approvals and
-        # the secret gate dropped the words and said "approval requested", and a re-submission
-        # never replaced the record it answered. The shared promise, the request's way forward
+        # …on ANY blocking decision, in ONE wording (observations.asks.dialog_reply): the shared promise, the request's way forward
         # and the curated reminder's (the one that rides a note, not an observation head)
         "the re-submission replaces the open record",
         "its question answering them",
@@ -184,18 +176,17 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "GOALS NOW:",
         "At your finish, the `accounting` field carries",
         "THE LAST RUN LEFT UNMET",
-        "Make your recipe revisions the ones that remove what THIS run spent that way",  # P4
+        "Make your recipe revisions the ones that remove what THIS run spent that way",
         "your `accounting` is incomplete",
         "a check of your own transcript does not support",
         "GENERAL RULES you practise",
-        # F337: the one wording a live run gets for a config change — naming the fields that
+        # the one wording a live run gets for a config change — naming the fields that
         # WAIT is as load-bearing as naming the ones that land
         "IN EFFECT NOW, from this turn on",
         "Saved, but it takes effect at your NEXT RUN",
-        # R2778: whether the `config_patch` a run proposed is LIVE, said under the answer in
+        # whether the `config_patch` a run proposed is LIVE, said under the answer in
         # the digest (rsched/messages/patchreceipt.py). Both directions are load-bearing prose: a run
-        # told the WRONG one plans against a ceiling that did not move, which is the defect
-        # this wording exists to end.
+        # told the WRONG one plans against a ceiling that did not move.
         "config_patch NOT APPLIED — read the live value before planning on it",
         "config_patch APPLIED — the proposed change is live",
         # A util, script or shell call the run's abort ended (process.run_jailed): a resumed
@@ -203,7 +194,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # because the run stopped, not because the command failed
         "was ended by the run's abort after",
         "was not started: the run was aborted",
-        # F335: the light channel between routines sharing a store — the digest block the
+        # the light channel between routines sharing a store — the digest block the
         # notes arrive in and the write-gate refusal of a note nobody would ever read
         "NOTES FROM ROUTINES YOU SHARE A STORE WITH",
         "a routine reads notes only from the stores among its own read-write roots",
@@ -258,21 +249,16 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "your WORKING DIRECTORY until you checkpoint this job",
         "GATED PROCESSING — job(s) due this run have no checkpoint yet",
         "Job(s) carried to the next run",
-        # A message for a routine that reads nothing is refused WITH where to send it instead
-        # (rsched/runs/recipients.py): the report refusal's last sentence and the note gate's words
         # the NEXT FIRE'S GATE block (engine/prompt/gate_digest.py): its heading, the ask's rule, and
         # the line that tells a run which of the routine's checks never let a fire skip
         "NEXT FIRE'S GATE (",
         "Its checks REPLACE the routine's own for the next fire.",
         "A routine check that never let a fire skip:",
+        # a message for a routine that reads nothing is refused WITH where to send it instead
+        # (rsched/runs/recipients.py): the report refusal's last sentence and the note gate's words
         "Routines that would read it: ",
         "No routine that would read it is related to this one.",
         "so it would never read this note. Nothing was written.",
-        # NOTE: the F292 two-phase fire ("GROUP FIRE PHASE: ingest/outbound") was once pinned
-        # here as a needle. D90 retired the machinery and the engine stopped emitting those
-        # strings, but the doc kept describing them and this guard kept passing — it only checks
-        # doc ⊇ engine, so prose that outlives its feature is invisible to it. Removed with the
-        # doc text. A needle here must name a string the engine ACTUALLY emits today.
     ]
     for needle in needles:
         assert needle in DOC, f"engine string {needle!r} missing from docs/prompt-anatomy.md"
@@ -311,8 +297,6 @@ def test_doc_names_every_action_kind_and_the_finish_example_matches():
     for kind in KINDS:
         assert kind in DOC, f"action kind {kind!r} missing from docs/prompt-anatomy.md"
     # the finish guidance shown in the doc must track the example's altitude
-    # D187 (operator, 2026-10-16: "condense them considerably"): the demand is SHORT, in a
-    # conversational register — and since the Steward hub's retirement (operator, 2026-10-28)
-    # it comes in two labelled parts, process then work. The doc and the example must agree.
+    # and register: SHORT, in two labelled parts, process then work
     assert KIND_EXAMPLES["finish"]["summary"] == "<**Process:** … **Work:** …>"
     assert "**Process:**" in DOC and "**Work:**" in DOC

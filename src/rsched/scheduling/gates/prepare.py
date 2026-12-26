@@ -19,7 +19,8 @@ from zoneinfo import ZoneInfo
 
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.execution import childenv, scriptenv, scripts
-from rsched.sandbox import sandbox
+from rsched.permissions import rundepth
+from rsched.sandbox import ownseal, sandbox
 from rsched.secrets import store as secrets
 from rsched.utils.header import parse_header
 
@@ -42,9 +43,11 @@ def request(cfg: RoutineConfig, server: ServerConfig, *, run_id: str, reason: st
     """
     return json.dumps({
         "mode": mode,
-        "routine": cfg.model_dump(mode="json", include={
+        "routine": {**cfg.model_dump(mode="json", include={
             "slug", "dir", "grants", "fs_read_roots", "fs_write_roots",
             "run_gate", "capabilities"}),
+            # nested as the config file spells it, which is where the model reads the zone from
+            "schedule": {"tz": cfg.tz}},
         "server": server.model_dump(
             mode="json", include={"libraries_home", "routines_home", "sandbox"}),
         "context": {"version": 1, "routine": cfg.slug, "run_id": run_id, "reason": reason},
@@ -82,7 +85,7 @@ def _wrap(cmd: list[str], policy: sandbox.SandboxPolicy, server: ServerConfig, *
     try:
         return sandbox.wrap(cmd, policy=policy, libraries_home=server.libraries_home,
                             net=net, fs_roots=fs_roots, fs_paths=fs_paths)
-    except sandbox.SandboxRefusal as exc:
+    except sandbox.JailUnavailableError as exc:
         # Keep the capability diagnosis, not the util-mode fallback advice that follows it.
         diagnosis = str(exc).split(" — ", 1)[0]
         raise GateError(
@@ -90,6 +93,8 @@ def _wrap(cmd: list[str], policy: sandbox.SandboxPolicy, server: ServerConfig, *
             "isolation; enable the required kernel/LSM support, use an intentional manual "
             "run (which bypasses admission), or explicitly disable run_gate. Changing "
             "server sandbox mode cannot relax admission isolation.") from None
+    except sandbox.SandboxRefusal as exc:
+        raise GateError(str(exc)) from None
 
 
 def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str], dict]:
@@ -116,7 +121,7 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
     policy = sandbox.SandboxPolicy(
         mode="strict", own_dir=root,
         read_roots=(*cfg.fs_read_roots, *sandbox.shared_read_roots(server)),
-        write_roots=tuple(cfg.fs_write_roots))
+        write_roots=tuple(cfg.fs_write_roots), homes=sandbox.run_homes(server))
     # `-E -s`, NOT `-I`: the same environment and user-site isolation without `-I`'s implied
     # `-P`, which would keep the script's OWN directory off sys.path — and admit.py lives in
     # `scripts/` beside the modules it shares with its run.
@@ -130,6 +135,14 @@ def _within(path: Path, roots: list[Path]) -> bool:
     return any(path == r or path.is_relative_to(r) for r in roots)
 
 
+def _own_reads(root: Path) -> list[Path]:
+    """What a check may read of the routine's own directory: every child, and of `runs/` what
+    the closed run-history depth allows. Passed as READ roots, never as the jail's own dir,
+    which would mount the unsealed children writable: a check answers and changes nothing.
+    """
+    return [*ownseal.readable_children(root), *rundepth.readable(rundepth.default_scope(root))]
+
+
 def prepare_checks(cfg: RoutineConfig, server: ServerConfig, context: dict,
                    current_run_id: str, *, admit: str = "", keep_going: bool = False,
                    asked: list[dict] | None = None,
@@ -141,7 +154,8 @@ def prepare_checks(cfg: RoutineConfig, server: ServerConfig, context: dict,
     The jail is exactly what the listed kinds need: the network only for a kind that uses it,
     the secrets the checks name (granted or owned), the folders and repositories they read —
     each already inside this routine's granted roots, so a check never reaches a path the
-    routine itself could not — and, for `runs_since`, the fleet's run record.
+    routine itself could not — and, for `runs_since`, the fleet's run record. All of it is
+    read-only, the routine's own directory included.
 
     `keep_going` (a routine that keeps jobs) asks the checks even when a reason already
     decided, carrying it — `admit`, or the baseline's — as the kit's `admit_reason`. `asked`
@@ -167,8 +181,8 @@ def prepare_checks(cfg: RoutineConfig, server: ServerConfig, context: dict,
         reads.append(server.routines_home / ".control" / "workflow-usage.jsonl")
     declared = checks.secrets_named(asked)
     injected = _injectable(cfg, declared, set())
-    policy = sandbox.SandboxPolicy(mode="strict", own_dir=root,
-                                   read_roots=(KIT_ENTRY.parent, *reads), write_roots=())
+    policy = sandbox.SandboxPolicy(
+        mode="strict", read_roots=(KIT_ENTRY.parent, *_own_reads(root), *reads))
     # `now` on the ROUTINE's clock, the zone its schedule fires in: a check asking what day it
     # is reads the routine's calendar, which differs from the server's around midnight.
     ctx = {**context, "version": 2, "routine_dir": str(root),

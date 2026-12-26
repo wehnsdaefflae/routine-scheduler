@@ -1,4 +1,5 @@
-"""F649: a desktop nobody is watching needs no VNC server."""
+"""A desktop nobody is watching needs no VNC server: how a routine asks for one, what is then left
+out of the boot, and that nobody is offered a screen that cannot connect."""
 
 from __future__ import annotations
 
@@ -93,9 +94,9 @@ def test_the_session_runs_xvfb_only_for_a_headless_boot():
                          [("1", True), ("true", True), ("yes", True), (" 1 ", True),
                           ("", False), ("0", False), ("no", False), ("maybe", False)])
 def test_the_header_is_read_strictly(value, wanted):
-    """A routine selects the mode with X-Desktop-Headless on any forwarded call. Anything that
-    is not an affirmative leaves the desktop watched — the safe default, because a desktop whose
-    screen the operator cannot open is one he cannot supervise."""
+    """A routine selects the mode with X-Desktop-Headless on any forwarded call. Anything that is
+    not an affirmative leaves the desktop watched, the safe default: a desktop whose screen the
+    operator cannot open is one nobody can supervise."""
     handler = broker.Handler.__new__(broker.Handler)
     handler.headers = {"X-Desktop-Headless": value}
     assert handler.wants_headless() is wanted

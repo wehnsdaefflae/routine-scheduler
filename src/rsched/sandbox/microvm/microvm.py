@@ -5,7 +5,8 @@ The guest runs the jailed command itself, Landlock spec and all, so the guest ke
 the identical ruleset and this module never decides a right — only what EXISTS in the guest:
 every root of the spec at its own path, minus what the guest makes for itself (`GUEST_MADE`),
 minus the operator's credential stores (`HOME_CREDENTIALS`), with the toolchain's writable
-caches as overlays (`HOME_OVERLAYS`) and the routine's own directory as one writable share.
+caches as overlays (`HOME_OVERLAYS`). The routine's own directory and every write root the jail
+expanded child by child are one writable share each, narrowed by the guest's own Landlock.
 """
 
 from __future__ import annotations
@@ -84,26 +85,32 @@ def work_root() -> Path:
 def _spec(cmd: list[str]) -> dict | None:
     """The Landlock spec of a jailed command, or None when `cmd` was not wrapped."""
     wrapper = str(Path(landlock.__file__).resolve())
-    if len(cmd) > 3 and cmd[1] == wrapper and cmd[3] == "--":
-        spec = json.loads(cmd[2])
-        return spec if isinstance(spec, dict) else None
-    return None
+    decoded = landlock.decode(cmd[2:]) if len(cmd) > 1 and cmd[1] == wrapper else None
+    return decoded[0] if decoded else None
 
 
 def _within(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
+def _spellings(names: tuple[str, ...]) -> list[str]:
+    """Each HOME-relative path as written and as the path it really is: a spec names what it
+    opens for writing by the second.
+    """
+    written = [f"{Path.home()}/{n}" for n in names]
+    return list(dict.fromkeys([*written, *map(os.path.realpath, written)]))
+
+
 def _candidates(spec: dict, own: str | None) -> dict[str, str] | str:
     """`{path: how}` for every root the guest must see — before nesting is folded."""
-    home = str(Path.home())
-    secret = [f"{home}/{c}" for c in HOME_CREDENTIALS]
-    overlay = {f"{home}/{c}" for c in HOME_OVERLAYS}
+    secret = _spellings(HOME_CREDENTIALS)
+    overlay = set(_spellings(HOME_OVERLAYS))
     rows: dict[str, str] = {}
+    whole = [*(spec.get("carved") or ()), *([own] if own else ())]
     listed = [("ro", p) for p in spec.get("ls") or ()] + [("ro", p) for p in spec.get("ro") or ()]
     for how, path in [*listed, *(("rw", p) for p in spec.get("rw") or ())]:
         path = os.path.normpath(str(path))
-        if path in GUEST_MADE or (own and _within(path, own)) \
+        if path in GUEST_MADE or any(_within(path, w) for w in whole) \
                 or any(_within(path, s) for s in secret) or not os.path.lexists(path):
             continue
         how = "ov" if path in overlay else how
@@ -111,9 +118,7 @@ def _candidates(spec: dict, own: str | None) -> dict[str, str] | str:
             return f"its write root {path} is a file, and a guest shares directories"
         if _RANK[how] >= _RANK.get(rows.get(path, "ro"), 0):
             rows[path] = how
-    if own:
-        rows[own] = "rw"
-    return rows
+    return rows | dict.fromkeys(whole, "rw")
 
 
 def compose(spec: dict, own_dir: Path | None) -> tuple[list[tuple[str, str, str]], int] | str:
@@ -147,6 +152,15 @@ def compose(spec: dict, own_dir: Path | None) -> tuple[list[tuple[str, str, str]
     return table, len(ordered)
 
 
+def _copied(real: str, to: Path) -> bool:
+    """Copy the file `real` for the guest; False when a link has taken its place."""
+    if (fd := launch.open_shared(real, os.O_RDONLY)) is None:
+        return False
+    with os.fdopen(fd, "rb") as src, to.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    return True
+
+
 def prepare(cmd: list[str], *, env: dict[str, str], cwd: Path,
             own_dir: Path | None) -> Prepared | str:
     """Write one call's control directory and return the launcher command — or the reason the
@@ -159,14 +173,16 @@ def prepare(cmd: list[str], *, env: dict[str, str], cwd: Path,
     if isinstance(composed, str):
         return composed
     table, _ = composed
+    real = spec.get("real") or {}
     shared = [p for _, p, how in table if how in _RANK]
     if not any(_within(str(cwd), p) for p in shared):
         return f"its working directory {cwd} is not among its roots"
     ctl = Path(tempfile.mkdtemp(prefix="call-", dir=work_root()))
     (ctl / "files").mkdir()
     for tag, path, how in table:
-        if how == "file":
-            shutil.copyfile(path, ctl / "files" / tag)
+        if how == "file" and not _copied(real.get(path, path), ctl / "files" / tag):
+            shutil.rmtree(ctl, ignore_errors=True)
+            return f"{path} was replaced after the call was composed"
     (ctl / "mounts").write_text("".join(f"{s}\t{p}\t{h}\n" for s, p, h in table), encoding="utf-8")
     (ctl / "ids").write_text(f"{os.getuid()}:{os.getgid()}\n", encoding="utf-8")
     (ctl / "python").write_text(f"{sys.executable}\n", encoding="utf-8")
@@ -178,8 +194,9 @@ def prepare(cmd: list[str], *, env: dict[str, str], cwd: Path,
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(call, fh)
     image = sandboxprofile.GUEST_DIR
-    spec_out = {"shares": [{"tag": "ctl", "dir": str(ctl), "ro": False},
-                         *({"tag": s, "dir": p, "ro": h != "rw"}
+    spec_out = {"shares": [{"tag": "ctl", "dir": str(ctl), "real": os.path.realpath(ctl),
+                          "ro": False},
+                         *({"tag": s, "dir": p, "real": real.get(p, p), "ro": h != "rw"}
                            for s, p, h in table if h in _RANK)],
               "net": bool(spec.get("net")), "taps": sandboxprofile.taps(),
               "tap_locks": str(work_root() / "taps"),
@@ -204,8 +221,10 @@ def _interrupted(res: Outcome) -> bool:
 
 
 def _noted[O: Outcome](res: O, why: str | None) -> O:
-    """`res` with the fallback's reason ahead of its stderr — the run is told, never left out."""
-    if not why:
+    """`res` with the fallback's reason ahead of its stderr — the run is told, never left out.
+    A refusal by the jail stays as it is: nothing ran, and its opening words say so.
+    """
+    if not why or landlock.refusal(res.returncode, res.stderr):
         return res
     return _prefixed(res, f"[isolation] this call's profile selects a micro-VM, but {why} — it "
                           f"ran in the Landlock jail instead\n")
@@ -216,10 +235,10 @@ def withheld(spec: dict) -> list[str]:
     logins a signed-in CLI cannot find inside the guest. This call's, not the whole constant:
     a call that listed none lost none.
     """
-    home = str(Path.home())
     listed = [*(spec.get("ls") or ()), *(spec.get("ro") or ()), *(spec.get("rw") or ())]
     paths = [os.path.normpath(str(p)) for p in listed]
-    return [c for c in HOME_CREDENTIALS if any(_within(p, f"{home}/{c}") for p in paths)]
+    return [c for c in HOME_CREDENTIALS
+            if any(_within(p, s) for p in paths for s in _spellings((c,)))]
 
 
 def _attributed[O: Outcome](res: O, spec: dict) -> O:
@@ -229,7 +248,7 @@ def _attributed[O: Outcome](res: O, spec: dict) -> O:
     complaint, with nothing naming the guest or the stores it withheld — which are the whole
     reason a credentialed command fails there. Only on a non-zero exit, never on an interrupt.
     """
-    if res.returncode == 0 or _interrupted(res):
+    if res.returncode == 0 or _interrupted(res) or landlock.refusal(res.returncode, res.stderr):
         return res
     lost = withheld(spec)
     return _prefixed(res, (

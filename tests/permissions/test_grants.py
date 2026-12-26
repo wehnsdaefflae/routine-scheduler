@@ -235,6 +235,7 @@ def test_detach_is_structural_and_its_denial_says_so(tmp_path):
     permission would send the run after a switch that does not exist."""
     none = load_policy(tmp_path, [], {})
     denial = none.deny({"kind": "detach", "prompt": "scrape"})
+    assert "starts a detached task" in denial        # a "job" is the job layer's word
     assert denial and "only in a root conversation" in denial and "permission" not in denial
 
 

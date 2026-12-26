@@ -16,7 +16,7 @@ TRANSPORTS only (docs/architecture.md).
   the run's permissions (intersected with a util's own `fs:` declaration), through ONE process
   seam, `process.run_jailed` (docs/sandboxing.md); a call `sandboxprofile` selects runs that
   jailed command in a per-call micro-VM (`microvm.py`, `vm_isolation:`) or falls back, saying so; a guest call that exits non-zero says so too, naming the credential stores it withheld.
-- A run never writes `routine.yaml`: blocked at the action gate AND in the jail (`ownseal`, D179),
+- A run never writes `routine.yaml`: blocked at the action gate AND in the jail (`ownseal`, `rootseal`),
   both reading ONE table of sealed paths, `rsched/sandbox/sealtable.py`. Where the jail does not engage
   (`sandbox: off`, no Landlock) `ungated_write` detection is the whole mechanism.
 - The instruction contains only the task. Cross-cutting conduct is a set of GENERAL RULES, one
@@ -205,8 +205,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   for at every finish (D200) and land through a narrow revise leg
 - **Global chrome is positioned by `styles/base.css` ALONE** — deleting its block fails silently;
   `tests/ui/shell/test_global_chrome.py` pins it. The docks are one flex column
-- **A run never writes its own config through an ACTION**; a jailed subprocess can, so
-  `run_jailed` detects and names the change (F337)
+- **A run never writes its own config through an ACTION**, and the jail withholds it
+  from every subprocess; `run_jailed` still detects and names a change, for where no jail engages
 - **The engine subprocess INHERITS NOTHING**: `engine-run` defaults neither `--config` nor
   `--homes` — never give them defaults (the fallback is production)
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an

@@ -147,7 +147,7 @@ def _compose(ctx, action: dict, *, qtype: str, subject: str, batch: str) -> _Dec
         question, default = _unescaped(question), _unescaped(default)
     if ctx.depth > 0:
         # a child has no page of its own, so the record names who is asking
-        question = f"[child task #{ctx.sub_n} {ctx.sub_label!r}] {question}"
+        question = f"[child run #{ctx.sub_n} {ctx.sub_label!r}] {question}"
     cannot_wait = ctx.depth > 0 or runkind.is_detached_run(ctx)
     return _Decision(
         qid=_free_qid(ctx), question=question, options=options, qtype=qtype, subject=subject,

@@ -26,6 +26,7 @@ LINE = "the daemon went down while this run was mid-work"
 
 #: Deferred imports of modules the daemon has not loaded, in functions only an engine process runs.
 ENGINE_ONLY = {
+    "rsched.engine.asks.grantoverlay._received_secret": "asked on a live run's observation",
     "rsched.engine.children.build.build_child": "a child run is built by its parent's engine",
     "rsched.engine.children.runtree.inject_message": "a run speaking into its own tree",
     "rsched.engine.loop.history.replay_messages": "a resume, in the engine it started",

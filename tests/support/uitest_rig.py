@@ -24,7 +24,7 @@ def make_spool(tmp_path: Path, monkeypatch) -> Path:
     return root
 
 
-def _drive(root: Path, job: Path, running=None, timeout=30.0) -> dict:
+def drive(root: Path, job: Path, running=None, timeout=30.0) -> dict:
     """Step the runner until `job` has an exit code."""
     running = {} if running is None else running
     ends = time.monotonic() + timeout
@@ -35,5 +35,6 @@ def _drive(root: Path, job: Path, running=None, timeout=30.0) -> dict:
     return running
 
 
-def _py(code: str) -> list[str]:
+def python_argv(code: str) -> list[str]:
+    """The command line of a job that runs `code`."""
     return [sys.executable, "-c", code]

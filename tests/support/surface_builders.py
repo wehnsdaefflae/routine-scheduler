@@ -6,7 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def _server(tmp_path: Path, machines: dict | None = None) -> SimpleNamespace:
+def surface_server(tmp_path: Path, machines: dict | None = None) -> SimpleNamespace:
+    """Empty library and routines homes, and the registered `machines`."""
     lib = tmp_path / "lib"
     (lib / "permissions").mkdir(parents=True)
     (lib / "rules").mkdir(parents=True)
@@ -18,8 +19,8 @@ def _server(tmp_path: Path, machines: dict | None = None) -> SimpleNamespace:
                            routines_home=routines)
 
 
-def _cfg(tmp_path: Path, **over) -> SimpleNamespace:
-    # scheduled and enabled by default, so a "ready" fixture's schedule join reports nothing
+def surface_cfg(tmp_path: Path, **over) -> SimpleNamespace:
+    """A routine config with nothing left to set up: enabled and scheduled, asking for nothing."""
     base = {"slug": "r", "dir": tmp_path / "r", "permissions": [], "rules": [],
             "capabilities": {"actions": [], "utils": []}, "grants": {},
             "fs_read_roots": [], "fs_write_roots": [], "machines": [], "connections": {},
@@ -28,5 +29,11 @@ def _cfg(tmp_path: Path, **over) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def _by_id(surface, eid):
+def row_by_id(surface, eid):
     return next((n for n in surface["nodes"] if n["id"] == eid), None)
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_server = surface_server
+_cfg = surface_cfg
+_by_id = row_by_id

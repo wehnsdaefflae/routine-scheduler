@@ -1,12 +1,14 @@
-"""A path a SOURCE file's prose points at must exist."""
+"""A path a source file's prose points at must exist: a docstring under `src/`, and any
+backticked path in a console module."""
 
 from __future__ import annotations
 
 import ast
 import re
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent.parent
+import pytest
+
+from tree_index import ROOT, SRC, Parsed, over, static_texts
 
 #: The rootings this tree's prose uses for a relative path — repo root, the package, the
 #: package's own namespace (`engine/actions/validate.py`), `static` (`views/run/page.js`) and `tests`.
@@ -19,74 +21,43 @@ PATH_RE = re.compile(
     r"|views|components|cli|gatekit)/[\w./-]+\.(?:py|js|css|md|html|json|jsonl|toml|yaml|yml))`"
 )
 
-#: Allowed to name what does not exist, with the reason — never a silent exemption.
-MAY_NAME_THE_UNBUILT = {
-    "docs/designs.md": "the decided-work queue: its entries name code that does not exist yet",
-}
-
-
 def _resolves(rel: str) -> bool:
-    return any((REPO / (root + rel)).exists() for root in ROOTS)
+    return any((ROOT / (root + rel)).exists() for root in ROOTS)
 
 
 def _citations(text: str) -> list[str]:
     return [m.group(1) for m in PATH_RE.finditer(text)]
 
 
-def test_every_path_a_source_docstring_names_exists() -> None:
-    missing: list[str] = []
-    seen = 0
-    for path in sorted(REPO.glob("src/**/*.py")):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (SyntaxError, UnicodeDecodeError):  # pragma: no cover - not this test's subject
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Module | ast.ClassDef
-                              | ast.FunctionDef | ast.AsyncFunctionDef):
-                continue
-            doc = ast.get_docstring(node)
-            if not doc:
-                continue
-            for cited in _citations(doc):
-                seen += 1
-                if cited in MAY_NAME_THE_UNBUILT or _resolves(cited):
-                    continue
-                missing.append(f"{path.relative_to(REPO)} names `{cited}`, which does not exist")
-    assert not missing, (
-        f"{len(missing)} of {seen} path(s) cited in a source docstring do not exist:\n  "
-        + "\n  ".join(missing))
-    # a floor, not a count: docstrings may get shorter; only a dead pattern finds next to none
-    assert seen > 40, (
-        f"only {seen} citations found — the pattern has stopped matching this tree's prose, "
-        "which would make this test pass by seeing nothing")
+@over(SRC)
+def _docstring_citations(file: Parsed) -> list[str]:
+    documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+    return [cited for node in file.nodes if isinstance(node, documented)
+            for cited in _citations(ast.get_docstring(node) or "")]
 
 
-def test_every_path_a_console_comment_names_exists() -> None:
-    """The same for `static/`, where the defect's sibling would live: the console's modules
-    cross-reference each other and the server by path, and nothing checked those either.
-    """
-    missing: list[str] = []
-    seen = 0
-    for path in sorted(REPO.glob("static/**/*.js")):
-        for cited in _citations(path.read_text(encoding="utf-8")):
-            seen += 1
-            if cited in MAY_NAME_THE_UNBUILT or _resolves(cited):
-                continue
-            missing.append(f"{path.relative_to(REPO)} names `{cited}`, which does not exist")
-    assert not missing, (
-        f"{len(missing)} of {seen} path(s) cited in a console comment do not exist:\n  "
-        + "\n  ".join(missing))
+def _source_citations() -> dict[str, list[str]]:
+    return {path.relative_to(ROOT).as_posix(): c for path, c in _docstring_citations().items()}
 
 
-def test_the_checker_catches_a_path_that_does_not_exist() -> None:
-    """The check above passes on a clean tree, so by itself it cannot tell a working detector
-    from a dead pattern. This pins the detector on the real defect's own text.
-    """
-    broken = "the console renders it (`static/components/notices.js`)."
-    assert _citations(broken) == ["static/components/notices.js"]
+def _console_citations() -> dict[str, list[str]]:
+    return {f"static/{rel}": _citations(text) for rel, text in static_texts(".js").items()}
+
+
+@pytest.mark.parametrize(("citations", "floor"), [(_source_citations, 40),
+                                                  (_console_citations, 0)],
+                         ids=["source", "console"])
+def test_every_path_prose_names_exists(citations, floor) -> None:
+    """The floor is on how many are READ: only a dead pattern finds next to none."""
+    named = [(where, cited) for where, found in citations().items() for cited in found]
+    assert len(named) > floor, "the pattern has stopped matching this tree's prose"
+    assert [f"{where} names `{cited}`" for where, cited in named if not _resolves(cited)] == []
+
+
+def test_a_citation_is_a_backticked_path_with_a_directory_and_resolves_under_a_rooting() -> None:
+    assert _citations("it renders (`static/components/notices.js`).") == [
+        "static/components/notices.js"]
+    assert _citations("see skew for the comparison; `foo.py`; /etc/hosts") == []
     assert not _resolves("static/components/notices.js")
-    assert _resolves("static/components/chrome/skew-banner.js")      # what it should have said
-    assert _resolves("components/chrome/skew-banner.js")             # and via the `static/` rooting
-    assert _citations("see skew for the comparison") == []   # a bare module name is fine
-    assert _citations("`foo.py`") == []                           # no directory: ignored
+    assert _resolves("static/components/chrome/skew-banner.js")
+    assert _resolves("components/chrome/skew-banner.js"), "the `static/` rooting"

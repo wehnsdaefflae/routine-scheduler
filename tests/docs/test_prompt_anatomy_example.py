@@ -1,4 +1,6 @@
-"""§5 of docs/prompt-anatomy.md calls itself a FULL VERBATIM EXAMPLE — this makes it one (F672)."""
+"""§5 of docs/prompt-anatomy.md calls itself a FULL VERBATIM EXAMPLE of what a run reads, and is
+one: the schema dump, the action bullets, the kickoff and the per-turn tails are the engine's own
+words."""
 
 import json
 import re
@@ -71,10 +73,7 @@ def test_the_rest_of_section_5_quotes_the_engine_verbatim_too():
 
     kickoff = kickoff_message(SimpleNamespace(run_id="job-radar:20260712-070000"))
     assert kickoff in section, "§5.2's kickoff is no longer composer.kickoff_message"
-    # …and EVERY copy of it in the document, not just this section's. Found while proving this
-    # test red: perturbing "the kickoff quote" hit line 187 instead of §5.2's at 1285 and the
-    # test passed — the doc quotes the kickoff TWICE, and a pin on one copy leaves the other
-    # free to drift, which is the same one-of-four-parts gap this test exists to close.
+    # …and EVERY copy of it in the document: a pin on one leaves the other free to drift.
     begins = [ln for ln in TEXT.splitlines() if ln.startswith("Begin run ")]
     assert len(begins) >= 2, begins        # both the earlier walk-through and §5.2
     for ln in begins:
@@ -119,9 +118,8 @@ def test_the_quoted_bullets_are_the_composer_s_own_prose():
 
 
 def test_no_bullet_quotes_a_kind_the_example_cannot_emit():
-    """§5 is a PROJECTION, so an absent bullet is legitimate — a PRESENT one for an absent
-    kind is not. The doc carried `goal` and `list_models` bullets while its own schema enum
-    omitted both: the section disagreed with itself about the routine it portrays."""
+    """§5 is a PROJECTION, so an absent bullet is legitimate — a PRESENT one for an absent kind is
+    not: the section would disagree with itself about the routine it portrays."""
     fence = _fence()
     kinds = set(_schema_dump()[1]["properties"]["kind"]["enum"])
     leads = {m.group(1) for m in re.finditer(r"^- ([a-z_]+)[ :/]", fence, re.MULTILINE)}
@@ -134,8 +132,7 @@ def test_no_bullet_quotes_a_kind_the_example_cannot_emit():
 
 def test_the_quoted_schema_is_the_projection_byte_for_byte():
     """The dump is `schema_for_kinds` for the example's kinds, serialised the way the composer
-    serialises it (`indent=1`, ASCII-escaped). Nine fields and eight descriptions had gone
-    stale behind a hand-maintained copy."""
+    serialises it (`indent=1`)."""
     raw, shown = _schema_dump()
     kinds = shown["properties"]["kind"]["enum"]
     # The fence carries no reminder standing instruction, so the example routine's reminders

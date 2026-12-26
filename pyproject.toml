@@ -72,7 +72,7 @@ packages = ["src/rsched"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests/support", "tests"]
+pythonpath = ["tests/support"]
 asyncio_mode = "auto"
 # pytest-asyncio warns when this is unset and `filterwarnings = error` below turns that warning
 # into an INTERNALERROR before collection — the whole suite, not one test. The suite declares no
@@ -82,13 +82,12 @@ asyncio_default_fixture_loop_scope = "function"
 # Parallel by default (pytest-xdist): the suite is hermetic per-test (tmp_path homes,
 # ephemeral ports, per-process monkeypatching). One stuck test can't hide behind the
 # others' output — use -n0 for a serial run / debugging with -s. worksteal: the fast suite is
-# ~2 150 short unit tests, and the default `load` scheduler pre-assigns chunks — the run's tail
-# left workers idle while one worker still held a queue; work stealing rebalances that shape.
-# `auto` is redefined by tests/conftest.py's pytest_xdist_auto_num_workers hook — cores minus
-# one (the measurements are there).
-# The BROWSER suite is scheduled differently and tests/conftest.py's pytest_configure switches
-# to `loadgroup` whenever it is selected: those ~277 items share ONE headful Chrome sidecar,
-# so they are one work unit on one worker while the fast suite keeps spreading.
+# Thousands of short unit tests: the default `load` scheduler pre-assigns chunks and leaves workers
+# idle at the tail while one still holds a queue, which work stealing rebalances.
+# `auto` is redefined by tests/conftest.py's pytest_xdist_auto_num_workers hook, and its
+# pytest_configure switches to `loadgroup` whenever browser tests are selected, because one shared
+# browser is one work unit. tests/policy runs first, and its first red ends the session
+# (tests/support/policy_first.py).
 # `-m "not ui"` keeps that suite out of the default run — two minutes becomes thirty, and it is
 # the thirty that decides whether the inner loop gets used. It is deselected, never deleted —
 # running it is one flag, the absence is printed after every run, and a release runs everything:
@@ -97,51 +96,29 @@ asyncio_default_fixture_loop_scope = "function"
 #   uv run pytest -q -m ""      everything — what ships a release
 # A CLI `-m` wins over this one, because addopts are prepended and pytest keeps the last.
 addopts = ["--import-mode=importlib", "-n", "auto", "--dist", "worksteal", "-rR", "-m", "not ui", "--durations", "25", "--durations-min", "1.0"]  # -rR: name any flaky rerun in the summary (RERUN <nodeid>) so an intermittent UI flake is diagnosable, not just counted
-# --durations: EVERY run names its slowest items, because the expectation stated at `timeout`
-# below was never checked. F739 is the whole argument: `test_remind_global_resolution.py` filed a
-# blocking approval nobody answered, `protocol.handle_ask` polled to the test routine's inherited
-# `ask_timeout_min: 1`, and the file went from ~130 s to 0.38 s — ~120 s off EVERY release gate
-# the fleet runs, with no production code changed. The deadline was never the defect; the test's
-# own budget was, and nothing recorded how long it had been that way. The per-stage aggregate the
-# gate captures (`quality 0.4 s / fast 179.1 s / ui 959.7 s`) cannot localise it: 179 s is the
-# same number whether it is 2,150 tests at 80 ms or 2,148 at 25 ms plus two at 60 s.
-# 25 items covers one slow FILE's parametrized cases (F739's was two of them); the 1.0 s floor
-# replaces pytest's 0.005 s default, which would list hundreds of ordinary unit tests and bury
-# the two that matter — a measurement nobody reads is the failure mode here. Pinned by
-# tests/harness/test_suite_durations.py, which also keeps the `timeout` prose below from drifting away
-# from the thing these numbers measure against.
-# THE WHOLE SUITE'S rerun shield — the operator's belt-and-braces net (2026-11-02), asked for
-# alongside the fix for the WebSocket teardown race (`tests/support/helpers.idle_socket`): where a
-# harness race is fixed at its cause, a bounded net still covers the NEXT one, undiagnosed.
-# A rerun happens only AFTER a failure, so a real regression still fails every attempt and is
-# still reported red; what it absorbs is the failure that does not reproduce — a worker
-# descheduled at the wrong microsecond, a port or lock momentarily taken, a teardown racing its
-# own task scope (MEASURED: those four websocket files failed 8 of 12 parallel invocations at
-# 37 % of the memory ceiling, i.e. a race and not scarcity).
-# TWO, not the browser suite's four: the fast tests are in-process, so a failure surviving three
-# attempts is a failure — and a 300-test red at four reruns would be 1 200 executions. The
-# browser directory is UNAFFECTED by this number: its conftest marks every item
-# `flaky(reruns=4, …, rerun_except=…)`, and pytest-rerunfailures takes a marker as priority over
-# this global setting (get_reruns_count: "use the marker as a priority over the global setting"),
-# which a CLI `--reruns` would NOT have done — it wins over markers and would have stripped that
-# exemption. Every rerun is named by `-rR` above, so the net is evidence in the log and never a
-# hiding place.
+# --durations: EVERY run names its slowest items, because "well under a minute" at `timeout` below
+# is an expectation nothing else checks: a stage's total cannot tell a thousand quick tests from
+# two that wait out a deadline. 25 items cover one slow FILE's parametrized cases, and the 1.0 s
+# floor replaces pytest's 0.005 s, which would list hundreds of ordinary tests and bury the two
+# that matter. Pinned by tests/harness/test_suite_durations.py.
+# The rerun shield of the whole suite: a harness race is fixed at its cause, and a bounded net
+# covers the next one, undiagnosed. A real regression still fails every attempt; what this absorbs
+# is the failure that does not reproduce. TWO, not the browser suite's four: the fast tests are
+# in-process. The browser items carry `flaky(reruns=4, rerun_except=…)` from their conftest, and
+# pytest-rerunfailures lets a marker win over this setting, which a CLI `--reruns` would not.
 reruns = 2
 reruns_delay = 1
-# Remove a PASSING test's tmp dir at its own teardown instead of keeping three whole
-# generations. The default (`all`, retention 3) left 85 000 files / 394 MB under
-# /tmp/pytest-of-<user> on the deployment — including an abandoned `garbage-*` tree pytest
-# had renamed for deletion and never finished removing — and every session paid to prune the
-# oldest generation before it could start. `failed` still keeps the tmp dir of any test that
-# FAILED, which is the only one anybody ever opens.
+# Remove a PASSING test's tmp dir at its own teardown instead of keeping three whole generations,
+# which every session then pays to prune. `failed` keeps the only one anybody opens.
 tmp_path_retention_policy = "failed"
 # Generous on purpose — the slowest legitimate test (a jailed runner's 30 s SIGTERM grace) takes
 # well under a minute. What it catches is a test that will never finish: a pipe a stray
 # descendant holds open, a lock nobody releases (the run-gate deadline hang was one).
 timeout = 300
 markers = [
+    "slow: takes over a second BY DESIGN — a real process, signal or deadline is the subject; `-m 'not ui and not slow'` leaves them out of an inner loop",
     "flaky: retry a flaky test on failure (pytest-rerunfailures, applied to tests/ui by its conftest)",
-    "renders_errors: a browser test that renders a renderer error box ON PURPOSE — lifts ui_page's no-error-box teardown check (F997)",
+    "renders_errors: a browser test that renders a renderer error box ON PURPOSE — lifts ui_page's no-error-box teardown check",
     "ui: drives a real browser (tests/ui) — applied to the whole directory by its conftest, deselected by the default -m so the fast gate stays fast; `-m ui` runs them",
 ]
 filterwarnings = [
@@ -152,9 +129,9 @@ filterwarnings = [
     # pytest-playwright 0.10.0 (its latest) has exactly one: `_BaseUrlFallback.base_url`. Under
     # `error` above the first browser test errors on the warning, and every later one then errors
     # with `assert not self._finalizers` deep in _pytest/fixtures.py — which names neither the
-    # warning nor the plugin and reads like a harness defect. Measured: the whole browser suite
-    # errored in ~1 s. Worded to the plugin's single offender rather than to the category, so OUR
-    # own code gaining one still fails. Drop it when pytest-playwright makes it a classmethod.
+    # warning nor the plugin and reads like a harness defect. Worded to the plugin's
+    # single offender rather than to the category, so OUR own code gaining one still fails. Drop it
+    # when pytest-playwright makes it a classmethod.
     "ignore:Session-scoped fixtures defined as instance methods are deprecated:pytest.PytestRemovedIn10Warning",
 ]
 
@@ -283,7 +260,7 @@ fail_under = 89
 [tool.vulture]
 ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*.head",
                      "@*.websocket", "@*validator", "@app.*", "@pytest.*"]
-# model_config is pydantic's ConfigDict; pytestmark/should_exit/pytest_* are framework hooks read
+# model_config is pydantic's ConfigDict; pytestmark/should_exit/shouldstop/pytest_* are framework hooks read
 # by name; capture_output is a subprocess kwarg a monkeypatch stub must accept but need not use.
 # `stage` is a REQUEST-CONTRACT field on api_stopping.Condition: the model is `extra="forbid"`,
 # so declaring it is what lets a client send it at all, and the round-trip is asserted through
@@ -309,6 +286,7 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # see. The sibling fields are not listed because the same names are attributes elsewhere.
 # `triggers_remove` is the fourth, on RoutinePatch: `apply_updates` pops it from the dumped dict
 # and hands it to `patch_merge.without_triggers`; without the field, the one-click removal 422s.
-ignore_names = ["model_config", "pytestmark", "should_exit", "pytest_*", "capture_output",
+# `_gate_evidence` is an imported autouse fixture (tests/support/gate_builders.py): pytest calls it.
+ignore_names = ["model_config", "pytestmark", "should_exit", "shouldstop", "pytest_*", "capture_output",
                 "stage", "child_main", "ladder_turn_interval", "oversight_turns", "do_GET",
-                "log_message", "frequency", "triggers_remove"]
+                "log_message", "frequency", "triggers_remove", "_gate_evidence"]

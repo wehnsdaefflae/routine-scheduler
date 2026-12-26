@@ -8,7 +8,7 @@ from types import SimpleNamespace
 TS = "20261019-010000"
 
 
-def _child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
+def child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
     """A child's RunContext as `children/build._sub_routine` builds one: its routine dir IS its
     `sub/<n>/` run dir, which is why the inbox machinery addresses it at all.
     """
@@ -29,7 +29,7 @@ def _child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
         write_status=lambda: None)
 
 
-def _loop(ctx, *, subs=()):
+def tree_loop(ctx, *, subs=()):
     """The parts of an EngineLoop these paths touch — nothing more, so the test cannot pass
     by accident on a loop attribute the engine does not actually set."""
     return SimpleNamespace(
@@ -38,10 +38,16 @@ def _loop(ctx, *, subs=()):
         children=SimpleNamespace(children={s.n: s for s in subs}))
 
 
-def _sub(n: int, label: str, ctx, *, done: bool = False):
+def tree_sub(n: int, label: str, ctx, *, done: bool = False):
     import threading
 
     ev = threading.Event()
     if done:
         ev.set()
     return SimpleNamespace(n=n, label=label, ctx=ctx, done=ev)
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_child_ctx = child_ctx
+_loop = tree_loop
+_sub = tree_sub

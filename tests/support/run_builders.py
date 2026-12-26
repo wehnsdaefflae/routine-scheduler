@@ -13,7 +13,7 @@ from pathlib import Path
 
 class FakeRunner:
     """Runner double: records fire/resume, marks the run active (keyed (home, slug) as the real
-    one is — D247 — and firing into `routines`), returns the run id. active_states satisfies the
+    one is, and firing into `routines`), returns the run id. active_states satisfies the
     scheduler's restart check as a no-op (orphans: `runner_reap.recover_orphans(runner, …)`)."""
 
     def __init__(self, *, ts: str = "20260717-120000"):

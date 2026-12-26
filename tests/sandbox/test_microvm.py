@@ -73,7 +73,8 @@ def test_prepare_writes_a_private_control_dir_and_runs_the_jail_inside(home, tmp
     assert call["cmd"][-2:] == ["uv", "run"] and call["env"] == {"K": "v"}
     spec_out = json.loads((ctl / "launch.json").read_text())
     assert spec_out["net"] is True
-    assert spec_out["shares"][0] == {"tag": "ctl", "dir": str(ctl), "ro": False}
+    assert spec_out["shares"][0] == {"tag": "ctl", "dir": str(ctl), "real": str(ctl.resolve()),
+                                      "ro": False}
     assert (ctl / "guest.py").is_file() and (ctl / "landlock.py").is_file()
     assert prepared.cmd[-1] == str(ctl)
     assert "not engaged" in microvm.prepare(["uv", "run"], env={}, cwd=home, own_dir=None)
@@ -213,3 +214,39 @@ def test_the_container_entrypoint_makes_the_work_root_the_launcher_uses():
     it, every selected call fell back to the jail."""
     entry = Path(__file__).resolve().parents[2] / "deploy" / "docker-entrypoint.sh"
     assert f'"/home/mark/{microvm.WORK_ROOT}"' in entry.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("swapped", ["root", "parent"])
+def test_a_root_replaced_after_composing_is_not_shared_with_the_guest(home, tmp_path, monkeypatch,
+                                                                       swapped):
+    """The daemon would follow the link on the host, where the guest's own jail cannot see it."""
+    (root := tmp_path / "a" / "root").mkdir(parents=True)
+    (tmp_path / "b" / "root").mkdir(parents=True)
+    started = []
+    monkeypatch.setattr(launch, "_spawn", lambda cmd, _log, fd: started.append(
+        str(Path(f"/proc/self/fd/{fd}").readlink())))
+    monkeypatch.setattr(launch, "_socket_ready", lambda *_a: True)
+    prepared = microvm.prepare(_jailed({"ro": [], "rw": [str(root)]}, "x"), env={}, cwd=root,
+                               own_dir=None)
+    assert not isinstance(prepared, str)
+    spec = json.loads((prepared.ctl / "launch.json").read_text())
+    assert launch._daemons(prepared.ctl, spec, None)[2] == "" and str(root) in started
+    at = root if swapped == "root" else root.parent
+    at.rename(tmp_path / "gone")
+    at.symlink_to(tmp_path / "b" / "root" if swapped == "root" else tmp_path / "b")
+    started.clear()
+    why = launch._daemons(prepared.ctl, spec, None)[2]
+    assert why == f"{root} was replaced after the call was composed"
+    assert started == [str(prepared.ctl.resolve())]
+
+
+def test_a_jail_refusal_after_the_guest_fell_back_still_reads_as_one(home, monkeypatch):
+    refused = _ok(landlock.EXIT_SANDBOX_FAILED, f"{landlock.REFUSED}/x was replaced.")
+    for unavailable in ("no kvm here", ""):      # no guest at all, and one that did not start
+        monkeypatch.setattr(sandboxprofile, "vm_available", lambda why=unavailable: why)
+        res = microvm.run(
+            _jailed({"ro": [str(home / ".local/bin")], "rw": []}, "uv"),
+            lambda c: _ok(launch.LAUNCH_FAILED, "no boot") if c[1].endswith("launch.py") else refused,
+            mode="permissive", profile=sandboxprofile.UNTRUSTED_INPUT, own_dir=home / "own",
+            env={}, cwd=home / "own")
+        assert landlock.refusal(res.returncode, res.stderr) == "/x was replaced."

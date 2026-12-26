@@ -24,7 +24,7 @@ DOCKERFILES = sorted({ENGINE, *(REPO / "deploy").glob("Dockerfile*")})
 PINNED = re.compile(r"^(?P<name>[a-z0-9][a-z0-9._/-]*):(?P<tag>\w[\w.-]{0,127})"
                     r"@sha256:[0-9a-f]{64}$")
 PIPEFAIL_SHELL = ["/bin/bash", "-o", "pipefail", "-c"]
-#: The decision of 2026-10 (Node 24 LTS); the next LTS is a decision too, made here and in the
+#: Node 24 LTS by decision; the next LTS is a decision too, made here and in the
 #: Dockerfile together.
 NODE_MAJOR = "24"
 
@@ -112,10 +112,9 @@ def test_copy_from_names_a_stage_never_an_image(dockerfile):
 
 
 def test_every_image_compose_pulls_is_pinned():
-    """No service pulls an image today — the last one, the subscription proxy, left with 0.483.0
-    for its own gateway repo — so this holds the NEXT one to the pin. What keeps it from passing
-    vacuously is the split it depends on: every service is either built here or reuses an image
-    a sibling builds, and a pulled one is whatever is left."""
+    """What keeps this from passing vacuously while no service pulls an image is the split it
+    depends on: every service is either built here or reuses an image a sibling builds, and a
+    pulled one is whatever is left."""
     services = _compose()["services"]
     # An image ANOTHER service builds here is not pulled: `uitest` runs the engine's own
     # `rsched:latest` on purpose (the suite must test production's interpreter and packages).
@@ -239,11 +238,9 @@ def test_the_probe_gives_a_boot_time_to_finish():
 
 def test_the_claude_cli_is_pinned_like_every_other_dependency():
     """`npm install -g <pkg>` with no version takes whatever was published that day, so two
-    rebuilds of one commit ship different CLIs with nothing in the repository to say why — the
-    one kind of failure that cannot be bisected, which is why every FROM above is pinned by
-    digest and uv by version (hadolint DL3016, SD2.6). This one is also a native binary placed by
-    a postinstall, i.e. the part most likely to change under us.
-    """
+    rebuilds of one commit ship different CLIs with nothing in the repository to say why, the one
+    kind of failure that cannot be bisected. This one is also a native binary placed by a
+    postinstall."""
     dockerfile = ENGINE.read_text(encoding="utf-8")
     installs = [line for line in dockerfile.splitlines() if "npm install -g" in line]
     assert installs, "the engine image no longer installs anything through npm"
@@ -266,12 +263,9 @@ def _hypervisor_installs() -> dict[Path, str]:
 
 
 def test_one_hypervisor_version_and_checksum_set_across_every_image_that_installs_it():
-    """Two images run guests now — the desktop service's VMs and, since D309, the engine image
-    where D170 phase 1 is measured — and a measurement made against a different hypervisor build
-    from the one production runs answers about the wrong binary. So the version and the checksums
-    are one set, bumped in both files together; the alternative is a drift with nothing in the
-    repository to say which image got which, the same failure every FROM above is pinned against.
-    """
+    """Two images run guests, the desktop service's and the engine's, and a measurement made
+    against a different hypervisor build answers about the wrong binary. So the version and the
+    checksums are one set, bumped in both files together."""
     installs = _hypervisor_installs()
     assert len(installs) >= 2, (
         f"only {sorted(p.name for p in installs)} installs cloud-hypervisor — this check needs "
@@ -313,13 +307,10 @@ def test_a_downloaded_hypervisor_is_verified_and_then_actually_run(dockerfile):
 
 
 def test_the_desktop_image_still_does_not_run_what_it_downloaded():
-    """Held as it IS, not as it should be. `deploy/Dockerfile.desktop` verifies the checksum and
-    stops there, so a static binary that is intact but unrunnable in that image (a missing
-    loader, a wrong platform) ships green and fails at the first desktop VM instead. D309
-    authorized the ENGINE image only, so this records the gap where the next reader of these
-    pins will see it rather than editing a file nobody decided on — and it reds the moment
-    somebody fixes the desktop image, which is the signal to fold the two tests back into one.
-    """
+    """Held as it IS, not as it should be: `deploy/Dockerfile.desktop` verifies the checksum and
+    stops there, so a static binary that is intact but unrunnable in that image ships green and
+    fails at the first desktop VM. It reds the moment somebody fixes that image, which is the
+    signal to fold the two tests into one."""
     desktop = REPO / "deploy" / "Dockerfile.desktop"
     text = desktop.read_text(encoding="utf-8")
     assert "cloud-hypervisor/releases/download" in text, "the desktop image no longer installs it"
@@ -329,10 +320,10 @@ def test_the_desktop_image_still_does_not_run_what_it_downloaded():
 
 
 def test_the_engine_image_installs_debians_virtiofsd_and_runs_it():
-    """D170 shares a run's roots into its micro-VM through virtiofsd, which runs where the
-    hypervisor runs — in this image, never on the host. Every image here is trixie, which packages
-    it, so the engine takes Debian's binary like the desktop sidecar does, puts it on PATH and runs
-    it at build time, so a broken package reds the build rather than the first shared root."""
+    """A run's roots are shared into its micro-VM through virtiofsd, which runs where the
+    hypervisor runs: in this image, never on the host. The engine takes Debian's package, puts it
+    on PATH and runs it at build time, so a broken one reds the build rather than the first shared
+    root."""
     final = _stages(ENGINE)[-1]["body"]
     installs = " ".join(args for keyword, args in final if keyword == "RUN")
     assert re.search(r"apt-get install[^&]*\bvirtiofsd\b", installs), "virtiofsd is not installed"

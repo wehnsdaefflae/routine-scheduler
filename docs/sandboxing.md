@@ -23,7 +23,7 @@ commands follow the same rules except where the text says otherwise.
 |---|---|
 | `rsched/sandbox/sandbox.py` | the policy: which paths this call sees, and what `sandbox:` does when the kernel cannot jail |
 | `rsched/sandbox/landlock.py` | the kernel binding and the wrapper process that closes the jail and execs the command |
-| `rsched/sandbox/ownseal.py`, `rsched/sandbox/sealtable.py` | how the routine's own directory is mounted, and the one table of sealed paths |
+| `rsched/sandbox/ownseal.py`, `rsched/sandbox/rootseal.py`, `rsched/sandbox/sealtable.py` | how the routine's own directory is mounted, how a write root over a routine is, and the one table of sealed paths |
 | `rsched/permissions/rundepth.py` | which of the routine's earlier runs are readable |
 | `rsched/permissions/fsroots.py` | the credential stores no routine may be granted |
 | `rsched/sandbox/jailnotes.py` | what the jail decided, as fields on the call's observation |
@@ -33,7 +33,8 @@ commands follow the same rules except where the text says otherwise.
 | `rsched/execution/childenv.py` | the command's environment |
 
 The wrapper runs as `python landlock.py '<spec>' -- <command>`. It is always strict: if the jail
-cannot be closed it exits 97 and the command never runs. Whether to run unjailed is decided in the
+cannot be closed it exits 97 and the command never runs. The observation then says the call did not run
+and why, and a util is not charged with a failure. Whether to run unjailed is decided in the
 daemon's own process, never in the child.
 
 ## What a command can see
@@ -84,7 +85,7 @@ otherwise a write would land nowhere it was meant to. Both are named on the obse
 Landlock gives no reason for a refusal; the command sees a bare permission error. So the
 observation adds `run_depth` when earlier runs were withheld, `dead_fs_roots`, and, on a
 failed call, `blocked_paths`: paths the call named that exist on the host and that no mounted root
-covers. File actions also name the absolute path whenever a relative one resolved outside the working
+covers, and `carved_roots`: write roots mounted entry by entry (below), when the call printed a permission error. File actions also name the absolute path whenever a relative one resolved outside the working
 directory (`engine/actions/pathecho.py`), because a util would resolve the same string elsewhere.
 
 ## The `fs:` line
@@ -164,23 +165,74 @@ sealed paths, `rsched/sandbox/sealtable.py`:
 | `state/jobs.json`, and a job's own `.memory/`, `main.md` and `stages/` | refused | **writable** |
 
 The jail works on top-level names, so the nested files in the last two rows are protected only from
-the file actions.
+the file actions. Withholding a file inside `state/` would mean mounting `state/` child by child, and then
+no command could create a file there.
 
-The kernel seal has two further limits:
+**A write root does not reopen the seal.** A granted root at or above a routine's directory is mounted
+child by child, as the directory itself is, and the sealed entries are left out
+(`rsched/sandbox/rootseal.py`). What is sealed follows the file actions:
 
-- **It holds only where the jail engages.** Under `sandbox: off`, or on a kernel without Landlock, no
+| Under a write root | Sealed in the jail |
+|---|---|
+| the run's own routine | every row above that the jail holds |
+| the routine of a [child run](child-runs.md) | the same rows; the child's own workspace stays writable as a whole, its copy of `main.md` included |
+| any other routine's, conversation's or background task's directory, archived ones (`.archive/`) included | `routine.yaml` only |
+| a folder of runs itself (the routines, conversations and background homes, and `.archive/`) | its own level, even while it is empty |
+
+Where such a root is expanded, a command loses three things it has under an ordinary root:
+
+- **No new entry, and no removal or replacement, in an expanded directory itself**: the root, each directory between it and a
+  routine, and the top level of each routine there. `mkdir ~/routines/new` fails, and so does
+  replacing another routine's `main.md` by renaming a new file over it. Writing into the existing file works, and so
+  does everything inside an existing folder such as `state/`.
+- **No write through a symlink** met inside the root, unless its target has a rule of its own. The same holds for
+  a symlink at the top level of the routine's own directory, for reading too.
+- **No git command that replaces a file at a routine's top level.** `git status`, `add` and `commit` work.
+  `reset --hard`, `checkout -- routine.yaml` and `stash` exit non-zero, naming the file they could not replace.
+  Switching to another revision prints the same error but exits 0. None of them is undone: git has by
+  then replaced the files inside the folders, a switch has moved `HEAD`, and a stash has been recorded.
+  A recipe should therefore never run `git reset --hard`, `git stash` or `git checkout <rev>` from a command in a
+  routine's directory: commit the work instead, or use a worktree outside the run homes.
+
+Reading under a root above a routine's directory is unchanged: it stays readable as a whole. A write root that is
+the routine's own directory does not widen reading: runs beyond the history depth stay closed. Mounting entry by entry
+costs one rule per entry on every call, so a root over many run directories makes each call slower; grant
+the narrowest root that does the job. A call whose rules take more than 1 MiB, more than 50,000
+entries, is refused with a message naming the root and its largest folder.
+
+**What cannot be judged is not opened.** If such a folder of runs, or a level of the root above it, cannot be listed, the
+call is refused with a message naming it; a routine whose folder cannot be searched gets no write rule.
+Every path is resolved once, when the jail is composed, and opened without following a link, for reading and for
+writing. A folder replaced by a link in between refuses the call instead of opening the link's target.
+
+A failed command that printed a permission error under such a root gets a `[note]` in its observation, naming
+the root and saying what to do instead.
+
+These limits remain:
+
+- **The seal holds only where the jail engages.** Under `sandbox: off`, or on a kernel without Landlock, no
   write is prevented.
-- **A write root that contains the routine's directory reopens it.** Rights add up, so a granted root
-  at or above the directory makes everything in it writable to a subprocess. A
-  [child run](child-runs.md) is always in this position: its own directory is its workspace
-  and it holds the routine's directory as a write root.
+- **Mount each run home at one path only.** The jail compares paths, so a bind mount showing a home at a second
+  path inside a write root is not recognised.
+- **A hard link is a second name of the same file.** One made before the call, outside the sealed names, stays writable.
+- **Inside a child's workspace the jail is wider than the file actions.** A child of a child can write
+  its parent child's `main.md`, which the file actions refuse. They do allow it the parent child's transcript and
+  `state/`, and its siblings' files there.
+- **A run home inside a routine's own directory is not looked for.** The own directory's folders are mounted whole,
+  so a home placed in, say, its `state/` is open to its commands; keep the homes apart.
+- **A linked run directory is found through its home.** If a home holds a link to a directory elsewhere, a write root
+  over that place alone does not seal it; `.archive` being a link is recognised.
+- **A directory counts as a run's only once it holds a `routine.yaml`**, directly under a run home or in its
+  `.archive/`. The file actions refuse that file name anywhere; a command can still create one in an
+  existing directory that has none, such as a folder in `.control/` or in a routine's `state/`. That starts no
+  routine: only a visible directory directly under the home is one, and a command can neither create nor move one
+  there. The exception is such a directory that already stands there without a `routine.yaml`.
 
-What remains in those cases is detection. `run_jailed` compares the `routine.yaml` of the
-command's own directory before and after each call and, when it changed, says so on the call's stderr
-and in the daemon log. It does not revert the change, because the operator's own edit is a legitimate
-concurrent writer. For a child run the compared directory is its workspace, so a change to the
-routine's file is not noticed. Treat a routine that may run code and holds a write root over its own
-directory as able to change its own configuration.
+`run_jailed` also compares the `routine.yaml` of the command's own directory before and after each call and,
+when it changed, says so on the call's stderr and in the daemon log. Where the jail does not engage, this is the
+whole mechanism. It does not revert the change, because the operator's own edit is a legitimate concurrent
+writer. For a child run the compared directory is its workspace, so a change to the routine's file is
+not noticed.
 
 ### A `shell` write is marked
 
@@ -245,14 +297,16 @@ Three limits remain:
 ## Secrets
 
 Only declared secrets reach a command, in every `sandbox:` mode, because this layer needs no
-kernel support. `childenv` removes every name the instance stores from the environment and adds back
-only those on the `secrets:` lines of the util and of the utils it calls.
+kernel support. A command starts from the daemon's environment. `childenv` removes from it every name
+the instance stores and every name shaped like a credential (`…_TOKEN`, `…_KEY`, `…_PASSWORD` and the
+like, `childenv.credential_name`), and adds back only those on the `secrets:` lines of the util and of
+the utils it calls. Installing a util's or a script's dependencies gets none.
 
 - `NAME@verb` is injected only while that verb runs. The verb is the call's first argument, and a call
   that names none gets none. The observation reports what was withheld.
 - `NAME?` is optional: when it is not granted it is withheld without a question.
-- The provider billing keys and the SSH agent variables (`childenv.STRIP_VARS`) never pass, declared or
-  not. A forwarded agent would route around the per-routine machine binding.
+- The provider billing keys, the SSH agent variables and the [admin token](admin.md)
+  (`childenv.STRIP_VARS`) never pass, declared or not. A forwarded agent would route around the per-routine machine binding.
 
 The engine adds its own values through the same gate, so each arrives only where it is declared:
 
@@ -359,7 +413,7 @@ differs is what exists there:
 | `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`, `/var/log` | the guest's own |
 | `~/.claude`, `~/.claude.json`, `~/.config/gh` | **withheld** |
 | `~/.cache`, `~/.local/share/uv`, `~/.local/state` | readable; writes stay in guest memory, so a call cannot plant code for a later one |
-| the routine's own directory | one writable share, narrowed by the guest's own Landlock |
+| the routine's own directory, and a write root mounted child by child | one writable share each, narrowed by the guest's own Landlock |
 
 A util that needs a withheld login therefore fails inside the guest. When a guest call exits non-zero, its stderr
 begins with an `[isolation]` line naming the stores this call would have had in the jail. A deadline, an abort or
@@ -377,6 +431,10 @@ the daemon's user, holding the command, its environment and its results; it is r
 returns. `launch.py` starts one `virtiofsd` per share and the hypervisor, inside the call's process group, so a
 deadline or an abort ends them all. `guest.py` runs the command in the guest as the engine's user, not
 as root. Each guest has 2 CPUs and 1 GB of memory.
+
+Each shared folder is checked against the composed path when its `virtiofsd` starts, and a replaced one means no
+guest. The daemon opens the path again when the guest mounts it, so a **parent** folder replaced by a link
+between those two moments is still followed on the host. A write root spelled through a link exists in the guest only at its real path.
 
 The guest image is built into the engine image by `deploy/microvm/build-guest.sh`. Its kernel is
 Debian's cloud kernel, and everything the call executes is the engine image's own tree, shared

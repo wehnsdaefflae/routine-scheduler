@@ -4,10 +4,11 @@ that still point upward are listed in `layers_known.json`, and that list only ev
 
 import ast
 import json
+from functools import cache
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "src" / "rsched"
+from tree_index import SRC, Parsed, over, py_files
+
 KNOWN_PATH = Path(__file__).with_name("layers_known.json")
 
 #: Lowest first. A package may import any package named before it, and itself.
@@ -25,7 +26,17 @@ def _package(path: Path) -> str:
     return parts[0] if len(parts) > 1 else ""
 
 
-def _targets(node: ast.AST, here: list[str], modules: set[str]) -> list[str]:
+def _module(path: Path) -> str:
+    dotted = ".".join(("rsched", *path.relative_to(SRC).with_suffix("").parts))
+    return dotted.removesuffix(".__init__")
+
+
+@cache
+def _modules() -> frozenset[str]:
+    return frozenset(_module(path) for path in py_files(SRC))
+
+
+def _targets(node: ast.AST, here: list[str], modules: frozenset[str]) -> list[str]:
     """The `rsched` modules one import statement names, resolved from the importing package."""
     if isinstance(node, ast.Import):
         return [alias.name for alias in node.names if alias.name in modules]
@@ -42,22 +53,24 @@ def _targets(node: ast.AST, here: list[str], modules: set[str]) -> list[str]:
             for alias in node.names]
 
 
-def upward_imports() -> set[str]:
-    """Every `importer -> imported` pair, by module, that goes against `LAYERS`."""
-    files = sorted(SRC.rglob("*.py"))
-    names = {path: ".".join(("rsched", *path.relative_to(SRC).with_suffix("").parts))
-             .removesuffix(".__init__") for path in files}
-    modules = set(names.values())
-    found: set[str] = set()
-    for path in files:
-        mine = _package(path)
-        here = ["rsched", *path.relative_to(SRC).parts[:-1]]
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            for target in _targets(node, here, modules):
-                theirs = target.split(".")[1] if target.count(".") > 1 else ""
-                if mine in RANK and theirs in RANK and RANK[mine] < RANK[theirs]:
-                    found.add(f"{names[path]} -> {target}")
+@over(SRC)
+def _upward(file: Parsed) -> list[str]:
+    """The `importer -> imported` pairs of one module that go against `LAYERS`."""
+    modules = _modules()
+    here = ["rsched", *file.path.relative_to(SRC).parts[:-1]]
+    mine = _package(file.path)
+    found = []
+    for node in file.nodes:
+        for target in _targets(node, here, modules):
+            theirs = target.split(".")[1] if target.count(".") > 1 else ""
+            if mine in RANK and theirs in RANK and RANK[mine] < RANK[theirs]:
+                found.append(f"{_module(file.path)} -> {target}")
     return found
+
+
+def upward_imports() -> set[str]:
+    """Every pair, by module, that goes against `LAYERS`."""
+    return {pair for found in _upward().values() for pair in found}
 
 
 def test_every_package_has_a_layer():

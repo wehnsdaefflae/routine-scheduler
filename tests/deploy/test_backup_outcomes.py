@@ -13,15 +13,15 @@ import pytest
 
 from backup_builders import (
     REAL_RSYNC,
-    _backup,
-    _days,
-    _leftovers,
-    _ok,
-    _plant,
-    _snapshots,
+    assert_ok,
+    day_range,
+    leftovers,
+    plant_snapshots,
+    run_backup,
     share_root,
+    snapshots,
 )
-from deploy_state_builders import _home
+from deploy_state_builders import instance_home
 from helpers import write_executable
 
 #: Runs the off-box half of an rsync or a shell script here, dropping ssh's flags and the host.
@@ -36,7 +36,7 @@ exec "$@"
 
 @pytest.fixture
 def home(tmp_path) -> Path:
-    return _home(tmp_path)
+    return instance_home(tmp_path)
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ def night(home, tmp_path, tiers):
         for name, body in (stubs or {}).items():
             write_executable(home.parent / "bin" / name, body)
         log.unlink(missing_ok=True)
-        proc = _backup(home, local, today, rsync=rsync, overrides={
+        proc = run_backup(home, local, today, rsync=rsync, overrides={
             "MIRROR_ROOT": str(offbox), "BACKUP_ATTEMPTS_FILE": str(log), **overrides})
         rows = ([json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
                 if log.is_file() else [])
@@ -72,7 +72,7 @@ def _outcomes(rows: list[dict]) -> list[tuple[str, str]]:
 
 def test_a_good_night_records_one_completion_per_tier_and_what_moved_off_box(night):
     proc, rows = night()
-    _ok(proc)
+    assert_ok(proc)
     assert _outcomes(rows) == [("local", "complete"), ("offbox", "complete")]
     assert "bytes" in rows[1]["transferred"], rows
 
@@ -81,7 +81,7 @@ def test_an_offbox_rsync_that_fails_is_recorded_with_its_exit(night, tiers):
     fails_offbox = (f'#!/bin/sh\ncase "$*" in *--delete-excluded*)\n'
                     f'  echo "rsync error: timeout" >&2; exit 30 ;; esac\nexec {REAL_RSYNC} "$@"\n')
     proc, rows = night(rsync=fails_offbox)
-    _ok(proc)
+    assert_ok(proc)
     assert _outcomes(rows) == [("local", "complete"), ("offbox", "failed")]
     assert rows[1]["note"] == "rsync exit 30"
     assert "rsync error: timeout" in proc.stderr
@@ -124,7 +124,7 @@ def test_a_night_without_the_routines_home_does_not_create_it(night, home):
 def test_a_refused_local_target_is_a_recorded_attempt(home, tmp_path):
     """An unplugged local disk ends the night before anything is stamped, so the row is its trace."""
     log = tmp_path / "attempts.jsonl"
-    proc = _backup(home, tmp_path / "unplugged" / "rsched-backup", "2026-10-01",
+    proc = run_backup(home, tmp_path / "unplugged" / "rsched-backup", "2026-10-01",
                    overrides={"BACKUP_ATTEMPTS_FILE": str(log)})
     assert proc.returncode == 1
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
@@ -132,35 +132,46 @@ def test_a_refused_local_target_is_a_recorded_attempt(home, tmp_path):
     assert "not on a mounted disk" in rows[0]["note"]
 
 
+def test_a_refused_offbox_target_is_recorded_and_costs_the_night_nothing(night, tmp_path):
+    """An unmounted share is refused before any rsync. Without a row the file reads exactly as it
+    does for a night where no off-box tier was configured."""
+    doomed = tmp_path / "not-a-disk" / "rsched-backup"          # on the HOME's own filesystem
+    proc, rows = night(MIRROR_ROOT=str(doomed))
+    assert_ok(proc)
+    assert _outcomes(rows) == [("local", "complete"), ("offbox", "refused")]
+    assert "mounted" in rows[1]["note"]
+
+
 def test_a_share_that_refuses_the_promotion_is_not_stamped_complete(night, tiers):
     """The off-box tier runs where a failing command does not end the script, so each step of the
     promotion has to stop the next: a stamp over a snapshot that never took its date would have
     the backup watch call the tier fresh."""
     offbox = tiers[1]
-    _ok(night("2026-09-30")[0])
+    assert_ok(night("2026-09-30")[0])
     before = (offbox / ".rsched-backup-completed").read_text(encoding="utf-8")
     refuses = (f'#!/bin/sh\ncase "$*" in *"{offbox}/snapshots/.in-progress"*) exit 1 ;; esac\n'
                f'exec {shutil.which("mv")} "$@"\n')
     proc, rows = night(stubs={"mv": refuses})
-    _ok(proc)
+    assert_ok(proc)
     assert _outcomes(rows) == [("local", "complete"), ("offbox", "failed")]
     assert "OFF-BOX PROMOTION FAILED" in proc.stderr
     assert (offbox / ".rsched-backup-completed").read_text(encoding="utf-8") == before
     assert str((offbox / "latest").readlink()) == "snapshots/2026-09-30"
-    assert _leftovers(offbox) == [".in-progress"], "the next run carries on in it"
+    assert leftovers(offbox) == [".in-progress"], "the next run carries on in it"
 
 
 def test_retention_on_the_share_deletes_what_it_prunes(night, tiers):
     """A pruned snapshot is first renamed into a holding folder; leaving it there would keep every
     snapshot the share ever dropped."""
     offbox = tiers[1]
-    _plant(offbox, *_days(date(2026, 8, 1), date(2026, 9, 30)))
+    plant_snapshots(offbox, *day_range(date(2026, 8, 1), date(2026, 9, 30)))
     proc, _ = night()
-    _ok(proc)
-    assert len(_snapshots(offbox)) < 61
-    assert _leftovers(offbox) == []
+    assert_ok(proc)
+    assert len(snapshots(offbox)) < 61
+    assert leftovers(offbox) == []
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ssh", ["", "nas-under-test"], ids=["share", "ssh"])
 def test_a_second_run_the_same_day_still_links_the_offbox_copy(night, tiers, ssh):
     """The refreshed snapshot replaces the day's own, so it links against that one: copying it
@@ -168,16 +179,16 @@ def test_a_second_run_the_same_day_still_links_the_offbox_copy(night, tiers, ssh
     offbox = tiers[1]
     probe = "conversations/data.txt"
     stubs = {"ssh": LOCAL_SSH}
-    _ok(night("2026-09-30", stubs=stubs, MIRROR_SSH=ssh)[0])
-    _ok(night("2026-10-01", stubs=stubs, MIRROR_SSH=ssh)[0])
-    _ok(night("2026-10-01", stubs=stubs, MIRROR_SSH=ssh)[0])
+    assert_ok(night("2026-09-30", stubs=stubs, MIRROR_SSH=ssh)[0])
+    assert_ok(night("2026-10-01", stubs=stubs, MIRROR_SSH=ssh)[0])
+    assert_ok(night("2026-10-01", stubs=stubs, MIRROR_SSH=ssh)[0])
     first, second = (offbox / "snapshots" / day / probe for day in ("2026-09-30", "2026-10-01"))
     assert first.stat().st_ino == second.stat().st_ino
-    assert _leftovers(offbox) == []
+    assert leftovers(offbox) == []
 
 
 def test_a_df_that_cannot_answer_costs_the_report_and_not_the_night(night):
     """The used space is read for a cost line, after which retention and the off-box tier run."""
     proc, rows = night(stubs={"df": "#!/bin/sh\nexit 1\n"})
-    _ok(proc)
+    assert_ok(proc)
     assert _outcomes(rows) == [("local", "complete"), ("offbox", "complete")]

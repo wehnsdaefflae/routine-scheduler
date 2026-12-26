@@ -31,7 +31,7 @@ from rsched.web.files.attachments import save_attachments
 from rsched.web.routines.lookup import conversation_info
 from rsched.web.routines.queued_messages import MessageBody, rewrite_queued, withdraw_queued
 
-from .common import refuse_while_draining
+from .common import fire_first_reply, refuse_while_draining
 
 router = APIRouter(tags=["conversations"])
 
@@ -95,20 +95,19 @@ async def _wake(request: Request, cfg: RoutineConfig, last: RunInfo | None) -> s
     """Resume the conversation's run — or fire its first — and return the run id; 409 when the
     runner refuses.
 
-    A valid admin token makes the resumed leg an ADMIN leg through the one-shot marker in the
+    A valid admin token makes the leg it starts an ADMIN leg through the one-shot marker in the
     run dir. The marker goes again when the wake fails or raises: left behind, it would hand
     a later, tokenless leg the full toolset.
     """
-    runner = request.app.state.runner
     if last is None:
-        rid = await runner.fire(cfg, reason="conversation")
+        rid = await fire_first_reply(request, cfg)
     else:
         admin = admin_token_valid(request.headers.get(ADMIN_HEADER))
         if admin:
             write_admin_marker(last.dir)
         rid = None
         try:
-            rid = await runner.resume_terminal(cfg, reason="converse")
+            rid = await request.app.state.runner.resume_terminal(cfg, reason="converse")
         finally:
             if admin and not rid:
                 clear_admin_marker(last.dir)

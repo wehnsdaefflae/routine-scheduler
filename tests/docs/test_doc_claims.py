@@ -1,4 +1,6 @@
-"""docs/ is the system's self-portrait — three of its claim types, made falsifiable corpus-wide."""
+"""What a guide under docs/ states about this repo is true of it: a count equals its collection, a
+backticked identifier exists in the source, a cited path is a file and a cited line is inside it.
+Whether a cited line still SAYS what the prose says is judgement, and is not checked."""
 
 import re
 from functools import lru_cache
@@ -13,10 +15,9 @@ DOCS = ROOT / "docs"
 #: library (rules, workflows, patterns and permissions carry the slugs and keys guides quote)
 #: and the build/runtime configuration (`CAP_SYS_ADMIN` lives in docker-compose.yml, not in
 #: Python). A token absent from ALL of these is absent from the system.
-#: `deploy/` is in it because the host scripts and the desktop broker ARE shipped source: the
-#: first run of this check called `DESKTOP_HOME_GB` (desktop-sessions.md) a drift when
-#: `deploy/desktop-broker/vms.py:59` reads it. THIS module is excluded from the universe
-#: (`_source_words`): a check whose allowlist proves its own tokens exist checks nothing.
+#: `deploy/` is in it because the host scripts and the desktop broker ARE shipped source. THIS
+#: module is excluded from the universe (`_source_words`): a check whose allowlist proves its own
+#: tokens exist checks nothing.
 SOURCE_GLOBS = ("src/**/*.py", "static/**/*.js", "static/**/*.css", "tests/**/*.py",
                 "library-seed/**/*", "util-seed/**/*", "config/**/*", "deploy/**/*",
                 "pyproject.toml", "Dockerfile", "docker-compose.yml",
@@ -208,8 +209,7 @@ def test_the_identifier_finder_is_not_vacuous() -> None:
     tokens = {token for _n, _l, token in claims}
     assert len(claims) > 1000, f"only {len(claims)} identifier claims found — did `_TICKED` break?"
     # One per SPELLING, not per symbol: a bare name, a module-qualified one (written with the
-    # file, `core/actionkinds.BACKGROUNDABLE_KINDS`) and a function call with its parens. Each
-    # of the last two was a whole claim class this finder silently dropped once.
+    # file, `core/actionkinds.BACKGROUNDABLE_KINDS`) and a function call with its parens.
     for known in ("BACKGROUNDABLE_KINDS", "DEFAULT_RULES", "kindsurface.schema_for_kinds",
                   "actionkinds.BACKGROUNDABLE_KINDS"):
         assert known in tokens, (f"`{known}` is quoted in a guide but the finder missed it — "
@@ -231,7 +231,7 @@ def test_every_path_a_guide_cites_resolves_to_a_file() -> None:
 
 def test_every_line_citation_points_inside_its_file() -> None:
     """`base.py:259` claims the file has at least 259 lines. Whether line 259 still SAYS what
-    the prose says it does is judgement, and is not checked (see the module docstring)."""
+    the prose says it does is judgement, and is not checked."""
     bad = []
     for name, lineno, raw, cited in _path_claims(line_cites=True):
         hits = _resolve(raw)
@@ -255,8 +255,8 @@ def test_the_path_finder_is_not_vacuous() -> None:
         assert known in paths or _resolve(known), f"`{known}` no longer resolves"
     assert "engine/actions/validate.py" in paths, "the path finder no longer sees the commonest spelling"
     cites = _path_claims(line_cites=True)
-    assert cites, ("no `path:line` citation found in docs/ — there were 2 when this check was "
-                   "written; if the prose dropped them, this pass now proves nothing")
+    assert cites, ("no `path:line` citation found in docs/: the pass over them now proves nothing, "
+                   "so drop it with the prose")
 
 
 def test_the_allowlist_has_not_gone_stale() -> None:

@@ -1,7 +1,10 @@
-"""The suite's sandbox floor, tested like anything else (see tests/support/production_guard.py)."""
+"""No test reaches the LIVE instance: every write into its homes and every spawn of this package's
+CLI is refused (tests/support/production_guard.py), and what a test resolves by default — the
+config, the secrets, the docs, the state home — is under its own tmp dir (`_hermetic_home`)."""
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import subprocess
@@ -11,7 +14,20 @@ from pathlib import Path
 import pytest
 
 import production_guard as guard
+from helpers import server_for
+from rsched.connections.store import connections_path
 from rsched.core.paths import atomic_write, config_file, expand
+from rsched.readmodels.stats.util_calls import snapshot_path, write_util_stats_snapshot
+from rsched.secrets.store import scoped_path, secrets_path
+from rsched.web.system.guides import docs_out_dir
+from scripted_endpoint import finish
+from scripted_run import probe, run_scripted
+
+#: The config and the state dir this process resolves with no fixture in the way — read at
+#: IMPORT, before `_hermetic_home` redirects them.
+REAL_CONFIG = config_file()
+REAL_STATE_DIR = Path(os.environ.get("XDG_STATE_HOME")
+                      or expand("~/.local/state")) / "routine-scheduler"
 
 
 @pytest.fixture
@@ -26,8 +42,7 @@ def protected(tmp_path, monkeypatch):
 
 
 def test_open_for_writing_inside_a_protected_home_is_refused(protected):
-    # the builtin `open`, deliberately: the barrier patches it and `io.open` separately,
-    # and appending to a ledger is the exact shape of the write F394 got away with
+    # the builtin `open`, deliberately: the barrier patches it and `io.open` separately
     with pytest.raises(guard.ProductionWriteError) as exc, \
             open(protected / "reports.jsonl", "a", encoding="utf-8") as fh:  # noqa: PTH123
         fh.write("{}\n")
@@ -62,9 +77,8 @@ def test_writes_outside_a_protected_home_pass(protected, tmp_path):
 
 def test_rmtree_cannot_empty_a_protected_home(tmp_path, monkeypatch):
     """`shutil.rmtree` deletes through `unlink(name, dir_fd=…)` and `rmdir(name, dir_fd=…)`.
-    Read against the cwd, every bare name looked harmless, and only the final top-level
-    `rmdir` — the one call made with a full path — was refused, after everything inside the
-    home was already gone.
+    Read against the cwd every bare name looks harmless, and only the final `rmdir`, the one
+    call made with a full path, would be refused — after the home was already empty.
     """
     home = tmp_path / "pretend-instance"
     (home / "runs" / "r1").mkdir(parents=True)
@@ -90,7 +104,7 @@ def test_a_dotdot_cannot_walk_a_write_into_a_protected_home(protected, tmp_path)
 def test_a_relative_symlink_into_a_protected_home_is_refused(protected, tmp_path):
     """A link into a home is a write route the string check cannot see through later, so
     making one is refused — and a RELATIVE target resolves against the link's own directory,
-    not the cwd the check used to read it against.
+    never the cwd.
     """
     (tmp_path / "sub").mkdir()
     with pytest.raises(guard.ProductionWriteError):
@@ -98,19 +112,10 @@ def test_a_relative_symlink_into_a_protected_home_is_refused(protected, tmp_path
     assert not (tmp_path / "sub" / "link").is_symlink()
 
 
-#: The config this process loads with no fixture in the way — read at IMPORT, before
-#: `_hermetic_home` points RSCHED_CONFIG into each test's tmp dir.
-REAL_CONFIG = config_file()
-
-
 def test_the_protected_set_is_derived_and_covers_the_real_instance(monkeypatch):
-    """Not an inline list: the paths come from registry.all_homes, so a fourth home added to
-    the system is covered without anyone remembering to come back here. The module-level set
-    is computed at IMPORT — before any fixture redirects `~` — so it names the real instance
-    even though every test runs under a hermetic home. Recomputed here with the redirect
-    undone, every real home is in it; a set computed under the fixture would name the
-    test's tmp dir instead and fail this. (Comparing against `_instance_paths()` called under
-    the fixture compared the hermetic computation with itself, which nothing could fail.)
+    """Not an inline list: the paths come from registry.all_homes, so a home added to the system
+    is covered. The set is computed at IMPORT, before any fixture redirects `~`, so it names the
+    real instance; recomputed here with the redirect undone, every real home is in it.
     """
     from rsched.config import load_server_config
     from rsched.runs.registry import all_homes
@@ -121,32 +126,54 @@ def test_the_protected_set_is_derived_and_covers_the_real_instance(monkeypatch):
     homes = {*all_homes(real), real.libraries_home, REAL_CONFIG.parent}
     assert all(len(Path(p).parts) > 2 for p in guard._EXACT)  # never a root-ish path
     assert {str(h) for h in homes if len(h.parts) > 2} <= guard._EXACT
+    assert str(REAL_STATE_DIR) in guard._EXACT
 
 
-def test_the_config_directory_is_hermetic_in_process_and_in_a_child(tmp_path):
-    """Both secret stores, the OAuth connections and the push keys live beside config.yaml,
-    so `_hermetic_home` relocates the config FILE, through the variable `config_file` reads —
-    which a spawned child inherits, where no monkeypatch reaches.
-    """
-    from rsched.connections.store import connections_path
-    from rsched.secrets.store import scoped_path, secrets_path
+def test_a_write_to_the_real_state_home_is_refused(monkeypatch):
+    """A test that resolves the real snapshot path without the redirect is stopped, not
+    believed: writing it would replace the statistics the console shows."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(REAL_STATE_DIR.parent))
+    assert snapshot_path().parent == REAL_STATE_DIR
+    with pytest.raises(guard.ProductionWriteError):
+        snapshot_path().write_text("{}", encoding="utf-8")
 
-    for path in (config_file(), secrets_path(), scoped_path("x"), connections_path()):
-        assert tmp_path in path.parents, path
+
+@pytest.mark.parametrize("resolve", [
+    config_file, secrets_path, lambda: scoped_path("x"), connections_path, docs_out_dir,
+    snapshot_path,
+], ids=["config", "secrets", "scoped-secrets", "connections", "docs", "state-home"])
+def test_every_default_path_resolves_under_the_tests_own_dir(tmp_path, resolve):
+    """The secret stores, the OAuth connections and the push keys follow the config FILE; the
+    generated docs and the state home follow neither it nor the patched `expand`, and each has a
+    variable of its own."""
+    assert tmp_path in resolve().parents
+
+
+def test_a_spawned_interpreter_is_redirected_too(tmp_path):
+    """The redirects are environment variables because the engine's gate and every util run in a
+    child, where no monkeypatch reaches."""
     child = subprocess.run(
-        [sys.executable, "-c", "from rsched.core.paths import config_file; print(config_file())"],
+        [sys.executable, "-c",
+         ("from rsched.core.paths import config_file\n"
+         "from rsched.readmodels.stats.util_calls import snapshot_path\n"
+         "print(config_file(), snapshot_path(), sep='\\n')")],
         capture_output=True, text=True, timeout=60, check=True)
-    assert tmp_path in Path(child.stdout.strip()).parents
+    paths = [Path(line) for line in child.stdout.splitlines()]
+    assert len(paths) == 2
+    assert [p for p in paths if tmp_path not in p.parents] == []
 
 
-def test_the_generated_docs_tree_is_hermetic_too(tmp_path):
-    """Every app the suite builds mounts the generated docs at /docs, and that tree follows
-    neither the config file nor the patched `expand`: without its own variable a /docs read
-    served the host's ~/.cache build, so a Help assertion depended on the machine.
-    """
-    from rsched.web.system.guides import docs_out_dir
-
-    assert tmp_path in docs_out_dir().parents, docs_out_dir()
+def test_a_finished_engine_run_writes_its_statistics_to_the_hermetic_state_home(
+        make_routine, scripted):
+    """A complete run and the snapshot written after it, end to end: the real state dir is not
+    touched, and the file lands where the redirect points."""
+    before = REAL_STATE_DIR.stat().st_mtime_ns if REAL_STATE_DIR.is_dir() else None
+    d, _ep, status, _run_dir, _events = run_scripted(make_routine, scripted, [probe(), finish()])
+    assert status == "ok"
+    assert isinstance(write_util_stats_snapshot(server_for(d)), dict)
+    assert snapshot_path().is_file()
+    after = REAL_STATE_DIR.stat().st_mtime_ns if REAL_STATE_DIR.is_dir() else None
+    assert after == before
 
 
 @pytest.mark.parametrize("argv", [
@@ -155,8 +182,7 @@ def test_the_generated_docs_tree_is_hermetic_too(tmp_path):
     ["/usr/bin/python3", "-m", "rsched.cli", "engine-run", "x"],
     ["/usr/bin/python3", "-m", "rsched", "abort", "x"],
     "python -m rsched.cli engine-run x",
-    # the DOCUMENTED spellings — README, CLAUDE.md, the Dockerfile's own CMD: the launcher
-    # resolves the console script, so argv[0] is never `rsched` itself
+    # the documented spellings: a launcher resolves the console script, so argv[0] is not rsched
     ["uv", "run", "rsched", "daemon"],
     "uv run rsched run-once x",
     ["uvx", "rsched", "validate"],
@@ -164,7 +190,7 @@ def test_the_generated_docs_tree_is_hermetic_too(tmp_path):
 ])
 def test_spawning_this_packages_cli_is_refused(argv):
     """Any subcommand, any spelling: that child is a fresh interpreter that would load the
-    production config. F394 was exactly this spawn, and nothing said no.
+    production config.
     """
     with pytest.raises(guard.ProductionWriteError) as exc:
         guard._refuse_cli(argv)
@@ -183,11 +209,7 @@ def test_the_spawns_tests_really_make_are_left_alone(argv):
 
 
 async def test_the_barrier_reaches_asyncio_spawns():
-    """The F394 spawn was `asyncio.create_subprocess_exec` from the daemon's Runner, not
-    `subprocess.Popen` — the barrier has to cover the async door too.
-    """
-    import asyncio
-
+    """The daemon's Runner spawns through asyncio, not `subprocess.Popen`."""
     with pytest.raises(guard.ProductionWriteError):
         await asyncio.create_subprocess_exec("python3", "-m", "rsched.cli", "engine-run", "x")
     proc = await asyncio.create_subprocess_exec("bash", "-c", "true")

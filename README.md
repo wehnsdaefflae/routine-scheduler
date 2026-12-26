@@ -151,7 +151,7 @@ Each of these is off until the operator grants it on the routine's page:
 | `uv run pytest -q` | The fast suite: offline and parallel. `RSCHED_LIVE_TESTS=1` adds live endpoint tests. |
 | `uv run ruff check` | Lint with `select = ALL`; every ignore in `pyproject.toml` carries its reason. |
 | `uv run mypy` | Strict type check of `src/rsched`. |
-| `uv run pre-commit install` | Runs ruff, mypy and `tests/policy/test_policy.py` on the commits that touch what each reads. |
+| `uv run pre-commit install` | Runs ruff, mypy and the release and interpreter-pin checks (`tests/policy/test_policy.py`, `test_python_pin.py`) on the commits that touch what each reads. |
 | `docker compose exec uitest /opt/rsched-venv/bin/python -m pytest -q -m ui` | The browser suite, in the `uitest` container and never beside the daemon. |
 
 `uv run pytest -q -m ""` selects everything, which is what ships a release.

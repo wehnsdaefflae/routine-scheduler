@@ -16,7 +16,7 @@ import protocol  # noqa: E402
 import runner  # noqa: E402
 import submit  # noqa: E402
 
-from uitest_rig import _drive, _py, make_spool  # noqa: E402
+from uitest_rig import drive, make_spool, python_argv  # noqa: E402
 
 
 @pytest.fixture
@@ -25,8 +25,8 @@ def spool(tmp_path, monkeypatch):
 
 
 def test_a_job_comes_back_with_its_output_and_its_exit_code(spool, capfdbinary):
-    job, _ = submit.submit(spool, _py("print('from the container'); raise SystemExit(3)"), [])
-    _drive(spool, job)
+    job, _ = submit.submit(spool, python_argv("print('from the container'); raise SystemExit(3)"), [])
+    drive(spool, job)
     assert submit.follow(job, spool) == 3
     assert b"from the container" in capfdbinary.readouterr().out
 
@@ -34,9 +34,9 @@ def test_a_job_comes_back_with_its_output_and_its_exit_code(spool, capfdbinary):
 def test_a_carried_file_is_importable_by_the_job(spool, tmp_path):
     plugin = tmp_path / "carried_plugin.py"
     plugin.write_text("VALUE = 41\n")
-    job, note = submit.submit(spool, _py("import carried_plugin, sys; "
+    job, note = submit.submit(spool, python_argv("import carried_plugin, sys; "
                                          "sys.exit(carried_plugin.VALUE + 1)"), [str(plugin)])
-    _drive(spool, job)
+    drive(spool, job)
     assert (job / "exit").read_text().strip() == "42"
     assert "carried carried_plugin.py" in note
 
@@ -53,7 +53,7 @@ def test_the_job_file_carries_no_credential(spool, monkeypatch, tmp_path):
     # at this node, with no recorded failure (verdict `timeout`). The var's NAME is what this
     # test is about; its value only has to be somewhere the plugin may write.
     monkeypatch.setenv("AUDIT_GATE_PROGRESS", str(tmp_path / "progress.jsonl"))
-    job, _ = submit.submit(spool, _py("pass"), [])
+    job, _ = submit.submit(spool, python_argv("pass"), [])
     text = (job / "job.json").read_text()
     assert "do-not-write-me" not in text and "nor-me" not in text
     assert "RSCHED_TEST_BIND" in text and "AUDIT_GATE_PROGRESS" in text
@@ -62,18 +62,18 @@ def test_the_job_file_carries_no_credential(spool, monkeypatch, tmp_path):
 def test_a_pythonpath_entry_outside_the_checkout_is_dropped_and_named(spool, monkeypatch):
     inside = spool.parent / "src"
     monkeypatch.setenv("PYTHONPATH", f"{inside}:/home/mark/routines/self-audit/scripts")
-    job, note = submit.submit(spool, _py("pass"), [])
+    job, note = submit.submit(spool, python_argv("pass"), [])
     assert "/home/mark/routines/self-audit/scripts" in note
     assert "/home/mark/routines/self-audit/scripts" not in (job / "job.json").read_text()
 
 
 def test_a_cancel_ends_the_job_group(spool):
-    job, _ = submit.submit(spool, _py("import time\nwhile True: time.sleep(0.1)"), [])
+    job, _ = submit.submit(spool, python_argv("import time\nwhile True: time.sleep(0.1)"), [])
     running = {}
     while not (job / "claimed").exists():
         runner.step(spool, running)
     (job / "cancel").touch()
-    _drive(spool, job, running)
+    drive(spool, job, running)
     assert (job / "exit").read_text().strip() == "143"         # 128 + SIGTERM
 
 
@@ -88,9 +88,9 @@ def test_a_job_its_runner_died_under_is_reported_lost(spool):
 
 
 def test_a_cwd_outside_the_checkout_fails_the_job_rather_than_running_elsewhere(spool, tmp_path):
-    job, _ = submit.submit(spool, _py("pass"), [])
+    job, _ = submit.submit(spool, python_argv("pass"), [])
     (job / "job.json").write_text(f'{{"argv": ["true"], "cwd": "{tmp_path}"}}')
-    _drive(spool, job)
+    drive(spool, job)
     assert (job / "exit").read_text().strip() == "2"
     assert "inside" in (job / "log").read_text()
 

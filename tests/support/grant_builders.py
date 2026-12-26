@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 
-def _lib(tmp_path: Path, permissions: dict[str, str]) -> Path:
+def permission_library(tmp_path: Path, permissions: dict[str, str]) -> Path:
+    """A permissions home holding `permissions`, slug to text."""
     home = tmp_path / "library" / "permissions"
     home.mkdir(parents=True, exist_ok=True)
     for slug, text in permissions.items():
@@ -31,3 +32,7 @@ requires:
 # permission: discord messaging — reach a person on Discord
 body
 """
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_lib = permission_library

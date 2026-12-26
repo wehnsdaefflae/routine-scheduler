@@ -1,30 +1,42 @@
-"""The ENVIRONMENT a jailed subprocess starts with — a util, a script, a `shell` command, an
-admission check.
+"""The ENVIRONMENT a jailed subprocess starts with — a util, a script, a `shell` command, a
+dependency install, an admission check.
 
-Declared-only: a secret reaches a child only when its callable declares it. Every other key of
-the secrets store is scrubbed, even one the daemon's own environment carries, and `STRIP_VARS`
-go unconditionally. A VERB-bound secret is further withheld from every call that does not run
-that verb (`utils/verbs.py`). This scoping is independent of the jail and applies in every
-`sandbox:` mode.
+Declared-only: a credential reaches a child only when its callable declares it. What the daemon's
+own environment carries is scrubbed by RULE — every key of the secrets store and every name
+shaped like a credential (`credential_name`) — and `STRIP_VARS` go unconditionally. A VERB-bound
+secret is further withheld from every call that does not run that verb (`utils/verbs.py`). This
+scoping is independent of the jail and applies in every `sandbox:` mode.
 """
 
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from rsched.permissions.admin import ADMIN_TOKEN_ENV
 from rsched.secrets import store
 from rsched.utils import calltree, verbs
 
 #: Scrubbed from every jailed subprocess, declared or not. The model keys: a util that needs a
 #: model resolves its own credentials and must never bill the orchestrator's account. The SSH
 #: agent: a forwarded socket would let any networked util reach hosts outside the machine
-#: catalog, around the per-routine binding.
+#: catalog, around the per-routine binding. The admin token: it lifts the capability gates a
+#: run is held to, so no declaration may ask for it.
 STRIP_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_KEY", "ANTHROPIC_AUTH_TOKEN",
               "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
               "OPENROUTER_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY",
-              "SSH_AUTH_SOCK", "SSH_AGENT_PID")
+              "SSH_AUTH_SOCK", "SSH_AGENT_PID", ADMIN_TOKEN_ENV)
+
+#: What a variable holding a credential is called: one of these words, glued on or not, ending
+#: the name or a part of it (`PGPASSWORD`, `MIRROR_SSH_KEY`, `API_TOKEN_2`). Broad on purpose:
+#: a harmless variable withheld is a declaration away, a token let through is not taken back.
+_CREDENTIAL_WORD = re.compile(
+    r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|PASS|PWD|PAT|AUTH|API|HASH|CREDENTIAL|COOKIE)"
+    r"S?(?:_|$)", re.IGNORECASE)
+#: The shell's working directories, which end in such a word and hold none.
+_NOT_CREDENTIALS = frozenset({"PWD", "OLDPWD"})
 
 #: The variable Playwright reads to skip its browser garbage collection.
 BROWSER_GC_SWITCH = "PLAYWRIGHT_SKIP_BROWSER_GC"
@@ -65,16 +77,24 @@ def with_uv_default(env: dict[str, str]) -> dict[str, str]:
     return out
 
 
-def build_environ() -> dict[str, str]:
-    """This process's environment with the uv default — for a BUILD step, which injects no
-    secret and starts from `os.environ` (the per-routine scripts venv).
+def credential_name(name: str) -> bool:
+    """Does this variable's NAME say its value is a credential? A rule and not a list, so a
+    token the daemon is given tomorrow is withheld from every child without being named here.
     """
-    return with_uv_default(dict(os.environ))
+    return name not in _NOT_CREDENTIALS and _CREDENTIAL_WORD.search(name) is not None
+
+
+def build_environ() -> dict[str, str]:
+    """The environment of a dependency INSTALL, with the uv default. A package's build runs its
+    author's code with the network open, so it holds what an undeclared call would: no credential.
+    """
+    return with_uv_default(scoped_env(set()))
 
 
 def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = None,
                withhold: set[str] | None = None) -> dict[str, str]:
-    """A jailed subprocess's environment: this process's, with ONLY the `declared` secrets in it.
+    """A jailed subprocess's environment: this process's, with ONLY the `declared` credentials.
+    One set in the daemon's environment alone, and not in the store, still answers a declaration.
 
     `extra_secrets` are secrets the engine resolved for this run outside the store (a routine's
     OAuth access tokens, its machine keys); they obey the same rule — injected if declared,
@@ -82,7 +102,7 @@ def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = Non
     vars to scrub anyway: a run's not-granted optional secrets.
     """
     inject = {d.upper() for d in declared} - {w.upper() for w in (withhold or set())}
-    env = {**os.environ}
+    env = {k: v for k, v in os.environ.items() if k.upper() in inject or not credential_name(k)}
     for key, value in {**store.load_secrets(), **(extra_secrets or {})}.items():
         if key.upper() in inject:
             env[key] = value
@@ -93,13 +113,22 @@ def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = Non
     return with_browser_gc_off(env)
 
 
+def daemon_only(declared: set[str]) -> dict[str, str]:
+    """The `declared` credentials set in the daemon's environment alone, name → value: no store
+    holds them, so no grant decides about them and the declaration itself is what admits them.
+    """
+    stored = {k.upper() for k in store.load_secrets()}
+    wanted = {d.upper() for d in declared} - stored - set(STRIP_VARS)
+    return {k: v for k, v in os.environ.items() if k.upper() in wanted and credential_name(k)}
+
+
 def injected_secrets(env: Mapping[str, str],
                      extra_secrets: Mapping[str, str] | None = None) -> dict[str, str]:
     """The credentials `scoped_env` actually put into `env`, name → value — what `run_jailed`
     redacts from the command's output.
     """
     keys = set(store.load_secrets()) | set(extra_secrets or {})
-    return {k: v for k, v in env.items() if k in keys}
+    return {k: v for k, v in env.items() if k in keys or credential_name(k)}
 
 
 def util_env(home: Path, name: str, extra_secrets: Mapping[str, str] | None = None,

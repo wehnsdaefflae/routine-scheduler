@@ -79,6 +79,7 @@ def _end_the_group(child: subprocess.Popen) -> None:
         child.wait(timeout=5)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("dies", "named"), [
     ("Xvfb", "Xvfb (the virtual display)"),
     ("websockify", "websockify (the noVNC bridge)"),
@@ -97,6 +98,7 @@ def test_one_process_dying_ends_the_whole_sidecar(tmp_path, dies, named):
     assert named in done.stderr, f"the log does not say {named} died:\n{done.stderr}"
 
 
+@pytest.mark.slow
 def test_it_stays_up_while_every_process_does(tmp_path):
     """The other half of the promise: supervision must not end the container on its own. Nothing
     dies here, so the script must still be running when the timeout takes it."""
@@ -121,13 +123,8 @@ def test_it_refuses_to_start_without_the_cdp_token(tmp_path):
 
 def test_the_chrome_sidecar_dies_whole_or_not_at_all():
     """The browser container runs FOUR processes — Xvfb, x11vnc, websockify and Chrome — and
-    only Chrome was supervised: it ran as PID 1's child under `exec`, so compose's `restart:`
-    saw the container exit when the BROWSER died. Any of the other three dying left a container
-    that is up and broken instead: Xvfb gone means Chrome paints into nothing, websockify gone
-    means the noVNC page never connects, and nothing exits, so nothing restarts. That is a
-    sidecar in half, and the symptom reaching a person is "the browser view is black" with a
-    healthy-looking container behind it (SD2.5, docs/designs.md).
-    """
+    compose restarts it only when it EXITS. Any one of them dying alone would leave a container
+    that is up and broken: a black browser view behind a healthy-looking container."""
     script = ENTRYPOINT.read_text(encoding="utf-8")
     body = [ln for ln in script.splitlines()
             if ln.strip() and not ln.lstrip().startswith("#")]
@@ -165,12 +162,9 @@ def test_the_chrome_sidecar_dies_whole_or_not_at_all():
 
 
 def test_chrome_is_launched_with_renderer_bounds():
-    """D344: the launch line carried NO renderer bound at all, so nothing limited how many
-    renderer processes the sidecar forked or how large one could grow, and the container's
-    2 GiB cap was enforced only by the kernel killing something; every lighter browser measured
-    gives up something this sidecar exists for, so the footprint is cut in place with a
-    process-count bound and a per-renderer JS heap bound, both env-overridable.
-    """
+    """Without a bound on how many renderer processes the sidecar forks and how large one grows,
+    the container's memory cap is enforced only by the kernel killing something. Both are
+    env-overridable."""
     script = ENTRYPOINT.read_text(encoding="utf-8")
     launch = script[script.index("google-chrome-stable"):]
     launch = launch[:launch.index("CHROME_PID")]

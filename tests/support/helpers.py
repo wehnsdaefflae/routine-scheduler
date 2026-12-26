@@ -1,4 +1,7 @@
-"""Builders the fast suite's files used to carry a copy of each."""
+"""Small builders many test files need: a dev tool's path, test servers and run contexts, routines,
+utils, reminders and reports as they stand on disk, and the readers of the streams a run writes.
+A builder with a subject of its own lives in the module named after that subject.
+"""
 
 from __future__ import annotations
 
@@ -50,13 +53,13 @@ def idle_socket(client, url: str, *, hold_s: float = 0.0) -> None:
 
 def live(runner, slug: str, home: str = "routines"):
     """The runner's ActiveRun for this run, or None. `runner.active` is keyed by (home, slug)
-    — D247 — so the key is a pair, and a test asking about one home says which."""
+    so the key is a pair, and a test asking about one home says which."""
     return runner.active.get((home, slug))
 
 
 async def abort_live(runner, slug: str, home: str = "routines") -> bool:
     """Abort whatever run of `slug` is live, BY ITS RUN ID — what the web route does with the
-    id it already holds (D247). False when nothing of that slug is live in that home."""
+    id it already holds. False when nothing of that slug is live in that home."""
     run = live(runner, slug, home)
     return bool(run) and await runner.abort(run.run_id, home)
 
@@ -221,9 +224,8 @@ def seed_report(routine_dir: Path, report: dict) -> None:
     observed onto the item stream.
 
     The served findings and decisions come from the stream, with `audit/report.json` its
-    projection — so a fixture that only writes the file seeds a report no surface can see. The
-    browser harness has the same helper for the same reason (`tests/support/ui_helpers.seed_report`);
-    the ABSENCE of one here is why every fixture hand-rolled the file write.
+    projection — so a fixture that only writes the file seeds a report no surface can see.
+    The browser suite's is `ui_helpers.seed_report`.
     """
     from rsched.core.paths import atomic_write_json
     from rsched.items.records import observe
@@ -286,11 +288,9 @@ def measured_run(i: int, *, slug: str = "digest", recipe: str = "c1",
                  frictions: dict | None = None) -> dict:
     """One depth-0 usage record carrying the `fingerprint` and `quality` the change read models
     measure (engine/finish/runrecord.py), run `i` on 2026-10-<i> (its run id stamped in UTC, as
-    `ids.run_ts` stamps one). `rebuilt` makes it a run the history backfill rebuilt
-    (the one-shot run-record backfill): its effort unknown, as every rebuilt run's is.
-    `frictions` gives it
-    the signatures the moment test reads (measures/frictions.py); without it they are unknown.
-    The fast suite's change tests and the browser suite's Changes pages read the same shape."""
+    `ids.run_ts` stamps one). `rebuilt` makes it a reconstructed record, its effort unknown;
+    `frictions` gives it the signatures the moment test reads (measures/frictions.py), unknown
+    without it."""
     return {"ts": f"2026-10-{i:02d}T07:00:00+02:00", "routine": slug,
             "run_id": f"{slug}:202610{i:02d}-050000",
             "depth": 0, "status": status, "turns": 20, "volume": volume,

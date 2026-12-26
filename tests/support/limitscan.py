@@ -1,4 +1,6 @@
-"""A release that declares its own remainder must ADDRESS it to someone — the docs/limits.md gate."""
+"""The limits a release declares in CHANGELOG.md and the entries of docs/limits.md, as rows, and
+the problems between them: a declared remainder must be ADDRESSED to someone. The gate over the
+real files is tests/docs/test_limits_md.py."""
 
 from __future__ import annotations
 
@@ -54,7 +56,7 @@ TEACH = (
     "A release entry declares a limit and routes it NOWHERE. Give each clause below one of the "
     "three dispositions, on the spot:\n"
     "  (a) a defect someone owns -> file a report and say so in the clause: "
-    "'Not fixed, reported as R2844' (that one was fixed the next day);\n"
+    "'Not fixed, reported as R2844';\n"
     "  (b) a judgement rather than a defect -> raise it as a decision or a question and say so "
     "('raised as D219', 'Still open: q-20260912-121159-40'), or write a docs/designs.md entry "
     "when the work is already decided;\n"
@@ -153,13 +155,9 @@ def clauses(changelog_text: str) -> list[Clause]:
     consumed = -1
     for pos, marker in hits:
         # A clause runs to the end of its BLOCK, and a marker INSIDE one is part of that clause
-        # rather than a new one. Measured 2026-11-14: truncating at the next marker split
-        # "Known limit: it covers one provider. Not fixed, reported as R9001: the other two."
-        # into an unrouted half and a routed half — so a clause that states its own disposition
-        # in the same breath read as addressed to nobody, which is the one thing this check
-        # exists to detect and therefore the one place a false positive is fatal to it. The
-        # disposition vocabulary deliberately overlaps the declaration vocabulary (`Not fixed`,
-        # `Still open:` are both), so that collision is the common case, not an edge.
+        # rather than a new one: the disposition vocabulary overlaps the declaration vocabulary on
+        # purpose (`Not fixed`, `Still open:` are both), so cutting at the next marker would split
+        # a clause that states its own disposition into a half that reads as addressed to nobody.
         if pos <= consumed:
             continue
         end = _block_end(changelog_text, pos)

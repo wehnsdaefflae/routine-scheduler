@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict
 
-from rsched.sandbox import sandbox
+from rsched.sandbox import landlock, sandbox
 
 from . import childenv, process
 
@@ -56,7 +56,7 @@ def run_shell(command: str, *, policy: sandbox.SandboxPolicy, libraries_home: Pa
         cmd = sandbox.wrap(["bash", "-c", command], policy=policy,
                            libraries_home=libraries_home, net=True, fs_roots=True, fs_paths=())
     except sandbox.SandboxRefusal as exc:
-        return _refused(str(exc))
+        return _refused(f"{landlock.REFUSED}{exc}")
     res = process.run_jailed(cmd, env=env, cwd=cwd, timeout=timeout, label="the command",
                              config_seal=policy.own_dir, aborted=aborted, cancelled=cancelled)
     return {"exit": res.exit_code,

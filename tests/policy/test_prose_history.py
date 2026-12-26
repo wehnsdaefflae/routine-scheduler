@@ -9,11 +9,15 @@ import json
 import re
 import sys
 import tokenize
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+# `--update` runs this file by path, where pytest has not put the builders on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
+from tree_index import ROOT, SRC, Parsed, over
+
 BASELINE_PATH = Path(__file__).with_name("prose_history.json")
 UPDATE_COMMAND = "python tests/policy/test_prose_history.py --update"
 #: An ISO date (never a MIGRATION marker's expiry), a run id, a conversation id, version narration.
@@ -25,10 +29,10 @@ class RatchetRefusedError(Exception):
     """`--update` was asked to baseline new history or raise a ceiling."""
 
 
-def prose(text: str) -> list[str]:
+def prose(text: str, nodes: Iterable[ast.AST]) -> list[str]:
     """The docstrings and other bare string statements, plus every `#` comment — never a string
     literal the code uses."""
-    strings = [n.value.value for n in ast.walk(ast.parse(text))
+    strings = [n.value.value for n in nodes
                if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
                and isinstance(n.value.value, str)]
     comments = [t.string for t in tokenize.generate_tokens(io.StringIO(text).readline)
@@ -36,16 +40,18 @@ def prose(text: str) -> list[str]:
     return strings + comments
 
 
-def count(text: str) -> int:
-    return sum(len(MARKER.findall(s)) for s in prose(text))
+def count(text: str, nodes: Iterable[ast.AST]) -> int:
+    return sum(len(MARKER.findall(s)) for s in prose(text, nodes))
 
 
-def measure(root: Path = ROOT) -> dict[str, int]:
-    found = {}
-    for path in sorted((root / "src").rglob("*.py")):
-        if "__pycache__" not in path.parts and (n := count(path.read_text(encoding="utf-8"))):
-            found[path.relative_to(root).as_posix()] = n
-    return found
+@over(SRC)
+def _markers(file: Parsed) -> int:
+    return count(file.text, file.nodes)
+
+
+def measure() -> dict[str, int]:
+    """How many markers each source file holds, those with none left out."""
+    return {path.relative_to(ROOT).as_posix(): n for path, n in _markers().items() if n}
 
 
 def load_baseline() -> dict[str, int]:
@@ -86,7 +92,7 @@ def test_markers_are_read_from_prose_only():
             "# since 0.400 this was c-20260712-222824\n"
             "STAMP = '2026-11-21'\n"
             "# MIGRATION(expires=2027-01-31): the converged shape\n")
-    assert count(text) == 4
+    assert count(text, ast.walk(ast.parse(text))) == 4
 
 
 def test_new_or_grown_history_is_a_breach_and_a_shrink_must_be_recorded():

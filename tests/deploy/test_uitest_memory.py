@@ -1,7 +1,6 @@
-"""D226: the browser stage's job comes back with the PEAK MEMORY of the `uitest` container's own
-memory cgroup for that job's duration — measured inside the container that does the work, since
-the caller (the gate, in the engine container) cannot read that cgroup.
-"""
+"""The browser stage's job comes back with the PEAK MEMORY of the `uitest` container's own cgroup
+for that job's duration, measured inside the container that does the work because its caller, the
+gate in the engine container, cannot read that cgroup."""
 from __future__ import annotations
 
 import sys
@@ -17,7 +16,7 @@ import cgroupmem  # noqa: E402
 import protocol  # noqa: E402
 import submit  # noqa: E402
 
-from uitest_rig import _drive, _py, make_spool  # noqa: E402
+from uitest_rig import drive, make_spool, python_argv  # noqa: E402
 
 
 @pytest.fixture
@@ -207,8 +206,8 @@ def fake_cgroup(tmp_path, monkeypatch):
 
 @pytest.mark.usefixtures("fake_cgroup")
 def test_a_finished_job_carries_its_peak_back_to_the_caller(spool, capfdbinary):
-    job, _ = submit.submit(spool, _py("print('ran')"), [])
-    _drive(spool, job)
+    job, _ = submit.submit(spool, python_argv("print('ran')"), [])
+    drive(spool, job)
     assert protocol.job_result(job)[protocol.MEMORY]["limit_bytes"] == 8192
     assert submit.follow(job, spool) == 0
     out = capfdbinary.readouterr().out.decode()
@@ -218,8 +217,8 @@ def test_a_finished_job_carries_its_peak_back_to_the_caller(spool, capfdbinary):
 @pytest.mark.usefixtures("fake_cgroup")
 def test_the_result_is_complete_before_the_exit_file_appears(spool):
     # `exit` means "finished", so whatever a caller reads afterwards must already be whole.
-    job, _ = submit.submit(spool, _py("pass"), [])
-    _drive(spool, job)
+    job, _ = submit.submit(spool, python_argv("pass"), [])
+    drive(spool, job)
     assert (job / "exit").stat().st_mtime_ns >= (job / protocol.RESULT).stat().st_mtime_ns
     assert protocol.MEMORY in protocol.job_result(job)
 
@@ -232,7 +231,7 @@ def test_a_job_that_cannot_start_leaves_no_sampling_thread_behind(spool, tmp_pat
     # A binary that does not exist fails in Popen — AFTER the watch is opened, which is the
     # only ordering that can leak one. (A bad `cwd` is refused before it, so it cannot.)
     job, _ = submit.submit(spool, [str(tmp_path / "no-such-binary")], [])
-    _drive(spool, job)
+    drive(spool, job)
     assert (job / "exit").read_text().strip() == "2"
     assert [t.name for t in threading.enumerate() if t.name == "uitest-memory"] == []
 
@@ -240,8 +239,8 @@ def test_a_job_that_cannot_start_leaves_no_sampling_thread_behind(spool, tmp_pat
 def test_an_unmeasurable_cgroup_leaves_the_job_untouched(spool, tmp_path, monkeypatch,
                                                          capfdbinary):
     monkeypatch.setattr(cgroupmem, "CGROUP_ROOT", tmp_path / "nothing-here")
-    job, _ = submit.submit(spool, _py("print('still ran'); raise SystemExit(3)"), [])
-    _drive(spool, job)
+    job, _ = submit.submit(spool, python_argv("print('still ran'); raise SystemExit(3)"), [])
+    drive(spool, job)
     assert submit.follow(job, spool) == 3                 # the job's own code, to the bit
     out = capfdbinary.readouterr().out.decode()
     assert "still ran" in out
@@ -249,9 +248,9 @@ def test_an_unmeasurable_cgroup_leaves_the_job_untouched(spool, tmp_path, monkey
 
 
 def test_a_measurement_that_explodes_cannot_fail_the_job(spool, monkeypatch, capfdbinary):
-    # This routine's own instrument once killed a pytest session it was only observing.
+    """An instrument never ends the session it is only observing."""
     monkeypatch.setattr(cgroupmem, "cgroup_dir", lambda *a, **k: 1 / 0)
-    job, _ = submit.submit(spool, _py("raise SystemExit(5)"), [])
-    _drive(spool, job)
+    job, _ = submit.submit(spool, python_argv("raise SystemExit(5)"), [])
+    drive(spool, job)
     assert submit.follow(job, spool) == 5
     assert protocol.MEMORY_LINE not in capfdbinary.readouterr().out.decode()

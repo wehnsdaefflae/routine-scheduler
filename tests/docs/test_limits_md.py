@@ -1,4 +1,5 @@
-"""The GATE over the limits convention — every declared remainder is ADDRESSED to someone."""
+"""Every remainder the CHANGELOG or docs/limits.md declares is ADDRESSED to someone: reported,
+accepted for good, queued in docs/designs.md or held in the store."""
 
 from __future__ import annotations
 
@@ -37,9 +38,7 @@ def test_the_scanner_is_not_vacuous():
     found = clauses(_changelog())
     assert len(found) >= 12, f"only {len(found)} limit clauses found — did the markers break?"
     assert {c.marker for c in found} >= {"Known limit", "Still open:", "is NOT built"}
-    # Keyed by (release, line), never by release alone: 0.445.1 declares THREE clauses and a
-    # per-release dict silently kept whichever came last, so the three assertions below passed
-    # or failed on dict ordering rather than on what the changelog says.
+    # Keyed by (release, line), never by release alone: one release may declare several clauses.
     routed = {(c.release, c.line): disposition(c.text) for c in found if disposition(c.text)}
     said = list(routed.values())
     assert any(d.startswith("routed as R2844") for d in said), routed
@@ -72,8 +71,8 @@ def test_a_clause_passes_with_a_disposition_and_fails_without_one():
 
 
 def test_a_clause_quoted_as_a_code_token_is_prose_about_the_convention():
-    """R2596's lesson: a comment quoting its own marker reddened `main` itself. A doc or a release
-    entry DESCRIBING this convention must not red the gate it describes."""
+    """A doc or a release entry DESCRIBING this convention must not red the gate it describes
+    (R2596)."""
     head = "## [9.9.9] — 2026-01-01\n\n### Added\n"
     about = head + "- No `Known limit:` clause ships without one of three dispositions.\n"
     assert not clauses(about), clauses(about)

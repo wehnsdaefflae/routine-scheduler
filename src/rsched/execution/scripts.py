@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from rsched.sandbox import sandbox
+from rsched.sandbox import landlock, sandbox
 from rsched.utils import calltree, library
 from rsched.utils.header import GU_CALL_RE, parse_header
 
@@ -204,7 +204,7 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
              *[str(a) for a in args]], policy=policy, libraries_home=libraries_home,
             net=net, fs_roots=True, fs_paths=stores)
     except sandbox.SandboxRefusal as exc:
-        return 2, "", str(exc)
+        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
     res = process.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
                              label=f"script {name!r}", config_seal=seal_dir or routine_dir,
                              aborted=aborted, cancelled=cancelled, secrets=env_secrets)

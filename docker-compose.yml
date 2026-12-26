@@ -275,6 +275,8 @@ services:
       DESKTOP_IDLE_MIN: "${RSCHED_DESKTOP_IDLE_MIN:-20}"
       # The most a routine's own home disk may grow to, in GB (the disk is sparse).
       DESKTOP_HOME_GB: "${RSCHED_DESKTOP_HOME_GB:-16}"
+      # The running system's own disk, in GB: a sparse overlay, removed when the desktop stops.
+      DESKTOP_ROOT_GB: "${RSCHED_DESKTOP_ROOT_GB:-12}"
       # The folders a routine may mount into its desktop (`gu desktop mount`) live under these —
       # exactly the targets of the shareable binds below, which mirror the engine's own.
       DESKTOP_SHARE_ROOTS: "/home/mark/routines:/home/mark/conversations:/home/mark/background:/home/mark/git-repos/LLMSecTest_agentic:/home/mark/git-repos/pytest-sarif-demo:/mnt:/srv"

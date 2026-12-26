@@ -660,14 +660,14 @@ test, by the engine, or stands because of a failure it prevents.
 
 - **A run never writes its own config.** `routine.yaml` is refused by file name at every write action,
   external repositories included. Inside the jail the file is withheld as well: the routine's directory is
-  mounted list-only, and its permitted children are mounted one by one. Both layers read one table,
-  `rsched/sandbox/sealtable.py` (docs/sandboxing.md, "The routine's own directory").
+  mounted list-only and its permitted children one by one (`sandbox/ownseal.py`), and a granted write root
+  that holds a run directory is mounted entry by entry (`sandbox/rootseal.py`), because a narrower Landlock
+  rule beneath an allowed directory subtracts nothing. A child run is held to the same, with its workspace
+  left writable. Every layer reads one table, `rsched/sandbox/sealtable.py` (docs/sandboxing.md, "The
+  routine's own directory").
 
-  A subprocess can still write the file in three cases: the jail does not engage (`sandbox: off`, or no
-  Landlock), the run holds a write root at or above its own directory, or the run is a child, whose own
-  directory is its workspace inside the routine's.
-
-  For those, `run_jailed` compares the file before and after each call and names a change on the call's
+  Where the jail does not engage (`sandbox: off`, or no Landlock) a subprocess can still write the file. For
+  that, `run_jailed` compares the file before and after each call and names a change on the call's
   stderr and in the daemon's log. It reverts nothing, because the operator's own save is a legitimate
   concurrent writer (F337). It compares the file in the directory the command ran for, so a child's change
   to its routine's file goes unnamed.
@@ -1067,7 +1067,7 @@ test, by the engine, or stands because of a failure it prevents.
   | bound | held by |
   |---|---|
   | no history markers in `src/` docstrings and comments | `tests/policy/test_prose_history.py`, with a baseline that only shrinks |
-  | a test docstring is one paragraph; a CHANGELOG entry is at most 40 lines; `CLAUDE.md` is at most 300 | `tests/policy/test_policy.py` |
+  | a test docstring is one paragraph; a CHANGELOG entry is at most 40 lines; `CLAUDE.md` is at most 300 | `tests/policy/test_test_modules.py`, `test_policy.py`, `test_working_docs.py` |
 
   A new contract gets one line in `CLAUDE.md` and its long form here.
 

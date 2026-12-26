@@ -9,12 +9,19 @@ import sys
 
 import pytest
 
-from jail_builders import WRAPPER, _base_spec, _run_jailed, needs_landlock
-from rsched.sandbox import landlock
+from jail_builders import WRAPPER, _run_jailed, needs_landlock
+from jail_builders import _base_spec as _spelled_spec
+from rsched.sandbox import landlock, rootseal
 
 needs_net_abi = pytest.mark.skipif(
     landlock.abi_version() < landlock.NET_ABI,
     reason=f"TCP restriction needs Landlock ABI {landlock.NET_ABI}")
+
+
+def _base_spec(*extra_rw: str) -> dict:
+    """The builder's spec with the real paths, which are what the wrapper opens."""
+    spec = _spelled_spec(*extra_rw)
+    return spec | {k: rootseal.resolved(spec[k]) for k in ("ro", "rw")}
 
 
 @needs_landlock

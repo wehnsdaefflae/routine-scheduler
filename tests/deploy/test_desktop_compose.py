@@ -116,6 +116,6 @@ def test_every_size_the_env_file_sets_reaches_the_broker_with_its_own_default():
     env = _services()["desktop"]["environment"]
     broker = (REPO / "deploy" / "desktop-broker" / "vms.py").read_text(encoding="utf-8")
     defaults = dict(re.findall(r'num\("(DESKTOP_\w+)", (\d+)\)', broker))
-    for name in ("MAX_VMS", "CPUS", "MEM_MB", "IDLE_MIN", "HOME_GB"):
+    for name in ("MAX_VMS", "CPUS", "MEM_MB", "IDLE_MIN", "HOME_GB", "ROOT_GB"):
         key = f"DESKTOP_{name}"
         assert env.get(key) == f"${{RSCHED_{key}:-{defaults[key]}}}"

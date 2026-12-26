@@ -1,28 +1,22 @@
-"""The ruff + mypy gates, run as tests — so the ONE gate the engine actually runs covers them."""
+"""The tool gates over the FULL repo, run as tests so that one pytest run is the whole commit gate:
+ruff, mypy, dead code (vulture) and the lock file. A tool that is missing FAILS its gate."""
 
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 from helpers import tool
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from tree_index import ROOT
 
 
 def _gate(name: str, *args: str) -> None:
-    # `helpers.tool` looks beside the running interpreter too: an absolute-interpreter run gets
-    # no venv bin on PATH, and with a skip all three gates once passed by not existing.
     exe = tool(name)
     if exe is None:
-        # NOT a skip. A skip reads as a pass in every consumer of this suite — the routine's
-        # test gate, the terminal summary, the junit XML — and this file exists because a red
-        # tree once sailed through four releases unseen. A machine without the dev tools has
-        # no business committing from this repo.
+        # never a skip: every consumer of this suite reads a skip as a pass
         pytest.fail(f"{name} is not on PATH or beside {sys.executable} — the commit gate "
                     f"cannot run, and a gate that cannot run must not report success")
-    proc = subprocess.run([exe, *args], cwd=REPO_ROOT, capture_output=True,
+    proc = subprocess.run([exe, *args], cwd=ROOT, capture_output=True,
                           text=True, timeout=600, check=False)
     if proc.returncode != 0:
         tail = (proc.stdout + proc.stderr).strip()[-4000:]
@@ -39,36 +33,23 @@ def test_mypy_clean():
 
 
 def test_vulture_clean():
-    """Dead code — symbols defined, exported and referenced by nothing. Ruff (select = ALL)
-    already owns unused imports/variables/arguments; what it cannot see is a whole function or
-    constant that no longer has a caller, because each file is locally consistent. Adopting this
-    found four: a dead ServerConfig property, a duplicated sandbox-mode tuple (two sources of
-    truth for one contract), a write-only RunContext field, and a dead wizard helper. The release
-    gate's scripts are scanned with the tests that replace their seams, for the same reason
-    `src` and `tests` are scanned together.
-    """
+    """Dead code — symbols defined, exported and referenced by nothing, which ruff cannot see
+    because each file is locally consistent. `src`, the tests and the gate's scripts are scanned
+    together: a seam only its test uses is alive."""
     _gate("vulture", "src", "tests", "deploy/gate", "--min-confidence", "60")
 
 
 def test_uv_lock_matches_pyproject():
     """A dependency added to `pyproject.toml` and never re-locked installs NOTHING on the next
-    container rebuild, because the rebuild syncs from `uv.lock`. 0.531.4 shipped
-    `websockets>=13` as a real dependency — `src/rsched/web/screens/relay.py` imports it at
-    module level — with the lock left at its previous resolution, so the committed tree declared
-    a package no rebuilt environment would install; the live venv had it only from a hand
-    install. Nothing in the suite compared the two, and neither gate stage reads the lock.
-    `--offline` keeps this network-free: the check compares the lock's recorded requirements
-    against the manifest's and never resolves anything new.
-    """
+    container rebuild, which syncs from `uv.lock`; the live venv may still hold it from a hand
+    install. `--offline` compares the recorded requirements and never resolves anything."""
     _gate("uv", "lock", "--check", "--offline")
 
 
 def test_the_gate_runs_when_its_tool_is_only_beside_the_interpreter(monkeypatch):
-    """Measured in the running container: PATH is `/usr/local/bin:…:/bin` and carries none of
-    the three tools, because the image sets no PATH and `/opt/rsched-venv/bin` is not on it. Only
-    `uv run` prepended it — so every invocation by absolute interpreter, the routine's own
-    worktree gate included, found nothing. A tool the gate cannot find fails it outright (the
-    test below), so returning at all is the proof that the interpreter's bin was searched."""
+    """The engine image's PATH carries none of the tools; only `uv run` prepends the venv's bin, so
+    an absolute-interpreter run would find nothing. Returning at all is the proof, because a tool
+    the gate cannot find fails it."""
     monkeypatch.setenv("PATH", "")
     _gate("ruff", "--version")
 

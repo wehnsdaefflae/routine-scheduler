@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import SHM, _backup, _ok, share_root
-from deploy_state_builders import _bundle, _home, _tar_files
+from backup_builders import SHM, assert_ok, run_backup, share_root
+from deploy_state_builders import archive_files, instance_home, run_bundle
 
 #: The stubbed day a snapshot is NAMED after. Unrelated to the age cutoff, which the real clock
 #: answers — so the two can never be confused by a reader of this file.
@@ -36,9 +36,9 @@ def _run_id(days_ago: int) -> str:
 
 @pytest.fixture
 def home(tmp_path) -> Path:
-    """The standard instance, plus one routine with run history at four ages and a full set of
-    the things the operator's answer keeps."""
-    home = _home(tmp_path)
+    """The standard instance, plus one routine with run history at four ages and a full set of the
+    things the off-box tier keeps whatever their age."""
+    home = instance_home(tmp_path)
     r = home / "routines/aged"
     for days, name in ((30, "old"), (8, "just-old"), (2, "recent"), (0, "today")):
         d = r / "runs" / _run_id(days)
@@ -99,8 +99,8 @@ def test_a_run_older_than_the_window_is_not_mirrored_off_box_and_a_recent_one_is
     `sub/` included — excluding the directory excludes the tree).
     """
     offbox = offbox_root
-    proc = _backup(home, root, SNAPSHOT_DAY, overrides={"MIRROR_ROOT": str(offbox)})
-    _ok(proc)
+    proc = run_backup(home, root, SNAPSHOT_DAY, overrides={"MIRROR_ROOT": str(offbox)})
+    assert_ok(proc)
     carried = _run_dirs(_copied(offbox))
     assert _run_id(30) not in carried, carried
     assert _run_id(8) not in carried, carried
@@ -111,11 +111,9 @@ def test_a_run_older_than_the_window_is_not_mirrored_off_box_and_a_recent_one_is
 
 
 def test_the_local_tier_carries_every_run_whatever_its_age(home, root):
-    """The other half of R3204, and the one that loses history if it breaks: the aged-out run
-    is still on the LOCAL disk. Pinned separately from the off-box cut so a future change
-    cannot quietly apply the exclusion to both tiers — which is what this commit undid.
-    """
-    _ok(_backup(home, root, SNAPSHOT_DAY, overrides={"SKIP_OFFBOX": "1"}))
+    """The half that loses history if it breaks: the aged-out run is still on the LOCAL disk. Apart
+    from the off-box cut, so no change applies the exclusion to both tiers unseen."""
+    assert_ok(run_backup(home, root, SNAPSHOT_DAY, overrides={"SKIP_OFFBOX": "1"}))
     carried = _run_dirs(_copied(root))
     assert {_run_id(30), _run_id(8), _run_id(2), _run_id(0)} <= carried, carried
     assert f"routines/aged/runs/{_run_id(30)}/transcript.jsonl" in _copied(root)
@@ -125,7 +123,7 @@ def test_everything_his_answer_keeps_is_carried_at_any_age(home, root):
     """`state/`, `.memory/`, `LEDGER`, `audit/` — his words — plus the two things a reader would
     worry about next: a routine's questions/ and artifacts/, and a conversation's own run folder,
     which is a session and not a run transcript."""
-    _ok(_backup(home, root, SNAPSHOT_DAY))
+    assert_ok(run_backup(home, root, SNAPSHOT_DAY))
     copied = _copied(root)
     for rel in ("routines/aged/state/plan.md", "routines/aged/.memory/INDEX.md",
                 "routines/aged/LEDGER.md", "routines/aged/audit/report.json",
@@ -136,14 +134,14 @@ def test_everything_his_answer_keeps_is_carried_at_any_age(home, root):
 
 def test_a_directory_that_is_not_a_run_id_is_kept(home, root):
     """The direction that loses data if it is wrong: an unparseable name read as "old"."""
-    _ok(_backup(home, root, SNAPSHOT_DAY))
+    assert_ok(run_backup(home, root, SNAPSHOT_DAY))
     assert "routines/aged/runs/scratch/notes.txt" in _copied(root)
 
 
 def test_zero_carries_every_run_directory(home, root):
     """So the cut is switchable from the unit file without editing the script."""
-    proc = _backup(home, root, SNAPSHOT_DAY, overrides={"KEEP_RUNS_DAYS": "0"})
-    _ok(proc)
+    proc = run_backup(home, root, SNAPSHOT_DAY, overrides={"KEEP_RUNS_DAYS": "0"})
+    assert_ok(proc)
     carried = _run_dirs(_copied(root))
     assert {_run_id(30), _run_id(8), _run_id(2), _run_id(0)} <= carried, carried
     assert "every run directory is carried" in proc.stdout, proc.stdout
@@ -158,7 +156,7 @@ def test_an_offbox_mirror_drops_what_an_earlier_one_had_already_copied(home, roo
     stale = offbox / "snapshots/.in-progress/routines/aged/runs" / _run_id(30)
     stale.mkdir(parents=True)
     (stale / "transcript.jsonl").write_text("copied before the cut existed", encoding="utf-8")
-    _ok(_backup(home, root, SNAPSHOT_DAY, overrides={"MIRROR_ROOT": str(offbox)}))
+    assert_ok(run_backup(home, root, SNAPSHOT_DAY, overrides={"MIRROR_ROOT": str(offbox)}))
     assert _run_id(30) not in _run_dirs(_copied(offbox))
 
 
@@ -167,9 +165,9 @@ def test_the_migration_tarball_still_carries_every_run(home, tmp_path):
     `bundle.sh` writes the one-shot tarball for a host move whose source is decommissioned
     immediately afterwards, so that copy must be complete at every age."""
     out = tmp_path / "bundle.tgz"
-    proc = _bundle(home, out)
+    proc = run_bundle(home, out)
     assert proc.returncode == 0, proc.stderr
-    tarred = _tar_files(out)
+    tarred = archive_files(out)
     for days in (30, 8, 2, 0):
         rel = f"routines/aged/runs/{_run_id(days)}/transcript.jsonl"
         assert rel in tarred, f"the migration tarball dropped {rel}"

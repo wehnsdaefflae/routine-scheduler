@@ -1,7 +1,7 @@
 """The double-conformance floor, in BOTH directions: what a double ASSIGNS must exist on the
 class it impersonates, and a `SimpleNamespace` the real dataclass would have CONSTRUCTED is not
-allowed to exist. The extraction is tests/support/double_survey.py; this module is the rules and the
-design record of what they waive and why.
+allowed to exist. The first catches a name production does not have; the second a field the
+stand-in LEFT OUT, which production reads next. The extraction is tests/support/double_survey.py.
 """
 
 from __future__ import annotations
@@ -12,25 +12,21 @@ import pytest
 
 from double_survey import (
     IMPERSONATED,
-    REPO,
-    SRC,
     STUBS,
     base_name,
     doubles_in,
     namespace_sites,
-    parse_file,
-    py_files,
     scoped_dataclasses,
     stand_ins,
     stand_ins_in,
     suite_doubles,
     surface,
 )
+from tree_index import SRC, Parsed, over
 
 #: (stub class, attribute) → why that attribute is RECORDING, not impersonation. A stub that
 #: records what it was told (`self.events.append(...)`, read back by the test's own asserts)
-#: carries bookkeeping the real class has no reason to have, and the two `_Transcript` stubs
-#: below are the only instance of it in the suite. The exemption cannot reopen F644's hole:
+#: carries bookkeeping the real class has no reason to have. The exemption cannot reopen the hole:
 #: `test_an_exempt_recorder_is_never_read_by_production` reds the moment any src module reads
 #: that name off the impersonated object.
 RECORDERS: dict[tuple[str, str], str] = {
@@ -40,84 +36,47 @@ RECORDERS: dict[tuple[str, str], str] = {
         "tests/engine/asks/test_grant_secrets.py:151)",
     ("_Ctx", "booked"):
         "the stub's own recording list — the real RunContext.add_usage() folds into `usage` "
-        "under a lock, and what D288's spend seam must prove is WHICH readings reached it and "
+        "under a lock, and what the spend seam must prove is WHICH readings reached it and "
         "which were refused, which the folded total cannot show (tests/engine/actions/test_util_spend.py:14)",
 }
 
-#: Floors — a detection that silently finds nothing must red, not pass. Set at ~75% of the
-#: census this file's first green run measured (2026-10-24, commit c03bfb19): 34 `loop`
-#: doubles, 72 `ctx`, 17 `transcript`, 3 `budgets`. Churn has room; a broken detector does not.
+#: Floors at ~75% of the census: a detection that silently finds nothing must red, not pass.
 MIN_DOUBLES: dict[str, int] = {"loop": 25, "ctx": 55, "budgets": 2, "transcript": 12,
-                               # 94 `routine` doubles measured when the key was added, and the
-                               # census redded nothing: every one of the 13 attributes they
-                               # assign is declared on RoutineConfig. The floor is the usual
-                               # ~75% of that, so a detector that stops seeing the suite's
-                               # config doubles reds instead of reporting a clean tree.
                                "routine": 70}
-#: Likewise ~75% of the measured real surfaces: 86 attributes on EngineLoop, 100 on RunContext,
-#: 10 on Budgets, 9 on Transcript. A drop past these means extraction stopped seeing one of the
-#: four places a surface is declared, and every real attribute would start reading as a
-#: violation — the failure mode that makes a conformance test worse than none.
+#: Likewise ~75% of the real surfaces. A drop past these means extraction stopped seeing one of
+#: the places a surface is declared, and every real attribute would start reading as a violation.
 MIN_SURFACE: dict[str, int] = {"loop": 60, "ctx": 70, "budgets": 7, "transcript": 6,
-                               # 48 attributes on RoutineConfig, measured by the same `ast`
-                               # read, covering all 38 of pydantic's `model_fields` and the
-                               # validators beside them. Below this the surface is being read
-                               # from the wrong class and every real field would red falsely.
                                "routine": 36}
 
-#: Rule 2's machinery floors, ~75% of the 2026-10-25 census: 14 claimable dataclasses under
-#: `endpoints/`+`engine/` (16 dataclasses there, less the 2 the exclusions drop) and 441
-#: keyworded `SimpleNamespace(...)` sites in tests/. A collapse in either means the stand-in
-#: scan went quiet, and a quiet scan reports a clean tree it never read.
+#: Rule 2's floors are on its MACHINERY: claimable dataclasses, and keyworded `SimpleNamespace`
+#: sites in tests/. Its healthy state is zero hits, which a scan that went quiet also reports.
 MIN_SCOPED = 10
 MIN_NAMESPACE_SITES = 330
 
-#: The fake loop exactly as the ladder's tests carried it before R2348/R2352 fixed it — the
-#: shape rule 1 must red on, kept verbatim because a conformance test nobody has seen fail is
-#: not evidence.
-F644_FAKE_LOOP = '''
-from types import SimpleNamespace
-
-
+#: What each detector must red on, kept verbatim from doubles that hid a real defect: a loop with
+#: `subs` where production has `children` (F644), a config with two names it never declared
+#: (F803), and a `Completion` missing the field production read next (F766).
+FAKE_LOOP = """
 class _Loop:
-    """The slice of EngineLoop the ladder touches."""
-
     def __init__(self, ctx, subs, says=()):
         self.ctx = ctx
         self.subs = subs
         self.turn_records = [{"say": s} for s in says]
-'''
-
-#: The Completion stand-in exactly as tests/engine/actions/test_util_guard.py:85 carried it into 0.448.0 — the
-#: shape rule 2 must red on, and the one rule 1 was green on: `parsed` and `text` are both real
-#: `Completion` fields, and `parsed_rest` is the one it does not mention.
-F766_STAND_IN = """
-from types import SimpleNamespace
-
-
-def test_denial_rides_the_schema_retry_cycle(tmp_path):
-    completion = SimpleNamespace(parsed={"kind": "write_util"}, text="")
-    candidate, problems = action_candidate(_loop(tmp_path), completion)
-    assert candidate["kind"] == "write_util"
 """
-
-
-#: The ladder's fake routine exactly as it stood when `_goal` probed `instruction`, then
-#: `task`, then `name` — the shape rule 1 must red on for the CONFIG class. The real
-#: `RoutineConfig` declares neither of the first two and `config/lenient.ConfigModel` sets
-#: `extra="ignore"`, so against a real config the probe fell through to the two-word display
-#: name on every rung ever dispatched, against its own docstring's promise.
-F803_FAKE_ROUTINE = '''
+FAKE_ROUTINE = """
 class _Routine:
-    """RoutineConfig's slice, as the ladder's tests carried it."""
-
     def __init__(self, tmp_path):
         self.dir = tmp_path
         self.slug = "worker"
         self.name = "Worker"
         self.instruction = "the brief the run was started with"
         self.task = "the brief, under its other name"
-'''
+"""
+STAND_IN = """
+def test_denial_rides_the_schema_retry_cycle(tmp_path):
+    completion = SimpleNamespace(parsed={"kind": "write_util"}, text="")
+    candidate, problems = action_candidate(_loop(tmp_path), completion)
+"""
 
 
 @pytest.mark.parametrize("name", sorted(IMPERSONATED))
@@ -129,13 +88,12 @@ def test_every_attribute_a_double_assigns_exists_on_the_real_class(name: str) ->
     _, class_name = IMPERSONATED[name]
     lines = "\n".join(f"  {where}  ({shape}) assigns {attr!r}" for where, shape, attr in bad)
     assert not bad, (
-        f"{len(bad)} attribute(s) assigned by a double of {class_name} do not exist on it "
-        f"(F644's mechanism). Fix the PRODUCTION name if the double is right, the double if it "
-        f"is not:\n{lines}")
+        f"{len(bad)} attribute(s) assigned by a double of {class_name} do not exist on it. "
+        f"Fix the PRODUCTION name if the double is right, the double if it is not:\n{lines}")
 
 
 def test_no_namespace_stands_in_for_a_real_dataclass() -> None:
-    """Rule 2 (F766): a `SimpleNamespace` the real dataclass would have built is the violation."""
+    """Rule 2: a `SimpleNamespace` the real dataclass would have built is the violation."""
     bad = stand_ins()
     lines = "\n".join(
         f"  {s.where}  SimpleNamespace({', '.join(f'{k}=…' for k in s.kwargs)}) "
@@ -143,9 +101,8 @@ def test_no_namespace_stands_in_for_a_real_dataclass() -> None:
     assert not bad, (
         f"{len(bad)} SimpleNamespace stand-in(s) for a real dataclass — every field the class "
         f"requires is already supplied, so the real class constructs here and the hand-built "
-        f"surface is a choice. It is the F766 shape: the stand-in is missing whatever field "
-        f"production reads next (`Completion.parsed_rest` cost a release gate, a restore and a "
-        f"full rebuild). Construct the dataclass, import it, and delete the namespace:\n{lines}")
+        f"surface is a choice. The stand-in is missing whatever field production reads next. "
+        f"Construct the dataclass, import it, and delete the namespace:\n{lines}")
 
 
 @pytest.mark.parametrize("name", sorted(IMPERSONATED))
@@ -177,104 +134,72 @@ def test_the_stand_in_scan_cannot_pass_vacuously() -> None:
         f"only {sites} keyworded SimpleNamespace site(s) walked in tests/ (floor "
         f"{MIN_NAMESPACE_SITES}) — the scan stopped seeing the suite's doubles")
     assert "Completion" in names, (
-        "Completion is what every scripted endpoint in the suite returns and the class F766 was "
-        "made of — if it stops being discovered, this rule is checking the wrong tree")
+        "Completion is what every scripted endpoint in the suite returns — if it stops being "
+        "discovered, this rule is checking the wrong tree")
 
 
 def test_the_surface_follows_a_split_classs_base() -> None:
-    """An impersonated class may be SPLIT, and what moved is still surface a double must carry. `RunContext` keeps its budget metering in `engine/budgets/metering.RunMetering` since F1063 step 3; read from the class body alone, that split made seven honest doubles (`ctx.tokens_remaining = …`, tests/support/gate_loops.py:32 and four more) read as F644 violations — a floor failing on correct code, pointing its reader at the production name."""
+    """An impersonated class may be SPLIT, and what moved to its base is still surface a double
+    must carry: read from the class body alone, honest doubles would red as violations."""
     real = surface("ctx")
-    for moved in ("meter", "budget_spent", "budget_warning", "tokens_remaining",
-                  "turns_remaining"):
-        assert moved in real, (
-            f"`{moved}` lives on RunContext's base and is missing from its surface — the "
-            f"inheritance read (double_survey._inherited) broke, and every double carrying it "
-            f"would read as a violation")
+    assert {"meter", "budget_spent", "budget_warning", "tokens_remaining",
+            "turns_remaining"} <= real, "the inheritance read (double_survey._inherited) broke"
     assert "add_usage" in real, "…and the methods still on the class itself are not lost either"
+
+
+#: (convention name, attribute) → the exemption it would be using, e.g.
+#: ("transcript", "events") → "_Transcript.events".
+EXEMPT = {(STUBS[stub], attr): f"{stub}.{attr}" for stub, attr in RECORDERS}
+
+
+@over(SRC)
+def _exempt_reads(file: Parsed) -> list[str]:
+    return [f"{file.rel}:{node.lineno} reads {label}" for node in file.nodes
+            if isinstance(node, ast.Attribute)
+            and (label := EXEMPT.get((base_name(node.value) or "", node.attr)))]
 
 
 def test_an_exempt_recorder_is_never_read_by_production() -> None:
     """An exemption may cover BOOKKEEPING, never a name production code dispatches through."""
-    # (convention name, attribute) → the exemption it would be using, e.g.
-    # ("transcript", "events") → "_Transcript.events".
-    exempt = {(STUBS[stub], attr): f"{stub}.{attr}" for stub, attr in RECORDERS}
-    reads: dict[str, set[str]] = {}
-    for path in py_files(SRC):
-        for node in ast.walk(parse_file(path)):
-            if isinstance(node, ast.Attribute) and (
-                    label := exempt.get((base_name(node.value), node.attr))):
-                reads.setdefault(label, set()).add(f"{path.relative_to(REPO)}:{node.lineno}")
-    assert not reads, (
-        f"production code reads an exempted attribute off the real object: {reads}. That is "
-        f"F644 again — drop the exemption from RECORDERS and fix whichever side is wrong")
+    reads = [read for found in _exempt_reads().values() for read in found]
+    assert reads == [], "drop the exemption from RECORDERS and fix whichever side is wrong"
 
 
-def test_the_detector_catches_the_f644_shape() -> None:
-    found = doubles_in(ast.parse(F644_FAKE_LOOP), "<f644>")
-    assert [d.impersonates for d in found] == ["loop"], "the stub class was not recognised"
-    bad = sorted(a for d in found for a in d.attrs if a not in surface("loop"))
-    assert bad == ["subs"], (
-        "this checker must report `subs` — the attribute `engine/oversight/ladder.py` dispatched through "
-        f"for months while the real one is `children`. It reported: {bad}")
+@pytest.mark.parametrize(("source", "name", "wrong"), [
+    (FAKE_LOOP, "loop", ["subs"]),
+    (FAKE_ROUTINE, "routine", ["instruction", "task"]),
+], ids=["loop", "routine"])
+def test_a_double_with_a_name_the_class_never_had_is_reported(source, name, wrong) -> None:
+    found = doubles_in(ast.walk(ast.parse(source)), "<fixture>")
+    assert [d.impersonates for d in found] == [name], "the stub class was not recognised"
+    assert sorted(a for d in found for a in d.attrs if a not in surface(name)) == wrong
 
 
-def test_the_detector_catches_the_f803_shape() -> None:
-    """The config double F803 survived behind: rule 1 must report BOTH names the real class
-    declares nowhere, which is the direction the shipped gate already asserts and never looked
-    for here, because the exclusion had taken `routine` out of the map."""
-    found = doubles_in(ast.parse(F803_FAKE_ROUTINE), "<f803>")
-    assert [d.impersonates for d in found] == ["routine"], (
-        "the config stub was not recognised as a double of RoutineConfig")
-    bad = sorted(a for d in found for a in d.attrs if a not in surface("routine"))
-    assert bad == ["instruction", "task"], (
-        "this checker must report `instruction` and `task` — the two names `engine/oversight/ladder.py` "
-        f"probed for while the real config declared neither. It reported: {bad}")
+def test_a_namespace_the_dataclass_would_have_built_is_reported() -> None:
+    """Rule 1 is silent on it — both names it assigns are REAL `Completion` fields, and what
+    breaks production is the field left out — which is the whole reason rule 2 exists."""
+    nodes = tuple(ast.walk(ast.parse(STAND_IN)))
+    assert [(s.cls, s.kwargs) for s in stand_ins_in(nodes, "<fixture>")] == [
+        ("Completion", ("parsed", "text"))]
+    assert doubles_in(nodes, "<fixture>") == []
 
 
-def test_the_real_routine_surface_pins_f803_both_ways() -> None:
-    """The config surface the checker compares against, read from the file rather than from an
-    instance: what pydantic DECLARES is what a double may assign, and the two names the ladder
-    probed for must never become real without the probe being fixed."""
-    real = surface("routine")
-    assert {"slug", "dir", "name", "models", "permissions"} <= real, (
-        "RoutineConfig's declared fields are no longer being read — the surface would be empty "
-        "or wrong, and every real field a double assigns would red falsely")
-    assert "instruction" not in real and "task" not in real, (
-        "F803's misreading must never become real: a run's brief is not a config field, and a "
-        "probe that finds one here is reading the display name")
+@pytest.mark.parametrize(("name", "real", "never"), [
+    # `_recipe_unlocked` is set only by a collaborator: without it the surface is being read
+    # from the class's own module alone
+    ("loop", {"children", "_recipe_unlocked"}, {"subs"}),
+    # a run's brief is not a config field: a probe that finds one reads the display name
+    ("routine", {"slug", "dir", "name", "models", "permissions"}, {"instruction", "task"}),
+])
+def test_the_real_surface_holds_the_real_names_and_not_the_misread_ones(name, real, never) -> None:
+    assert real <= surface(name)
+    assert not never & surface(name)
 
 
-def test_the_detector_catches_the_f766_shape() -> None:
-    """The stand-in 0.448.0 shipped, fed back in: rule 2 reds on it, rule 1 cannot."""
-    found = stand_ins_in(ast.parse(F766_STAND_IN), "<f766>")
-    assert [(s.cls, s.kwargs) for s in found] == [("Completion", ("parsed", "text"))], (
-        "rule 2 must report this namespace as a Completion the dataclass would have built — it "
-        f"is the stand-in that broke the 0.448.0 release gate. It reported: {found}")
-    assert not doubles_in(ast.parse(F766_STAND_IN), "<f766>"), (
-        "and rule 1 must stay silent on it, which is the whole reason rule 2 exists: `parsed` "
-        "and `text` are both REAL Completion fields, so nothing this double assigns is wrong — "
-        "what broke production was the field it left out")
-
-
-def test_the_real_loop_surface_pins_f644_both_ways() -> None:
-    real = surface("loop")
-    assert "children" in real, "the real child-run manager attribute"
-    assert "subs" not in real, "F644's misreading must never become real"
-    assert "_recipe_unlocked" in real, (
-        "set only at engine/loop/construct.py — if this drops out, the surface is being read "
-        "from engine/loop/loop.py alone and every collaborator-assigned attribute reds falsely")
-
-
-def test_the_completion_surface_pins_f766() -> None:
-    """The field whose absence from a hand-built stand-in broke 0.448.0 is a REQUIRED part of
-    the comparison: `parsed_rest` has a default, so a stand-in supplying only `parsed`+`text`
-    still constructs — which is exactly why the stand-in is the thing that must not exist."""
-    fields = {name: (every, required) for name, _m, every, required in scoped_dataclasses()}
-    every, required = fields["Completion"]
-    assert {"parsed", "text", "parsed_rest"} <= every, (
-        "Completion lost a field this rule is pinned to — `parsed_rest` (F754) is what "
-        f"engine/models/completion.py reads and the stand-in lacked. Fields seen: {sorted(every)}")
-    assert required == {"text"}, (
-        f"Completion's required fields are what make a `parsed`+`text` namespace claimable; "
-        f"they came out as {sorted(required)}. If this changes, re-measure the census in this "
-        f"file's docstring before trusting either number in it")
+def test_a_completion_needs_only_its_text() -> None:
+    """`parsed_rest` has a default, so a stand-in supplying only `parsed` and `text` still
+    constructs — exactly why the stand-in is the thing that must not exist."""
+    every, required = {name: (every, required)
+                       for name, _m, every, required in scoped_dataclasses()}["Completion"]
+    assert {"parsed", "text", "parsed_rest"} <= every
+    assert required == {"text"}

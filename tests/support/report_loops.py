@@ -11,14 +11,14 @@ from rsched.messages.reports.ledger import (
 )
 
 
-def _loop(tmp_path, *, slug="some-routine", run_id="some-routine:20260726-020000"):
+def report_loop(tmp_path, *, slug="some-routine", run_id="some-routine:20260726-020000"):
+    """A loop stub whose routine exists on disk: (it, with the transcript `events` it recorded;
+    the routines home)."""
     home = tmp_path / "routines"
     home.mkdir(parents=True, exist_ok=True)
     bare_routine(home, slug)
-    # F621: a report carrying `options` ALSO files a decision record, through the same
-    # `protocol` seam an ask_user uses — so the ctx carries what that seam reads: the
-    # routine's own dir (where a person reads the record), the run_ts the record is stamped
-    # and linked back with, the transcript the asking is recorded in, and the churn counter.
+    # A report carrying `options` also files a decision record through the seam an ask_user uses,
+    # so the ctx carries what that seam reads beside what a plain report needs.
     events: list[tuple[str, dict]] = []
     ctx = SimpleNamespace(server=SimpleNamespace(routines_home=home),
                           routine=SimpleNamespace(slug=slug), run_id=run_id,
@@ -29,5 +29,10 @@ def _loop(tmp_path, *, slug="some-routine", run_id="some-routine:20260726-020000
     return SimpleNamespace(ctx=ctx, events=events), home
 
 
-def _rows(home):
+def report_rows(home):
     return read_reports(reports_path(home))
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_loop = report_loop
+_rows = report_rows

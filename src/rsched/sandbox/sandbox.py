@@ -10,7 +10,6 @@ such decision is taken HERE, before launch; the child wrapper (`landlock.py`) is
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import shutil
@@ -22,10 +21,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rsched.core.paths import expand, within
-from rsched.permissions import fsroots, rundepth
+from rsched.permissions import fsroots, reach, rundepth
 from rsched.utils import catalog
 
-from . import landlock, ownseal
+from . import landlock, ownseal, rootseal
 
 if TYPE_CHECKING:
     from rsched.config.server import ServerConfig
@@ -49,11 +48,22 @@ HOME_RW = (".cache", ".local/share/uv", ".local/state", ".claude", ".claude.json
 #: routine was granted — host resources no single routine owns.
 _SHARED_RO_UNDER_ROUTINES = (".control/nopecha-extension",)
 
+#: The `ServerConfig` fields naming a home whose directories each hold a `routine.yaml`.
+_RUN_HOMES = ("routines_home", "conversations_home", "background_home")
+
+#: The longest spec one call may carry, some 50,000 entries: half of the 2 MiB the kernel gives a
+#: command line, the rest being the call's own arguments and environment.
+MAX_SPEC_BYTES = 1024 * 1024
+
 
 class SandboxRefusal(Exception):  # noqa: N818 — a refusal decision, not an error condition
     """The jail cannot be composed as specified and the call must not run — the caller turns
     this into the call's error observation.
     """
+
+
+class JailUnavailableError(SandboxRefusal):
+    """`sandbox: strict` on a kernel that cannot enforce the jail the call needs."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +74,8 @@ class SandboxPolicy:
     `own_dir` is no grant and is still narrowed: `recipe_unlocked` lifts the recipe's write seal,
     and `run_depth` says which previous run directories stay readable — None for a policy with
     no run behind it, which falls to the closed default (`ownseal.mount_own_dir`).
+    `routine_dirs` (`reach.routine_dirs`) and `homes` say where a write root may meet a sealed
+    path (`rootseal`); without the first, `own_dir` is the routine.
     """
 
     mode: str = "permissive"
@@ -72,6 +84,8 @@ class SandboxPolicy:
     own_dir: Path | None = None
     recipe_unlocked: bool = False
     run_depth: rundepth.Scope | None = None
+    routine_dirs: tuple[Path, ...] = ()
+    homes: tuple[Path, ...] = ()
     #: The server's `vm_isolation:` — whether a call `sandboxprofile` selects boots a guest.
     vm_isolation: str = "off"
 
@@ -84,7 +98,15 @@ def shared_read_roots(server) -> tuple[Path, ...]:
     if home is None:
         return ()
     return tuple(p for rel in _SHARED_RO_UNDER_ROUTINES
-                 if (p := Path(home) / rel).exists())
+                 if os.path.exists(p := Path(home) / rel))  # noqa: PTH110 — False, never a raise, for a home that cannot be searched
+
+
+def run_homes(server) -> tuple[Path, ...]:
+    """The homes `server` names whose directories are runs' own — none for a server object that
+    carries none.
+    """
+    return tuple(Path(home) for field in _RUN_HOMES
+                 if (home := getattr(server, field, None)) is not None)
 
 
 def policy_for_ctx(ctx) -> SandboxPolicy:
@@ -98,6 +120,8 @@ def policy_for_ctx(ctx) -> SandboxPolicy:
                          own_dir=ctx.routine.dir,
                          recipe_unlocked=ownseal.recipe_unlocked_for(ctx),
                          run_depth=rundepth.scope_for_ctx(ctx),
+                         routine_dirs=tuple(reach.routine_dirs(ctx)),
+                         homes=run_homes(ctx.server),
                          vm_isolation=ctx.server.vm_isolation)
 
 
@@ -290,6 +314,14 @@ def _admit(declared: str, granted: tuple[Path, ...]) -> Path | None:
     return None
 
 
+def _real_roots(roots: tuple[Path, ...]) -> dict[str, str]:
+    """Each root with the path it really is, resolved here and nowhere later; one that has become a
+    link into a credential store since it was checked is dropped.
+    """
+    return {str(root): real for root, real in zip(roots, rootseal.resolved(roots), strict=True)
+            if fsroots.touches_store(expand(root)) or not fsroots.touches_store(Path(real))}
+
+
 def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
          net: bool, fs_roots: bool, fs_paths: tuple[tuple[str, str], ...]) -> list[str]:
     """The command that actually runs: `cmd` behind the `landlock.py` child wrapper when the
@@ -314,7 +346,7 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
         msg = ("the util sandbox cannot engage: Landlock is unavailable "
                "(kernel < 5.13, LSM not enabled, or seccomp blocks it)")
         if strict:
-            raise SandboxRefusal(
+            raise JailUnavailableError(
                 f"{msg} — sandbox mode is 'strict', so utils will not run unsandboxed; "
                 f"set `sandbox: permissive` (or off) in config.yaml, or enable Landlock")
         _warn_once("unavailable", f"{msg} — sandbox mode 'permissive': utils run UNSANDBOXED")
@@ -323,35 +355,81 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
         msg = (f"this util declares net: none, but TCP denial needs Landlock ABI "
                f"{landlock.NET_ABI} (kernel has {landlock.abi_version()})")
         if strict:
-            raise SandboxRefusal(f"{msg} — sandbox mode is 'strict', so the util will not run")
+            raise JailUnavailableError(
+                f"{msg} — sandbox mode is 'strict', so the util will not run")
         _warn_once("net", f"{msg} — sandbox mode 'permissive': filesystem jail only")
         net = True
-    ro, rw = toolchain()
+    try:
+        spec, carved = _spec(policy, libraries_home, net=net, fs_roots=fs_roots,
+                             fs_paths=fs_paths)
+    except (OSError, RuntimeError) as exc:     # RuntimeError: pathlib's word for a link loop
+        where = getattr(exc, "filename", None) or "a granted path"
+        raise SandboxRefusal(
+            f"the jail for this call cannot be composed: {where} cannot be read "
+            f"({getattr(exc, 'strerror', None) or exc}). A folder that holds routine or "
+            f"conversation directories must be listable, or their sealed files could not be "
+            f"told apart. If its permissions were changed, restore them outside the jail."
+        ) from exc
+    encoded = landlock.encode(spec)
+    if sum(map(len, encoded)) > MAX_SPEC_BYTES:
+        largest = max(spec["under"], key=lambda at: len(spec["under"][at]))
+        raise SandboxRefusal(
+            f"the jail for this call needs {sum(map(len, spec['under'].values()))} path rules, "
+            f"more than one command line holds. The write root(s) {', '.join(carved)} hold "
+            f"routine or conversation directories, so they are mounted entry by entry, and "
+            f"{largest} alone has {len(spec['under'][largest])} entries. Clear that folder out, "
+            f"or replace the root(s) in this routine's fs_write_roots with narrower ones.")
+    wrapper = str(Path(landlock.__file__).resolve())
+    return [sys.executable, wrapper, *encoded, "--", *cmd]
+
+
+def _spec(policy: SandboxPolicy, libraries_home: Path, *, net: bool, fs_roots: bool,
+          fs_paths: tuple[tuple[str, str], ...]) -> tuple[dict, list[str]]:
+    """The ruleset the wrapper takes, and the write roots it opens entry by entry. The wrapper
+    opens real paths only: `rw` and `under` name them, and `real` gives those of the `ro` and
+    `ls` paths spelled through a link, whose spelling the micro-VM needs. Raises `OSError` when
+    something that must be judged cannot be looked at.
+    """
+    ro, writable = toolchain()
+    rw = rootseal.resolved(writable)
     ro.append(str(libraries_home))
+    write_roots = list(_real_roots(policy.write_roots).values())
+    read_roots = _real_roots(policy.read_roots)
+    writable_at, readable = tuple(map(Path, write_roots)), tuple(map(Path, read_roots.values()))
     ls: list[str] = []
     ownseal.mount_own_dir(policy, ro, rw, ls)
+    real = dict(zip([*ro, *ls], rootseal.resolved([*ro, *ls]), strict=True)) | read_roots
+    granted: list[str] = []
     if fs_roots:
         # The granted roots wholesale, MINUS every path some util claims as a private store:
         # a claim is a statement about the PATH, so it binds every util that did not make it.
         # Compared resolved on both sides, as `_admit` and Landlock do.
         private = {q.resolve() for q in private_store_paths(libraries_home)}
-        ro += [str(p) for p in policy.read_roots if Path(p).resolve() not in private]
-        rw += [str(p) for p in policy.write_roots if Path(p).resolve() not in private]
+        ro += [spelled for spelled, at in read_roots.items() if Path(at) not in private]
+        granted += [p for p in write_roots if Path(p) not in private]
     # The declarer's own stores are re-admitted, each against the grant that covers it; a write
     # grant carries read.
     for mode, declared in fs_paths:
-        if (p := _admit(declared, policy.write_roots)) is not None:
-            (rw if mode == "rw" else ro).append(str(p))
-        elif mode == "ro" and (p := _admit(declared, policy.read_roots)) is not None:
+        if (p := _admit(declared, writable_at)) is not None:
+            if mode == "rw":
+                granted.append(str(p))
+            else:
+                ro.append(str(p))
+        elif mode == "ro" and (p := _admit(declared, readable)) is not None:
             ro.append(str(p))
+    mounts = rootseal.mount_write_roots(policy, granted)
+    ro += mounts.readable
+    rw += mounts.writable
     # Rights are additive downward, so a granted root that IS the routine dir would re-grant
     # read beneath everything `mount_own_dir` just carved: it is dropped from the wholesale
-    # mount. A root ABOVE the routine dir cannot be carved and is reported to the run instead
+    # mount. READING under a root above the routine dir is not carved but reported to the run
     # (`rundepth.uncarvable`).
     if policy.own_dir is not None:
-        own = Path(policy.own_dir).resolve()
-        ro = [p for p in ro if Path(p).resolve() != own]
+        own = os.path.realpath(policy.own_dir)
+        ro = [p for p in ro if real.get(p, p) != own]
+    # `carved` is for the micro-VM, which shares such a root whole; the jail reads only the rules.
     spec = {"ro": sorted(set(ro)), "rw": sorted(set(rw)),
-            "ls": sorted(set(ls)), "net": bool(net)}
-    wrapper = str(Path(landlock.__file__).resolve())
-    return [sys.executable, wrapper, json.dumps(spec, separators=(",", ":")), "--", *cmd]
+            "ls": sorted(set(ls)), "net": net,
+            "real": {p: real[p] for p in sorted({*ro, *ls}) if real.get(p, p) != p},
+            **({"carved": mounts.carved, "under": mounts.under} if mounts.carved else {})}
+    return spec, mounts.carved

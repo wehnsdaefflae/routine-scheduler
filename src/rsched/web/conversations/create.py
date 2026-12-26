@@ -20,12 +20,10 @@ from pydantic import BaseModel, ConfigDict
 from rsched.config import DEFAULT_DELIBERATION, DELIBERATION_LEVELS, ServerConfig, load_routine
 from rsched.connections import store as oauth_store
 from rsched.connections.providers import PROVIDERS
-from rsched.core.ids import parse_run_id
 from rsched.core.paths import atomic_write_json
 from rsched.endpoints.window import model_window_problem
 from rsched.library import reads, workflows
 from rsched.library import rules as rules_mod
-from rsched.permissions.admin import ADMIN_HEADER, admin_token_valid, write_admin_marker
 from rsched.permissions.declarations import library_requires
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import validate_efforts, validate_models, validate_roots
@@ -36,7 +34,7 @@ from rsched.web.routines.authority import (
     resolve_permission_layers,
 )
 
-from .common import refuse_while_draining
+from .common import fire_first_reply, refuse_while_draining
 
 router = APIRouter(tags=["conversations"])
 
@@ -267,18 +265,11 @@ def _attach(conv_dir: Path, rels: list[str]) -> None:
 
 
 async def _fire(request: Request, conv_dir: Path) -> str:
-    """Start reply #1 and return its run id; 503 when the runner began draining meanwhile. A
-    valid admin token makes it an admin leg.
-    """
+    """Start reply #1 and return its run id; 503 when the runner began draining meanwhile."""
     cfg, _ = load_routine(conv_dir)
-    admin = admin_token_valid(request.headers.get(ADMIN_HEADER))
-    rid = await request.app.state.runner.fire(cfg, reason="conversation")
+    rid = await fire_first_reply(request, cfg) if cfg else None
     if rid is None:   # a brand-new slug is never already active
         raise HTTPException(503, _RESTARTING)
-    if admin:
-        # No await since the fire returned, so the marker lands before the runner's supervisor
-        # task spawns the engine that reads it.
-        write_admin_marker(conv_dir / "runs" / parse_run_id(rid)[1])
     return rid
 
 

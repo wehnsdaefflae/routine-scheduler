@@ -10,6 +10,8 @@ predicate the read gate asks. One source per enforcer pair, so the two cannot dr
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rsched.permissions import rundepth
@@ -17,8 +19,6 @@ from rsched.permissions import rundepth
 from . import sealtable
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from .sandbox import SandboxPolicy
 
 
@@ -27,7 +27,7 @@ def sealed_names(*, recipe_unlocked: bool) -> tuple[str, ...]:
     `recipe_unlocked` is the routine's recipe-authoring permission, the one seal a permission
     lifts — so a routine that may edit its own recipe can do it through `shell` too.
     """
-    return tuple(sorted(sealtable.jail_names(recipe_unlocked=recipe_unlocked)))
+    return tuple(sorted(s.name for s in sealtable.jailed_seals(recipe_unlocked=recipe_unlocked)))
 
 
 def recipe_unlocked_for(ctx) -> bool:
@@ -42,8 +42,9 @@ def mount_own_dir(policy: SandboxPolicy, ro: list[str], rw: list[str], ls: list[
 
     The dir itself is LIST-ONLY, so a command can cd into it and list it. Readable beneath it:
     every child except `runs/`, the run directories the policy's depth permits, and the current
-    run's own. Writable: every existing child the write gate does not seal. A policy with no run
-    behind it (the daemon's admission jail) has no depth to read and takes the closed default.
+    run's own. Writable: every existing child the write gate does not seal, at its real path. A
+    policy with no run behind it (the daemon's admission jail) has no depth to read and takes
+    the closed default.
     """
     own = policy.own_dir
     if own is None:
@@ -54,16 +55,18 @@ def mount_own_dir(policy: SandboxPolicy, ro: list[str], rw: list[str], ls: list[
     ro += [str(d) for d in rundepth.readable(scope)]
     if (current := rundepth.current_dir(scope)) is not None:
         ro.append(str(current))
-    rw += [str(c) for c in writable_children(own, recipe_unlocked=policy.recipe_unlocked)]
+    rw += [str(c) for c in writable_children(Path(os.path.realpath(own)),
+                                             recipe_unlocked=policy.recipe_unlocked)]
 
 
 def _children(own_dir: Path) -> list[Path]:
     """The existing entries of `own_dir`, sorted — [] for a dir that cannot be listed. Only an
     existing child can be mounted (a rule needs an inode), so a command creating a NEW top-level
-    entry meets a bare kernel error; the file actions are where a new store is made.
+    entry meets a bare kernel error; the file actions are where a new store is made. A symlink is
+    left out: a rule on it would open its target, which no grant names.
     """
     try:
-        return sorted(own_dir.iterdir())
+        return sorted(c for c in own_dir.iterdir() if not c.is_symlink())
     except OSError:
         return []
 

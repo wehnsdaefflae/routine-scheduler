@@ -165,7 +165,8 @@ What the paths of a file action may reach is one rule for every kind:
 - Outside its own directory it overwrites, moves or deletes only what it has read in this run.
 
 `sandbox/sealtable.py` is the one table of sealed paths. The action gate (`engine/files/seals.py`)
-and the jail (`sandbox/ownseal.py`) both read it, so a script cannot reach what an action may not.
+and the jail (`sandbox/ownseal.py`, `sandbox/rootseal.py`) both read it, so a script cannot write
+a top-level entry an action may not.
 See [sandboxing](sandboxing.md) and [rules and permissions](rules-permissions.md).
 
 ### The prompt

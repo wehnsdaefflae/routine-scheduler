@@ -1,10 +1,11 @@
 """What the JAIL decided about a call's paths, as the fields its observation carries.
 
-Three jail decisions are invisible from inside the command: an unstat-able granted root is
-dropped, run dirs beyond the run-history depth are never mounted, and a path outside every
-mounted root fails with a bare `Permission denied`. Landlock gives no diagnostics, so a jail
-denial reads exactly like a file-permission error; the same `SandboxPolicy` the jail was
-composed from is asked here, and its answer rides the call's observation.
+Four jail decisions are invisible from inside the command: an unstat-able granted root is
+dropped, run dirs beyond the run-history depth are never mounted, a write root that holds run
+directories is mounted entry by entry, and a path outside every mounted root fails with a bare
+`Permission denied`. Landlock gives no diagnostics, so a jail denial reads exactly like a
+file-permission error; the same `SandboxPolicy` the jail was composed from is asked here, and
+its answer rides the call's observation.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from rsched.permissions import rundepth
 
-from . import sandbox
+from . import landlock, rootseal, sandbox
 
 #: An absolute path as a command's own diagnostics print one — quoted, bare, or trailing a
 #: colon. Deliberately crude: a candidate is kept only when it exists on disk, so a
@@ -37,6 +38,27 @@ DEAD_ROOTS_NOTE = (
     "fails on its own merits; a WRITE root refuses the call instead, because a write under it "
     "would land nowhere. Repair the mount or ask for the root to be removed from this "
     "routine's config.")
+
+
+CARVED_NOTE = (
+    "these write roots hold routine or conversation directories, so nothing can be created, "
+    "renamed or removed directly in them or at the top level of such a directory. Write the "
+    "existing file in place, or use the file actions (write_file, edit_file, delete, move).")
+
+#: What a tool prints when the kernel refused it.
+_DENIED = re.compile(r"permission denied|\bEACCES\b", re.IGNORECASE)
+
+
+def carved_roots(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
+    """The write roots mounted entry by entry, when `output` reports a permission error. Total,
+    like `blocked_paths`.
+    """
+    if not _DENIED.search(str(output or "")):
+        return []
+    try:
+        return rootseal.carved_roots(policy)
+    except (OSError, RuntimeError):
+        return []
 
 
 def blocked_paths(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
@@ -71,7 +93,9 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
                code: int = 0) -> dict:
     """The observation fields for one jailed call — `{}` when the jail withheld nothing.
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
-    roots; `blocked_paths` the paths a FAILED call named that the jail does not contain.
+    roots; `blocked_paths` the paths a FAILED call named that the jail does not contain;
+    `jail_refused`, alone, why the jail did not run the command at all;
+    `carved_roots` the write roots whose own level takes no new entry, on a permission error.
 
     The call's streams and exit code go in, so that whether it FAILED — the condition for
     asking about blocked paths at all — is decided here once and not at each call site.
@@ -81,4 +105,8 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
         notes["dead_fs_roots"] = {"paths": list(dead), "note": DEAD_ROOTS_NOTE}
     if code and (blocked := blocked_paths(policy, f"{out}\n{err}")):
         notes["blocked_paths"] = {"paths": blocked, "note": BLOCKED_NOTE}
+    if refused := landlock.refusal(code, err):
+        return {"jail_refused": refused}
+    if code and (carved := carved_roots(policy, f"{out}\n{err}")):
+        notes["carved_roots"] = {"paths": carved, "note": CARVED_NOTE}
     return notes

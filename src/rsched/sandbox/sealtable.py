@@ -135,8 +135,8 @@ def recipe_refusal(path: str, route: str) -> str:
     return RECIPE_REFUSAL.format(path=path, route=route)
 
 
-def jail_names(*, recipe_unlocked: bool) -> tuple[str, ...]:
-    """The top-level names the jail withholds, in table order: every jailable row, the recipe's
-    only while it is locked.
+def jailed_seals(*, recipe_unlocked: bool) -> tuple[Seal, ...]:
+    """The rows the jail withholds in a run's own routine, in table order: every jailable row,
+    the recipe's only while it is locked.
     """
-    return tuple(s.name for s in SEALS if s.jailed and not (s.recipe and recipe_unlocked))
+    return tuple(s for s in SEALS if s.jailed and not (s.recipe and recipe_unlocked))

@@ -238,7 +238,7 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
                               connections={}, machines=[], grants=dict(grants))
     from util_call_ctx import _server
     return SimpleNamespace(server=_server(home),
-                           routine=routine, read_roots=list, write_roots=list,
+                           routine=routine, read_roots=list, write_roots=list, depth=0,
                            grants=None,   # a declared field the jail composition reads (F1063)
                            granted_now=set(), denied_now=set(), grant_args={},
                            aborted=lambda: False)

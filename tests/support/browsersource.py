@@ -16,59 +16,24 @@ SIDECAR_CONNECT_TIMEOUT_MS = 60_000
 #: Hosts whose CDP port has no bearer proxy in front of it.
 _LOOPBACK = ("127.0.0.1", "::1", "localhost")
 
-
-#: The FAST suite's worker ceiling. `-n auto` meant cpu_count-1 = 11 workers on this 12-core
-#: box, ~250 MB each, inside the daemon's own 5 GiB container cgroup (self-audit's and the
-#: builder's gates run there) on a host with no memory to spare. Six workers (2026-11-05) ran
-#: the suite in 110 s against 72 s at eleven, for ~1.3 GB less at peak; tests/support/memgate.py is the
-#: other half (the session waits for the host to have the memory at all).
-#:
-#: FOUR, not six (2026-11-07). Six ran the cgroup to its ceiling on nearly every gate. From the
-#: gate's own sampler (`.gate-evidence/memory-peaks.jsonl`, 27 covering fast stages since
-#: 2026-11-01): the peak was 89-100 % of `memory.max` EVERY time, exactly 100.0 % on 14 of them,
-#: and the `memory.events max` count DURING one 95-340 s stage ran 238, 306, 385, 700, 803,
-#: 902, 1203, 1254, 1918, 2696, 2889, 3458 — and once 6,399. That matters because this cgroup is
-#: the ENGINE container's, shared with the daemon and every live run, so a stage that sits at the
-#: ceiling for three minutes is the whole box's allocation failure, not the gate's own.
-#:
-#: Measured on the same tree and selection:
-#:
-#:     -n 6   141-173 s   96-100 % of 5 GiB   287-1254 ceiling events (release gates)
-#:     -n 4   213 s        78.0 %             attached `tests` run
-#:     -n 4   200 s        88.5 %             the RELEASE gate that shipped this change
-#:
-#: Honest about what that proves: one production gate, no ceiling events recorded in it, peak
-#: down from a hard 100.0 % to 88.5 % — and two SIX-worker gates also recorded none (96.2 %
-#: with none, 98.9 % with 8), so zero events is not yet a property of four workers alone. The
-#: peak is the sounder signal and it moved; the next gates decide whether the bound holds.
-#:
-#: It buys headroom no other knob was providing: `memgate` guards the HOST's MemAvailable and
-#: `FAST_WORKERS` had been chosen for wall clock, so neither bounded the container the stage
-#: actually runs in. Same reasoning memgate states — a gate is the one heavy load on this host
-#: that can wait, and nobody is watching it run.
+#: The FAST suite's worker ceiling. The release gate runs the suite in the ENGINE container's
+#: cgroup, shared with the daemon and every live run, so the bound is that cgroup's memory and not
+#: the core count: at six workers a stage held it at its ceiling for minutes, and four cost about
+#: a minute of wall clock. tests/support/memgate.py is the other half — the wait for the room.
 FAST_WORKERS = 4
 
-#: How many browsers may run at once when each worker launches its own. A browser worker costs
-#: a Chromium AND a uvicorn AND the test itself, so it is not the arithmetic the fast suite uses.
-#:
-#: FOUR (operator, re-measured): each browser worker adds ~300 MB to the `uitest` container,
-#: and the whole suite at four peaks well inside that container's 4 GiB ceiling
-#: (docker-compose.override.yml), so the stage runs ~1.4-1.6x faster than at two for no
-#: coverage. The ceiling is the bound that matters: four OOM-killed Chromium there once, when
-#: the harness held far more per worker (D238 cut it to two then). `memgate.NEED_MB["browser"]`
-#: is the admission; raise this only with a full-suite peak measured inside that cgroup.
+#: How many browsers may run at once when each worker launches its own: a Chromium AND a uvicorn
+#: AND the test, inside the `uitest` container's 4 GiB. `memgate.NEED_MB["browser"]` is the
+#: admission; raise this only with a full-suite peak measured inside that cgroup.
 BROWSER_WORKERS = 4
 
-
-#: The fewest workers a fast selection ever runs with. `-n auto` has always guaranteed two
-#: (`max(2, …)` in conftest), a one-worker xdist run is a serial run paying xdist's overhead,
-#: and a box with no room for even two is what the memory WAIT is for — it waits, which is the
-#: behaviour a refusal was only pretending to have.
+#: The fewest workers a fast selection runs with: one xdist worker is a serial run paying xdist's
+#: overhead, and a box with no room for two is what the memory WAIT is for.
 MIN_FAST_WORKERS = 2
 
 
 def fast_workers(cores: int, *, headroom=None) -> int:
-    """How many fast workers fit the headroom there IS right now — D291."""
+    """How many fast workers fit the headroom there IS right now."""
     import memgate
 
     ceiling = max(MIN_FAST_WORKERS, min(FAST_WORKERS, max(1, cores)))
@@ -143,10 +108,8 @@ def acquire(playwright, how_to_run: str):
                             f"RSCHED_TEST_CDP to attach to one instead.\n{how_to_run}")
             return playwright.chromium.launch(headless=True, executable_path=exe)
     try:
-        # Pass `headers` only when there ARE some: Playwright serialises the mapping into its
-        # wire format and an EMPTY dict fails its own validation with "headers: expected array,
-        # got object" — which this function would then report as a wedged sidecar, i.e. a
-        # perfectly healthy browser described as broken (measured here 2026-10-22).
+        # `headers` only when there ARE some: Playwright refuses an EMPTY mapping, which would
+        # then be reported here as a wedged sidecar.
         extra = {"headers": headers} if (headers := cdp_headers(endpoint)) else {}
         return playwright.chromium.connect_over_cdp(
             endpoint, timeout=SIDECAR_CONNECT_TIMEOUT_MS, **extra)

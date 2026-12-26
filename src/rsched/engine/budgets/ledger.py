@@ -1,5 +1,5 @@
 """When a run must stop, and how much is left: the ceilings a routine configures (`Budgets`) and
-the stop conditions every run, resume window and child task is checked against (`BudgetLedger`).
+the stop conditions every run, resume window and child run is checked against (`BudgetLedger`).
 
 The limits are pure. Live consumption stays on `RunContext` and is passed in as a `meter`
 snapshot (`RunMetering.meter`), so it has one writer and a resume window is never counted twice.

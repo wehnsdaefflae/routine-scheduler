@@ -1,4 +1,6 @@
-"""Goal b9 — IMAGE/CHECKOUT SKEW: the engine image carries no app code, so a container outlives the Dockerfile it was built from with nothing saying so, and two decided items shipped inert that way; `/api/status` now names the image the container runs so no run has to probe PATH for a binary to find out."""
+"""IMAGE/CHECKOUT SKEW: the engine image carries no app code, so a container outlives the
+Dockerfile it was built from with nothing saying so. `/api/status` names the image the container
+runs, and flags one that is behind."""
 
 from __future__ import annotations
 
@@ -31,7 +33,7 @@ def status_of(tmp_path, monkeypatch):
 
 
 def test_status_names_the_image_the_container_runs_beside_the_checkouts_own(status_of):
-    """The operator's instruction was a status line, so the served payload is the guard."""
+    """The served payload is what a person and a run read, so it is what is pinned."""
     disk = skew.digest_text((REPO / "Dockerfile").read_text(encoding="utf-8"))
     s = status_of(disk)
     assert s["image_stamp"] == disk
@@ -40,7 +42,8 @@ def test_status_names_the_image_the_container_runs_beside_the_checkouts_own(stat
 
 
 def test_status_flags_the_skew_when_the_container_predates_the_dockerfile(status_of):
-    """The condition that cost D257 and D170 their delivery: the image installs it, the running container does not have it."""
+    """The image installs a tool and the running container does not have it: decided work that
+    ships inert."""
     s = status_of(OTHER)
     assert s["image_stamp"] == OTHER
     assert s["image_dockerfile_digest"] != OTHER

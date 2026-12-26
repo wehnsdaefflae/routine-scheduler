@@ -14,7 +14,7 @@ from rsched.daemon.runner import Runner
 from run_builders import FakeRunner
 
 
-def _server(tmp_path) -> ServerConfig:
+def detached_server(tmp_path) -> ServerConfig:
     s = ServerConfig()
     s.routines_home = tmp_path / "routines"
     s.conversations_home = tmp_path / "conversations"
@@ -37,13 +37,13 @@ class DetachedFakeRunner(FakeRunner):
         atomic_write_json(run_dir / "status.json",
                           {"run_id": f"{cfg.slug}:{ts}", "state": "running",
                            "pid": os.getpid(), "updated": now_iso()})
-        self.active["background", cfg.slug] = ts   # D247: a task's run lives there
+        self.active["background", cfg.slug] = ts
         self.fired.append((cfg.slug, reason))
         return f"{cfg.slug}:{ts}"
 
     async def resume(self, cfg, ts, *, reason="resume") -> str | None:
         # `fire` here serves background TASKS; `resume` serves the conversation OWNER a task
-        # is handed back to — different homes, so the keys differ (D247).
+        # is handed back to — different homes, so the keys differ.
         if self.draining or ("conversations", cfg.slug) in self.active:
             return None
         self.resumed.append((cfg.slug, ts, reason))
@@ -54,7 +54,7 @@ class DetachedFakeRunner(FakeRunner):
     resume_terminal = Runner.resume_terminal
 
 
-def _owner(server, slug="c-1", *, last_state="finished",
+def detached_owner(server, slug="c-1", *, last_state="finished",
            permissions=("util-authoring", "memory")) -> os.PathLike:
     """A minimal conversation dir with one (terminal, by default) run — an idle owner."""
     d = server.conversations_home / slug
@@ -79,7 +79,7 @@ def _owner(server, slug="c-1", *, last_state="finished",
     return d
 
 
-def _task(server, taskid, owner_dir, *, state="finished", summary="scrape done",
+def detached_task(server, taskid, owner_dir, *, state="finished", summary="scrape done",
           artifact=False, pid=None) -> os.PathLike:
     """A background task dir (already materialized+fired) with a status of the given state."""
     d = server.background_home / taskid
@@ -104,9 +104,16 @@ def _task(server, taskid, owner_dir, *, state="finished", summary="scrape done",
     return d
 
 
-def _request(server, taskid, owner_dir, *, workflow="general-task", label="scrape", prompt="do it",
+def detached_request(server, taskid, owner_dir, *, workflow="general-task", label="scrape", prompt="do it",
              granted_roots: dict | None = None):
     atomic_write_json(server.background_home / ".requests" / f"{taskid}.json",
                       {"taskid": taskid, "prompt": prompt, "workflow": workflow,
                        "label": label, "owner": {"slug": owner_dir.name, "dir": str(owner_dir)},
                        **({"granted_roots": granted_roots} if granted_roots else {})})
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_server = detached_server
+_owner = detached_owner
+_request = detached_request
+_task = detached_task

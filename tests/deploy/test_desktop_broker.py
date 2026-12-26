@@ -183,7 +183,7 @@ def door(tmp_path, monkeypatch):
     stops: list = []
 
     def ensure(name, *, headless=False):
-        # F649: the real signature takes the mode, and recording it here is what proves the
+        # the real signature takes the mode, and recording it here is what proves the
         # X-Desktop-Headless header reaches the boot rather than being read and dropped.
         vm.name = name
         vm.headless = headless

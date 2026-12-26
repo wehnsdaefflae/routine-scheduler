@@ -29,7 +29,7 @@ NO_FOREVER_CLASSES = frozenset({"recreate"})
 #: Classes whose USE the engine sees as a turn action, so "allow once" is an exact promise:
 #: the next matching action that dispatches spends it.
 TURN_ACTION_CLASSES = frozenset({"action", "util", "runs"})
-#: Every once-grantable class. A secret or an fs root is used inside a util subprocess the
+#: Every once-grantable class. A secret or an fs root is used inside a subprocess the
 #: engine never sees as a turn, so its "once" is the coarser promise: spent by the next
 #: dispatched action that RECEIVES it. A connection or a machine is a binding no single action
 #: uses up, and `recreate:` is a per-run unlock.

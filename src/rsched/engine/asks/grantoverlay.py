@@ -12,12 +12,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from rsched.core.paths import atomic_write_json, expand, read_json, within
+from rsched.core.paths import atomic_write_json, read_json, resolve_rel
+from rsched.engine.actions import thenscript
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.loop.run_context import work_dir
 from rsched.engine.reminders import layer as reminder_layer
+from rsched.execution import scripts
 from rsched.permissions import entities
 from rsched.permissions.capabilities import split_util_verb
-from rsched.permissions.grantpolicy import is_runs_path
+from rsched.permissions.grantpolicy import is_recipe_path, is_runs_path
 from rsched.utils import calltree
 
 OVERLAY_FILE = "grants-now.json"
@@ -118,34 +121,79 @@ def observation_text(ids: list[str], decision: str) -> str:
 # bounced back); a once-grant survives them — spent by USE, not by attempt.
 _UNDISPATCHED_KEYS = ("declined", "declined_secrets", "pending_secrets",
                       "unknown_target", "self_target", "target_unreachable",
-                      "bad_fire_at", "error", "missing")
+                      "bad_fire_at", "error", "missing", "pending_approval")
 
 
-def _used_util(name: str, action: dict, _ctx) -> bool:
+#: The kinds that run a command in the run's jail. What the jail mounts reaches every one of
+#: them out of the engine's sight, so each RECEIVES a granted root and an unlocked recipe.
+_JAILED_KINDS = frozenset({"util", "script", "shell"})
+
+
+def _used_action(name: str, action: dict, obs: dict, ctx) -> bool:
+    """`action:<name>` — for most names the kind itself. Two are no kind of their own:
+    `revise_util` is a `write_util` of a util that existed, and `write_recipe` is a file action
+    on the recipe, or any jailed command, which the unlocked recipe is mounted writable for.
+    """
+    kind = action.get("kind")
+    if name in ("write_util", "revise_util"):
+        # `created` is reported only by a write that got as far as its selftest: an earlier
+        # refusal used neither half.
+        return kind == "write_util" and obs.get("created") is (name == "write_util")
+    if name == "write_recipe":
+        return kind in _JAILED_KINDS or (
+            kind in _WRITE_KINDS and any(_in_recipe(p, ctx) for p in _paths(action)))
+    return kind == name
+
+
+def _in_recipe(path: str, ctx) -> bool:
+    """Is an action's path, as the file handlers resolve it, part of the routine's recipe?"""
+    home = ctx.routine.dir.resolve()
+    at = _landed(path, home, ctx)
+    return at is not None and is_recipe_path(str(at.relative_to(home)))
+
+
+def _landed(path: str, root: Path, ctx) -> Path | None:
+    """Where an action's path lands when that is under `root`, else None. Resolved as the file
+    handlers do: a relative path is the working directory's, or `root`'s where only that holds it.
+    """
+    try:
+        at = resolve_rel(work_dir(ctx), path, [root], prefer_existing=True)
+    except PermissionError:
+        return None
+    return at if at.is_relative_to(root.resolve()) else None
+
+
+def _used_util(name: str, action: dict, _obs: dict, _ctx) -> bool:
     bare, verb = split_util_verb(name)
     args = action.get("args") or []
     return (action.get("kind") == "util" and str(action.get("name") or "") == bare
             and (not verb or bool(args and args[0] == verb)))
 
 
-def _received_secret(name: str, action: dict, ctx) -> bool:
-    """Only a util DECLARING the variable, its `calls:` tree included, is handed it."""
-    if action.get("kind") != "util":
-        return False
-    util = str(action.get("name") or "")
-    return name in calltree.util_needs(ctx.server.libraries_home, util).secrets
+def _received_secret(name: str, action: dict, _obs: dict, ctx) -> bool:
+    """Only a util or script DECLARING the variable, its `calls:` tree included, is handed it."""
+    # deferred: scriptcall reaches this module through its environment and the asks behind it
+    from rsched.engine.actions.scriptcall import script_home
+
+    called = str(action.get("name") or "")
+    libraries = ctx.server.libraries_home
+    if action.get("kind") == "util":
+        return name in calltree.util_needs(libraries, called).secrets
+    if action.get("kind") == "script" and (home := script_home(ctx, called)) is not None:
+        return name in scripts.needs(home, called, libraries)[0]
+    return False
 
 
-def _read_another_run(_name: str, action: dict, ctx) -> bool:
+def _read_another_run(_name: str, action: dict, _obs: dict, ctx) -> bool:
     own = f"runs/{ctx.run_ts}/"
     return action.get("kind") in ("read_file", "view_image") and any(
         is_runs_path(p) and not p.removeprefix("./").startswith(own)
         for p in _paths(action))
 
 
-#: Every kind that acts on a path of its own, `src`/`dst` being `move`'s two.
-_FILE_KINDS = frozenset({"read_file", "view_image", "write_file", "edit_file", "delete", "move",
-                         "mkdir"})
+#: The file kinds that change what is at a path of their own, `src`/`dst` being `move`'s two.
+_WRITE_KINDS = frozenset({"write_file", "edit_file", "delete", "move", "mkdir"})
+_FILE_KINDS = _WRITE_KINDS | {"read_file", "view_image"}
 
 
 def _paths(action: dict) -> list[str]:
@@ -155,23 +203,22 @@ def _paths(action: dict) -> list[str]:
     return [str(p) for p in named if p]
 
 
-def _reached_root(root: str, action: dict, ctx) -> bool:
-    """A granted root is RECEIVED by any util call (the sandbox mounts granted roots wholesale)
-    and by a file action under it (write implies read).
+def _reached_root(root: str, action: dict, _obs: dict, ctx) -> bool:
+    """A granted root is RECEIVED by any jailed command (the sandbox mounts granted roots
+    wholesale) and by a file action under it (write implies read).
     """
-    if action.get("kind") == "util":
+    if action.get("kind") in _JAILED_KINDS:
         return True
     if action.get("kind") not in _FILE_KINDS:
         return False
-    # an absolute path stands as it is; a relative one is the routine's own
-    return any(within(Path(root), ctx.routine.dir / expand(p)) for p in _paths(action))
+    return any(_landed(p, Path(root), ctx) is not None for p in _paths(action))
 
 
-#: entity class -> does this dispatched action USE the once-granted entity of that name? One
-#: entry per `entities.ONCE_CLASSES` member; for a secret or a root, which a subprocess uses out
-#: of the engine's sight, USE is the coarser "the action that RECEIVES it".
-_USES: dict[str, Callable[[str, dict, object], bool]] = {
-    "action": lambda name, action, _ctx: action.get("kind") == name,
+#: entity class -> does this dispatched action, with what it reported, USE the once-granted
+#: entity of that name? One entry per `entities.ONCE_CLASSES` member; for what a subprocess uses
+#: out of the engine's sight, USE is the coarser "the action that RECEIVES it".
+_USES: dict[str, Callable[[str, dict, dict, object], bool]] = {
+    "action": _used_action,
     "util": _used_util,
     "secret": _received_secret,
     "fs-read": _reached_root,
@@ -180,9 +227,20 @@ _USES: dict[str, Callable[[str, dict, object], bool]] = {
 }
 
 
-def _once_match(eid: str, action: dict, ctx) -> bool:
+def _once_match(eid: str, action: dict, ctx, obs: dict | None = None) -> bool:
     cls, _, name = eid.partition(":")
-    return cls in _USES and _USES[cls](name, action, ctx)
+    return cls in _USES and _USES[cls](name, action, obs or {}, ctx)
+
+
+def _dispatched(action: dict, obs: dict) -> list[tuple[dict, dict]]:
+    """The calls one turn really made, each with its own observation: the action and the script
+    riding it, less any a gate refused or its handler bounced.
+    """
+    calls = [(action, obs)]
+    if (script := thenscript.riding(action)) and isinstance(rode := obs.get(thenscript.FIELD),
+                                                            dict):
+        calls.append((script, rode))
+    return [(a, o) for a, o in calls if not any(o.get(k) for k in _UNDISPATCHED_KEYS)]
 
 
 def consume_once_grants(loop, action: dict, obs: dict) -> set[str]:
@@ -191,9 +249,11 @@ def consume_once_grants(loop, action: dict, obs: dict) -> set[str]:
     armed. Returns the spent ids for `spent_notice`.
     """
     ctx = loop.ctx
-    if not ctx.granted_once or any(obs.get(k) for k in _UNDISPATCHED_KEYS):
+    if not ctx.granted_once:
         return set()
-    spent = {eid for eid in ctx.granted_once if _once_match(eid, action, ctx)}
+    calls = _dispatched(action, obs)
+    spent = {eid for eid in ctx.granted_once
+             if any(_once_match(eid, a, ctx, o) for a, o in calls)}
     if spent:
         ctx.granted_once -= spent
         ctx.granted_now -= spent

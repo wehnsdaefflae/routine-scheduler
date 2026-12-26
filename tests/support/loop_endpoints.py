@@ -1,9 +1,6 @@
-"""Driving the engine loop with FAKE ENDPOINTS: the completions, the two fakes and the loop
-builder that seven test modules share. Its own module rather than `tests/support/helpers.py` (307 of the
-350 bar) or `tests/support/scripted_run.py` (which builds SCRIPTED runs — a different seam: these fakes
-answer `complete()` call by call and carry no reply script), because a private helper of one test
-file should not have a second owner, and six modules importing from `test_loop_referral` gave
-these symbols exactly that.
+"""Driving the engine loop with FAKE ENDPOINTS: canned completions, a fake endpoint and registry,
+and a loop built over them. The other seam from `scripted_run`: nothing here runs a routine to
+its end, a test drives `complete()` through the loop call by call.
 """
 
 from __future__ import annotations
@@ -15,7 +12,7 @@ from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.loop.loop import EngineLoop
 from rsched.runs.transcript import read_events
-from scripted_run import TS, _server
+from scripted_run import TS, scripted_server
 
 REFUSAL = Completion(text="I'm sorry, but I can't help with that request.", parsed=None,
                      usage={"in": 1, "out": 1})
@@ -26,13 +23,16 @@ CLASSIFIER_REFUSAL = Completion(text="", stop_reason="refusal",
 
 def _as_completion(item):
     """A dict becomes an ACTION: serialized as JSON text (parsed by the loop), so a
-    scripted reply can be a valid turn action via conftest's helpers."""
+    reply can be one of `scripted_endpoint`'s action builders."""
     if isinstance(item, dict):
         return Completion(text=json.dumps(item), usage={"in": 1, "out": 1})
     return item
 
 
-class _FakeEndpoint:
+class FakeEndpoint:
+    """Answers its `completions` in order and then the LAST one for ever; an EndpointError among
+    them is raised. `prompts` holds the last message of every call."""
+
     context_tokens = 1_000_000
 
     def __init__(self, completions):
@@ -51,7 +51,7 @@ class _FakeEndpoint:
         return c
 
 
-class _FakeRegistry:
+class FakeRegistry:
     """main serves the loop turns, tool the classify subcalls, unc the takeover model.
     `main_name` keeps each test's failover cooldown entries distinct (the registry is
     process-global)."""
@@ -75,14 +75,22 @@ class _FakeRegistry:
         return self.unc_ep, ModelRef("unc-ep", "unc-model", name="uncensored-model")
 
 
-def _loop(make_routine, registry, slug="ref") -> EngineLoop:
+def fake_loop(make_routine, registry, slug="ref") -> EngineLoop:
+    """A real EngineLoop over `registry`, one kickoff message into its conversation."""
     d = make_routine(slug=slug)
-    loop = EngineLoop(run_context(d, TS, server=_server(d), registry=registry),
+    loop = EngineLoop(run_context(d, TS, server=scripted_server(d), registry=registry),
                       "## Run flow", "instr")
     loop.messages = [{"role": "user", "content": "kickoff"}]
     return loop
 
 
-def _refusal_events(loop):
+def refusal_events(loop):
     events, _ = read_events(loop.ctx.run_dir / "transcript.jsonl")
     return [e for e in events if e["type"] == "refusal"]
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_FakeEndpoint = FakeEndpoint
+_FakeRegistry = FakeRegistry
+_loop = fake_loop
+_refusal_events = refusal_events

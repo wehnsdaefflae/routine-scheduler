@@ -1,12 +1,7 @@
-"""The scripted engine harness: an endpoint that answers from a reply SCRIPT (matched on a
-marker in the system prompt, or in order), the registry that resolves every model to it, the
-one-phase workflow a scripted routine runs, and the action builders the scripts are written in.
-
-A scripted FINISH carries the recipe VERDICT its run owes: the finish gate's `recipe_verdict`
-rung defers a finish whose summary never answers D200's ask, which every routine run's FINISH
-block carries, and the endpoint is a fake MODEL reading that same prompt — so it answers the ask
-the way a complying run does, once, here. A test ABOUT the rung scripts its silent finish as a
-`Completion`, which the endpoint returns verbatim.
+"""The scripted engine harness: `ScriptedEndpoint`, a fake MODEL that answers from a reply script,
+`ScriptedRegistry`, which resolves every model name to it, the one-phase workflow a scripted
+routine runs, and the action builders the scripts are written in. The `scripted` fixture of the
+root conftest wires the first two into `run_routine`.
 """
 
 from __future__ import annotations
@@ -37,8 +32,33 @@ adapted: 2026-07-08
 
 
 class ScriptedEndpoint:
+    """A model endpoint that answers `complete()` from a script, `replies`, oldest entry first.
+
+    An entry is one of:
+
+    - a dict: an action, sent as its JSON text (and as `parsed` when the call carried a schema);
+    - a str: raw text the model said;
+    - a `Completion`: returned verbatim, for a stop reason, a usage or an empty reply;
+    - an Exception: raised, as a transport failure is;
+    - a callable: called, for its side effect, and what it returns is any of the above;
+    - a `(marker, entry)` tuple: `entry`, held for a call whose SYSTEM prompt contains `marker`.
+      Calls that do not match pass over it, which is how one script answers a parent and its
+      children (`scripted_run.PARENT` marks the parent).
+
+    A call takes the first entry it may take, under a lock, so concurrent children never share
+    one. When none is left the call raises `AssertionError("<name> out of replies: N calls")`.
+    What is left over at the end is NOT asserted: a test that needs its whole script consumed
+    checks `replies == []`.
+
+    `calls` records every answered call: `messages`, `model`, `schema`, `max_tokens`, `effort`,
+    `cacheable`. The usage is 10 tokens in and 5 out per reply. Two things happen on their own,
+    because every run asks for them: the refusal classifier is told "not a refusal", unrecorded
+    and unbilled, and a finish DICT without a recipe verdict gets one (`with_verdict`) — a test
+    about a finish that owes a verdict scripts it as a `Completion`.
+    """
+
     def __init__(self, replies: list, multimodal: bool = False):
-        self.replies = [verdicted(r) for r in replies]   # D200's ask, answered
+        self.replies = [verdicted(r) for r in replies]
         self.calls: list[dict] = []
         self.lock = threading.Lock()
         self.name = "scripted"
@@ -55,13 +75,9 @@ class ScriptedEndpoint:
                  timeout=600, temperature=None, cacheable=True):
         from rsched.engine.models import refusal as _refusal
         if schema is _refusal.CLASSIFY_SCHEMA:
-            # The refusal classifier (engine/models/refusal.py) rides the same endpoint on EVERY
-            # free-text reply and finish summary: answer it OUT-OF-BAND ("not a refusal"),
-            # consuming no scripted reply, recording no call and billing ZERO usage, so
-            # scripted turn sequences and their usage stay exactly as written. Refusal-
-            # behaviour tests use their own fakes.
-            parsed = {"refusal": False}
-            return Completion(text="", parsed=parsed, usage={"in": 0, "out": 0})
+            # The classifier rides this endpoint on EVERY free-text reply and finish summary;
+            # answered out of band, a script and its usage stay exactly as written.
+            return Completion(text="", parsed={"refusal": False}, usage={"in": 0, "out": 0})
         system = messages[0]["content"] if messages else ""
         with self.lock:
             self.calls.append({"messages": [dict(m) for m in messages], "model": model,
@@ -94,20 +110,20 @@ class ScriptedEndpoint:
 
 
 class ScriptedRegistry(EndpointRegistry):
+    """Every model name, role and failover chain resolves to the one scripted endpoint; only
+    `for_uncensored` answers None, unless the routine names an uncensored model."""
+
     def __init__(self, endpoint: ScriptedEndpoint):
         super().__init__(ServerConfig())
         self.endpoint = endpoint
 
     def get(self, name: str):
-        # Wrap like the real registry so tests exercise the instrumentation seam. With the
-        # default sink (None) the wrapper is a pure passthrough — existing tests are unaffected.
+        # Wrapped like the real registry, so a test exercises the instrumentation seam.
         from rsched.endpoints.instrument import InstrumentedEndpoint
         return InstrumentedEndpoint(self.endpoint)
 
     def resolve(self, name):
-        # Every catalog name resolves to the one scripted endpoint. Carry the endpoint's
-        # multimodal flag + context window onto the ModelRef the engine reads (supports_media /
-        # compaction), bypassing the real catalog lookup (tests configure no catalog).
+        # The multimodal flag and the window ride the ModelRef, where the engine reads them.
         return self.get(name), ModelRef(endpoint="scripted", model="test-model",
                                         multimodal=self.endpoint.multimodal,
                                         context_tokens=self.endpoint.context_tokens,

@@ -156,7 +156,7 @@ def _util_ctx(home: Path, run_dir: Path, turn: int, ticks: list):
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),
-                           grants=None, read_roots=list, write_roots=list,
+                           grants=None, read_roots=list, write_roots=list, depth=0,
                            granted_now=frozenset(), grant_args={},
                            count_util=lambda *a: ticks.append(a),
                            note_compression=lambda metrics: None,
@@ -200,7 +200,7 @@ def test_a_shell_command_carries_the_cancel_flag_through(tmp_path):
                           routine=SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[],
                                                   fs_write_roots=[], connections={},
                                                   machines=[]),
-                          grants=None, read_roots=list, write_roots=list,
+                          grants=None, read_roots=list, write_roots=list, depth=0,
                           granted_now=frozenset(), grant_args={},
                           note_compression=lambda metrics: None,
                           aborted=lambda: False, root_run_dir=run_dir, turn=2)

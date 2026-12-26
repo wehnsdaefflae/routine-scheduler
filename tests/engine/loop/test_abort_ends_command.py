@@ -231,7 +231,7 @@ def _util_ctx(home: Path, ticks: list):
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),
-                           grants=None, read_roots=list, write_roots=list,
+                           grants=None, read_roots=list, write_roots=list, depth=0,
                            granted_now=frozenset(), grant_args={},
                            count_util=lambda *a: ticks.append(a),
                            note_compression=lambda metrics: None, aborted=lambda: True)

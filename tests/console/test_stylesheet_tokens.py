@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-STATIC = Path(__file__).resolve().parents[2] / "static"
-BASE = "\n".join((STATIC / "styles" / name).read_text(encoding="utf-8")
-                 for name in ("tokens.css", "base.css"))
+from class_survey import css_rules
+from tree_index import static_texts
+
+SHEETS = {rel.removeprefix("styles/"): css for rel, css in static_texts(".css").items()}
+BASE = SHEETS["tokens.css"] + "\n" + SHEETS["base.css"]
 #: Every OTHER stylesheet the console loads, found by its suffix: the rules below are about a
 #: stylesheet and not about filenames, so a new one is checked the day it arrives.
-AUX = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.rglob("*.css"))
-       if p.name not in ("tokens.css", "base.css")}
-VIEWS = "\n".join(css for name, css in AUX.items() if name != "fonts.css")
+AUX = {rel: css for rel, css in SHEETS.items() if rel not in ("tokens.css", "base.css")}
+VIEWS = "\n".join(css for rel, css in AUX.items() if not rel.endswith("fonts.css"))
 
 #: A colour written out rather than read from a token — `%23` is a `#` inside a data URI, which is
 #: where the magnifier's literal hid.
@@ -26,8 +26,8 @@ OWN_GROUND = {".art-frame"}
 
 def _rules(css: str) -> list[tuple[str, str]]:
     """(selector, body) for every rule, comments stripped; a rule inside @media is its own."""
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
-    return [(m.group(1).strip(), m.group(2)) for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)]
+    return [(m.group(1).strip(), m.group(2))
+            for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css_rules(css))]
 
 
 def test_views_css_adds_no_colour_of_its_own():
@@ -66,8 +66,8 @@ def test_base_css_colours_are_tokens_defined_for_both_themes():
 
 def test_every_token_a_rule_asks_for_is_defined():
     """Including the inline styles the views write — `color:var(--err)` is the same reference."""
-    sources = [p.read_text(encoding="utf-8") for p in STATIC.rglob("*")
-               if p.suffix in (".css", ".js", ".html")]
+    sources = [text for suffix in (".css", ".js", ".html")
+               for text in static_texts(suffix).values()]
     defined = set()
     for text in sources:
         defined |= set(re.findall(r"(--[\w-]+)\s*:", text))
@@ -103,9 +103,8 @@ SERIF_FACE = re.compile(
 
 
 def test_no_type_token_names_a_serif_face():
-    """The console uses no serif type (operator, 2026-10-12: "you need to make sure not to use
-    serif fonts in the webui").
-    """
+    """The console uses no serif type, and the page theme the guides hand a run names none
+    either."""
     from rsched.web.system import guides
 
     for name, text in (("static/styles/tokens.css", BASE),

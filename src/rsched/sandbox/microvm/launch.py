@@ -31,8 +31,19 @@ NET_PREFIX = "192.168.250"
 _HELD: list[int] = []
 
 
-def _spawn(cmd: list[str], log) -> subprocess.Popen:
-    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+def _spawn(cmd: list[str], log, fd: int) -> subprocess.Popen:
+    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, pass_fds=(fd,))
+
+
+def open_shared(real: str, flags: int = os.O_PATH) -> int | None:
+    """An fd on `real`, or None when a link has taken the place of one of its components since the
+    call was composed: the path the kernel gives back for the open fd is then another one.
+    """
+    fd = os.open(real, flags)
+    if str(Path(f"/proc/self/fd/{fd}").readlink()) == real:
+        return fd
+    os.close(fd)
+    return None
 
 
 def _socket_ready(sock: Path, proc: subprocess.Popen) -> bool:
@@ -54,9 +65,19 @@ def _daemons(ctl: Path, spec: dict, log) -> tuple[list[subprocess.Popen], list[s
     fs_args: list[str] = []
     for share in spec["shares"]:
         sock = ctl / f"{share['tag']}.sock"
-        proc = _spawn([spec["virtiofsd"], "--shared-dir", share["dir"], "--socket-path", str(sock),
+        try:
+            fd = open_shared(share["real"])
+        except OSError as exc:
+            return procs, [], f"{share['dir']} cannot be shared: {exc.strerror}"
+        if fd is None:
+            return procs, [], f"{share['dir']} was replaced after the call was composed"
+        # Named by fd: the daemon resolves its folder when it starts, and this resolves to the
+        # one just checked. It opens that path again when the guest mounts it.
+        proc = _spawn([spec["virtiofsd"], "--shared-dir", f"/proc/self/fd/{fd}",
+                       "--socket-path", str(sock),
                        "--sandbox", "none", "--cache", "auto", "--announce-submounts",
-                       *(["--readonly"] if share["ro"] else [])], log)
+                       *(["--readonly"] if share["ro"] else [])], log, fd)
+        os.close(fd)
         procs.append(proc)
         if not _socket_ready(sock, proc):
             return procs, [], f"the file daemon for {share['dir']} did not start"

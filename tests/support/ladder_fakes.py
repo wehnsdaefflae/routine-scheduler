@@ -21,7 +21,7 @@ class _Transcript:
 
 
 class _Routine:
-    """RoutineConfig's slice — no instruction/done_when/finish_line (F803, test_ladder_goal)."""
+    """RoutineConfig's slice — no instruction/done_when/finish_line."""
 
     def __init__(self, tmp_path, **attrs):
         self.dir = tmp_path
@@ -48,7 +48,9 @@ class _Server:
              / f"{ladder.SUPERVISOR_WORKFLOW}.py").write_text("META = {}\n", encoding="utf-8")
 
 
-class _Ctx:
+class LadderCtx:
+    """The slice of RunContext the ladder reads; `routine_attrs` land on its routine."""
+
     def __init__(self, tmp_path, *, turn=20, depth=0, library=True, **routine_attrs):
         self.transcript = _Transcript(tmp_path / "transcript.jsonl")
         self.transcript.path.write_text("", encoding="utf-8")
@@ -57,7 +59,7 @@ class _Ctx:
         self.budgets = _Budgets()
         self.turn = turn
         self.depth = depth
-        self.goals = []          # the four declared RunContext fields the ladder reads (F1063)
+        self.goals = []          # these five are RunContext fields the ladder reads
         self.last_rung_turn = 0
         self.escalation_requested = False
         self.outcome_claimed_met = False
@@ -67,7 +69,7 @@ class _Ctx:
         return {"turns": self.turn, "max_turns": 100}
 
 
-class _Subs:
+class LadderSubs:
     """The subrun manager's one entry point the ladder uses, scripted."""
 
     def __init__(self, result):
@@ -80,7 +82,9 @@ class _Subs:
         return self.result
 
 
-class _Sub:
+class LadderSub:
+    """One child run that has already ended."""
+
     def __init__(self, *, status="ok", summary=""):
         self.status = status
         self.summary = summary
@@ -94,20 +98,29 @@ class _Sub:
         self.done = _Done()
 
 
-class _Loop:
+class LadderLoop:
     """The slice of EngineLoop the ladder touches."""
 
     def __init__(self, ctx, subs, says=(), instruction=""):
         self.ctx = ctx
         self.children = subs
         self.turn_records = [{"say": s} for s in says]
-        self.instruction = instruction   # where a child's/conversation's goal text lives (F803)
+        self.instruction = instruction   # where a child's/conversation's goal text lives
         self.applied_signals: dict[str, str] = {}   # control.json signals already honoured
 
 
-def _directive(**over):
+def ladder_directive(**over):
+    """A supervisor's directive as its child returns it, `over` replacing fields."""
     d = {"verdict": "drifting", "disposition": "redirect",
          "instruction": ["Go back to the queue's first item."],
          "next_look": "whether the queue item was built", "next_rung_in": 10}
     d.update(over)
     return d
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_Ctx = LadderCtx
+_Subs = LadderSubs
+_Sub = LadderSub
+_Loop = LadderLoop
+_directive = ladder_directive

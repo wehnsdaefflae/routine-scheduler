@@ -1,60 +1,46 @@
 """The suite's test DOUBLES, read statically with `ast` — the extraction half of the
 double-conformance floor. The rules that judge what this module finds, and the design record of
-why each rule is shaped the way it is, live in tests/policy/test_double_conformance.py; this module only
-reads, and is a helper like tests/support/class_survey.py, not a test module.
+why each rule is shaped the way it is, live in tests/policy/test_double_conformance.py.
 """
 
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
-REPO = Path(__file__).resolve().parents[2]
-SRC = REPO / "src" / "rsched"
-TESTS = REPO / "tests"
+from tree_index import SRC, TESTS, Parsed, over
 
 #: The two modules that READ doubles instead of building them — this one and the rules file whose
 #: fixtures are INPUTS to the detectors. A fixture fed to a detector is not a suite double.
 NOT_SUITE = frozenset({"double_survey.py", "test_double_conformance.py"})
 
-#: The convention name an object carries in production parameters AND in test doubles → the
-#: real class behind it. Each entry is evidenced: `loop` is F644's own class; `ctx`, `budgets`
-#: and `transcript` are the engine objects the doubles at tests/engine/loop/test_live_grants_patch.py:23,
-#: tests/engine/actions/test_rules_manage.py:204 and tests/engine/children/test_child.py:110 impersonate in 4-5-attribute
-#: slices, none of them checked against the real class before this test existed.
+#: The convention name an object carries in production parameters AND in test doubles → the real
+#: class behind it. `routine` is a pydantic model whose surface is declared in the file as
+#: ordinary annotated class attributes, so the same `ast` read covers it.
 IMPERSONATED: dict[str, tuple[Path, str]] = {
     "loop": (SRC / "engine" / "loop" / "loop.py", "EngineLoop"),
     "ctx": (SRC / "engine" / "loop" / "run_context.py", "RunContext"),
     "budgets": (SRC / "engine" / "budgets" / "ledger.py", "Budgets"),
     "transcript": (SRC / "runs" / "transcript.py", "Transcript"),
-    # `routine` is the pydantic RoutineConfig, and it is checkable by exactly the same `ast`
-    # pass: pydantic POPULATES an instance from a dict, but the SURFACE is declared in the file
-    # as ordinary annotated class attributes (`slug: str`, `dir: Path`, …) — measured, the ast
-    # read covers all 38 of `model_fields` and nothing is missing from it. It is also the class
-    # the F803 defect landed in: a stub defined `instruction` and `task`, which the real config
-    # declares nowhere and `extra="ignore"` cannot carry either, so production's probe returned
-    # the display name on every rung for weeks behind a green suite.
     "routine": (SRC / "config" / "routine.py", "RoutineConfig"),
 }
 
-# STILL EXCLUDED, and why — a silent exclusion is one nobody can argue with. `ServerConfig` is
-# declared the same way and is checkable by the same read, but its doubles are `_Cfg`/`_Server`
-# stubs built around ONE field each (`browser_view_url`, `desktop_view_url`) assigned in
-# `__init__`, not config slices, so it is its own increment with its own census rather than a
-# key appended here.
+# Not covered: `ServerConfig`. Its doubles are stubs built around ONE field each and assigned in
+# `__init__`, not config slices, so it would need a census of its own rather than a key here.
 
 #: Hand-written stub classes → the convention name of what they impersonate (shape 3).
 STUBS: dict[str, str] = {
-    "_Loop": "loop", "_EngineLoop": "loop",
-    "_Ctx": "ctx", "_Context": "ctx", "_RunContext": "ctx",
+    "_Loop": "loop", "_EngineLoop": "loop", "LadderLoop": "loop",
+    "_Ctx": "ctx", "LadderCtx": "ctx", "_Context": "ctx", "_RunContext": "ctx",
     "_Budgets": "budgets", "_Transcript": "transcript",
     "_Routine": "routine",
 }
 
 #: Where a dataclass must live for `stand_ins()` to claim a namespace impersonates it: the
-#: engine's own objects and the endpoint contracts production dispatches through. MEASURED, not
+#: engine's own objects and the endpoint contracts production dispatches through. Measured, not
 #: chosen — see the SCOPE paragraph in tests/policy/test_double_conformance.py for the counts that
 #: rejected the whole of `src/rsched`.
 SCOPE: tuple[str, ...] = ("endpoints", "engine")
@@ -86,14 +72,6 @@ class StandIn(NamedTuple):
     kwargs: tuple[str, ...]
 
 
-def py_files(root: Path) -> list[Path]:
-    return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
-
-
-def parse_file(path: Path) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-
-
 def _targets(node: ast.Assign | ast.AnnAssign | ast.AugAssign) -> list[ast.expr]:
     raw = list(node.targets) if isinstance(node, ast.Assign) else [node.target]
     out: list[ast.expr] = []
@@ -102,8 +80,8 @@ def _targets(node: ast.Assign | ast.AnnAssign | ast.AugAssign) -> list[ast.expr]
     return out
 
 
-def _assignments(tree: ast.AST) -> list[ast.Assign | ast.AnnAssign | ast.AugAssign]:
-    return [n for n in ast.walk(tree) if isinstance(n, ast.Assign | ast.AnnAssign | ast.AugAssign)]
+def _assignments(nodes: Iterable[ast.AST]) -> list[ast.Assign | ast.AnnAssign | ast.AugAssign]:
+    return [n for n in nodes if isinstance(n, ast.Assign | ast.AnnAssign | ast.AugAssign)]
 
 
 def _is_namespace(node: ast.expr) -> bool:
@@ -130,12 +108,12 @@ def base_name(node: ast.expr) -> str | None:
 
 def self_assigned(cls: ast.ClassDef) -> set[str]:
     """Every attribute the class's own methods assign to `self`."""
-    return {t.attr for node in _assignments(cls) for t in _targets(node)
+    return {t.attr for node in _assignments(ast.walk(cls)) for t in _targets(node)
             if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name)
             and t.value.id == "self"}
 
 
-def _declared(cls: ast.ClassDef) -> set[str]:
+def declared(cls: ast.ClassDef) -> set[str]:
     """Class-level annotations and assignments, plus the names of its methods."""
     names: set[str] = set()
     for node in cls.body:
@@ -146,42 +124,63 @@ def _declared(cls: ast.ClassDef) -> set[str]:
     return names
 
 
-@cache
-def _collaborator_surface() -> dict[str, frozenset[str]]:
-    """`<name>.x = …` anywhere under `src/rsched`, per convention name."""
-    found: dict[str, set[str]] = {name: set() for name in IMPERSONATED}
-    for path in py_files(SRC):
-        for node in _assignments(parse_file(path)):
-            for target in _targets(node):
-                if isinstance(target, ast.Attribute) and (
-                        name := base_name(target.value)) in found:
-                    found[str(name)].add(target.attr)
-    return {name: frozenset(attrs) for name, attrs in found.items()}
+class ClassFacts(NamedTuple):
+    """What one class body says about its surface, without the tree it was read from."""
+
+    declared: frozenset[str]        # annotated and assigned names, and its methods
+    assigned: frozenset[str]        # what its methods set on `self`
+    bases: tuple[str, ...]
 
 
-def _class_in(path: Path, class_name: str) -> ast.ClassDef | None:
-    return next((n for n in ast.walk(parse_file(path))
-                 if isinstance(n, ast.ClassDef) and n.name == class_name), None)
+@over(SRC)
+def _attached(file: Parsed) -> dict[str, set[str]]:
+    """`<name>.x = …` in one production module, per convention name."""
+    found: dict[str, set[str]] = {}
+    for node in _assignments(file.nodes):
+        for target in _targets(node):
+            if isinstance(target, ast.Attribute) and (
+                    name := base_name(target.value)) in IMPERSONATED:
+                found.setdefault(str(name), set()).add(target.attr)
+    return found
 
 
-def _inherited(cls: ast.ClassDef, path: Path) -> set[str]:
-    """What `cls` inherits from a base declared beside it under `src/rsched`.
+@over(SRC)
+def _classes(file: Parsed) -> dict[str, ClassFacts]:
+    """Every class one production module defines, by name (the first of a name wins)."""
+    found: dict[str, ClassFacts] = {}
+    for node in file.nodes:
+        if isinstance(node, ast.ClassDef) and node.name not in found:
+            found[node.name] = ClassFacts(
+                frozenset(declared(node)), frozenset(self_assigned(node)),
+                tuple(name for base in node.bases if (name := base_name(base)) is not None))
+    return found
 
-    A class the suite impersonates may be SPLIT — `RunContext` carries its budget metering in
-    `engine/budgets/metering.RunMetering` since F1063 step 3 — and the methods that moved are still
-    part of the surface a double must be able to carry. Read from the class body alone, the
-    split made seven honest doubles (`ctx.tokens_remaining = …`) read as F644 violations, which
-    is a conformance floor failing on correct code: the direction this file's own prose gives
-    ("fix the PRODUCTION name if the double is right") would have been exactly wrong.
+
+def collaborator_surface(name: str) -> frozenset[str]:
+    """`<name>.x = …` anywhere under `src/rsched`: what production attaches from outside."""
+    return frozenset().union(*(found.get(name, ()) for found in _attached().values()))
+
+
+def class_facts(name: str) -> ClassFacts:
+    """The facts of the class the convention name `name` impersonates."""
+    path, class_name = IMPERSONATED[name]
+    facts = _classes()[path].get(class_name)
+    assert facts is not None, f"{class_name} is no longer defined in {path} — fix IMPERSONATED"
+    return facts
+
+
+def _inherited(facts: ClassFacts) -> frozenset[str]:
+    """What a class inherits from a base declared beside it under `src/rsched`.
+
+    A class the suite impersonates may be SPLIT — `RunContext` takes its budget metering from
+    `engine/budgets/metering.RunMetering` — and the methods that moved are still part of the
+    surface a double must be able to carry.
     """
-    names: set[str] = set()
-    for base in cls.bases:
-        if (base_cls := base_name(base)) is None:
-            continue
-        for candidate in py_files(SRC):
-            if (found := _class_in(candidate, base_cls)) is not None:
-                names |= _declared(found) | self_assigned(found) | _inherited(found, candidate)
-                break
+    names: frozenset[str] = frozenset()
+    for base in facts.bases:
+        found = next((classes[base] for classes in _classes().values() if base in classes), None)
+        if found is not None:
+            names |= found.declared | found.assigned | _inherited(found)
     return names
 
 
@@ -191,21 +190,18 @@ def surface(name: str) -> frozenset[str]:
     — its own body, what its methods assign to `self`, what production attaches from outside,
     and what it INHERITS from a base beside it (`_inherited`).
     """
-    path, class_name = IMPERSONATED[name]
-    cls = _class_in(path, class_name)
-    assert cls is not None, f"{class_name} is no longer defined in {path} — fix this map"
-    return frozenset(_declared(cls) | self_assigned(cls) | _inherited(cls, path)
-                     | _collaborator_surface()[name])
+    facts = class_facts(name)
+    return facts.declared | facts.assigned | _inherited(facts) | collaborator_surface(name)
 
 
 def _kwargs(call: ast.Call) -> tuple[str, ...]:
     return tuple(sorted(kw.arg for kw in call.keywords if kw.arg))
 
 
-def doubles_in(tree: ast.Module, where: str) -> list[Double]:
-    """Every double in one parsed module, by the three recognition shapes."""
+def doubles_in(nodes: Iterable[ast.AST], where: str) -> list[Double]:
+    """Every double among one parsed module's nodes, by the three recognition shapes."""
     found: list[Double] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Assign) and _is_namespace(node.value):
             assert isinstance(node.value, ast.Call)
             found.extend(Double(f"{where}:{node.lineno}", target.id, "assignment", "",
@@ -224,14 +220,14 @@ def doubles_in(tree: ast.Module, where: str) -> list[Double]:
     return found
 
 
-@cache
-def suite_doubles() -> tuple[Double, ...]:
-    found: list[Double] = []
-    for path in py_files(TESTS):
-        if path.name in NOT_SUITE:
-            continue
-        found.extend(doubles_in(parse_file(path), str(path.relative_to(REPO))))
-    return tuple(found)
+@over(TESTS)
+def _doubles(file: Parsed) -> list[Double]:
+    return [] if file.path.name in NOT_SUITE else doubles_in(file.nodes, file.rel)
+
+
+def suite_doubles() -> list[Double]:
+    """Every double the suite builds."""
+    return [double for found in _doubles().values() for double in found]
 
 
 def _is_dataclass(cls: ast.ClassDef) -> bool:
@@ -262,26 +258,34 @@ def _fields(cls: ast.ClassDef) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(every), frozenset(required)
 
 
-@cache
-def scoped_dataclasses() -> tuple[tuple[str, str, frozenset[str], frozenset[str]], ...]:
-    """Every dataclass under SCOPE a namespace could stand in for: (name, module, fields, required)."""
-    out: list[tuple[str, str, frozenset[str], frozenset[str]]] = []
-    paths = [path for folder in SCOPE for path in py_files(SRC / folder)
-             if path.relative_to(SRC).as_posix() not in SCOPE_NOT]
-    for path in (*paths, *(SRC / also for also in SCOPE_ALSO)):
-        for node in ast.walk(parse_file(path)):
-            if not isinstance(node, ast.ClassDef) or not _is_dataclass(node) or node.bases:
-                continue
+def _in_scope(path: Path) -> bool:
+    rel = path.relative_to(SRC).as_posix()
+    return rel in SCOPE_ALSO or (rel.split("/")[0] in SCOPE and rel not in SCOPE_NOT)
+
+
+@over(SRC)
+def _claimable(file: Parsed) -> list[tuple[str, str, frozenset[str], frozenset[str]]]:
+    if not _in_scope(file.path):
+        return []
+    found = []
+    for node in file.nodes:
+        if isinstance(node, ast.ClassDef) and _is_dataclass(node) and not node.bases:
             every, required = _fields(node)
             if every and required:
-                out.append((node.name, str(path.relative_to(REPO)), every, required))
-    return tuple(sorted(out))
+                found.append((node.name, file.rel, every, required))
+    return found
 
 
-def stand_ins_in(tree: ast.AST, where: str) -> list[StandIn]:
-    """Every `SimpleNamespace(...)` in one parsed module that a scoped dataclass would have built."""
+@cache
+def scoped_dataclasses() -> tuple[tuple[str, str, frozenset[str], frozenset[str]], ...]:
+    """Every dataclass in SCOPE a namespace could stand in for: (name, module, fields, required)."""
+    return tuple(sorted(row for found in _claimable().values() for row in found))
+
+
+def stand_ins_in(nodes: Iterable[ast.AST], where: str) -> list[StandIn]:
+    """Every `SimpleNamespace(...)` among one module's nodes a scoped dataclass would have built."""
     found: list[StandIn] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if not _is_namespace(node):
             continue
         assert isinstance(node, ast.Call)
@@ -298,25 +302,24 @@ def stand_ins_in(tree: ast.AST, where: str) -> list[StandIn]:
     return found
 
 
-@cache
-def stand_ins() -> tuple[StandIn, ...]:
-    found: list[StandIn] = []
-    for path in py_files(TESTS):
-        if path.name in NOT_SUITE:
-            continue
-        found.extend(stand_ins_in(parse_file(path), str(path.relative_to(REPO))))
-    return tuple(found)
+@over(TESTS)
+def _stand_ins(file: Parsed) -> list[StandIn]:
+    return [] if file.path.name in NOT_SUITE else stand_ins_in(file.nodes, file.rel)
 
 
-@cache
+def stand_ins() -> list[StandIn]:
+    """Every stand-in for a scoped dataclass in the suite."""
+    return [stand_in for found in _stand_ins().values() for stand_in in found]
+
+
+@over(TESTS)
+def _keyworded(file: Parsed) -> int:
+    if file.path.name in NOT_SUITE:
+        return 0
+    return sum(1 for node in file.nodes
+               if isinstance(node, ast.Call) and _is_namespace(node) and _kwargs(node))
+
+
 def namespace_sites() -> int:
     """How many keyworded `SimpleNamespace(...)` calls the stand-in scan actually examined."""
-    total = 0
-    for path in py_files(TESTS):
-        if path.name in NOT_SUITE:
-            continue
-        for node in ast.walk(parse_file(path)):
-            if _is_namespace(node):
-                assert isinstance(node, ast.Call)
-                total += bool(_kwargs(node))
-    return total
+    return sum(_keyworded().values())

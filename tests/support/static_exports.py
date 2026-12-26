@@ -3,9 +3,8 @@
 
 An unimported export is LOW severity and the fix is dropping the `export` keyword, NEVER deleting
 the symbol: it is still used inside its own module. So the debt is held SHRINK-ONLY, like the
-size bar (`tests/policy/size_ratchet.json`) and the history markers (`tests/policy/prose_history.json`): the
-ones that accumulated unnoticed stay named in the baseline, a NEW one reds the gate, and the set
-only ever gets smaller (F985).
+size bar and the history markers: the ones there are stay named in the baseline, a NEW one reds
+the gate, and the set only ever gets smaller.
 
 What counts as IMPORTED, each case pinned by a test in `test_static_imports.py`:
 

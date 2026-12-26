@@ -10,7 +10,7 @@ from rsched.library import assists as lib
 TS = "20260905-190000"
 
 
-def _rule(server, slug: str, moment: str, predicate: str, line: str) -> None:
+def assist_rule(server, slug: str, moment: str, predicate: str, line: str) -> None:
     """A library rule declaring one assist. The payload follows the MOMENT, because the two
     are coupled: a chosen action can only be reached by stopping it, and a moment with no
     action in hand has nothing to stop."""
@@ -23,7 +23,7 @@ def _rule(server, slug: str, moment: str, predicate: str, line: str) -> None:
         f"# rule: {slug} — s\nbody\n", encoding="utf-8")
 
 
-def _write_root(routine_dir, path) -> None:
+def grant_write_root(routine_dir, path) -> None:
     """Grant the routine a write root. Without one the engine refuses the write on its own
     terms, and a test asserting the proceed path would prove nothing about the hold."""
     cfg = routine_dir / "routine.yaml"
@@ -32,8 +32,15 @@ def _write_root(routine_dir, path) -> None:
     cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
 
 
-def _hold_rule(routine_dir, slugs: list[str]) -> None:
+def hold_rule(routine_dir, slugs: list[str]) -> None:
+    """Bind the library rules `slugs` to the routine."""
     path = routine_dir / "routine.yaml"
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     raw["rules"] = slugs
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_rule = assist_rule
+_write_root = grant_write_root
+_hold_rule = hold_rule

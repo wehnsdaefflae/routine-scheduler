@@ -6,14 +6,14 @@ import subprocess
 import threading
 from pathlib import Path
 
-from deploy_state_builders import DEPLOY, _env, _home
+from deploy_state_builders import DEPLOY, instance_home, script_env
 
 BUSY = 75  # EX_TEMPFAIL: the script's exit when the lock never came free
 
 
 def _run(tmp_path: Path, lock: Path, wait_s: int) -> subprocess.CompletedProcess:
-    home = _home(tmp_path)
-    env = {**_env(home), "BACKUP_LOCK": str(lock), "LOCK_WAIT_S": str(wait_s),
+    home = instance_home(tmp_path)
+    env = {**script_env(home), "BACKUP_LOCK": str(lock), "LOCK_WAIT_S": str(wait_s),
            "MIRROR_ROOT": ""}  # never the live off-box share
     return subprocess.run(["bash", str(DEPLOY / "backup.sh"), str(tmp_path / "root")], env=env,
                           capture_output=True, text=True, timeout=60, check=False)

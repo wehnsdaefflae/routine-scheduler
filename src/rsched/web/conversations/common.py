@@ -1,12 +1,15 @@
-"""What the conversation routers share: the list row, and the two answers several of them give the
-same way — refusing while the daemon restarts, and saying whether a live reply was told about a
-config edit.
+"""What the conversation routers share: the list row, starting a first reply, and the two answers
+several of them give the same way — refusing while the daemon restarts, and saying whether a live
+reply was told about a config edit.
 """
 
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
 
+from rsched.config import RoutineConfig
+from rsched.core.ids import parse_run_id
+from rsched.permissions.admin import ADMIN_HEADER, admin_token_valid, write_admin_marker
 from rsched.runs import registry
 from rsched.web.routines.live_signal import signal_config_change
 
@@ -44,6 +47,19 @@ def refuse_while_draining(request: Request, detail: str) -> None:
     """
     if request.app.state.runner.draining:
         raise HTTPException(503, detail)
+
+
+async def fire_first_reply(request: Request, cfg: RoutineConfig) -> str | None:
+    """Start a conversation's FIRST run and return its id, or None when the runner refuses. A
+    valid admin token on the request makes that reply an admin leg.
+    """
+    admin = admin_token_valid(request.headers.get(ADMIN_HEADER))
+    rid = await request.app.state.runner.fire(cfg, reason="conversation")
+    if rid and admin:
+        # No await since the fire returned, so the marker lands before the runner's supervisor
+        # task spawns the engine that reads it.
+        write_admin_marker(cfg.dir / "runs" / parse_run_id(rid)[1])
+    return rid
 
 
 def told_live_run(info: registry.RoutineInfo, fields: list[str], values: dict) -> dict:

@@ -1,7 +1,5 @@
-"""The console's copy of BRIEF_FIELD, held in lockstep with the engine's — its own module because
-the responsibility is distinct from the action contract: this is the only guard that READS
-`static/` to check a Python table. It left `tests/engine/actions/test_actions.py` when D288 pushed that file
-over its size ceiling, and the seam, not the slack, chose the split."""
+"""The console's copy of BRIEF_FIELD, the field that identifies a turn, held in lockstep with the
+engine's."""
 
 from __future__ import annotations
 
@@ -21,10 +19,8 @@ def _js_map() -> dict[str, str]:
 
 
 def test_the_console_brief_field_mirrors_python():
-    """The web transcript keeps its own copy (static/ is no-build, so it cannot import the
-    Python map); a kind missing there silently renders an EMPTY turn brief — the 2026-08-21
-    hygiene sweep found the copy 10 kinds behind.
-    """
+    """The web transcript keeps its own copy (static/ is no-build, so it cannot import the Python
+    map); a kind missing there silently renders an EMPTY turn brief."""
     parsed = _js_map()
     assert set(BRIEF_FIELD) - set(parsed) == set(), (
         "a live kind is missing from turn-box.js: its turns render an EMPTY brief")

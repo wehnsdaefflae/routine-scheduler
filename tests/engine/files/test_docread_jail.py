@@ -10,7 +10,7 @@ from helpers import server_config
 from jail_builders import _base_spec, _run_jailed, needs_landlock
 from rsched.core.paths import within
 from rsched.engine.files import docread, read
-from rsched.sandbox import ownseal, sandbox
+from rsched.sandbox import ownseal, rootseal, sandbox
 from rsched.utils import calltree
 
 MARKDOWN = "<!-- page 1 of 1 -->\nClause one applies.\n"
@@ -109,7 +109,7 @@ def test_the_real_jail_refuses_the_cache_and_permits_the_drop_dir(make_routine, 
     ls: list[str] = []
     ownseal.mount_own_dir(sandbox.SandboxPolicy(mode="permissive", own_dir=d), ro, rw, ls)
     spec = _base_spec(str(drop), *rw)
-    spec["ro"] += ro
+    spec["ro"] = rootseal.resolved([*spec["ro"], *ro])
     spec["ls"] = ls
     sealed = _run_jailed(spec, WRITE_BESIDE, str(d / docread.CACHE_DIR / "x.md"))
     assert sealed.returncode != 0 and "PermissionError" in sealed.stderr

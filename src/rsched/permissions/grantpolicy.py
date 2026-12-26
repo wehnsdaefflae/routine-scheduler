@@ -271,8 +271,8 @@ class GrantPolicy:
         if kind == "detach":
             # STRUCTURAL: pointing at a permission would send the run after a switch that
             # does not exist
-            return ("kind=detach starts a job that outlives a conversation's REPLY, so it exists "
-                    "only in a root conversation — no setting switches it on here. Use "
+            return ("kind=detach starts a detached task that outlives a conversation's REPLY, so "
+                    "it exists only in a root conversation — no setting switches it on here. Use "
                     "`child` for work inside this run.")
         srcs = ", ".join(self.kind_sources.get(kind)
                          or [DEFAULT_KIND_SOURCE.get(kind, "util-authoring")])

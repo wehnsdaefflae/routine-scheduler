@@ -14,7 +14,8 @@ from rsched.permissions.grantpolicy import GrantPolicy
 TS = "20260729-070000"
 
 
-def _loop(tmp_path, *, grants=None, depth=0, machines=None, routine=None):
+def request_loop(tmp_path, *, grants=None, depth=0, machines=None, routine=None):
+    """The slice of a loop an access request reads, holding `grants` (none by default)."""
     ctx = SimpleNamespace(
         server=SimpleNamespace(libraries_home=tmp_path / "lib", machines=machines or {}),
         routine=routine or SimpleNamespace(grants={}, connections={}, machines=[],
@@ -26,18 +27,22 @@ def _loop(tmp_path, *, grants=None, depth=0, machines=None, routine=None):
                            grants=grants if grants is not None else GrantPolicy())
 
 
-def _ask(request):
+def request_action(request):
+    """An `ask_user` carrying an access request."""
     return {"say": "s", "kind": "ask_user", "question": "why", "request": request}
 
 
-def _reserve_discord(server) -> None:
+def reserve_discord(server) -> None:
+    """Put a library permission that reserves the `discord` util into the server's library."""
     server.permissions_home.mkdir(parents=True, exist_ok=True)
     (server.permissions_home / "messaging-discord.md").write_text(
         "---\ntags: [a, b, c]\nrequires:\n  utils: [discord]\n---\n"
         "# permission: discord messaging\nbody\n", encoding="utf-8")
 
 
-def _answer_when_asked(d, payload: dict) -> threading.Thread:
+def answer_when_asked(d, payload: dict) -> threading.Thread:
+    """A started thread that files `payload` as the answer to the first question the routine in
+    `d` files; join it. It gives up after five seconds."""
     def answer_soon():
         deadline = time.time() + 5
         while time.time() < deadline:
@@ -54,7 +59,8 @@ def _answer_when_asked(d, payload: dict) -> threading.Thread:
     return t
 
 
-def _once_loop(granted, home=None, rdir=None):
+def once_loop(granted, home=None, rdir=None):
+    """A loop stub holding `granted` as once-only grants."""
     import tempfile
     from pathlib import Path
     ctx = SimpleNamespace(granted_now=set(granted), denied_now=set(),
@@ -67,3 +73,11 @@ def _once_loop(granted, home=None, rdir=None):
                            grants=GrantPolicy(), _finish_reserved=False,
                            reminders=ReminderState(),
                            action_schema=None)
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_loop = request_loop
+_ask = request_action
+_reserve_discord = reserve_discord
+_answer_when_asked = answer_when_asked
+_once_loop = once_loop

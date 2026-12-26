@@ -1,21 +1,8 @@
-"""Builders for the deploy STATE inventory: where the deploy scripts live, the inventory's own
-arrays as bash reads them, a minimal instance home holding one file of every kind the excludes
-drop, what that home's excluded set is, the environment the scripts run under, a bundle run and
-the files an archive carries.
+"""Builders for the deploy STATE inventory: the inventory's own arrays as bash reads them, a minimal
+instance home, the environment the scripts run under, a bundle run and what an archive carries.
 
-Six test modules imported these from `test_deploy_state`, which made one test file the owner of
-every backup and bundle suite's builders; a private helper of one test file should not have a
-second owner (D256). Their own module rather than `tests/support/helpers.py`, which sits at 307 of the
-350-line bar and carries none of this subject's imports (yaml, tarfile, a bash subprocess).
-
-`_home` and `EXCLUDED` are ONE fact in two shapes and have to move together: the home writes a
-file for each exclude rule and the set names the ones that must not survive, so a change to
-either without the other is a test that proves nothing. `_lists` comes with them because `_home`
-is built from the inventory's own arrays rather than from a list repeated here — that is what
-makes the fixture follow `deploy/state-paths.sh` instead of drifting from it.
-
-What stayed in `test_deploy_state`: `_binds` and the compose-file constants, which only its own
-assertions read.
+`instance_home` and `EXCLUDED` are ONE fact in two shapes: the home holds a file for each exclude
+rule and the set names the ones that must not survive, so they change together.
 """
 
 from __future__ import annotations
@@ -31,7 +18,7 @@ LISTS = ("STATE_PATHS_REQUIRED", "STATE_PATHS_OPTIONAL", "STATE_PATHS_NOT_CARRIE
          "STATE_EXCLUDES")
 
 
-def _lists() -> dict[str, list[str]]:
+def inventory() -> dict[str, list[str]]:
     """The inventory's arrays, as bash itself reads them (comments and quoting included)."""
     script = ('source "$1"; for name in ' + " ".join(LISTS) + '; do declare -n list="$name"; '
               'for item in "${list[@]}"; do printf "%s\\t%s\\n" "$name" "$item"; done; '
@@ -45,11 +32,11 @@ def _lists() -> dict[str, list[str]]:
     return found
 
 
-def _home(root: Path) -> Path:
+def instance_home(root: Path) -> Path:
     """A minimal instance: every required home, one optional one, and one file of each kind
     STATE_EXCLUDES drops — at the depth and in the home it is meant for."""
     home = root / "home"
-    for rel in _lists()["STATE_PATHS_REQUIRED"]:
+    for rel in inventory()["STATE_PATHS_REQUIRED"]:
         (home / rel).mkdir(parents=True)
         (home / rel / "data.txt").write_text(rel, encoding="utf-8")
     files = {
@@ -81,17 +68,19 @@ EXCLUDED = {"git-repos/LLMSecTest_agentic/apps/member/compose.yml",
             "chrome-profile/SingletonLock"}
 
 
-def _env(home: Path) -> dict[str, str]:
+def script_env(home: Path) -> dict[str, str]:
+    """This process's environment with `home` as HOME and no RSCHED_ setting of its own."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("RSCHED_")}
     return {**env, "HOME": str(home)}
 
 
-def _bundle(home: Path, out: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(["bash", str(DEPLOY / "bundle.sh"), str(out)], env=_env(home),
+def run_bundle(home: Path, out: Path) -> subprocess.CompletedProcess:
+    """`deploy/bundle.sh` over the instance at `home`, writing the archive `out`."""
+    return subprocess.run(["bash", str(DEPLOY / "bundle.sh"), str(out)], env=script_env(home),
                           capture_output=True, text=True, timeout=120, check=False)
 
 
-def _tar_files(archive: Path) -> set[str]:
+def archive_files(archive: Path) -> set[str]:
     """Every file and symlink the archive holds (directories are implied by their contents)."""
     with tarfile.open(archive) as tar:
         return {m.name for m in tar.getmembers() if m.isfile() or m.issym()}

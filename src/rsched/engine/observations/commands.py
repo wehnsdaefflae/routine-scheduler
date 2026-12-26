@@ -16,9 +16,11 @@ def shell(obs: dict) -> str:
     """The command's exit and output. No advice on a non-zero exit: here that is usually the
     answer, not a mistake.
     """
+    if refused := obs.get("jail_refused"):
+        return f"OBSERVATION (shell NOT run — the jail refused it): {refused}"
     where = f", in {obs['cwd']}" if obs.get("cwd") else ""
     return (f"OBSERVATION (shell, exit {obs['exit']}{where}{exit_attribution.note(obs)}):\n"
-            + _output(obs) + _killed_note(obs))
+            + _output(obs) + _carved_note(obs) + _killed_note(obs))
 
 
 def util(obs: dict) -> str:
@@ -78,6 +80,8 @@ def _call(obs: dict, kind: str) -> str:
         return _secret_gate(obs, kind)
     if err := obs.get("error"):
         return f"OBSERVATION ({kind} {obs.get('name')} NOT run): {err}"
+    if refused := obs.get("jail_refused"):
+        return f"OBSERVATION ({kind} {obs['name']} NOT run — the jail refused it): {refused}"
     body = _output(obs)
     if obs.get("usage"):
         body += f"\n[usage] {obs['usage']}"
@@ -86,7 +90,7 @@ def _call(obs: dict, kind: str) -> str:
             body += ("\n[free retry] This was the tool's own USAGE REFUSAL, so it cost this "
                      "run NO TURN: your next action lands on the same turn index. Correct "
                      "the call from the usage above and emit it now.")
-    body += _withheld_secrets(obs)
+    body += _withheld_secrets(obs) + _carved_note(obs)
     if obs.get("hint"):
         body += f"\n[hint] {obs['hint']}"
     return f"OBSERVATION ({kind} {obs['name']}, exit {obs['exit']}):\n{body}{_killed_note(obs)}"
@@ -98,6 +102,13 @@ def _output(obs: dict) -> str:
     if obs.get("stderr"):
         body += f"\n[stderr]\n{obs['stderr']}"
     return body + outputs.pointer_note(obs)
+
+
+def _carved_note(obs: dict) -> str:
+    """Why a command was refused inside a write root its run holds (`sandbox/jailnotes.py`)."""
+    if not (carved := obs.get("carved_roots")):
+        return ""
+    return f"\n[note] {', '.join(carved['paths'])}: {carved['note']}"
 
 
 def _killed_note(obs: dict) -> str:

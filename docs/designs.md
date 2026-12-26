@@ -15,7 +15,7 @@ shows it ([items](items.md)). An entry no row quotes is listed there as an unrec
 
 **An open question never goes here.** Only the builder reads this file, so a question would reach
 nobody who can answer it. Ask it as a self-audit `D` row, which reaches the Decisions page, and write
-the entry once it is answered. `tests/policy/test_policy.py` refuses a question heading.
+the entry once it is answered. `tests/policy/test_working_docs.py` refuses a question heading.
 
 An entry headed by an item id answers that finding. An entry decided in conversation, before any
 finding exists, says so and carries none. Work that is known but undecided belongs in

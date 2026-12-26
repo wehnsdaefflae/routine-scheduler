@@ -26,10 +26,8 @@ has no effect.
 **The Secrets store does not feed the daemon's environment.** A token saved only under Settings →
 Secrets enables nothing.
 
-**Save the same name in the Secrets store as well.** The commands a run starts inherit the daemon's
-environment, minus every name the store holds and the call does not declare
-(`rsched/execution/childenv.py`). While the store does not hold `RSCHED_ADMIN_TOKEN`, every util,
-script and `shell` command can read the token.
+**No command a run starts receives the token.** `RSCHED_ADMIN_TOKEN` is removed from the environment of
+every util, script and `shell` command, even one that declares it (`rsched/execution/childenv.py`).
 
 ## Using it — the Admin toggle
 
@@ -58,7 +56,7 @@ Send `x-admin-token: <token>` beside the usual `Authorization: Bearer <api-token
 | Route | What becomes an admin leg |
 |---|---|
 | `POST /api/conversations` | the new conversation's first reply |
-| `POST /api/conversations/{slug}/message` | the reply the message resumes |
+| `POST /api/conversations/{slug}/message` | the reply the message starts, the first one included |
 | `POST /api/runs/{run_id}/converse` | the reply it resumes, when the run is a conversation's |
 
 The header is an additional factor and never replaces the bearer. The bearer must be the operator's
@@ -100,8 +98,7 @@ the leg starts.
 
 ## Rotating the admin token
 
-1. Generate a new value. Put it in the daemon's environment, and in the Secrets store under the same
-   name.
+1. Generate a new value and put it in the daemon's environment.
 2. Recreate the container as in [Enabling admin](#enabling-admin-for-the-instance).
 3. In a browser that had admin on, turn it off and on again with the new token. Messages sent with the
    old one run without admin.

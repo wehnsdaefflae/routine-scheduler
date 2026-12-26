@@ -66,9 +66,8 @@ What some checks read:
 - **`url_changed`** compares at most 8 MiB. A longer answer is work.
 - **`files_changed`** goes by a file's modification time or its inode change time, whichever is
   newer, because a file moved or synced in keeps the modification time it had elsewhere.
-- **`dates` and `weekdays`** compare against today's date. The process that prepares the checks is
-  not handed the routine's `schedule.tz`, so on a fire today is the date in the server's zone. The two
-  differ for some hours around midnight when the routine's schedule is in another zone.
+- **`dates` and `weekdays`** compare against today's date in the routine's own `schedule.tz`, the zone
+  its schedule fires in. A job's wake date is judged by the same clock.
 
 "Since the last ok run" means the newest admitted run, which must have finished `ok`. A skipped fire
 processed nothing and is passed over. `url_changed` and `repo_changed` compare a fingerprint that run
@@ -197,9 +196,9 @@ validate` prints every header defect ahead of a fire.
 
 The checks and the predicate each run in a strict Landlock jail, whatever the server's sandbox mode
 says; a kernel that cannot provide it makes the gate fail to answer, it is never relaxed. The
-environment is scrubbed to the secrets the gate names. The checks' jail gets none of the
-routine's write roots; what already exists in the routine's own directory stays writable, except the
-sealed paths.
+environment is scrubbed to the secrets the gate names. The checks' jail is read-only: none of the
+routine's write roots, and the routine's own directory to read only. The predicate's jail carries the
+routine's write roots, and leaves the unsealed part of its own directory writable.
 
 The whole evaluation runs in killable child processes under one deadline, `timeout_s`, preparation
 included. When it ends, the child's process group is killed. Each output stream is limited to 16 KiB.

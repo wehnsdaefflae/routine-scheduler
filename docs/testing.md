@@ -25,7 +25,7 @@ may hold the same file name, and `tests/support/` may not hold one twice.
 ## Running it
 
 - `uv sync` — install/refresh the venv, on Python 3.12: `.python-version` pins the host to the
-  interpreter the engine image runs (`FROM python:3.12-…`, kept in step by `tests/policy/test_policy.py`);
+  interpreter the engine image runs (`FROM python:3.12-…`, kept in step by `tests/policy/test_python_pin.py`);
   the suite refuses to start on another minor version — a host run on 3.14 once tested an
   interpreter production does not use
 - `uv run pytest -q` — full suite (fast, no network; PARALLEL by default via pytest-xdist
@@ -59,6 +59,14 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   299-second blind spot the deadline cannot see. F739 lived in it — a test polling to a
   one-minute ask timeout cost ~120 s of EVERY release gate until someone noticed by hand.
   Pinned by `tests/harness/test_suite_durations.py`.
+- **The policy tests run FIRST and end a red session early** (`tests/support/policy_first.py`):
+  `tests/policy/` is moved to the front of every selection that holds other tests too, and a
+  policy test that fails for good stops the session with exit 2, because a tree that breaks a
+  contract is going to be changed again. A selection of policy tests alone runs to its end, and so
+  does one that names its tests by node id, as the gate's serial re-run does. Its
+  scanners share ONE read of the tree (`tests/support/tree_index.py`).
+- A test whose own clock is seconds — a stub that has to outlive a deadline, a real signal, three
+  backup nights — carries `slow`: `uv run pytest tests/deploy -m "not slow"` is the quick half.
 - **The BROWSER suite is opt-in.** `tests/ui/` drives the REAL console with Playwright over a
   stub runner (no scheduler, no engine, no LLM; see `tests/ui/conftest.py`). Its conftest marks
   the whole directory `ui` AND puts it in one `xdist_group`, and addopts carry `-m "not ui"`,

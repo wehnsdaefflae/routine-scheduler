@@ -1,16 +1,12 @@
-"""D320: the off-box tier moves the snapshot in ONE ssh session, not one round trip per file."""
-# The operator's answer, verbatim: "run rsync over ssh to the NAS (rsync daemon or `rsync -e ssh`
-# to a shell there) instead of writing to the sshfs mount, so one session does the work instead
-# of one round trip per file."
-#
+"""The off-box tier moves the snapshot in ONE ssh session, instead of one round trip per file
+through a mount (D320)."""
 # HOW THESE TESTS REACH A REMOTE END WITHOUT ONE. `deploy/backup.sh` speaks to the far side
 # through exactly two channels — `ssh <host> sh -s -- <args>` with the script on stdin, and
 # rsync's own `-e` remote shell — so an `ssh` stub on PATH that drops the options, drops the host
 # and execs the rest LOCALLY runs both for real: the remote snippets execute as written (under
 # /bin/sh, on their own heredoc), and rsync's `--server` half runs against a real directory. What
 # is NOT covered is the far end's own shell dialect, which is busybox on the live NAS and
-# bash/dash here; the dialect is pinned by the text assertions at the bottom, each citing what
-# was measured there.
+# bash/dash here; the dialect is pinned by the text assertions at the bottom.
 from __future__ import annotations
 
 import json
@@ -19,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import REAL_DATE, REAL_RSYNC, _plant, backup_source, share_root
-from deploy_state_builders import DEPLOY, _env, _home
+from backup_builders import REAL_DATE, REAL_RSYNC, backup_source, plant_snapshots, share_root
+from deploy_state_builders import DEPLOY, instance_home, script_env
 from helpers import write_executable
 
 SCRIPT = backup_source()
@@ -49,7 +45,7 @@ exit 255
 
 @pytest.fixture
 def home(tmp_path) -> Path:
-    return _home(tmp_path)
+    return instance_home(tmp_path)
 
 
 def _run(home: Path, local: Path, today: str, *, ssh: str, mirror_root: Path | str,
@@ -61,7 +57,7 @@ def _run(home: Path, local: Path, today: str, *, ssh: str, mirror_root: Path | s
         bin_dir / "date",
         f'#!/bin/sh\n[ "$*" = "+%F" ] && {{ echo {today}; exit 0; }}\nexec {REAL_DATE} "$@"\n')
     write_executable(bin_dir / "ssh", ssh)
-    env = {**_env(home), "MIRROR_ROOT": str(mirror_root), "MIRROR_SSH": "nas-under-test",
+    env = {**script_env(home), "MIRROR_ROOT": str(mirror_root), "MIRROR_SSH": "nas-under-test",
            "BACKUP_LOCK": str(home.parent / "backup.lock"),
            "BACKUP_ATTEMPTS_FILE": str(attempts), **(extra or {})}
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
@@ -114,9 +110,8 @@ def test_the_offbox_tier_goes_over_one_ssh_session_and_matches_the_local_snapsho
 
 def test_an_unchanged_file_is_hardlinked_against_the_remote_snapshot_it_already_holds(
         home, tmp_path, tiers):
-    """`--link-dest` is evaluated BY THE RECEIVER against a path on its own filesystem — the
-    whole reason a nightly snapshot off-box costs only what changed. Measured on the NAS: the
-    linked file shares its inode."""
+    """`--link-dest` is evaluated BY THE RECEIVER against a path on its own filesystem — the whole
+    reason a nightly snapshot off-box costs only what changed."""
     local, offbox = tiers
     attempts = tmp_path / "attempts.jsonl"
     assert _run(home, local, "2026-12-05", ssh=SSH_STUB, mirror_root=offbox,
@@ -145,7 +140,7 @@ def test_retention_is_decided_here_and_only_the_deletes_cross_the_wire(home, tmp
     (offbox / "snapshots").mkdir(parents=True)
     # 20 consecutive days: 14 stay daily, the rest fall to the weekly rule.
     planted = [f"2026-11-{day:02d}" for day in range(1, 21)]
-    _plant(offbox, *planted)
+    plant_snapshots(offbox, *planted)
     proc = _run(home, local, "2026-12-06", ssh=SSH_STUB, mirror_root=offbox,
                 attempts=attempts, ssh_log=ssh_log)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -197,9 +192,8 @@ def test_a_remote_root_whose_parent_is_the_root_filesystem_is_refused(home, tmp_
 
 
 def test_the_remote_mount_check_itself_refuses_a_root_on_the_far_ends_root_filesystem(tmp_path):
-    """The guard asked of the snippet ITSELF, because a whole-script run proves it only by
-    accident: with the mount check neutered the refusal still happened, from the mkdir that
-    follows (red-first, 2026-12-06), so the script-level test is not evidence for this guard."""
+    """Asked of the snippet ITSELF, because a whole-script run proves it only by accident: with the
+    mount check gone the refusal still comes, from the mkdir that follows."""
     body = SCRIPT.split("offbox_remote_prepare()", 1)[1]
     body = body.split("<<'REMOTE'\n", 1)[1].split("REMOTE\n", 1)[0]
     snippet = tmp_path / "prepare.sh"
@@ -246,10 +240,10 @@ def test_without_a_host_the_tier_still_uses_the_mounted_share(home, tmp_path, ti
     write_executable(
         bin_dir / "date",
         f'#!/bin/sh\n[ "$*" = "+%F" ] && {{ echo 2026-12-06; exit 0; }}\nexec {REAL_DATE} "$@"\n')
-    env = {**_env(home), "MIRROR_ROOT": str(offbox), "MIRROR_SSH": "",
+    env = {**script_env(home), "MIRROR_ROOT": str(offbox), "MIRROR_SSH": "",
            "BACKUP_LOCK": str(home.parent / "backup.lock"),
            "BACKUP_ATTEMPTS_FILE": str(attempts),
-           "PATH": f"{bin_dir}:{_env(home)['PATH']}"}
+           "PATH": f"{bin_dir}:{script_env(home)['PATH']}"}
     proc = subprocess.run(["bash", str(DEPLOY / "backup.sh"), str(local)], env=env,
                           capture_output=True, text=True, timeout=300, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -261,12 +255,12 @@ def test_without_a_host_the_tier_still_uses_the_mounted_share(home, tmp_path, ti
 def test_the_remote_snippets_stay_within_what_that_end_can_actually_run():
     """The far end is busybox sh, whose differences from this host's shell lose data silently, so
     what it may run is pinned as text rather than by a run of the tests above."""
-    # Measured on the live NAS 2026-12-06 (busybox sh 1.30.1), three differences, each of which
+    # The far end's busybox sh differs in three ways, each of which
     # is silent corruption rather than an error:
     # · `mv` has no `-T`. `mv -f .latest.new latest` where `latest` is a symlink to a directory
     #   FOLLOWS it: `latest` keeps pointing where it did and the new link lands INSIDE the
     #   snapshot it names — the one place this script says never to write, since those files are
-    #   hard-linked across every snapshot holding them. Verified there.
+    #   hard-linked across every snapshot holding them.
     # · `stat -c %m` prints a literal "m", so a mount guard written that way passes everything.
     # · a rename whose destination exists moves the source INTO it, so each one removes its
     #   destination first.
@@ -274,7 +268,7 @@ def test_the_remote_snippets_stay_within_what_that_end_can_actually_run():
     # exactly why a green run above cannot catch a regression here.
     # The HEREDOC BODIES alone — what that shell really executes. The prose around them cites
     # `mv -T` to explain why the far end cannot have it, and a pin reading the comments would
-    # fail on its own explanation (it did, first run).
+    # fail on its own explanation.
     bodies = []
     rest = SCRIPT
     while "<<'REMOTE'\n" in rest:
@@ -295,9 +289,8 @@ def test_the_remote_snippets_stay_within_what_that_end_can_actually_run():
 def test_the_remote_path_is_its_own_variable_so_the_backup_watch_keeps_seeing_the_tier():
     """The far end's path and THIS host's view of it are two variables, and that is load-bearing:
     `readmodels/backup_state.backup_roots` stats `RSCHED_MIRROR` here to judge whether the off-box
-    tier is stale, and a root it cannot see reports `unknown` rather than stale — so a transport
-    change that moved `MIRROR_ROOT` to the far end's spelling would blind the watch permanently,
-    which is the nineteen-night silence F602 was filed about."""
+    tier is stale, and a root it cannot see reads `unknown` rather than stale, so moving
+    `MIRROR_ROOT` to the far end's spelling would blind the watch for good."""
     from rsched.readmodels import backup_state
     unit = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
     assert "Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup" in unit

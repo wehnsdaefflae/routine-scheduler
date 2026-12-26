@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -308,6 +309,25 @@ def test_a_wake_that_raises_takes_the_admin_marker_back(client, monkeypatch):
         c.post(f"/api/conversations/{slug}/message", data={"text": "go on"},
                headers={ADMIN_HEADER: "s3cret-admin-token"})
     assert not (run_dir / ADMIN_MARKER).exists()
+
+
+@pytest.mark.parametrize(("token", "admin"), [("s3cret-admin-token", True), ("wrong", False)])
+def test_a_message_that_starts_the_first_run_carries_the_admin_choice(client, monkeypatch, token,
+                                                                      admin):
+    """A conversation can have no run yet. The message that starts its first one is an admin leg
+    exactly when its token is valid, as a message that resumes one is."""
+    from rsched.permissions.admin import ADMIN_HEADER, ADMIN_MARKER, ADMIN_TOKEN_ENV
+    monkeypatch.setenv(ADMIN_TOKEN_ENV, "s3cret-admin-token")
+    c, server = client
+    slug = c.post("/api/conversations", data={"text": "Plan the week"}).json()["slug"]
+    first = c.get(f"/api/conversations/{slug}").json()["run_id"].split(":")[1]
+    runs = server.conversations_home / slug / "runs"
+    shutil.rmtree(runs / first)
+
+    r = c.post(f"/api/conversations/{slug}/message", data={"text": "go on"},
+               headers={ADMIN_HEADER: token})
+    assert r.status_code == 200, r.text
+    assert (runs / r.json()["run_id"].split(":")[1] / ADMIN_MARKER).exists() is admin
 
 
 def test_create_conversation_admin_token_drops_marker_only_when_valid(client, monkeypatch):

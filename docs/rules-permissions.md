@@ -324,11 +324,13 @@ it needs it. The Decisions page shows the decision buttons. The vocabulary is
   keeps the grant across its replies. The next run asks again.
 - **Allow once** is spent by the first matching action that is dispatched. An action that was
   refused, declined or never reached its target does not spend it. A secret is spent by the next util
-  call whose `calls:` tree declares it, and a filesystem root by the next util call or the next file
-  action under it, because the engine cannot see inside a subprocess. Three uses never spend their grant, so it lasts
-  the whole run: `action:revise_util`, `action:write_recipe`, and a secret only a script call
-  receives. The observation that spent it
-  says so with an `[ONCE-GRANT SPENT: …]` line.
+  or script call whose `calls:` tree declares it. A filesystem root is spent by the next file action
+  under it, and `action:write_recipe` by the next file action that changes the recipe; either is also
+  spent by the next util, script or shell command, because the sandbox mounts both for every command
+  and the engine cannot see inside one. `action:revise_util` is spent by revising a util and
+  `action:write_util` by creating one. A script riding a write (`then_script`) counts as a script
+  call. The observation that spent it says so with an `[ONCE-GRANT SPENT: …]` line. An unspent grant
+  lasts as long as the run, resumes included.
 - **Deny now** holds for this run.
 - **Deny forever** writes a `grants:` row set to false. The run is told the user has permanently
   declined it and is not to ask again.

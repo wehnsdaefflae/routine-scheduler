@@ -259,8 +259,8 @@ def _rule_holders(ctx: RunContext, slug: str) -> list[str]:
 
 
 def handle_remove_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:
-    """Delete a global util (curation) — the write_util counterpart, gated by the same
-    util-authoring capability. Refuses while any sibling declares it on a `calls:` line;
+    """Delete a global util (curation) — the write_util counterpart, gated by its
+    own `remove_util` capability. Refuses while any sibling declares it on a `calls:` line;
     asks for approval unless write_util policy is 'never'; committed, so recoverable.
     """
     ctx = loop.ctx

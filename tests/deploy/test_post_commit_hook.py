@@ -1,13 +1,8 @@
-"""`deploy/post-commit` — the merge queue's enforcement half: a commit that advances `main`
-outside the queue is said out loud, and nothing else is. The queue
-(`deploy/merge-to-main.py`) assigns the version from main's own newest CHANGELOG header, takes
-a lease so two writers cannot land at once, and records both in the commit it makes; three
-kinds of writer ship to this main, so a path every writer MAY take orders nobody. The
-DISCRIMINATION is the whole test surface, because a warning that fires on correct work is worth
-less than none: a release lands as a fast-forward (no commit, so no hook), the merge step's own
-renumbering commit carries the trailer, and every item commit is made on its own branch — so
-only a commit made while HEAD is `main` without that trailer is the bypass.
-"""
+"""`deploy/post-commit`: a commit that advances `main` outside the merge queue is said out loud,
+and nothing else is. The DISCRIMINATION is the whole test surface, because a warning that fires on
+correct work is worth less than none: a release lands as a fast-forward (no commit, so no hook),
+the merge step's own renumbering commit carries the trailer, and every item commit is made on its
+own branch, so only a commit made while HEAD is `main` without that trailer is the bypass."""
 from __future__ import annotations
 
 import subprocess

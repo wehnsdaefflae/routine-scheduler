@@ -445,6 +445,7 @@ If you still want one of them, emit it again now that you have this result.]
 |---|---|
 | `OBSERVATION (<kind> REJECTED): <reason>` | the handler refused it; nothing changed |
 | `OBSERVATION (<kind> <name> NOT run): <reason>` | a gate stopped it, such as the root command check |
+| `OBSERVATION (<kind> <name> NOT run — the jail refused it): <reason>` | the sandbox could not be built as the run's permissions say; the command itself did not fail |
 | `OBSERVATION (<kind> FAILED — engine error): <error>` | the engine raised while running it |
 | `OBSERVATION (<kind> <subject> FAILED): <error>` | it ran and failed, for a kind without a wording of its own |
 
@@ -497,6 +498,12 @@ another part of the command. The lines that can follow the output:
 | `[killed]` | the process was stopped from outside, and by the memory killer where the peak says so |
 | `[hint]` | a repair route is known |
 | `[full output]` | the output was too long; the line names the file that holds it, to be read `instead of re-running the util` |
+
+A call that failed with a permission error while one of the run's write roots is mounted entry by entry
+([sandboxing](sandboxing.md) § `routine.yaml` is sealed at the action layer and in the jail) also ends with this
+(`sandbox/jailnotes.py`), because the kernel's own message gives no reason:
+
+`[note] <root>: these write roots hold routine or conversation directories, so nothing can be created, renamed or removed directly in them or at the top level of such a directory. Write the existing file in place, or use the file actions (write_file, edit_file, delete, move).`
 
 Output past the cap ends in a marker that says `the rest is in the spill file: read_file it with` the
 window to resume at. Spilled files from earlier runs are listed in the digest, to be read

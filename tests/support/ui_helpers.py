@@ -1,4 +1,5 @@
-"""Steps through the console that several browser tests take the same way."""
+"""Steps through the console that several browser tests take the same way, and the state on disk
+they seed before taking them. Imports playwright, so only the browser suite may."""
 
 from __future__ import annotations
 
@@ -22,10 +23,8 @@ def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> No
     """Seed a self-audit report the way a LIVE INSTANCE has one: the file written AND the rows
     observed onto the item stream.
 
-    Since F945 step 4 the served rows AND the report header come from the hook stream, with
-    `audit/report.json` its projection — so a fixture that only writes the file seeds a report
-    the page cannot see. Three suites learned that as a red (two in tests/web/test_api.py, one
-    browser test here); seeding through one helper is what keeps the fourth from doing it.
+    The served rows AND the report header come from the hook stream, with `audit/report.json` its
+    projection, so a fixture that only writes the file seeds a report the page cannot see.
     """
     from rsched.items.records import observe
 

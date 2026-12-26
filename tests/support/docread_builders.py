@@ -6,9 +6,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def _pdf(path: Path, texts: list[str]) -> Path:
-    """A minimal real PDF, one page per entry (an empty entry is a blank page). No NUL byte
-    anywhere — the shape read_file used to decode as text."""
+def text_pdf(path: Path, texts: list[str]) -> Path:
+    """A minimal real PDF, one page per entry (an empty entry is a blank page). It holds
+    no NUL byte, so only its format says it is not text."""
     n = len(texts)
     kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(n))
     objs = ["<< /Type /Catalog /Pages 2 0 R >>",
@@ -33,9 +33,15 @@ def _pdf(path: Path, texts: list[str]) -> Path:
     return path
 
 
-def _ctx(tmp_path):
+def docread_ctx(tmp_path):
+    """The part of a run context a document read looks at, for a routine living in `tmp_path`."""
     return SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, fs_read_roots=[]),
                            grants=None, depth=0, seen_paths=set(), read_roots=list,
                            write_roots=list,
                            server=SimpleNamespace(routines_home=tmp_path / "routines",
                                                   libraries_home=tmp_path / "libraries"))
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_pdf = text_pdf
+_ctx = docread_ctx

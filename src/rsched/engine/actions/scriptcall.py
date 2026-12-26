@@ -14,7 +14,7 @@ from rsched.engine.asks import exposure
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.engine.observations.capture import command_output
-from rsched.execution import scripts
+from rsched.execution import childenv, scripts
 from rsched.permissions.reach import routine_root
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes
@@ -70,10 +70,12 @@ def do_script(action: dict, ctx: RunContext) -> dict:
                 "sibling would run without them. Fix the header — e.g.\n"
                 "    calls: gmail, ftp\n— then rerun."}
     declared, _net, optional = scripts.needs(home, name, ctx.server.libraries_home)
-    # Only a GRANTED name is injected; `withheld` reports what was lost.
+    # Only a GRANTED name of the store is injected; `withheld` reports what was lost.
     withheld = exposure.withheld_for_call(ctx, declared, optional)
-    env_secrets = {k: v for k, v in secret_store.load_secrets().items()
-                   if k in declared and exposure.secret_state(ctx, k) == "granted"}
+    env_secrets = {k: v for k, v in childenv.daemon_only(declared).items()
+                   if exposure.secret_state(ctx, k) != "denied"}
+    env_secrets |= {k: v for k, v in secret_store.load_secrets().items()
+                    if k in declared and exposure.secret_state(ctx, k) == "granted"}
     env_secrets |= {k: v for k, v in extra_secrets(ctx).items() if k in declared}
     policy = sandbox.policy_for_ctx(ctx)   # the jail AND the dead-root note
     code, out, err = scripts.run_script(
@@ -88,6 +90,6 @@ def do_script(action: dict, ctx: RunContext) -> dict:
            **withheld.note(ctx), **jail_notes(policy, out, err, code)}
     if ended := ended_by_a_person(ctx, code):
         obs[ended] = True
-    elif code != 0 and (usage := scripts.usage(home, name)):
+    elif code != 0 and "jail_refused" not in obs and (usage := scripts.usage(home, name)):
         obs["usage"] = usage    # its DECLARED call form, as a failed util carries its own
     return obs

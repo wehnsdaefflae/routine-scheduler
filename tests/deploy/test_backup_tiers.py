@@ -1,4 +1,5 @@
-"""R3204: the nightly snapshot goes to the LOCAL disk first, the off-box share second."""
+"""The nightly snapshot goes to the LOCAL disk first and the off-box share second, and the loose
+git objects are packed before either, because each one is a round trip."""
 from __future__ import annotations
 
 import os
@@ -9,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import SHM, _backup, _ok, backup_source
-from deploy_state_builders import DEPLOY, _env, _home
+from backup_builders import SHM, assert_ok, backup_source, run_backup
+from deploy_state_builders import DEPLOY, instance_home, script_env
 
 
 @pytest.fixture
 def home(tmp_path) -> Path:
-    return _home(tmp_path)
+    return instance_home(tmp_path)
 
 
 def _tiers(tmp_path: Path):
@@ -53,9 +54,9 @@ def test_an_explicit_empty_mirror_root_means_local_only_and_is_not_overridden(ho
     must not have the unit's RSCHED_MIRROR filled in behind it."""
     base, local, _ = _tiers(tmp_path)
     try:
-        proc = _backup(home, local, "2026-11-05",
+        proc = run_backup(home, local, "2026-11-05",
                        overrides={"MIRROR_ROOT": "", "RSCHED_MIRROR": "/mnt/somewhere-else"})
-        _ok(proc)
+        assert_ok(proc)
         assert "off-box mirror: not configured" in proc.stdout, proc.stdout
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -64,8 +65,8 @@ def test_an_explicit_empty_mirror_root_means_local_only_and_is_not_overridden(ho
 def test_both_tiers_complete_and_the_offbox_copy_matches_the_local_snapshot(home, tmp_path):
     base, local, offbox = _tiers(tmp_path)
     try:
-        proc = _backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(offbox)})
-        _ok(proc)
+        proc = run_backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(offbox)})
+        assert_ok(proc)
         day = max(p.name for p in (local / "snapshots").iterdir() if p.name[0].isdigit())
         assert (local / ".rsched-backup-completed").is_file()
         assert (offbox / ".rsched-backup-completed").is_file()
@@ -89,7 +90,7 @@ def test_an_offbox_failure_leaves_the_local_snapshot_complete_and_stamped(home, 
     try:
         # An off-box root on the HOME's own filesystem: refused by the mount guard.
         doomed = tmp_path / "not-a-disk" / "rsched-backup"
-        proc = _backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(doomed)})
+        proc = run_backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(doomed)})
         assert proc.returncode == 0, f"an off-box refusal must not fail the night:\n{proc.stderr}"
         day = max(p.name for p in (local / "snapshots").iterdir() if p.name[0].isdigit())
         assert (local / ".rsched-backup-completed").is_file()
@@ -105,7 +106,7 @@ def test_a_target_not_on_a_mounted_disk_of_its_own_is_refused(home, tmp_path):
     a snapshot landing there would fill the root disk and report success.
     """
     doomed = tmp_path / "unplugged" / "rsched-backup"
-    proc = _backup(home, doomed, "2026-11-05")
+    proc = run_backup(home, doomed, "2026-11-05")
     assert proc.returncode == 1
     assert "NOT ON A MOUNTED DISK OF ITS OWN" in proc.stderr
     assert not (doomed / "snapshots").exists()
@@ -114,9 +115,9 @@ def test_a_target_not_on_a_mounted_disk_of_its_own_is_refused(home, tmp_path):
 def test_the_offbox_step_can_be_skipped_without_touching_the_local_tier(home, tmp_path):
     base, local, offbox = _tiers(tmp_path)
     try:
-        proc = _backup(home, local, "2026-11-05",
+        proc = run_backup(home, local, "2026-11-05",
                         overrides={"MIRROR_ROOT": str(offbox), "SKIP_OFFBOX": "1"})
-        _ok(proc)
+        assert_ok(proc)
         assert (local / ".rsched-backup-completed").is_file()
         assert not offbox.exists(), "skipped means not even created"
         assert "off-box mirror: skipped" in proc.stdout
@@ -125,10 +126,8 @@ def test_the_offbox_step_can_be_skipped_without_touching_the_local_tier(home, tm
 
 
 def test_the_offbox_tier_leaves_out_the_caches_the_local_one_keeps(home, tmp_path):
-    """The operator's (b), answering the measurement that `runs/` was not the bulk: `.libreoffice`
-    and routine `.secrets` caches are ~20% of the off-box round trips and regenerate, so they go
-    off-box and STAY on the local disk. His answer to the two options was "both (a) and (b)".
-    """
+    """`.libreoffice` and the routines' `.secrets` caches are a fifth of the off-box round trips
+    and regenerate, so they STAY on the local disk and go no further."""
     base, local, offbox = _tiers(tmp_path)
     (home / "routines/r1/.libreoffice/cache").mkdir(parents=True)
     (home / "routines/r1/.libreoffice/cache/big").write_text("regenerable", encoding="utf-8")
@@ -137,8 +136,8 @@ def test_the_offbox_tier_leaves_out_the_caches_the_local_one_keeps(home, tmp_pat
     (home / "routines/r1/state").mkdir(parents=True, exist_ok=True)
     (home / "routines/r1/state/plan.md").write_text("kept everywhere", encoding="utf-8")
     try:
-        proc = _backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(offbox)})
-        _ok(proc)
+        proc = run_backup(home, local, "2026-11-05", overrides={"MIRROR_ROOT": str(offbox)})
+        assert_ok(proc)
         day = max(p.name for p in (local / "snapshots").iterdir() if p.name[0].isdigit())
         for tier, name in ((local, "local"), (offbox, "off-box")):
             snap = tier / "snapshots" / day
@@ -177,9 +176,9 @@ def test_loose_git_objects_are_packed_before_the_snapshot(home, tmp_path):
         # "a repo over the floor ends with fewer loose objects than it began with", and it has to
         # be asserted on the COUNT. Asserting only that the line was printed is what let a
         # nightly no-op ship — see the next test.
-        proc = _backup(home, local, "2026-11-05",
+        proc = run_backup(home, local, "2026-11-05",
                        overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": "1"})
-        _ok(proc)
+        assert_ok(proc)
         assert "git objects:" in proc.stdout, proc.stdout
         assert f"{loose_before} loose before" in proc.stdout, proc.stdout
         loose_after = len([p for p in (repo / ".git/objects").rglob("*")
@@ -216,9 +215,9 @@ def test_packing_runs_nothing_a_routine_wrote_into_its_repository(home, tmp_path
     shutil.copy(evil, repo / ".git/hooks/reference-transaction")
     git("config", "gc.recentObjectsHook", str(evil))
     try:
-        proc = _backup(home, local, "2026-11-05",
+        proc = run_backup(home, local, "2026-11-05",
                        overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": "1"})
-        _ok(proc)
+        assert_ok(proc)
         assert "1 repo(s) packed" in proc.stdout, proc.stdout
         assert not marker.exists()
         assert list((home / ".config/routine-scheduler/git-views").iterdir()) == []
@@ -241,9 +240,9 @@ def test_packing_refuses_a_repository_that_would_write_through_a_link(home, tmp_
                     "commit", "-qm", "c"], check=True)
     (repo / ".git/objects/info/commit-graph").symlink_to(sealed)
     try:
-        proc = _backup(home, local, "2026-11-05",
+        proc = run_backup(home, local, "2026-11-05",
                        overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": "1"})
-        _ok(proc)
+        assert_ok(proc)
         assert "could not be packed" in proc.stdout + proc.stderr
         assert sealed.read_text(encoding="utf-8") == "budgets: {}\n"
     finally:
@@ -251,14 +250,9 @@ def test_packing_refuses_a_repository_that_would_write_through_a_link(home, tmp_
 
 
 def test_the_packing_floor_is_ours_because_gits_own_threshold_never_fires_here(home, tmp_path):
-    """THE DEFECT THIS GUARDS. Shipped with git's own `gc.auto` default — 6,700 loose objects in
-    ONE repository — this step packed NOTHING on this host for as long as it existed: the objects
-    are spread over ~30 small repos, the largest holding 4,344. Measured 2026-11-24 from the
-    unit's own journal, "44687 loose before, 44687 after (0 repo(s) packed)", against 45,277 loose
-    objects over 30 repos, while the step's purpose was to remove 38% of the off-box tier's round
-    trips. So the threshold has to be the BACKUP's question (this repo has enough files to be
-    worth packing) and not git's (this repo is big enough to be worth maintaining).
-    """
+    """Git's `gc.auto` default asks for 6,700 loose objects in ONE repository, and this host's are
+    spread over dozens of small ones, so under it the step packs nothing at all. The threshold is
+    the BACKUP's question — has this repo enough files to be worth packing — and not git's."""
     base, local, _ = _tiers(tmp_path)
     repo = home / "routines/r1"
     repo.mkdir(parents=True, exist_ok=True)
@@ -277,9 +271,9 @@ def test_the_packing_floor_is_ours_because_gits_own_threshold_never_fires_here(h
     try:
         # A floor ABOVE the repo's count leaves it alone, and the report says so honestly — this
         # is the behaviour every night had, and it must be reachable only by choosing it.
-        under = _backup(home, local, "2026-11-05",
+        under = run_backup(home, local, "2026-11-05",
                         overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": str(loose + 1)})
-        _ok(under)
+        assert_ok(under)
         assert f"{loose} loose before, {loose} after (0 repo(s) packed)" in under.stdout, under.stdout
         still = len([p for p in (repo / ".git/objects").rglob("*")
                      if p.is_file() and len(p.parent.name) == 2])
@@ -296,16 +290,11 @@ def test_the_packing_floor_is_ours_because_gits_own_threshold_never_fires_here(h
 
 
 def test_the_packing_never_detaches_never_prunes_and_never_estimates():
-    """Three measured hazards, all in the invocation itself. `gc.autoDetach` defaults to TRUE, so
-    a gc that finds work FORKS and returns — leaving it rewriting the object directories while
-    rsync walks them, which is worse than not packing at all. A backup is the last thing that
-    should decide an unreferenced object a run just wrote is garbage, so `--no-prune`: measured
-    2026-11-24, it still empties the loose directories (4,344 → 0) while deleting nothing. And
-    `--auto` must be GONE: it does not count loose objects but samples `objects/17` and
-    multiplies by 256, so a repo with 36 loose objects estimates 0 and is never packed at any
-    threshold — half of why this step was a nightly no-op. The count is ours; the gc after it is
-    unconditional.
-    """
+    """`gc.autoDetach` defaults to TRUE, so a gc that finds work forks and rewrites the object
+    directories while rsync walks them. A backup is the last thing that should decide an
+    unreferenced object is garbage, hence `--no-prune`. And `--auto` must be GONE: it samples
+    `objects/17` and multiplies by 256, so a repo of 36 loose objects estimates 0 and is never
+    packed."""
     source = backup_source()
     invocation = source[source.index("GIT_COMMON_DIR="):source.index("# Reports what it packed")]
     assert "gc.autoDetach=false" in invocation, (
@@ -317,29 +306,28 @@ def test_the_packing_never_detaches_never_prunes_and_never_estimates():
 
 
 def test_packing_can_be_switched_off_and_a_failure_never_fails_the_night(home, tmp_path):
-    """`git gc` is an optimisation. A repo that cannot be packed is snapshotted as it is — every
-    night before this change was — so neither a broken repo nor a host without git may cost the
-    backup, and the switch exists so the unit can turn it off without editing the script.
-    """
+    """`git gc` is an optimisation: a repo that cannot be packed is snapshotted as it is, so
+    neither a broken repo nor a host without git may cost the backup, and the unit can switch it
+    off."""
     base, local, _ = _tiers(tmp_path)
     broken = home / "routines/r1/.git"
     broken.mkdir(parents=True, exist_ok=True)
     (broken / "objects").mkdir(exist_ok=True)       # a .git that is not a repository
     try:
-        off = _backup(home, local, "2026-11-05",
+        off = run_backup(home, local, "2026-11-05",
                       overrides={"SKIP_OFFBOX": "1", "GC_REPOS": "0"})
-        _ok(off)
+        assert_ok(off)
         assert "GC_REPOS=0 — not packing" in off.stdout, off.stdout
-        on = _backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"})
-        _ok(on)                                     # the broken repo did not fail the night
+        on = run_backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"})
+        assert_ok(on)                                     # the broken repo did not fail the night
         (broken / "objects").rmdir()                # …nor one without even an object store
-        _ok(_backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"}))
+        assert_ok(run_backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"}))
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
 
 def test_no_heredoc_in_deploy_substitutes_a_command_when_it_is_printed():
-    """A hazard that fired for real on 2026-11-05, not a hypothetical."""
+    """Printing help would otherwise RUN whatever the text quotes in backticks."""
     offenders = []
     for script in sorted(DEPLOY.rglob("*.sh")):
         lines = script.read_text(encoding="utf-8").splitlines()
@@ -362,7 +350,7 @@ def test_no_heredoc_in_deploy_substitutes_a_command_when_it_is_printed():
 
 def test_help_has_no_side_effects(home, tmp_path):
     """The same hazard, from the outside: --help writes nothing and exits 0."""
-    env = _env(home)
+    env = script_env(home)
     env["MIRROR_ROOT"] = ""
     before = set(Path(env["HOME"]).rglob("*"))
     proc = subprocess.run(["bash", str(DEPLOY / "backup.sh"), "--help"], env=env,

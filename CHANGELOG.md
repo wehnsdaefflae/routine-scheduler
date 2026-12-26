@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.794.0] — 2026-12-26
+
+### Security
+
+- **A granted write root no longer reopens what is sealed.** Under a write root that holds
+  routine or conversation directories, a command can no longer change any `routine.yaml` there
+  or its own routine's sealed files, and cannot create, rename or remove an entry directly in
+  that root or at the top level of a routine in it; writing existing files in place still
+  works. `git reset --hard`, `stash` and `checkout` can stop halfway there. A root that cannot
+  be listed refuses the call and says why.
+- **A child run's commands cannot change the parent routine's** config, recipe, memory or
+  ledger; the child's own workspace stays writable.
+- A link at the top level of a routine's directory opens nothing it points to, and a granted
+  folder that was swapped for a link refuses the call. A call the jail refused says it did not
+  run and why, and counts as no tool failure and earns no free retry.
+- Cost per jailed call: about 10 ms for an ordinary root, about 75 ms with the routines folder
+  granted, 125 to 150 ms with routines and conversations both granted. Still open, and listed
+  in `docs/sandboxing.md`: three `state/` files, bind-mount aliases, hard links made earlier.
+- **No credential of the daemon's environment reaches a util, script, shell command or
+  dependency install undeclared**; a variable is judged by its name. A declared one still
+  arrives and is redacted from captured output.
+
+### Changed
+
+- **"Allow once" is spent by its first use.** Such a grant lasted the whole run and survived a
+  restart. A run now asks again for a second util revision, recipe change, or script use of a
+  secret or folder; a refused or unapproved write does not spend it.
+- A run gate's date and weekday checks, and a job's wake date, follow the routine's time zone
+  instead of the server's, and a gate check's jail is read-only.
+- An admin's message that starts a conversation's first run keeps its admin standing.
+- A script the jail refused, and a micro-VM call that fell back and was refused, read as the
+  jail's refusal.
+
+### Internal
+
+- The test suite's own rule checks run first and end the session on a red; only
+  `tests/support` is importable from a test; 258 merged or removed tests are recorded in a
+  ledger naming the test that still holds each behaviour.
+
 ## [0.793.0] — 2026-12-26
 
 ### Security

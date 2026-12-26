@@ -211,11 +211,9 @@ def test_a_host_without_an_override_gets_a_list_without_one(tmp_path):
 
 
 def test_a_selection_that_leaves_a_running_service_out_changes_nothing(tmp_path):
-    """An `up` that leaves out a service with a container here cannot settle the project's
-    networks and strands it — the subscription proxy's sidecar, 2026-09-27; the agent desktop is
-    the service behind a profile now. The script used to hard-code that one profile; it now
-    refuses, leaving `.env` untouched, until `.env` names whatever profile a running service
-    needs. A host that runs no desktop needs no profile at all."""
+    """An `up` that leaves out a service with a container here cannot settle the project's networks
+    and strands it. The script refuses, leaving `.env` untouched, until `.env` names whatever
+    profile a running service needs; a host that runs no desktop needs no profile at all."""
     root = _checkout(tmp_path, profiles=None)
     before = (root / ".env").read_bytes()
     proc, calls = _nat64(root, "on")
@@ -241,9 +239,9 @@ def test_a_selection_exported_in_the_shell_is_refused(tmp_path):
 
 
 def test_status_shows_the_selection_and_which_containers_it_would_recreate(tmp_path):
-    """What 2026-09-27 left behind, as status reads it: containers created from the NAT64 file
-    without the override run with the resolvers and without a memory ceiling. Their config is not
-    the one the selection gives them."""
+    """Containers created from the NAT64 file without the override run with the resolvers and
+    without a memory ceiling: their config is not the one the selection gives them, and status has
+    to say so."""
     root = _checkout(tmp_path)
     assert _nat64(root, "on")[0].returncode == 0
     hashes = {}

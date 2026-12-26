@@ -14,7 +14,9 @@ from scripted_endpoint import ScriptedEndpoint
 TS = "20260717-080000"
 
 
-def _catalog_server(routines_home) -> ServerConfig:
+def catalog_server(routines_home) -> ServerConfig:
+    """Two endpoints and three models: `prime` falls back to `backup`, `plain` to a chain with a
+    repeat and an unknown name in it, `backup` to nothing."""
     s = ServerConfig(
         endpoints={"epA": EndpointConfig(kind="openai", base_url="http://127.0.0.1:1/v1",
                                          max_tokens=7000),
@@ -34,7 +36,7 @@ def _catalog_server(routines_home) -> ServerConfig:
     return s
 
 
-def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
+def wire_endpoints(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
     """run_routine over the REAL EndpointRegistry chain/pick logic, with each configured
     endpoint served by its own ScriptedEndpoint (the transport is the only fake)."""
     import rsched.engine.loop.loop as loop_mod
@@ -52,3 +54,8 @@ def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoin
 
     monkeypatch.setattr(runtime_mod, "EndpointRegistry", lambda s: ChainRegistry(server))
     return eps
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_catalog_server = catalog_server
+_wire = wire_endpoints

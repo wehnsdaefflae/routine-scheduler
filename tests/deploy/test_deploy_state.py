@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from deploy_state_builders import DEPLOY, LISTS, _bundle, _home, _lists, _tar_files
+from deploy_state_builders import DEPLOY, LISTS, archive_files, instance_home, inventory, run_bundle
 
 REPO = Path(__file__).resolve().parents[2]
 COMPOSE = REPO / "docker-compose.yml"
@@ -52,10 +52,9 @@ def _entrypoint_dirs() -> list[str]:
 
 
 def test_the_entrypoint_hands_every_writable_bind_to_the_runtime_user():
-    """Docker creates a missing bind source root-owned, so a home the engine writes is unusable
-    to uid 1000 until the entrypoint chowns it. Its list was a hand copy of the compose binds
-    and missed every home added after it — conversations, background tasks, the messenger
-    session stores, the `claude /login` store — each dead on arrival on a fresh host."""
+    """Docker creates a missing bind source root-owned, so a home the engine writes is unusable to
+    uid 1000 until the entrypoint chowns it; one its list misses is dead on arrival on a fresh
+    host."""
     owned = set(_entrypoint_dirs())
     missing = [b["target"] for b in _binds()
                if b["service"] == "rsched" and b["target"].startswith("/home/mark/")
@@ -84,13 +83,11 @@ def _drops_to_instance_user(build: dict) -> bool:
 
 def test_every_container_writing_a_carried_home_writes_as_the_instance_user():
     """backup.sh and bundle.sh read the carried homes as the HOST user, so a file a container
-    writes there as anyone else may be unreadable to them — and one unreadable file fails its
-    home, after which the night keeps no snapshot at all. The subscription-proxy sidecar this file
-    carried until 0.483.0 ran as its image's root, and its fresh login of 2026-09-14 came out
-    root:root 0600: every backup from then on failed. A pulled image runs as whatever its own
-    USER says (root, unless told otherwise), so compose names the user; an image built here
-    creates `mark` from the same uid/gid and drops to it in its entrypoint."""
-    lists = _lists()
+    writes there as anyone else may be unreadable to them, and one unreadable file fails its home
+    for the night. A pulled image runs as whatever its own USER says (root, unless told otherwise),
+    so compose names the user; an image built here creates `mark` from the same uid/gid and drops
+    to it in its entrypoint."""
+    lists = inventory()
     carried = [*lists["STATE_PATHS_REQUIRED"], *lists["STATE_PATHS_OPTIONAL"]]
     writers = {b["service"] for b in _binds() if b["home_rel"] is not None
                and not b["read_only"] and _covered(b["home_rel"], carried)}
@@ -112,7 +109,7 @@ def test_every_container_writing_a_carried_home_writes_as_the_instance_user():
 def test_every_data_bind_is_in_the_inventory():
     """THE INVARIANT state-paths.sh states: every bind under RSCHED_HOME is carried, or
     declared not carried. A bind nobody listed dies on the next migration."""
-    lists = _lists()
+    lists = inventory()
     listed = [*lists["STATE_PATHS_REQUIRED"], *lists["STATE_PATHS_OPTIONAL"],
               *lists["STATE_PATHS_NOT_CARRIED"]]
     unlisted = [f"{b['service']}: {b['home_rel']}" for b in _binds()
@@ -124,7 +121,7 @@ def test_every_inventory_entry_is_a_mounted_home():
     """The reverse: an entry whose bind was dropped from the compose file is carried for
     nothing — and reads as a home the instance still has."""
     mounted = {b["home_rel"] for b in _binds() if b["home_rel"] is not None}
-    lists = _lists()
+    lists = inventory()
     stale = [p for name in LISTS[:3] for p in lists[name] if p not in mounted]
     assert not stale, f"listed but no compose service mounts it: {stale}"
 
@@ -133,22 +130,21 @@ def test_an_install_without_key_files_bundles(tmp_path):
     """`~/.credentials` is the optional last rung of the credential ladder: nothing creates it
     and the Secrets store replaced it, so a host that never used it is complete —
     the bundle carries what it has and says what it skipped, instead of refusing."""
-    home = _home(tmp_path)
+    home = instance_home(tmp_path)
     shutil.rmtree(home / ".credentials")
     out = tmp_path / "bundle.tgz"
-    proc = _bundle(home, out)
+    proc = run_bundle(home, out)
     assert proc.returncode == 0, proc.stderr
     assert "skipping .credentials" in proc.stderr
-    assert "git-repos/routine-scheduler/data.txt" in _tar_files(out)
+    assert "git-repos/routine-scheduler/data.txt" in archive_files(out)
 
 
 def test_the_entrypoint_names_the_kvm_devices_host_gid_before_dropping_root():
-    """D301(b): a host that maps /dev/kvm into the engine (its override file) must leave the
-    device OPENABLE by the runtime user. It keeps the host's gid, which names no group in the
-    image, so the entrypoint names it and adds `mark` before gosu — whose groups come from
-    /etc/group — or every run sees a device it cannot open. Guarded by the device's presence, so a
-    host without KVM is untouched; and the tracked compose file maps no such device, because a
-    missing one stops the container from starting at all."""
+    """A host that maps /dev/kvm into the engine must leave the device OPENABLE by the runtime
+    user. It keeps the host's gid, which names no group in the image, so the entrypoint names it
+    and adds `mark` before gosu, whose groups come from /etc/group. Guarded by the device's
+    presence; and the tracked compose file maps no such device, because a missing one stops the
+    container from starting at all."""
     text = (DEPLOY / "docker-entrypoint.sh").read_text(encoding="utf-8")
     stanza = text.index("if [ -c /dev/kvm ]; then")
     assert "stat -c %g /dev/kvm" in text[stanza:]

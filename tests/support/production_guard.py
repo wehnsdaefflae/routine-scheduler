@@ -24,8 +24,6 @@ def _instance_paths() -> tuple[Path, ...]:
     home. The homes come from `registry.all_homes` rather than an inline list, so a fourth
     home can never be added to the system and forgotten here.
     """
-    import os
-
     from rsched.config import load_server_config
     from rsched.core.paths import config_file, expand
     from rsched.runs.registry import all_homes

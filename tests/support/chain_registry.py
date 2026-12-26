@@ -10,10 +10,9 @@ VALID = Completion(text="", parsed={"kind": "read_file", "path": "state/probe.tx
                                     "say": "reading"}, usage={"in": 1, "out": 1})
 
 
-class _ChainRegistry:
-    """A two-member chain whose head's catalog window MATCHES the provider's real
-    maximum — the F278 guard's "config was not lying" case, which is exactly the case
-    the live failure fell through."""
+class ChainRegistry:
+    """A two-member chain whose head's catalog window MATCHES the provider's real maximum, so a
+    guard that only distrusts the config does not catch it."""
 
     def __init__(self, head_ep, tail_ep, name="oversize-ep"):
         self.head_ep, self.tail_ep, self.name = head_ep, tail_ep, name
@@ -29,3 +28,7 @@ class _ChainRegistry:
 
     def for_uncensored(self, models, efforts):
         return None
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_ChainRegistry = ChainRegistry

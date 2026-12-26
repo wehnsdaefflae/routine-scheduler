@@ -94,8 +94,8 @@ names that directory.
 
 The file actions keep every seal on every routine directory a child can reach: its workspace, each parent's
 and the routine's. The recipe, `.memory/`, `LEDGER.md`, `routine.yaml` and `runs/` stay closed to it. The
-**jail does not** keep them closed for a child's utils and scripts, because the routine's directory is a write
-root there ([sandboxing](sandboxing.md) § `routine.yaml` is sealed at the action layer and in the jail).
+jail keeps the routine's own closed for a child's utils and scripts too, and leaves the child's workspace
+writable as a whole ([sandboxing](sandboxing.md) § `routine.yaml` is sealed at the action layer and in the jail).
 
 Parallel children share the routine's tree, so give them separate outputs. A child never writes
 `state/phase.json`, which belongs to the parent run.
@@ -124,7 +124,7 @@ are no reports in the ledger and owe no answer, since both sides are gone when t
 lists them under hook activity, including one whose delivery failed.
 
 **A child never waits for a person.** Its question becomes a deferred one, filed with the routine's own
-questions and prefixed `[child task #n '<label>']`, and the child continues on its default. The answer reaches the
+questions and prefixed `[child run #n '<label>']`, and the child continues on its default. The answer reaches the
 routine's next run.
 
 ## In the console

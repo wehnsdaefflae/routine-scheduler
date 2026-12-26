@@ -5,14 +5,22 @@ import shutil
 
 import pytest
 
+import util_call_ctx
 from helpers import needs_uv
 from rsched.execution import childenv, process, utils_run
 from rsched.git import libgit
 from rsched.sandbox import sandbox
 from rsched.utils import calltree, catalog, header, headercheck, library
-from util_call_ctx import _ctx
 
 pytestmark = needs_uv
+
+
+def _ctx(home, grants=None):
+    """The shared util-call stand-in as a TOP-LEVEL run's, which composing a jail asks for."""
+    ctx = util_call_ctx._ctx(home, grants)
+    ctx.depth = 0
+    return ctx
+
 
 OFF = sandbox.SandboxPolicy(mode="off")
 PERMISSIVE = sandbox.SandboxPolicy(mode="permissive")

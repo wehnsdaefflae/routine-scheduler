@@ -368,8 +368,8 @@ any tracked file that gives a compose command a selection of its own.
 - **Headless browsing works out of the box.** The image carries Chromium's system libraries;
   the `page-fetch` util downloads Playwright's Chromium itself on first use (once — the
   browser cache `~/.cache/ms-playwright` is bind-mounted). That covers every util that drives a
-  THROWAWAY browser. The utils that need a **logged-in** one (`job-scrape`, `job-inbox`,
-  `job-apply`, `browser-session`) are served by the `chrome` sidecar instead, at
+  THROWAWAY browser. The utils that need a **logged-in** one (`browser-session`, and
+  `job` for signed-in job boards) are served by the `chrome` sidecar instead, at
   `http://172.30.7.10:9222` — see [docs/browser-sessions.md](../docs/browser-sessions.md). Its
   profile is a bind mount and part of the migration bundle, but the sessions inside it are not
   portable off a desktop machine: signing in is a one-time human step per host.
@@ -467,7 +467,7 @@ done
 ```
 
 A MAJOR move changes the tag as well, and each one has a second place that moves with it: Python
-with `.python-version` (`tests/policy/test_policy.py` holds the two together), Node with `NODE_MAJOR`,
+with `.python-version` (`tests/policy/test_python_pin.py` holds the two together), Node with `NODE_MAJOR`,
 Debian (`trixie` → its successor) in every Dockerfile that names it — the desktop GUEST stage
 is its own release (docs/desktop-sessions.md) and moves on its own.
 

@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from deploy_state_builders import DEPLOY, _bundle, _home
+from deploy_state_builders import DEPLOY, instance_home, run_bundle
 from helpers import write_executable
 
 MARKER = "rsched remote-agent (agent)"
@@ -26,7 +26,7 @@ def test_the_migration_bundle_is_readable_by_its_owner_alone(tmp_path, overwrite
         out.chmod(0o644)
     before = os.umask(0o022)
     try:
-        proc = _bundle(_home(tmp_path), out)
+        proc = run_bundle(instance_home(tmp_path), out)
     finally:
         os.umask(before)
     assert proc.returncode == 0, proc.stderr

@@ -11,12 +11,10 @@ from helpers import PRODUCES
 from rsched.config import ServerConfig
 
 REPO = Path(__file__).resolve().parents[2]
-
-
 SEED = REPO / "library-seed"
 
 
-def _server(tmp_path):
+def creation_server(tmp_path):
     """Tmp homes with the REAL library-seed workflows/rules/permissions/patterns copied in,
     so scaffold's decompose degrades to its no-LLM fallback (no endpoint) and still writes a
     complete routine dir."""
@@ -33,11 +31,11 @@ def _server(tmp_path):
     return s
 
 
-def _ctx(server, *, home: str, slug="c-1", depth=0):
+def creation_ctx(server, *, home: str, slug="c-1", depth=0):
+    """The run context of `slug` in the server's `home` ("conversations_home", …)."""
     routine = SimpleNamespace(slug=slug, dir=getattr(server, home) / slug)
     routine.dir.mkdir(parents=True, exist_ok=True)
-    # the run dir the confirm gate reads its transcript from (R4101) — a real one, so a test
-    # proves the gate against the same evidence a live conversation leaves
+    # a real run dir: the confirm gate reads the approval from its transcript
     run_dir = routine.dir / "runs" / "20260827-030000"
     run_dir.mkdir(parents=True, exist_ok=True)
     return SimpleNamespace(server=server, routine=routine, depth=depth,
@@ -46,8 +44,8 @@ def _ctx(server, *, home: str, slug="c-1", depth=0):
                            tokens_remaining=lambda: None, add_usage=lambda _usage: None)
 
 
-def _approve(ctx, obs, action=None):
-    """Record the USER approving the drafted routine, the way a live leg does (R4101).
+def approve_draft(ctx, obs, action=None):
+    """Record the USER approving the drafted routine.
 
     The engine writes a `question` event whose approving option carries the draft's confirm
     token and an `answer` event settling it — this writes exactly those two, then returns the
@@ -70,3 +68,9 @@ def _approve(ctx, obs, action=None):
 ACTION = {"kind": "create_routine", "target": "arxiv-reading-list",
           "name": "Arxiv reading list", "prompt": "collect new AI papers and keep a list",
           "workflow": "general-task", "produces": PRODUCES}
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_server = creation_server
+_ctx = creation_ctx
+_approve = approve_draft

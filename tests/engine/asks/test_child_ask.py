@@ -48,7 +48,7 @@ def test_a_child_files_its_question_where_the_decisions_page_looks(make_routine)
     assert not (ctx.run_dir / "questions").exists()
     # …and it says WHO is asking, because a child has no page of its own
     body = json.loads(record.read_text())
-    assert body["question"].startswith("[child task #4 'check the portal'] ")
+    assert body["question"].startswith("[child run #4 'check the portal'] ")
     assert "Which portal login?" in body["question"]
 
 

@@ -1,10 +1,7 @@
-"""Builders for a SCRIPTED end-to-end engine run — the hermetic server, the generic effectful
+"""Builders for a SCRIPTED end-to-end engine run: the hermetic server, the generic effectful
 action, and the one call that runs a routine against scripted replies and hands back its
-transcript. Sixteen test modules imported these from `test_loop`, which made a 3,242-line test
-file the owner of the fast suite's most-shared builders; a private helper of one test file
-should not have a second owner (D256). They are here rather than in `helpers.py` because that
-module is at 307 of the 350-line bar and these would cross it, which D256's own entry
-anticipates.
+transcript. What a reply may be is `scripted_endpoint.ScriptedEndpoint`'s contract; what each
+builder guarantees is held by tests/harness/test_scripted_builders.py.
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ TS = "20260708-070000"
 PARENT = "(no previous runs)"
 
 
-def _library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> None:
+def library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> None:
     """Drop a LIBRARY permission carrying a requires: block — the reserved-util vocabulary
     and the doc denials name; enforcement reads the routine's own capabilities."""
     server.permissions_home.mkdir(parents=True, exist_ok=True)
@@ -31,18 +28,16 @@ def _library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> 
         encoding="utf-8")
 
 
-def _server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfig:
-    # hermetic: the library holds only what a test declares (no utils) → sub-workflows use
-    # the builtin fallback body; util actions on a missing name return a "missing"
-    # observation. write_util rides the routine's CAPABILITIES: confirm defaults to "never"
-    # here (the legacy "false") so write_util tests don't block on approval; pass
-    # util_authoring=None to switch write_util off entirely. Both halves, as the shipped
-    # util-authoring doc requires them: create-only would refuse every REVISION these tests
-    # simulate by patching `library.exists`.
+def scripted_server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfig:
+    """The server of a scripted run: hermetic, its library a sibling of the routines home holding
+    only what a test puts there — a sub-workflow falls back to the builtin body, a util the test
+    did not write is "missing". The routine may read and write memory and, unless
+    `util_authoring` is None, write and revise utils under that `confirm` setting; "never"
+    means no approval is waited for."""
     s = server_for(routine_dir)
     caps_actions = ["memory_read", "memory_write"]
     if util_authoring is not None:
-        _library_permission(s, "util-authoring",
+        library_permission(s, "util-authoring",
                             "requires:\n  actions: [write_util, revise_util]")
         caps_actions = ["write_util", "revise_util", *caps_actions]
         set_capabilities(routine_dir, actions=caps_actions, confirm=util_authoring)
@@ -56,9 +51,19 @@ def probe(say="Doing work."):
     return write_file("state/probe.txt", content="probe", say=say)
 
 
-def _run(make_routine, scripted, replies, *, slug="testr", ts=TS, **routine_kwargs):
+def run_scripted(make_routine, scripted, replies, *, slug="testr", ts=TS, **routine_kwargs):
+    """Run a routine made by `make_routine` (which takes `routine_kwargs`) to its end against
+    `replies`: (its dir, the endpoint, the final status, the run dir, the transcript's events).
+    A finish with no grounded action before it is deferred, so the shortest run that ends "ok"
+    is `[probe(), finish()]`."""
     d = make_routine(slug=slug, **routine_kwargs)
     ep = scripted(replies)
-    status, run_dir = run_routine(d, _server(d), run_ts=ts)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=ts)
     events, _ = read_events(run_dir / "transcript.jsonl")
     return d, ep, status, run_dir, events
+
+
+# The names these builders had; an importer still using one moves to the name on the right.
+_library_permission = library_permission
+_server = scripted_server
+_run = run_scripted
