@@ -198,7 +198,7 @@ class RunContext(RunMetering):
     # A conversation reply's own declaration (finish `final`): None until a finish declares it.
     final: bool | None = None
     # What scripts/outcome.py measured at the run's end (engine/finish/outcome.py; None =
-    # undeclared), and the run's actions by task/process/friction (engine/overhead.py).
+    # undeclared), and the run's actions by task/process/friction (measures/overhead.py).
     outcome_measures: dict | None = None
     overhead: dict | None = None
     notes_read: set[str] = field(default_factory=set)   # memory notes read (notereads.py)

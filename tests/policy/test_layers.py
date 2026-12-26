@@ -16,7 +16,8 @@ LAYERS: tuple[str, ...] = (
     "core", "health", "hooks", "git", "secrets", "connections", "config", "fleet", "endpoints",
     "redaction", "utils", "permissions", "sandbox", "execution", "machines", "library",
     "reminders", "items", "messages", "runs", "scheduling", "measures", "setup",
-    "settings", "lint", "authoring", "playground", "engine", "readmodels", "daemon", "web", "cli",
+    "settings", "lint", "authoring", "playground", "engine", "readmodels", "daemon", "web",
+    "cli", "api",
 )
 RANK = {name: index for index, name in enumerate(LAYERS)}
 
@@ -78,13 +79,8 @@ def test_every_package_has_a_layer():
     assert packages == set(LAYERS)
 
 
-#: Imported by module path from a routine's own script; it joins `measures` when that script moves.
-PINNED_AT_THE_ROOT = {"changecontracts.py"}
-
-
 def test_no_module_sits_outside_a_package():
-    loose = {path.name for path in SRC.glob("*.py")} - {"__init__.py"}
-    assert loose == PINNED_AT_THE_ROOT
+    assert {path.name for path in SRC.glob("*.py")} == {"__init__.py"}
 
 
 def test_no_new_import_points_upward():

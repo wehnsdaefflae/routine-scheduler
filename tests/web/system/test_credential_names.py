@@ -1,5 +1,5 @@
-"""`GET /api/credential-names` — the names of every stored credential, and never a value
-(D171, operator decision 2026-10-08, option b).
+"""`GET /api/credential-names`: the names of every stored credential, for a redactor outside the daemon,
+and never a value.
 """
 
 from __future__ import annotations
@@ -53,8 +53,7 @@ def _get(client, token=TEST_TOKEN):
 
 
 def test_no_credential_value_ever_reaches_the_response(client):
-    """THE property the endpoint is built on. Asserted over the raw body, so a value cannot
-    hide in a key, a nested list or a field this test does not know about."""
+    """Asserted over the raw body, so a value cannot hide in a field this test does not know."""
     r = _get(client)
     assert r.status_code == 200
     body = json.dumps(r.json())
@@ -63,15 +62,13 @@ def test_no_credential_value_ever_reaches_the_response(client):
 
 
 def test_the_central_store_names_are_served(client):
-    """Already in every run's prompt by D46 (names only, never a value), so serving them here
-    tells a run nothing it was not told at boot."""
+    """Every run is told them in its prompt, so serving them here tells it nothing new."""
     assert "CENTRAL_API_KEY" in _get(client).json()["central"]
 
 
 def test_scoped_names_are_served_as_an_unattributed_union(client):
-    """D103: a scoped secret is invisible to every OTHER routine, which is why
-    `/api/routines/{slug}/secrets` is denied to the routine token. A scrub list needs the
-    names and never whose they are, so the attribution must not leave the daemon."""
+    """A scoped secret is invisible to every other routine. A scrub list needs the names and never whose
+    they are, so the attribution must not leave the daemon."""
     data = _get(client).json()
     assert data["scoped"] == ["BETA_TOKEN", "SFTP_USER"]        # sorted union, no slugs
     body = json.dumps(data)
@@ -80,37 +77,32 @@ def test_scoped_names_are_served_as_an_unattributed_union(client):
 
 
 def test_connection_credential_fields_come_from_the_dataclass(client):
-    """Taken from `Connection.__dataclass_fields__`, so a new token field is redacted the day
-    it exists rather than the day someone remembers this list."""
+    """So a new token field is redacted from the day it exists."""
     fields = _get(client).json()["connection_fields"]
     assert "access_token" in fields and "refresh_token" in fields
     assert "scopes" not in fields and "label" not in fields     # not credentials
 
 
 def test_config_credential_fields_name_both_bearer_tiers(client):
-    """`token` and `routine_token` are first_boot.TOKEN_KEYS: the second one sits in EVERY
-    config.yaml and is the one a mirror most easily carries off the box."""
+    """Both lie in every config.yaml, which a mirror easily carries off the machine."""
     fields = _get(client).json()["config_fields"]
     assert "token" in fields and "routine_token" in fields and "api_key" in fields
 
 
 def test_the_routine_token_may_read_it(client):
-    """The export runs inside a util under RSCHED_API_TOKEN. An endpoint its only caller is
-    refused is not a fix — this is why the route is NOT under `/api/settings`."""
+    """The export runs inside a util, under that token; hence no route under `/api/settings`."""
     assert _get(client, ROUTINE_TOKEN).status_code == 200
 
 
 def test_the_response_does_not_vary_with_what_the_values_are(client, tmp_path):
-    """The same names with different values must produce the same body: proof that nothing in
-    the response is derived from a value (a length, a hash, a prefix)."""
+    """Nothing in it is derived from a value: not a length, a hash or a prefix."""
     before = _get(client).json()
     secrets.set_secret("CENTRAL_API_KEY", "an-entirely-different-value-6ba2")
     assert _get(client).json() == before
 
 
 def test_an_empty_instance_serves_empty_name_lists(client, tmp_path):
-    """No stores at all is a valid instance, not an error: the exporter must get a list it can
-    redact nothing with rather than a 500 it cannot act on."""
+    """No store at all is a valid instance, not an error."""
     secrets.delete_secret("CENTRAL_API_KEY")
     secrets.drop_routine_secrets("alpha")
     secrets.drop_routine_secrets("beta")

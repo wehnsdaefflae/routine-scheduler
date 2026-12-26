@@ -2,9 +2,10 @@
 its recipe that need no judgment, never a second interpreter of the task.
 
 A script runs in the run's own jail (the roots its file actions honour) and is handed only what
-its docstring header declares: `secrets:` (the exposure gate applies as for a util), `net:`, and
+its docstring header declares: `secrets:` (the exposure gate applies as for a util), `net:`,
 `calls:` — the library utils it may exec, whose own declarations fold into its one jail and one
-env. It has no model channel and cannot ask the user; both belong to the recipe.
+env — and `uses:`, the scheduler's own API (`scriptapi`). It has no model channel and cannot ask
+the user; both belong to the recipe.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from rsched.sandbox import landlock, sandbox
 from rsched.utils import calltree, library
 from rsched.utils.header import GU_CALL_RE, parse_header
 
-from . import childenv, process, scriptenv
+from . import childenv, process, scriptapi, scriptenv
 
 SCRIPT_TIMEOUT_S = 300
 
@@ -39,8 +40,8 @@ def exists(routine_dir: Path, name: str) -> bool:
 
 
 def list_scripts(routine_dir: Path) -> list[dict]:
-    """The routine's script catalog: `{name, summary, usage}` per script, from its header. A
-    script whose header cannot be read still lists, with both empty.
+    """The routine's script catalog: `{name, summary, usage, uses}` per script, from its header. A
+    script whose header cannot be read still lists, with all three empty.
     """
     d = scripts_dir(routine_dir)
     out: list[dict] = []
@@ -48,9 +49,9 @@ def list_scripts(routine_dir: Path) -> list[dict]:
         try:
             header = parse_header(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):   # a broken script must not hide its siblings
-            header = {"summary": "", "usage": ""}
+            header = {"summary": "", "usage": "", "uses": []}
         out.append({"name": p.stem, "summary": header.get("summary", ""),
-                    "usage": header.get("usage", "")})
+                    "usage": header.get("usage", ""), "uses": header.get("uses", [])})
     return out
 
 
@@ -142,7 +143,7 @@ def call_problems(routine_dir: Path, name: str, libraries_home: Path) -> list[st
 
 _PEP723_BLOCK = re.compile(r"^# /// script\s*$(.*?)^# ///\s*$", re.MULTILINE | re.DOTALL)
 _ENGINE_KEYS_IN_BLOCK = re.compile(
-    r"^#\s*(secrets|optional_secrets|net|calls|informational-exits)\s*=", re.MULTILINE)
+    r"^#\s*(secrets|optional_secrets|net|calls|uses|informational-exits)\s*=", re.MULTILINE)
 
 
 def misdeclared(routine_dir: Path, name: str) -> list[str]:
@@ -198,17 +199,22 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
     else:
         env.pop(childenv.LIBRARY_VAR, None)
     env[childenv.DEADLINE_VAR] = str(timeout)
+    api = header is not None and scriptapi.wants_api(header)
+    path = script_path(routine_dir, name)
+    program = scriptapi.start(path, env) if api else [str(path)]
     try:
         cmd = sandbox.wrap(
-            [str(scriptenv.interpreter(routine_dir, name)), str(script_path(routine_dir, name)),
-             *[str(a) for a in args]], policy=policy, libraries_home=libraries_home,
-            net=net, fs_roots=True, fs_paths=stores)
+            [str(scriptenv.interpreter(routine_dir, name)), *program, *[str(a) for a in args]],
+            policy=policy, libraries_home=libraries_home,
+            net=net, fs_roots=True, fs_paths=stores, engine_api=api)
     except sandbox.SandboxRefusal as exc:
         return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
     res = process.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
                              label=f"script {name!r}", config_seal=seal_dir or routine_dir,
                              aborted=aborted, cancelled=cancelled, secrets=env_secrets)
-    note = "" if calls else _gu_note(script_path(routine_dir, name), res.exit_code, res.stderr)
+    note = "" if calls else _gu_note(path, res.exit_code, res.stderr)
+    if not api:
+        note += scriptapi.missing_note(path, res.exit_code, res.stderr)
     return res.exit_code, res.stdout, res.stderr + note
 
 

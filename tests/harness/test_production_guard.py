@@ -179,7 +179,7 @@ def test_a_finished_engine_run_writes_its_statistics_to_the_hermetic_state_home(
 @pytest.mark.parametrize("argv", [
     ["rsched", "engine-run", "x"],
     ["/opt/venv/bin/rsched", "daemon"],
-    ["/usr/bin/python3", "-m", "rsched.cli", "engine-run", "x"],
+    ["/usr/bin/python3", "-P", "-m", "rsched.cli", "engine-run", "x"],
     ["/usr/bin/python3", "-m", "rsched", "abort", "x"],
     "python -m rsched.cli engine-run x",
     # the documented spellings: a launcher resolves the console script, so argv[0] is not rsched

@@ -39,7 +39,7 @@ directory, so either can die without corrupting the other.
 
 ## Packages
 
-`src/rsched/` is 32 packages in one fixed order. A package imports only from the packages listed
+`src/rsched/` is 33 packages in one fixed order. A package imports only from the packages listed
 before it; `tests/policy/test_layers.py` holds the order and fails on a new import that points upward
 (the ones that still do are listed in `tests/policy/layers_known.json`, which only shrinks).
 
@@ -77,6 +77,7 @@ before it; `tests/policy/test_layers.py` holds the order and fails on a new impo
 | `daemon` | the scheduler process: runner, reaping, watches, restart |
 | `web` | the HTTP API and console host, routers by area |
 | `cli` | the `rsched` command line |
+| `api` | what a routine's script may import; no other package imports it |
 
 The three largest packages are divided again:
 
@@ -478,7 +479,8 @@ child's slice.
 **Scripts** (`execution/scripts.py`) are tooling for steps that need no judgment; the recipe stays
 the one interpreter of the task. A script runs in the run's own jail and gets the secrets, the
 network and the utils its header declares, and nothing else. It cannot call a model. One that
-declares dependencies gets a venv at `scripts/.venv`. See [authoring](authoring.md).
+declares dependencies gets a venv at `scripts/.venv`. One that declares `uses: rsched-api` may import
+`rsched.api`, the only part of the scheduler offered to scripts. See [authoring](authoring.md).
 
 **Large output and documents.** A util's output is captured up to 1 MB, and its head goes into the
 observation. Whatever was cut is saved in full under `.util_outputs/`, and the observation names
@@ -627,7 +629,7 @@ what routines share. The repository seeds it from `library-seed/` and `util-seed
 | `utils/` | PEP 723 scripts, run through the `gu` dispatcher | calls them with the `util` action |
 
 **Rules** are bound by the user and revised in the library, so a revision reaches every holder at
-its next run. There are 18 shipped rules; `DEFAULT_RULES` names the seven a routine starts with
+its next run. There are 28 shipped rules; `DEFAULT_RULES` names the seven a routine starts with
 when its workflow names none. `write_rule` needs a permission and an approval, and no action
 removes a rule, because that would silently unbind every holder.
 
@@ -648,9 +650,10 @@ util runs in a Landlock jail limited to the run's roots and the util's own decla
 
 **Seeding is add-only** (`library/seed_sync.py`). At boot the daemon installs what the live library
 lacks. It never overwrites a document, because every one is the operator's to edit, and never
-brings back one the git history shows was deleted. A seed whose text must change on a live instance
-takes a one-shot migration. A live copy whose machine-read keys differ from its seed is reported
-(`library/seed_declarations.py`).
+brings back one the git history shows was deleted. Curated reminders are installed only into a store
+that holds none, because each holds actions in every routine it reaches. A seed whose text must
+change on a live instance takes a one-shot migration. A live copy whose machine-read keys differ from
+its seed is reported (`library/seed_declarations.py`).
 
 The Library page edits every kind but settings patterns, which are created and deleted, never
 changed under their followers. It refuses to delete a permission doc or the `converse` workflow,
@@ -710,7 +713,8 @@ for detached tasks. A run that waits for a person gives its slot back.
 
 The engine is a fresh interpreter that inherits nothing. `daemon/engine_process.py` names the
 config and the homes it must resolve to, and `engine-run` refuses to start when they disagree. A
-default would let a test's daemon run against the production instance.
+default would let a test's daemon run against the production instance. It works in the routine's
+directory and imports nothing from it (docs/sandboxing.md, "The engine's own imports").
 
 **Shared stores** are the other way routines work together: a directory under
 `.control/group-stores/`, shared by whoever lists it among their write roots, with a `notes/`

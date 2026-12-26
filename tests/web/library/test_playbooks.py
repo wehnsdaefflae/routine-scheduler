@@ -1,26 +1,32 @@
-"""Playbooks: storage roundtrip, MAIN.md lint, the seed playbook, distilling a conversation into a
-playbook (+ revise) via the system model, boot-time seed sync, and the library + conversation API
-(picker seeding, Save/Update endpoints)."""
+"""Playbooks, the reusable briefs a conversation starts from: the store and its routes, what the linter
+asks of one, the seed an instance installs, and distilling or revising one from a conversation
+through the system model.
+"""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 import yaml
 
+from rsched.authoring import playbook_distill
+from rsched.config import ModelRef, ServerConfig
+from rsched.core.paths import atomic_write_json
 from rsched.endpoints import EndpointRegistry as _RealRegistry  # captured before any monkeypatch
+from rsched.endpoints.base import Completion
 from rsched.library import playbooks
+from rsched.library.seed_sync import sync_seed_library_docs
+from rsched.lint.documents import lint_playbook_text
+from rsched.runs import conversations
 from servers import authed_client, seeded_server
 
-REPO = Path(__file__).resolve().parents[3]
-SEED = REPO / "library-seed"
+SEEDED = "research-and-report"
 
 
 @pytest.fixture
 def server(tmp_path):
-    """A ServerConfig with tmp homes and the REAL library-seed copied in (playbooks included)."""
+    """A server on the shipped seed library."""
     return seeded_server(tmp_path, kinds=("workflows", "rules", "permissions", "playbooks"))
 
 
@@ -32,7 +38,6 @@ def client(server):
             ts = "20260714-120000"
             rd = cfg.dir / "runs" / ts
             rd.mkdir(parents=True, exist_ok=True)
-            from rsched.core.paths import atomic_write_json
             atomic_write_json(rd / "status.json",
                               {"run_id": f"{cfg.slug}:{ts}", "state": "running", "turn": 0})
             return f"{cfg.slug}:{ts}"
@@ -45,8 +50,6 @@ def client(server):
         yield c, server
 
 
-# ---- a scripted system model for the distill/revise inferences ---------------------------------
-
 class _ScriptedEndpoint:
     context_tokens = 200_000
     name = "scripted"
@@ -56,14 +59,11 @@ class _ScriptedEndpoint:
         self.reply = reply
 
     def complete(self, messages, *, model, schema=None, effort=None, **_):
-        from rsched.endpoints.base import Completion
         return Completion(text=json.dumps(self.reply),
                           parsed=self.reply if schema else None, usage={"in": 1, "out": 1})
 
 
 def _patch_system_model(monkeypatch, reply):
-    from rsched.config import ModelRef, ServerConfig
-
     class _R(_RealRegistry):
         def __init__(self):
             super().__init__(ServerConfig())
@@ -71,7 +71,7 @@ def _patch_system_model(monkeypatch, reply):
         def get(self, name):
             return _ScriptedEndpoint(reply)
 
-        def resolve(self, name):   # every name resolves to the scripted endpoint (no catalog)
+        def resolve(self, name):
             return self.get(name), ModelRef(endpoint="scripted", model="m", name=name or "system")
 
         def for_system(self):
@@ -87,9 +87,7 @@ _REPLY = {"slug": "clean-and-chart-a-dataset", "title": "Clean and chart a datas
                   "1. Load and clean `{{dataset}}`.\n2. Chart it and save to artifacts/."}
 
 
-# ---- storage ------------------------------------------------------------------------------------
-
-def test_storage_roundtrip(server):
+def test_a_playbook_is_stored_listed_rewritten_and_deleted(server):
     home = server.libraries_home
     main = ("---\nslug: demo\ntitle: Demo\nwhen: when to use\ntags:\n- x\naxis: the thing\n"
             "updated: 2026-07-14\n---\n\n## Instructions\n1. do it\n")
@@ -99,16 +97,15 @@ def test_storage_roundtrip(server):
     assert cat["demo"]["details"] == ["extra.md"]
     pb = playbooks.read_playbook(home, "demo")
     assert "## Instructions" in pb["body"] and pb["details"]["extra.md"].startswith("# extra")
-    # a MAIN-only rewrite (details=None) leaves detail files untouched
+    # a rewrite of the brief alone leaves its detail files
     playbooks.write_playbook(home, "demo", main=pb["content"].replace("do it", "do it well"))
     assert playbooks.read_playbook(home, "demo")["details"]["extra.md"].startswith("# extra")
-    # unique_slug never clobbers
     assert playbooks.unique_slug(home, "demo") == "demo-2"
     assert playbooks.delete_playbook(home, "demo")
     assert playbooks.read_playbook(home, "demo") is None
 
 
-def test_read_detail_rejects_traversal(server):
+def test_a_detail_name_never_leaves_its_playbook(server):
     home = server.libraries_home
     playbooks.write_playbook(home, "d", main="---\nslug: d\n---\n\n## Instructions\n1. x",
                              details={"note": "hi"})
@@ -117,8 +114,7 @@ def test_read_detail_rejects_traversal(server):
 
 
 def test_a_slug_that_is_not_one_never_leaves_the_playbooks_dir(server):
-    """`<playbooks>/..` is the library ROOT, so a delete of slug `..` was an rmtree of the whole
-    library repo, history included. Every store function answers only for a real slug."""
+    """`<playbooks>/..` is the library itself, history included, and a delete removes the tree."""
     home = server.libraries_home
     (home / "MAIN.md").write_text("---\nslug: root\n---\n\nnot a playbook\n", encoding="utf-8")
     for bad in ("..", ".", "../rules", "a/../.."):
@@ -131,24 +127,7 @@ def test_a_slug_that_is_not_one_never_leaves_the_playbooks_dir(server):
     assert (home / "MAIN.md").read_text(encoding="utf-8").endswith("not a playbook\n")
 
 
-def test_the_delete_route_refuses_a_dot_dot_slug(client):
-    """`%2E%2E` reaches the route as `..` — the raw segment, decoded."""
-    c, server = client
-    r = c.delete("/api/playbooks/%2E%2E")
-    assert r.status_code == 404
-    assert (server.libraries_home / "rules").is_dir()
-
-
-# ---- lint + the seed playbook -------------------------------------------------------------------
-
-def test_seed_playbook_lints_clean():
-    from rsched.lint.documents import lint_playbook_text
-    main = (SEED / "playbooks" / "research-and-report" / "MAIN.md").read_text()
-    assert lint_playbook_text(main, filename="research-and-report/MAIN.md") == []
-
-
-def test_lint_catches_problems():
-    from rsched.lint.documents import lint_playbook_text
+def test_the_linter_names_everything_a_playbook_lacks():
     probs = lint_playbook_text("---\ntitle: X\ntags: []\n---\nno instructions here",
                                filename="x/MAIN.md")
     assert any("slug" in p for p in probs)
@@ -157,26 +136,18 @@ def test_lint_catches_problems():
     assert any("Instructions" in p for p in probs)
 
 
-# ---- seed sync (reaches existing instances at boot) --------------------------------------------
-
-def test_sync_installs_playbook_subfolders(tmp_path):
-    from rsched.library.seed_sync import sync_seed_library_docs
+def test_an_instance_installs_the_seed_playbook_once_and_it_lints_clean(tmp_path):
     lib = tmp_path / "lib"
     (lib / "workflows").mkdir(parents=True)
     (lib / "rules").mkdir()
     sync_seed_library_docs(lib, routines_home=tmp_path)
-    assert (lib / "playbooks" / "research-and-report" / "MAIN.md").exists()
-    assert sync_seed_library_docs(lib, routines_home=tmp_path) == 0                       # idempotent — never re-copies
+    main = (lib / "playbooks" / SEEDED / "MAIN.md").read_text(encoding="utf-8")
+    assert lint_playbook_text(main, filename=f"{SEEDED}/MAIN.md") == []
+    assert sync_seed_library_docs(lib, routines_home=tmp_path) == 0
 
 
-# ---- distill + revise ---------------------------------------------------------------------------
-
-def test_distill_and_revise(server, monkeypatch):
-    from rsched.authoring import playbook_distill
-    from rsched.lint.documents import lint_playbook_text
-    from rsched.runs import conversations as conv_mod
-
-    d = conv_mod.create_conversation(server, slug="c-x",
+def test_a_conversation_is_distilled_into_a_playbook_that_lints_and_can_be_revised(server, monkeypatch):
+    d = conversations.create_conversation(server, slug="c-x",
                                      first_message="Clean up the CSV in data/ and chart it")
     run = d / "runs" / "20260714-100000"
     run.mkdir(parents=True)
@@ -189,25 +160,21 @@ def test_distill_and_revise(server, monkeypatch):
     pb = playbook_distill.distill_playbook(server, d)
     assert pb["slug"] == "clean-and-chart-a-dataset" and pb["details"] == {}
     main_text, _ = playbook_distill.materialize(pb)
-    assert lint_playbook_text(main_text, filename="x/MAIN.md") == []   # distilled playbook lints clean
+    assert lint_playbook_text(main_text, filename="x/MAIN.md") == []
 
     _patch_system_model(monkeypatch, {**_REPLY, "main": _REPLY["main"] + "\n3. Save chart to artifacts/."})
     pb2 = playbook_distill.revise_playbook(server, d, main_text, pb["slug"])
     assert pb2["slug"] == pb["slug"] and "artifacts/" in pb2["main_body"]
 
 
-def test_distill_refuses_empty(server, monkeypatch):
-    from rsched.authoring import playbook_distill
-    from rsched.runs import conversations as conv_mod
-    conv = conv_mod.create_conversation(server, slug="c-empty", first_message="do a thing")
+def test_a_distilled_playbook_without_a_brief_is_refused(server, monkeypatch):
+    conv = conversations.create_conversation(server, slug="c-empty", first_message="do a thing")
     _patch_system_model(monkeypatch, {**_REPLY, "main": ""})
     with pytest.raises(ValueError):
         playbook_distill.distill_playbook(server, conv)
 
 
-# ---- API: library listing + conversation seeding + Save/Update ----------------------------------
-
-def test_library_and_playbook_api(client):
+def test_a_playbook_is_served_in_the_library_in_its_own_list_and_by_itself(client):
     c, _ = client
     lib = c.get("/api/library").json()
     assert any(p["slug"] == "research-and-report" for p in lib["playbooks"])
@@ -218,21 +185,17 @@ def test_library_and_playbook_api(client):
     assert c.get("/api/playbooks/nope").status_code == 404
 
 
-def test_playbook_edit_detail_and_delete_routes(client):
-    """The Library tab's write surface: PUT is lint-gated (a degraded MAIN.md never lands),
-    detail files are served, DELETE removes the whole playbook — 404s stay honest."""
+def test_a_playbook_is_edited_through_the_linter_and_deleted_whole(client):
     c, server = client
     home = server.libraries_home
     pb = playbooks.read_playbook(home, "research-and-report")
 
-    # detail files: 404 for a name the playbook doesn't carry; 200 once one exists
     assert c.get("/api/playbooks/research-and-report/detail/nope.md").status_code == 404
     playbooks.write_playbook(home, "research-and-report", main=pb["content"],
                              details={"sources.md": "# sources\n- example"})
     got = c.get("/api/playbooks/research-and-report/detail/sources.md").json()
     assert got["content"].startswith("# sources")
 
-    # PUT: junk is rejected by the linter (422 names the problems), a real edit lands
     assert c.put("/api/playbooks/research-and-report",
                  json={"content": "not a playbook at all"}).status_code == 422
     edited = pb["content"].replace("## Instructions", "## Instructions\n\n1. Be thorough.", 1)
@@ -241,7 +204,6 @@ def test_playbook_edit_detail_and_delete_routes(client):
     assert "Be thorough." in playbooks.read_playbook(home, "research-and-report")["content"]
     assert c.put("/api/playbooks/ghost", json={"content": edited}).status_code == 404
 
-    # DELETE: gone means gone (list + detail agree); a second delete is a 404
     assert c.delete("/api/playbooks/research-and-report").json()["ok"] is True
     assert c.get("/api/playbooks/research-and-report").status_code == 404
     assert all(p["slug"] != "research-and-report"
@@ -251,10 +213,8 @@ def test_playbook_edit_detail_and_delete_routes(client):
 
 @pytest.mark.parametrize("segment", ["%2E%2E", "%2E"])
 def test_a_dot_segment_is_not_a_playbook(client, segment):
-    """A playbook is addressed by its slug and the slug is joined onto `playbooks/`, so `..`
-    named the LIBRARY ROOT and `.` the whole playbooks dir: DELETE rmtree'd either one — the
-    workflows, rules, utils and the library's `.git` with them. A percent-encoded dot segment
-    survives every client's normalisation and reaches the route as a literal `..`."""
+    """`..` names the library itself and `.` every playbook. Percent-encoded, either survives the
+    client's normalisation and reaches the route as it is."""
     c, server = client
     home = server.libraries_home
     assert c.delete(f"/api/playbooks/{segment}").status_code == 404
@@ -265,7 +225,7 @@ def test_a_dot_segment_is_not_a_playbook(client, segment):
     assert (home / "playbooks" / "research-and-report" / "MAIN.md").is_file()
 
 
-def test_create_conversation_from_playbook(client):
+def test_a_conversation_started_from_a_playbook_carries_its_brief_and_the_message(client):
     c, server = client
     r = c.post("/api/conversations",
                data={"text": "topic: local LLM inference", "playbook": "research-and-report"})
@@ -273,26 +233,26 @@ def test_create_conversation_from_playbook(client):
     slug = r.json()["slug"]
     conv = server.conversations_home / slug
     instr = (conv / "instruction.md").read_text()
-    assert "Research a topic" in instr and "local LLM inference" in instr   # brief + specialization
+    assert "Research a topic" in instr and "local LLM inference" in instr
     raw = yaml.safe_load((conv / "routine.yaml").read_text())
     assert raw["playbook"]["slug"] == "research-and-report"
     assert c.get(f"/api/conversations/{slug}").json()["playbook"] == "research-and-report"
 
 
-def test_create_from_playbook_without_a_message(client):
+def test_a_playbook_alone_is_enough_to_start_a_conversation(client):
     c, server = client
-    r = c.post("/api/conversations", data={"playbook": "research-and-report"})   # playbook is the brief
+    r = c.post("/api/conversations", data={"playbook": "research-and-report"})
     assert r.status_code == 200, r.text
     instr = (server.conversations_home / r.json()["slug"] / "instruction.md").read_text()
     assert "Research a topic" in instr and "none given" in instr
 
 
-def test_create_rejects_fully_empty(client):
+def test_a_conversation_from_nothing_is_refused(client):
     c, _ = client
     assert c.post("/api/conversations", data={"text": "  "}).status_code == 400
 
 
-def test_save_playbook_endpoint(client, monkeypatch):
+def test_a_conversation_is_saved_as_a_new_playbook(client, monkeypatch):
     c, server = client
     slug = c.post("/api/conversations", data={"text": "clean a csv"}).json()["slug"]
     conv = server.conversations_home / slug
@@ -306,7 +266,7 @@ def test_save_playbook_endpoint(client, monkeypatch):
     assert playbooks.read_playbook(server.libraries_home, "clean-and-chart-a-dataset") is not None
 
 
-def test_update_playbook_endpoint(client, monkeypatch):
+def test_a_conversation_updates_the_playbook_it_came_from(client, monkeypatch):
     c, server = client
     slug = c.post("/api/conversations",
                   data={"text": "about X", "playbook": "research-and-report"}).json()["slug"]
@@ -324,18 +284,15 @@ def test_update_playbook_endpoint(client, monkeypatch):
     assert "NEW verification step" in updated
 
 
-def test_update_playbook_requires_binding(client):
+def test_a_conversation_from_no_playbook_has_none_to_update(client):
     c, _server = client
     slug = c.post("/api/conversations", data={"text": "no playbook here"}).json()["slug"]
     assert c.put(f"/api/conversations/{slug}/playbook").status_code == 400
 
 
 def test_distilled_slug_follows_the_one_slug_rule():
-    """`ids.slugify` owns the alphabet, so a title a routine would get and the same title a
-    playbook gets cannot round-trip two different ways — the local regex kept runs of
-    separators the shared rule collapses. Only the default and the 60-char cap stay here."""
-    from rsched.authoring.playbook_distill import _slugify
-
-    assert _slugify("Deep  --  Research") == "deep-research"
-    assert _slugify("") == "playbook"
-    assert len(_slugify("x" * 200)) == 60
+    """One title must not become two slugs, one for a routine and one for a playbook. Only the default
+    and the cap are the playbook's own."""
+    assert playbook_distill._slugify("Deep  --  Research") == "deep-research"
+    assert playbook_distill._slugify("") == "playbook"
+    assert len(playbook_distill._slugify("x" * 200)) == 60

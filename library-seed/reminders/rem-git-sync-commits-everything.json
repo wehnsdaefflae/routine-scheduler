@@ -1,0 +1,8 @@
+{
+  "id": "rem-git-sync-commits-everything",
+  "regex": "^util:git sync (?!.*\\s(-m|--message|--no-push|--continue|--abort-rebase))",
+  "description": "A git sync with no message stages EVERYTHING that is dirty and commits it under the subject 'sync', then pushes: half-finished work lands in a shared history with a one-word message. Pass -m with a real subject, or commit deliberately first and use --no-push to pull only.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

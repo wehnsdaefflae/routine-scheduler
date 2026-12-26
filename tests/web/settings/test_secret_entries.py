@@ -1,5 +1,5 @@
-"""JSON-map secret entries: add/replace one entry (merged SERVER-side, so the other entries' values
-are never returned), delete one, and the listing exposes entry NAMES only — never values."""
+"""The entries of a JSON-map secret: one added, replaced or deleted on the server, and listed by
+name, never with a value."""
 
 from __future__ import annotations
 
@@ -50,8 +50,7 @@ def test_delete_missing_entry_404(api_client):
 
 
 def test_needed_marks_optional_secrets(api_client):
-    """D51: /settings/secrets flags a needed secret `optional` ONLY when every util that
-    declares it marks it `NAME?`; if any declaring util requires it, it stays required."""
+    """A secret is optional ONLY when every util that declares it marks it `NAME?`."""
     from rsched.utils import library
     client, tmp_path = api_client
     home = tmp_path / "library"

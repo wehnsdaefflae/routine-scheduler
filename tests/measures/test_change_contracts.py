@@ -1,4 +1,4 @@
-"""The `expect` CONTRACT a change declares about itself (rsched/changecontracts.py) and the
+"""The `expect` CONTRACT a change declares about itself (rsched/measures/changes/contract_record.py) and the
 TARGETED verdict it is scored with (measures/changes/contracts.py) — beside the general one.
 The back-test at the bottom runs the real writer and the real scorer over contracts built from
 REAL rows of scheduler-builder's `state/shipped.jsonl`, copied verbatim into this file: a test
@@ -13,9 +13,8 @@ import json
 import pytest
 
 from helpers import measured_run, write_usage_stream
-from rsched import changecontracts
 from rsched.core import memo
-from rsched.measures.changes import contracts
+from rsched.measures.changes import contract_record, contracts
 
 SLUG = "scheduler-builder"
 
@@ -34,7 +33,7 @@ def _file_contract(home, ts, **fields):
     which need the stamp to sit between two runs."""
     record = {"ts": ts, "change": "c0ffee", "component": "rsched", "targets": ["friction:edit_miss"],
               "direction": "down", "runs": 2, "rollback": "dec0de", **fields}
-    path = changecontracts.contract_path(home / SLUG)
+    path = contract_record.contract_path(home / SLUG)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
@@ -46,14 +45,14 @@ def _file_contract(home, ts, **fields):
 
 def test_the_writer_appends_a_stamped_row_to_the_routines_own_state_file(tmp_path):
     d = tmp_path / "scheduler-builder"
-    row = changecontracts.write_contract(
+    row = contract_record.write_contract(
         d, change="abc1234", component="rsched/readmodels", targets=["friction:edit_miss"],
         direction="down", runs=3, rollback="def5678")
-    path = changecontracts.contract_path(d)
+    path = contract_record.contract_path(d)
     assert path == d / "state" / "changes.jsonl"
     assert [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()] == [row]
-    assert row["ts"] and set(row) == {"ts", *changecontracts.FIELDS}
-    changecontracts.write_contract(
+    assert row["ts"] and set(row) == {"ts", *contract_record.FIELDS}
+    contract_record.write_contract(
         d, change="abc1235", component="rsched", targets=["signal:unmet"],
         direction="down", runs=2, rollback="abc1234")
     assert len(path.read_text(encoding="utf-8").splitlines()) == 2
@@ -68,20 +67,20 @@ def test_the_writer_appends_a_stamped_row_to_the_routines_own_state_file(tmp_pat
 ])
 def test_a_target_outside_the_three_vocabularies_is_refused_at_the_write(tmp_path, targets, why):
     with pytest.raises(ValueError, match=why):
-        changecontracts.write_contract(
+        contract_record.write_contract(
             tmp_path / "r", change="abc", component="rsched", targets=targets,
             direction="down", runs=2, rollback="def")
-    assert not changecontracts.contract_path(tmp_path / "r").exists()
+    assert not contract_record.contract_path(tmp_path / "r").exists()
 
 
 def test_every_vocabulary_a_target_may_name_is_accepted(tmp_path):
-    row = changecontracts.write_contract(
+    row = contract_record.write_contract(
         tmp_path / "r", change="abc", component="rsched",
         targets=["friction:unmet:d4", "friction:script:sync", "health:run_failed",
                  "signal:met_rate"],
         direction="up", runs=2, rollback="def")
     assert row["targets"][0] == "friction:unmet:d4"
-    assert not changecontracts.problem(row)
+    assert not contract_record.problem(row)
 
 
 @pytest.mark.parametrize(("field", "value", "why"), [
@@ -97,13 +96,13 @@ def test_every_vocabulary_a_target_may_name_is_accepted(tmp_path):
 def test_a_malformed_claim_is_refused_rather_than_coerced(field, value, why):
     record = {"change": "abc", "component": "rsched", "targets": ["friction:edit_miss"],
               "direction": "down", "runs": 2, "rollback": "def", field: value}
-    assert why in changecontracts.problem(record)
+    assert why in contract_record.problem(record)
 
 
 def test_problem_names_the_missing_fields_and_refuses_a_non_object():
-    assert changecontracts.problem({"change": "a"}) == (
+    assert contract_record.problem({"change": "a"}) == (
         "missing component, targets, direction, runs, rollback")
-    assert changecontracts.problem(["change"]) == "a contract is a JSON object"
+    assert contract_record.problem(["change"]) == "a contract is a JSON object"
 
 
 # --- the targeted verdict ----------------------------------------------------------------
@@ -287,7 +286,7 @@ def test_a_row_that_is_no_contract_is_skipped_and_counted(tmp_path):
     home = _home(tmp_path, _runs_around({"edit_miss": 1}, {}))
     _file_contract(home, MIDNIGHT)
     _file_contract(home, MIDNIGHT, direction="sideways")
-    path = changecontracts.contract_path(home / SLUG)
+    path = contract_record.contract_path(home / SLUG)
     with path.open("a", encoding="utf-8") as fh:
         fh.write("not json at all\n")
     memo.reset()
@@ -329,8 +328,8 @@ def test_the_scorer_judges_contracts_built_from_real_shipped_releases(tmp_path, 
     home = _home(tmp_path, _runs_around({"script:candidate_gate": 1, "read_miss": 1},
                                         {"read_miss": 1}))
     for row in SHIPPED:
-        monkeypatch.setattr(changecontracts, "now_iso", lambda ts=row["ts"]: ts)
-        changecontracts.write_contract(
+        monkeypatch.setattr(contract_record, "now_iso", lambda ts=row["ts"]: ts)
+        contract_record.write_contract(
             home / SLUG, change=row["commit"], component=f"rsched {row['version']}",
             targets=[row["target"]], direction="down", runs=2,
             rollback=SHIPPED[0]["commit"])

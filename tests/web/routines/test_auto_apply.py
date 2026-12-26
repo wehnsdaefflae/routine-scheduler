@@ -1,6 +1,5 @@
-"""The AUTONOMOUS apply (D191 step 3): a `config_patch` the routine's own `config_confirm`
-dial permits lands with no click.
-"""
+"""The autonomous apply: a `config_patch` the routine's own `config_confirm` dial permits lands
+with no click."""
 
 from __future__ import annotations
 
@@ -62,8 +61,8 @@ def test_a_permitted_patch_is_queued_and_files_no_card(make_routine, scripted):
 
 
 def test_a_field_outside_the_allow_list_still_asks_and_says_why(make_routine, scripted):
-    """`schedule` is deliberately NOT in `own_fields` (a routine must not quietly stop
-    running), so the card stands and the run is told which level would be needed."""
+    """A routine must not quietly stop running, so `schedule` is outside `own_fields`: the card
+    stands and the run is told which level it would need."""
     d, status, _ = _run_with(make_routine, scripted, OWN,
                              [_ask({"schedule": {"friendly": {"frequency": "daily"}}})])
     assert status == "ok"
@@ -72,7 +71,7 @@ def test_a_field_outside_the_allow_list_still_asks_and_says_why(make_routine, sc
 
 
 def test_a_sealed_field_is_never_autonomous_even_at_never(make_routine, scripted):
-    """THE seal: no dial value lets a run widen its own authority surface."""
+    """No dial value lets a run widen its own authority."""
     d, _status, _ = _run_with(make_routine, scripted, {"config_confirm": "never"},
                               [_ask({"permissions": ["shell"]})])
     assert len(list((d / "questions" / "pending").glob("*.json"))) == 1
@@ -80,8 +79,7 @@ def test_a_sealed_field_is_never_autonomous_even_at_never(make_routine, scripted
 
 
 def test_the_default_dial_changes_nothing(make_routine, scripted):
-    """Installing this surface must not move a single routine: `always` is every routine's
-    default, and at `always` every patch is still a card."""
+    """`always` is every routine's default, and under it every patch is a card."""
     d, _status, _ = _run_with(make_routine, scripted, {},
                               [_ask({"budgets": {"max_turns": 600}})])
     assert len(list((d / "questions" / "pending").glob("*.json"))) == 1
@@ -89,10 +87,8 @@ def test_the_default_dial_changes_nothing(make_routine, scripted):
 
 
 def test_an_ask_that_also_needs_an_answer_keeps_its_card(make_routine, scripted):
-    """A patch riding a question with an OPTION is not the whole of what the run asked: applying
-    it would settle a record whose other half nobody answered. One option, because a patch may
-    not be offered beside alternatives at all (b10) — what keeps the card is that the question
-    wants an answer, not how many answers it offers."""
+    """Applying the patch would settle a record whose question nobody answered. One option,
+    because a patch may not be offered beside alternatives."""
     d, _status, _ = _run_with(make_routine, scripted, OWN,
                               [_ask({"budgets": {"max_turns": 600}},
                                     options=["raise it to 600"])])

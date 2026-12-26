@@ -287,6 +287,8 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # `triggers_remove` is the fourth, on RoutinePatch: `apply_updates` pops it from the dumped dict
 # and hands it to `patch_merge.without_triggers`; without the field, the one-click removal 422s.
 # `_gate_evidence` is an imported autouse fixture (tests/support/gate_builders.py): pytest calls it.
+# `process_redirect` is a hook of `websockets.connect`, which calls it on the relay's subclass.
 ignore_names = ["model_config", "pytestmark", "should_exit", "shouldstop", "pytest_*", "capture_output",
                 "stage", "child_main", "ladder_turn_interval", "oversight_turns", "do_GET",
-                "log_message", "frequency", "triggers_remove", "_gate_evidence"]
+                "log_message", "frequency", "triggers_remove", "_gate_evidence",
+                "process_redirect"]

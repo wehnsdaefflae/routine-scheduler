@@ -21,7 +21,7 @@ The alternative was one curated block appended to every composed prompt. It was 
 
 ## Per-rule provenance
 
-The eighteen rules, each with where its content came from. Nine were distilled from external guidance
+The twenty-eight rules, each with where its content came from. Nine were distilled from external guidance
 and carry that evidence; the rest were written from this project's own record: the corrections its
 operator gave and the reports its runs filed. A slug after "absorbs" is an earlier rule whose content
 moved here.
@@ -56,8 +56,22 @@ or a failure observed while the rule was held, without naming whose it was.
 | `web-research` | Answers from stale training, and existing solutions rebuilt from scratch. |
 | `git-checkpoint` | Edits to a project repository with uncommitted work and no undo point. |
 | `outcome-first` | An investigation of two routines on 2026-10-17. One sent 89 applications in four months for no interview, while its Done when, its controls and the audit all read its own account as on track; the other found nothing new in 14 runs. Complaints about results had each been answered with more self-checking. Its `outcome-questioned` assist speaks at the moment a person asks about results. |
+| `before-you-send` | Messages that had already gone out were proposed again, and a run's own sends in a thread were credited to the user, so replies were suppressed. A send the transport had refused was recorded as sent. |
+| `open-threads` | Drafts lay in a folder nobody opened that day, questions to the user were counted nowhere, and a reminder that listed next steps read as work handed back. |
+| `outgoing-draft` | Drafts were announced and not shown, a channel named after a hold was read as a go, and dates were offered that the user had never given. |
+| `text-for-its-reader` | Defects the voice rule does not cover: transliterated characters, local paths, disclaimers to a colleague, and an interest worded as a promise. |
+| `unconfirmed-send` | The exception to `outgoing-draft`: correspondence in volume stalled while each message waited for an edit. The user gives the rule to a routine, and no other routine borrows it. |
+| `scam-tarpit` | A choice of policy, not a repaired failure: what a run does with a recognized scam, and what the stalling may never cost the user. |
+| `scope-of-a-go` | An approval given for one batch was used to confirm a much larger list that a tool had held back for a person. |
+| `conclusion-scepticism` | Conclusions that fitted everything known were built on and turned out wrong, most often a blocker nobody had tested. It precedes `verify-independently`: that rule checks a deliverable, this one a belief. |
+| `resource-economy` | Long steps died at their window with nothing written down and were started again in the same shape. |
+| `watch-it-move` | Animations were judged from their source or from one frame. It is `interface-craft`'s "look at what you built" for a deliverable that has a duration. |
 
-Seven of the eighteen are the default a new routine holds: `DEFAULT_RULES` in
+`before-you-send`, `open-threads` and `outgoing-draft` state in full what `correspondence` states in
+brief. Hold `correspondence` where a routine writes to people now and then, and the three where
+writing to people is its work.
+
+Seven of the twenty-eight are the default a new routine holds: `DEFAULT_RULES` in
 `src/rsched/config/base.py`.
 
 ## Evaluated and rejected
@@ -67,7 +81,7 @@ Seven of the eighteen are the default a new routine holds: `DEFAULT_RULES` in
 | "Double-check your work before finishing" | Net-negative without external feedback (Huang et al. above). `verify-independently` ships instead. |
 | "Don't be sycophantic" | UK AISI's [*Ask Don't Tell*](https://www.aisi.gov.uk/blog/ask-dont-tell-reducing-sycophancy-in-large-language-models-2) found the explicit instruction the least effective method tested. Sycophancy comes from training ([Sharma et al.](https://arxiv.org/pdf/2310.13548)) and wants a structural fix. |
 | Numeric confidence per finding | ECE > 0.377 (Xiong et al.). It asks for a number that looks like evidence and is not. |
-| Parallel tool calls | Not a rule's job: a reply may chain several independent actions (`src/rsched/engine/actions/chain.py`), and the harness contract teaches it. |
+| Parallel tool calls | Not a rule's job: a reply may chain several independent actions (`src/rsched/engine/actions/chain.py`), and the harness contract teaches it. What `resource-economy` adds is conduct: read every result, and keep the steps separable. |
 | "Reflect on tool results before proceeding" | Duplicates the `say` contract, which asks what the last observation taught and why this action follows. |
 | Plan-then-act or ReAct framing | The workflow-is-the-harness loop is ReAct ([Yao et al.](https://arxiv.org/abs/2210.03629)). It reopens a decision the engine enforces. |
 | "Persist regardless of remaining context" | Anthropic's wording assumes no hard ceiling. This engine enforces one (`max_turns` / `total_tokens` / `max_wall_clock_min`), and a run told to ignore it is cut off in the middle of an edit. |

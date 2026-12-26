@@ -17,6 +17,7 @@ SECOND = '''# /// script
 
 usage:
   tidy-up [--dry-run]
+uses: rsched-api
 """
 print("ok")
 '''
@@ -40,6 +41,9 @@ def test_the_run_page_names_the_routines_scripts(ui, ui_page):
     expect(tidy).to_contain_text("delete the temp files a run leaves behind.")
     # the summary's leading "<name> —" is stripped: the name is already the heading above it
     assert "tidy-up —" not in tidy.inner_text()
+    # what it takes of the scheduler is said for the one that declares it, and only there
+    expect(tidy.locator("[data-script-uses]")).to_have_text("uses: rsched-api")
+    expect(outcome.locator("[data-script-uses]")).to_have_count(0)
 
 
 def test_each_script_is_its_own_block_from_the_stylesheet(ui, ui_page):

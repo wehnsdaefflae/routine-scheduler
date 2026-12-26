@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from rsched.engine.loop.hold import is_hold
+from rsched.runs.transcript import is_hold
 
 #: Observation kinds that dispatched but establish nothing a finish could rest on (a hold,
 #: owned by `engine/loop/hold.py`, never dispatched at all). `outcome_unknown`

@@ -1,5 +1,5 @@
-"""One engine subprocess, seen from outside: its command line, its stderr, whether it is still
-alive, and how it is stopped.
+"""One engine subprocess, seen from outside: its command line and environment, its stderr, whether
+it is still alive, and how it is stopped.
 
 The child is a fresh interpreter that inherits no configuration, so its command names the config
 file and the run homes it must resolve to. An engine leads a session of its own, which is what
@@ -42,6 +42,9 @@ def engine_cmd(server: ServerConfig, target: str, run_ts: str, *,
     `engine-run` requires `--config` and `--homes` and refuses a mismatch. A config that was
     never loaded from a file is refused here, before a process exists: the child would fall back
     to the default path and run the routine against the production instance.
+
+    The engine works outside the jail, in a directory its runs may write, so `-P` keeps that
+    directory off its import path: a `json.py` a run left there would otherwise run unjailed.
     """
     if server.source is None:
         raise RuntimeError(
@@ -49,11 +52,26 @@ def engine_cmd(server: ServerConfig, target: str, run_ts: str, *,
             "so the engine subprocess has nothing to point at and would fall back to "
             f"{config_file()} — the production instance. Load the config with "
             "load_server_config(<path>), or stub the spawn (tests do).")
-    cmd = [sys.executable, "-m", "rsched.cli", "engine-run", target, "--run-ts", run_ts,
-           "--config", str(server.source), "--homes", homes_fingerprint(server)]
+    cmd = [sys.executable, "-P", "-m", "rsched.cli", "engine-run", target,
+           "--run-ts", run_ts, "--config", str(server.source), "--homes", homes_fingerprint(server)]
     if resume:
         cmd.append("--resume")
     return cmd
+
+
+def engine_env() -> dict[str, str]:
+    """The daemon's environment for an engine, its PYTHONPATH made absolute and without empty
+    entries: Python reads both kinds against the working directory, which `-P` does not prevent.
+
+    PYTHONSAFEPATH stays out: a routine's own scripts would inherit it, and they import the
+    modules beside them.
+    """
+    env = dict(os.environ)
+    if folders := env.pop("PYTHONPATH", ""):
+        kept = [str(Path(entry).absolute()) for entry in folders.split(os.pathsep) if entry]
+        if kept:
+            env["PYTHONPATH"] = os.pathsep.join(kept)
+    return env
 
 
 async def wait_keeping_stderr_tail(proc: asyncio.subprocess.Process) -> bytes:

@@ -13,8 +13,8 @@ import yaml
 from playwright.sync_api import expect
 
 from rsched.core.paths import append_jsonl, atomic_write_json
-from rsched.engine import overhead
 from rsched.fleet import lanes
+from rsched.measures import overhead_reading
 from rsched.measures.overhead_reading import current_recipe
 from rsched.runs.usage_stream import WORKFLOW_USAGE_FILE
 
@@ -164,7 +164,7 @@ def seed_overhead(ui, slug: str = "uir", share: float = 0.5, runs: int = 3) -> N
     process-overhead invariant reads (measures/overhead_reading.py). Here, not in the one test
     file that seeds it, because that file is held at its size ceiling.
 
-    The counts are derived from `overhead.MIN_ACTIONS` rather than written out, because the
+    The counts are derived from `overhead_reading.MIN_ACTIONS` rather than written out, because the
     reading sets a run aside as too SHORT to be evidence when its three counts sum below that
     floor (`_landed`) — and a set-aside run yields no reading at all, so the surface row this
     seeds simply does not render. Hard-coded counts made the fixture pin whatever the floor
@@ -174,8 +174,8 @@ def seed_overhead(ui, slug: str = "uir", share: float = 0.5, runs: int = 3) -> N
     the totals only have to be long enough to be judged.
     """
     recipe = current_recipe(ui.routines / slug)       # only runs of the CURRENT recipe count
-    process = max(1, round(overhead.MIN_ACTIONS * share))
-    task = max(overhead.MIN_ACTIONS - process, 1)
+    process = max(1, round(overhead_reading.MIN_ACTIONS * share))
+    task = max(overhead_reading.MIN_ACTIONS - process, 1)
     for n in range(runs):
         append_jsonl(ui.routines / ".control" / WORKFLOW_USAGE_FILE, {
             "routine": slug, "run_id": f"{slug}:20260901-07000{n}", "depth": 0, "status": "ok",

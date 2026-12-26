@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import rsched
 from rsched.core.paths import expand, within
 from rsched.permissions import fsroots, reach, rundepth
 from rsched.utils import catalog
@@ -150,7 +151,14 @@ def toolchain() -> tuple[list[str], list[str]]:
     return ro, rw
 
 
-def mounted_roots(policy: SandboxPolicy) -> list[str]:
+def engine_package() -> Path:
+    """The `rsched` package THIS process runs: what a script declaring the API imports. An
+    editable install keeps it in a source tree outside every toolchain root.
+    """
+    return Path(rsched.__file__).resolve().parent
+
+
+def mounted_roots(policy: SandboxPolicy, *, engine_api: bool = False) -> list[str]:
     """Every host path a command under `policy` can reach: the toolchain, the routine's own dir
     and the granted roots.
 
@@ -161,6 +169,8 @@ def mounted_roots(policy: SandboxPolicy) -> list[str]:
     """
     ro, rw = toolchain()
     roots = [*ro, *rw]
+    if engine_api:
+        roots.append(str(engine_package()))
     if policy.own_dir is not None:
         roots.append(str(policy.own_dir))
     return [*roots, *(str(p) for p in (*policy.read_roots, *policy.write_roots))]
@@ -323,7 +333,8 @@ def _real_roots(roots: tuple[Path, ...]) -> dict[str, str]:
 
 
 def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
-         net: bool, fs_roots: bool, fs_paths: tuple[tuple[str, str], ...]) -> list[str]:
+         net: bool, fs_roots: bool, fs_paths: tuple[tuple[str, str], ...],
+         engine_api: bool = False) -> list[str]:
     """The command that actually runs: `cmd` behind the `landlock.py` child wrapper when the
     jail engages, `cmd` itself when the mode says (or allows) running bare. Raises
     `SandboxRefusal` when it must not run at all.
@@ -331,7 +342,7 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
     `fs_roots` and `fs_paths` are the callable's declaration of which granted roots it needs:
     `fs_roots` takes them wholesale (a util acting on caller-supplied paths, every script and
     shell command); `fs_paths` names `(mode, path)` private stores mounted for the declarer
-    alone. `net=False` denies all TCP.
+    alone. `engine_api` adds the engine's own package, read-only. `net=False` denies all TCP.
     """
     # An unstat-able root is decided first, so no later step raises on it or misreads it as a
     # planted link; links go before anything creates a directory through one.
@@ -361,7 +372,7 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
         net = True
     try:
         spec, carved = _spec(policy, libraries_home, net=net, fs_roots=fs_roots,
-                             fs_paths=fs_paths)
+                             fs_paths=fs_paths, engine_api=engine_api)
     except (OSError, RuntimeError) as exc:     # RuntimeError: pathlib's word for a link loop
         where = getattr(exc, "filename", None) or "a granted path"
         raise SandboxRefusal(
@@ -384,7 +395,7 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
 
 
 def _spec(policy: SandboxPolicy, libraries_home: Path, *, net: bool, fs_roots: bool,
-          fs_paths: tuple[tuple[str, str], ...]) -> tuple[dict, list[str]]:
+          fs_paths: tuple[tuple[str, str], ...], engine_api: bool) -> tuple[dict, list[str]]:
     """The ruleset the wrapper takes, and the write roots it opens entry by entry. The wrapper
     opens real paths only: `rw` and `under` name them, and `real` gives those of the `ro` and
     `ls` paths spelled through a link, whose spelling the micro-VM needs. Raises `OSError` when
@@ -397,6 +408,10 @@ def _spec(policy: SandboxPolicy, libraries_home: Path, *, net: bool, fs_roots: b
     read_roots = _real_roots(policy.read_roots)
     writable_at, readable = tuple(map(Path, write_roots)), tuple(map(Path, read_roots.values()))
     ls: list[str] = []
+    if engine_api:
+        package = engine_package()
+        ro.append(str(package))
+        ls.append(str(package.parent))     # the import system lists the folder it searches
     ownseal.mount_own_dir(policy, ro, rw, ls)
     real = dict(zip([*ro, *ls], rootseal.resolved([*ro, *ls]), strict=True)) | read_roots
     granted: list[str] = []

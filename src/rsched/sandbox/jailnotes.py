@@ -61,7 +61,8 @@ def carved_roots(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
         return []
 
 
-def blocked_paths(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
+def blocked_paths(policy: sandbox.SandboxPolicy, output: str, *,
+                  engine_api: bool = False) -> list[str]:
     """The absolute paths `output` names that EXIST on the host and no mounted root covers, at
     most `MAX_BLOCKED`. Existence is what separates a jail denial from a typo: a path that is
     not there is a missing file whatever the jail says.
@@ -70,7 +71,7 @@ def blocked_paths(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
     the reason a call's observation fails to render.
     """
     try:
-        roots = [Path(p).resolve() for p in sandbox.mounted_roots(policy)]
+        roots = [Path(p).resolve() for p in sandbox.mounted_roots(policy, engine_api=engine_api)]
     except Exception:
         return []
     out: list[str] = []
@@ -90,7 +91,7 @@ def blocked_paths(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
 
 
 def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
-               code: int = 0) -> dict:
+               code: int = 0, *, engine_api: bool = False) -> dict:
     """The observation fields for one jailed call — `{}` when the jail withheld nothing.
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
     roots; `blocked_paths` the paths a FAILED call named that the jail does not contain;
@@ -103,7 +104,7 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
     notes = rundepth.note(policy.run_depth, policy.read_roots)
     if dead := sandbox.unreadable_roots(policy):
         notes["dead_fs_roots"] = {"paths": list(dead), "note": DEAD_ROOTS_NOTE}
-    if code and (blocked := blocked_paths(policy, f"{out}\n{err}")):
+    if code and (blocked := blocked_paths(policy, f"{out}\n{err}", engine_api=engine_api)):
         notes["blocked_paths"] = {"paths": blocked, "note": BLOCKED_NOTE}
     if refused := landlock.refusal(code, err):
         return {"jail_refused": refused}

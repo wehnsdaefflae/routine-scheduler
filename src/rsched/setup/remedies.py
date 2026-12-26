@@ -49,6 +49,8 @@ REMEDIES: dict[str, str] = {
                      "its own process — drop the stages, records and Done-when lines the task "
                      "does not need",
     "edit_gate": "narrow or drop the gate check {check} — it has never let a fire skip",
+    "use_api": "have scripts/{name}.py declare `{expected}` in its docstring header and import "
+               "only `rsched.api`",
 }
 
 #: Which param decides between a kind's named and `:any` wording.

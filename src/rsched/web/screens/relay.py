@@ -115,13 +115,22 @@ def _socket(screen: Screen):
     return relay_socket
 
 
+class _Dial(websockets.connect):
+    """A connection to the configured upstream and to nowhere else: the library follows a
+    redirect to any host by itself, and this process reaches networks its caller does not.
+    """
+
+    def process_redirect(self, exc: Exception) -> Exception | str:
+        return exc
+
+
 async def _bridge(ws: WebSocket, upstream: str, screen: Screen) -> None:
     """Carry binary frames both ways until either side ends, then end the other: a half-closed
     relay would hold the upstream socket open until a timeout.
     """
     await ws.accept(subprotocol="binary")
     try:
-        async with websockets.connect(
+        async with _Dial(
                 upstream, subprotocols=[websockets.Subprotocol("binary")],
                 additional_headers=screen.auth_headers(),
                 max_size=None, open_timeout=10) as up:

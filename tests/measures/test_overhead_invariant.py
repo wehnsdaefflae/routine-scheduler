@@ -1,4 +1,4 @@
-"""The process-overhead INVARIANT: each run's measured split (engine/overhead.py) read back as a
+"""The process-overhead INVARIANT: each run's measured split (measures/overhead.py) read back as a
 routine's median over its last runs (measures/overhead_reading.py), and the four places that
 reading reaches — the health event (measures/overhead_alarm.py), the setup surface's row, `rsched
 validate` through that row, and the boot digest's FINISH block — plus the one-shot backfill."""
@@ -13,9 +13,8 @@ from types import SimpleNamespace
 from helpers import health_events, measured_run, write_usage_stream
 from rsched.cli import validate
 from rsched.core import memo
-from rsched.engine import overhead
 from rsched.engine.prompt import finish_digest
-from rsched.measures import overhead_alarm, overhead_reading
+from rsched.measures import overhead, overhead_alarm, overhead_reading
 from rsched.setup.routine import overhead_nodes
 
 
@@ -23,7 +22,7 @@ def _row(i: int, share: float | None, *, slug: str = "r", depth: int = 0,
          recipe: str | None = None, landed: int = 20) -> dict:
     """A measured row whose counts sum to `landed` — a real run's scale, not two actions. The
     reading reads the RECORDED `process_share` and never recomputes it, so `share` is verbatim;
-    the counts carry the total `overhead.MIN_ACTIONS` is read against. `landed` under the floor
+    the counts carry the total `overhead_reading.MIN_ACTIONS` is read against. `landed` under the floor
     makes a run too short to be evidence."""
     rec = measured_run(i, slug=slug)
     rec["depth"], rec["recipe_commit"] = depth, recipe     # a dir with no git: recipe None
@@ -52,7 +51,7 @@ def test_the_reading_is_the_median_of_the_newest_measured_depth0_runs(tmp_path):
 
 def test_too_few_measured_runs_judge_nothing(tmp_path):
     home = tmp_path / "routines"
-    _stream(home, [0.9] * (overhead.MIN_RUNS - 1))
+    _stream(home, [0.9] * (overhead_reading.MIN_RUNS - 1))
     r = overhead_reading.reading(home, "r")
     assert (r["judged"], r["over"]) == (False, False)
 
@@ -70,7 +69,7 @@ def test_the_alarm_files_once_a_day_and_a_restart_does_not_refile(tmp_path):
     memo.reset()                       # a new process: nothing remembered but the stream itself
     assert overhead_alarm.file_if_high(home, "r", "r:2") is False
     [ev] = health_events(home, event="process_overhead_high")
-    assert (ev["routine"], ev["median"], ev["threshold"]) == ("r", 0.5, overhead.THRESHOLD)
+    assert (ev["routine"], ev["median"], ev["threshold"]) == ("r", 0.5, overhead_reading.THRESHOLD)
     assert ev["runs"] == ["r:20261001-050000", "r:20261002-050000", "r:20261003-050000"]
     later = datetime.now(UTC) + timedelta(hours=overhead_alarm.LATCH_HOURS + 1)
     assert overhead_alarm.filed_recently(home, "r", now=later) is False
@@ -156,12 +155,12 @@ def test_a_recipe_change_resets_the_window_and_silences_alarm_and_digest(tmp_pat
     rows.append(_row(9, 0.1, recipe=new))
     write_usage_stream(home, rows)
     assert overhead_reading.reading(home, "r")["over"] is False
-    for n in range(overhead.MIN_RUNS):
+    for n in range(overhead_reading.MIN_RUNS):
         rows.append(_row(10 + n, 0.6, recipe=new))
         write_usage_stream(home, rows)
         r = overhead_reading.reading(home, "r")
         assert [x["run_id"] for x in r["runs"]] == [x["run_id"] for x in rows[5:]][-5:]
-        judged = n + 1 >= overhead.MIN_RUNS - 1     # the 0.1 run counts toward the window
+        judged = n + 1 >= overhead_reading.MIN_RUNS - 1     # the 0.1 run counts toward the window
         assert (r["judged"], r["over"]) == (judged, judged and r["median"] >= 0.27)
         assert ("PROCESS OVERHEAD" in finish_digest.digest_section(d)) is r["over"]
     assert overhead_alarm.file_if_high(home, "r", "r:y", d) is True
@@ -176,7 +175,7 @@ def test_overhead_that_persists_across_recipe_changes_is_still_over(tmp_path):
     d = home / "r"
     d.mkdir(parents=True)
     rows = []
-    for i in range(overhead.MIN_RUNS):
+    for i in range(overhead_reading.MIN_RUNS):
         commit = _commit_recipe(d, f"# revision {i}\n")
         rows.append(_row(i + 1, 0.4, recipe=commit))
     write_usage_stream(home, rows)
@@ -208,7 +207,7 @@ def test_short_runs_leave_the_window_and_the_long_ones_still_judge(tmp_path):
     write_usage_stream(home, rows)
     r = overhead_reading.reading(home, "r")
     assert [x["process_share"] for x in r["runs"]] == [0.1, 0.2, 0.15]
-    assert (r["too_short"], r["min_actions"]) == (2, overhead.MIN_ACTIONS)
+    assert (r["too_short"], r["min_actions"]) == (2, overhead_reading.MIN_ACTIONS)
     assert (r["judged"], r["over"]) == (True, False)
 
 
@@ -242,12 +241,12 @@ def test_a_run_whose_only_process_is_unavoidable_is_never_over(tmp_path):
     measure calls it bookkeeping-dominated. Since D331 the floor is far below the bar — two of
     the mandatory three (the outcome script and the finish) are `by_rule`, counted and not
     charged, so only the orienting plan read is left in the numerator."""
-    at_floor = _measure(_MANDATORY, overhead.MIN_ACTIONS)
-    assert (at_floor["process"], at_floor["friction"], at_floor[overhead.BY_RULE]) == (1, 0, 2)
-    assert at_floor["process_share"] == round(1 / overhead.MIN_ACTIONS, 3) < overhead.THRESHOLD
+    at_floor = _measure(_MANDATORY, overhead_reading.MIN_ACTIONS)
+    assert (at_floor["process"], at_floor["friction"], at_floor[overhead_reading.BY_RULE]) == (1, 0, 2)
+    assert at_floor["process_share"] == round(1 / overhead_reading.MIN_ACTIONS, 3) < overhead_reading.THRESHOLD
     home = tmp_path / "judged"
     write_usage_stream(home, [_row(i + 1, at_floor["process_share"],
-                                   landed=overhead.MIN_ACTIONS) for i in range(5)])
+                                   landed=overhead_reading.MIN_ACTIONS) for i in range(5)])
     r = overhead_reading.reading(home, "r")
     assert (r["too_short"], r["judged"], r["over"]) == (0, True, False)
 
@@ -255,11 +254,11 @@ def test_a_run_whose_only_process_is_unavoidable_is_never_over(tmp_path):
     # derived to exclude is 1/11 = 0.091 since D331. MIN_ACTIONS is kept all the same (see its
     # own prose): it is conservative rather than derived, and nothing authorized judging shorter
     # runs. So this run is set aside as no evidence, which is what the rest of this asserts.
-    shorter = _measure(_MANDATORY, overhead.MIN_ACTIONS - 1)
-    assert shorter["process_share"] < overhead.THRESHOLD
+    shorter = _measure(_MANDATORY, overhead_reading.MIN_ACTIONS - 1)
+    assert shorter["process_share"] < overhead_reading.THRESHOLD
     home = tmp_path / "set-aside"
     write_usage_stream(home, [_row(i + 1, shorter["process_share"],
-                                   landed=overhead.MIN_ACTIONS - 1) for i in range(5)])
+                                   landed=overhead_reading.MIN_ACTIONS - 1) for i in range(5)])
     assert overhead_reading.reading(home, "r") is None
     assert overhead_alarm.file_if_high(home, "r", "r:1") is False
     assert health_events(home, event="process_overhead_high") == []
@@ -270,12 +269,12 @@ def test_a_bookkeeping_heavy_run_of_the_same_length_is_still_over(tmp_path):
     with discretionary bookkeeping among them read well over the bar and are flagged."""
     # 4 discretionary + the plan read = 5 charged of 12, and the outcome script and finish are
     # by_rule beside them: the exclusion must not buy its quiet by excusing the real thing.
-    heavy = _measure([*_DISCRETIONARY, *_MANDATORY], overhead.MIN_ACTIONS)
-    assert heavy["process"] == 5 and heavy[overhead.BY_RULE] == 2
-    assert heavy["process_share"] >= overhead.THRESHOLD
+    heavy = _measure([*_DISCRETIONARY, *_MANDATORY], overhead_reading.MIN_ACTIONS)
+    assert heavy["process"] == 5 and heavy[overhead_reading.BY_RULE] == 2
+    assert heavy["process_share"] >= overhead_reading.THRESHOLD
     home = tmp_path / "routines"
     write_usage_stream(home, [_row(i + 1, heavy["process_share"],
-                                   landed=overhead.MIN_ACTIONS) for i in range(5)])
+                                   landed=overhead_reading.MIN_ACTIONS) for i in range(5)])
     r = overhead_reading.reading(home, "r")
     assert (r["too_short"], r["judged"], r["over"]) == (0, True, True)
     assert overhead_alarm.file_if_high(home, "r", "r:1") is True
@@ -287,8 +286,8 @@ def test_the_floor_is_derived_from_the_bar_and_the_unavoidable_process_actions()
     MIN_ACTIONS is the smallest total at which that floor alone cannot clear the bar — one lower
     would flag a run that did everything right, one higher would stop judging real runs."""
     unavoidable = 3
-    assert unavoidable / overhead.MIN_ACTIONS < overhead.THRESHOLD
-    assert unavoidable / (overhead.MIN_ACTIONS - 1) >= overhead.THRESHOLD
+    assert unavoidable / overhead_reading.MIN_ACTIONS < overhead_reading.THRESHOLD
+    assert unavoidable / (overhead_reading.MIN_ACTIONS - 1) >= overhead_reading.THRESHOLD
 
 
 def test_a_gate_skipped_fire_is_not_a_run_in_the_window(tmp_path):
@@ -302,7 +301,7 @@ def test_a_gate_skipped_fire_is_not_a_run_in_the_window(tmp_path):
     home = tmp_path / "routines"
     d = home / "r"
     d.mkdir(parents=True)
-    rows = [_row(i + 1, 0.4) for i in range(overhead.MIN_RUNS)]
+    rows = [_row(i + 1, 0.4) for i in range(overhead_reading.MIN_RUNS)]
     write_usage_stream(home, rows)
     before = overhead_reading.reading(home, "r")
     # Three gate-skipped fires, exactly as the daemon leaves them: a gate.json and a status.json
@@ -323,8 +322,8 @@ def test_a_gate_skipped_fire_is_not_a_run_in_the_window(tmp_path):
     memo.reset()
     after = overhead_reading.reading(home, "r")
     assert after == before, "a gate-skipped fire moved a reading it writes no row for"
-    assert len(after["runs"]) == overhead.MIN_RUNS
+    assert len(after["runs"]) == overhead_reading.MIN_RUNS
     # And the sentence every reader of this invariant sees says which runs those are, because
     # that is what the inference above turned on.
-    assert f"last {overhead.MIN_RUNS} MEASURED runs" in overhead_reading.describe(after)
+    assert f"last {overhead_reading.MIN_RUNS} MEASURED runs" in overhead_reading.describe(after)
     assert "MEASURED" in finish_digest.digest_section(d)

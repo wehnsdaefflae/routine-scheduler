@@ -1,6 +1,6 @@
 """Did the change do what its proposer PROMISED? — the `expect` contract a change declares
-(`rsched/changecontracts.py`), scored against the runs: the TARGETED reading, beside the general
-verdict rather than instead of it.
+(`contract_record.py`), scored against the runs: the TARGETED reading, beside the general verdict
+rather than instead of it.
 
 Each target is read once per run — a friction signature, a health event or a judged signal — on
 the runs BEFORE the contract's stamp and on the runs of the CHANGED KEY after it, and scores
@@ -13,7 +13,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from rsched.changecontracts import contract_path, problem
 from rsched.core import memo
 from rsched.core.paths import read_jsonl
 from rsched.core.stamps import at_or_after, instant
@@ -21,6 +20,7 @@ from rsched.health import stream as health_stream
 from rsched.runs.usage_stream import stream_path
 
 from . import effects, moment
+from .contract_record import contract_path, problem
 from .keys import segments
 from .signals import BY_NAME, WINDOW, aggregate, compare, run_signals
 
@@ -147,7 +147,7 @@ def score(routines_home: Path, slug: str) -> dict:
     Memoized on the contract file, the usage stream and the health stream — every input that
     can move it.
 
-    A row that is not a contract (`changecontracts.problem`) is SKIPPED, so one malformed row in
+    A row that is not a contract (`contract_record.problem`) is SKIPPED, so one malformed row in
     a hand-trimmed file does not cost the rest, and COUNTED in `malformed`: a proposer whose
     writes never score is a defect to see rather than a quiet zero.
     """

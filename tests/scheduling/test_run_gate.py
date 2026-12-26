@@ -299,3 +299,15 @@ async def test_a_gate_failure_reaches_the_health_stream(setup_gate, monkeypatch)
     assert "ADMITTED" in failed[0]["detail"]
     assert "before turn 0" not in failed[0]["detail"]
     assert not [e for e in events if e["event"] == "run_failed"]
+
+
+@pytest.mark.parametrize(("uses", "decision"), [("uses: rsched-api\n", "skip"), ("", "error")])
+async def test_a_predicate_reaches_the_scheduler_api_by_declaring_it(setup_gate, monkeypatch,
+                                                                    uses, decision):
+    """The gate's jail is composed apart from the script action's, and honours the same line."""
+    cfg, _, runner = setup_gate
+    fake_engine(monkeypatch, cfg)
+    script(cfg, f'"""admit — is there work?\n\n{uses}net: none\n"""\n'
+                "from rsched.api import DEFAULT_BUDGETS\nassert DEFAULT_BUDGETS\n" + skip_body())
+    _, run, _ = await finish(runner, cfg)
+    assert read_json(run.run_dir / "gate.json")["decision"] == decision

@@ -1,7 +1,7 @@
 """The Decisions page's "answer & run now": answering a deferred question files the answer for
 the NEXT scheduled run and fires nothing; the second button files it AND fires one manual run —
 the operator's click, never a side effect of answering (0.333.0, reversing the answer wake).
-The active-run and blocking cases are proven server-side (tests/web/test_api.py): a blocking record
+The active-run and blocking cases are proven server-side (tests/web/test_question_answers.py): a blocking record
 with no live run behind it is presented as deferred by the read model, so it is not a UI case."""
 
 from __future__ import annotations

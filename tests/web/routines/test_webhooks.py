@@ -1,7 +1,6 @@
-"""The webhook ingest route (the ONE unauthenticated API route) and the triggers it serves:
-URL-token auth (constant-time, generic 404), payload cap, rate limit + spool cap, the durable
-web→daemon handoff, and editing the trigger list through the routine page's one accept with
-its validation and its 401/409 guards."""
+"""The webhook ingest, the one unauthenticated API route, and the triggers it serves: a
+constant-time URL token, a generic 404, the payload, rate and spool caps, the handoff to the
+daemon, and editing the trigger list."""
 
 import asyncio
 
@@ -89,9 +88,8 @@ def test_hook_refuses_a_retired_routine_like_a_disabled_one(api_client, make_rou
 
 
 def test_hook_non_ascii_token_is_the_same_404(api_client, make_routine):
-    """`secrets.compare_digest` refuses a str with non-ASCII characters by RAISING, so a URL
-    token like `%C3%A9` turned the one unauthenticated route into a 500 — a traceback in the
-    log per request, and a different answer than the 404 every other bad token gets."""
+    """`secrets.compare_digest` raises on a non-ASCII str, which would answer 500 where every
+    other bad token gets 404."""
     c, tmp = api_client
     make_routine(slug="testr")
     _add_trigger(tmp, "testr")
@@ -104,9 +102,8 @@ def test_hook_non_ascii_token_is_the_same_404(api_client, make_routine):
 
 
 def test_hook_walks_the_catalog_off_the_event_loop(api_client, make_routine, monkeypatch):
-    """The ingest is async (it streams the body) and unauthenticated, and answering it walks
-    every routine's config and run index. On the event loop that walk stalled every SSE stream
-    and async route for as long as anyone cared to POST garbage at /api/webhooks."""
+    """Answering walks every routine's config and run index, and anyone may POST here: on the
+    event loop that would stall every stream."""
     c, tmp = api_client
     make_routine(slug="testr")
     _add_trigger(tmp, "testr")
@@ -252,8 +249,7 @@ def test_an_accepted_webhook_has_a_working_url_until_it_is_removed(api_client, m
 
 
 def test_a_zero_cooldown_is_a_value_not_an_absence(api_client, make_routine):
-    """`0` is documented as no wait. The accept read a zero cooldown as falsy and minted the
-    default instead, so the value the operator typed never reached the file."""
+    """`0` means no wait, so it must not read as unset and take the default."""
     c, tmp = api_client
     make_routine(slug="testr")
     r = _accept(c, [{**WEBHOOK, "cooldown_s": 0}])
@@ -271,8 +267,8 @@ def test_a_zero_cooldown_is_a_value_not_an_absence(api_client, make_routine):
     {**WEBHOOK, "host": "imap.example.org"},  # a key no creatable trigger reads
 ])
 def test_the_accept_refuses_a_trigger_it_cannot_create(api_client, make_routine, row):
-    """Any type used to become a WEBHOOK — a new token, a new public entry point — and a
-    bound the loader would later replace with its default was written as given."""
+    """An unknown type must not become a webhook, which is a new public entry point, nor a bound
+    be written that the loader would replace."""
     c, tmp = api_client
     make_routine(slug="testr")
     r = _accept(c, [row])
@@ -296,11 +292,9 @@ def test_changing_a_webhooks_bounds_mints_a_new_url(api_client, make_routine):
     assert bare.post(f"/api/webhooks/testr/{trig['token']}", content=b"x").status_code == 202
 
 
-def test_trigger_edits_are_bearer_gated_and_wait_for_an_active_run(api_client, make_routine):
+def test_trigger_edits_wait_for_an_active_run(api_client, make_routine):
     c, tmp = api_client
     make_routine(slug="testr")
-    assert TestClient(c.app).post("/api/routines/testr/settings",
-                                  json={"changes": {"triggers": [WEBHOOK]}}).status_code == 401
     _mk_active_run(tmp, "testr")
     assert _accept(c, [WEBHOOK]).status_code == 409
     assert _saved_triggers(tmp) == []

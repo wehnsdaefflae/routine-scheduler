@@ -170,7 +170,7 @@ source prose.
 | `src/rsched/` | The scheduler: 32 packages in one import order ([docs/architecture.md](docs/architecture.md), Packages). |
 | `static/` | The console: no-build ES modules in `lib/`, `data/`, `components/`, `views/` and `styles/`. |
 | `docs/` | The guides, which are also the console's Help page. |
-| `library-seed/`, `util-seed/` | What a new library starts with: workflow patterns, rules, permissions, playbooks, settings patterns and the seeded utils with the `gu` dispatcher. |
+| `library-seed/`, `util-seed/` | What a new library starts with: workflow patterns, rules, permissions, playbooks, settings patterns, curated reminders and the seeded utils with the `gu` dispatcher. |
 | `config/config.example.yaml` | The config a first boot writes, with every key and its default. |
 | `deploy/` | The compose sidecars' images, backup and migration scripts, the merge path and the gates. |
 | `vendor/` | Third-party browser code, pinned in `vendor/SOURCES.md`. |

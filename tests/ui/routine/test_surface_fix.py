@@ -301,6 +301,13 @@ def _seed_fix_phase(ui, mp) -> None:
     ui.seed_run("uir", "20260901-070000", "done", summary="done")
 
 
+def _seed_use_api(ui, mp) -> None:
+    _configure(ui)
+    script = ui.routine_dir("uir") / "scripts" / "outcome.py"
+    script.write_text(script.read_text(encoding="utf-8")
+                      + "\nfrom rsched.config.base import DEFAULT_RULES\n", encoding="utf-8")
+
+
 def _write_root_add(page):
     """The add control in the WRITE half of the roots editor — addressed by the label beside it,
     because the two editors are the same component twice."""
@@ -354,6 +361,7 @@ CASES = (
     Case("revise_recipe", "recipe:overhead", lambda ui, _: seed_overhead(ui), control=None),
     Case("edit_gate", "gate:queue", lambda ui, _: seed_gate(ui), landing=GATE_ROW,
          control=lambda p: p.locator(f"{GATE_ROW} button.danger")),
+    Case("use_api", "script:outcome", _seed_use_api, control=None),
 )
 
 

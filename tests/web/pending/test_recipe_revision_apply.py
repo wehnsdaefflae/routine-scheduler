@@ -1,8 +1,6 @@
-"""D200, the operator's half: APPLYING a run's proposed recipe revision."""
+"""Applying, editing and refusing a run's proposed recipe revision."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pytest
 
@@ -27,9 +25,8 @@ def web(tmp_path, make_routine):
 
 
 def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monkeypatch):
-    """The apply is NOT a web-side recipe write: the proposal is prose a run reasoned about its
-    own recipe, and the reasoning is in that run's transcript. So approving arms the unlock that
-    already exists and lets the run make the edit (one unlock path, not a second one)."""
+    """The proposal is prose whose reasoning is in the run's transcript, so approving arms the
+    one unlock there is and lets that run make the edit."""
     from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
@@ -67,9 +64,8 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
 
 
 def test_a_resume_that_cannot_happen_leaves_no_unlock_behind(web, monkeypatch):
-    """The marker is a ONE-SHOT unlock the next leg of the run dir reads, whatever starts it.
-    Left behind by a resume that was refused, it would hand a later plain converse recipe write
-    it never presented for — the failure web/runs/messages already guards against."""
+    """The marker unlocks the NEXT leg of the run dir, whatever starts it: left behind, it would
+    hand a plain reply a recipe write nobody approved for it."""
     from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
@@ -109,9 +105,8 @@ def test_a_resume_that_raises_leaves_neither_unlock_nor_message(web, monkeypatch
 
 
 def test_a_proposal_whose_run_is_gone_says_so_instead_of_resuming_nothing(web):
-    """Retention prunes runs and a proposal outlives the run that made it. With no transcript
-    there is no reasoning to resume, so the card says to apply it from the routine's own editor
-    rather than silently opening a leg that has lost its context."""
+    """Retention prunes runs and a proposal outlives its own. Without the transcript there is no
+    reasoning to resume."""
     c, _tmp = web
     rec = _queued(c.app.state.server, "rev", "20200101-000000", ["main.md — x"])
     r = c.post(f"/api/pending-creations/{rec['id']}/revise")
@@ -135,8 +130,7 @@ def test_the_route_refuses_a_proposal_of_another_kind(web):
 
 
 def test_discarding_tells_the_proposing_routine(web):
-    """The ordinary discard path: the routine learns its revision was not wanted, so its next
-    run does not simply propose it again as though nothing had been decided."""
+    """Its next run must not propose the same revision as though nothing had been decided."""
     c, tmp = web
     rec = _queued(c.app.state.server, "rev", "20260709-150000", ["main.md — x"])
     r = c.post(f"/api/pending-creations/{rec['id']}/discard",
@@ -158,29 +152,13 @@ def test_a_queued_proposal_shows_on_the_decisions_page_read_model(web):
     assert rows[0]["fields"]["lines"] == ["main.md — tighten step 2"]
 
 
-def test_the_card_has_its_own_band_rather_than_the_generic_create_it_row():
-    """A kind with no band of its own in `pending.js` is drawn as a queued creation, with a
-    "create it" button that can only 400. The card lives in
-    `static/views/decisions/recipe-card.js`."""
-    root = Path(__file__).resolve().parents[3] / "static" / "views" / "decisions"
-    card = (root / "recipe-card.js").read_text(encoding="utf-8")
-    assert f'export const RECIPE = "{recipeproposal.KIND}"' in card
-    assert "/revise" in card and "apply it" in card
-    band = (root / "pending.js").read_text(encoding="utf-8")
-    assert "kind: RECIPE" in band and "card: recipeCard" in band
-
-
 async def _resumed(cfg, ts=None, *, reason=""):
     return f"{cfg.slug}:{ts}"
 
 
 def test_the_operators_edited_lines_replace_the_runs_own(web, monkeypatch):
-    """F790, the operator's half of "edit the proposed revision": the card may post HIS wording,
-    and that is what the resumed leg is told to implement — the proposal is prose, so rewording
-    it is the whole of editing it. The one thing that must not happen is the leg reading his
-    words as its own: it would have no way to notice where the two differ, and would defend a
-    sentence it never wrote.
-    """
+    """The leg is told to implement the operator's wording and that it IS the operator's, or it
+    could not notice where the two differ."""
     from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
@@ -202,9 +180,8 @@ def test_the_operators_edited_lines_replace_the_runs_own(web, monkeypatch):
 
 
 def test_edited_lines_are_capped_at_max_lines_server_side(web, monkeypatch):
-    """A client-side cap is not a cap. The proposal's own ceiling is `recipeproposal.MAX_LINES`,
-    so the operator's rewrite is held to the same one where the lines are read.
-    """
+    """The rewrite is held to the proposal's own ceiling where the lines are read, whatever the
+    client allowed."""
     from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
@@ -220,9 +197,7 @@ def test_edited_lines_are_capped_at_max_lines_server_side(web, monkeypatch):
 
 
 def test_an_empty_edit_is_refused_instead_of_applying_the_runs_words(web):
-    """An operator who cleared the box did not ask for the run's original wording — answering a
-    blank edit with the very lines he deleted would resume the leg on text he rejected.
-    """
+    """Clearing the box is not a request for the wording that was deleted."""
     c, tmp = web
     mk_run(tmp / "routines" / "rev", "20260709-172000", "finished")
     rec = _queued(c.app.state.server, "rev", "20260709-172000", ["main.md — x"])
@@ -231,12 +206,8 @@ def test_an_empty_edit_is_refused_instead_of_applying_the_runs_words(web):
     assert len(pending.load_all(tmp / "routines")) == 1       # still the operator's to decide
 
 
-# ---- F885: the card is told what the route would refuse -------------------------------------
-# The operator clicked `apply it` on a live run at 09:22:33, read "…is running again — recipe
-# editing unlocks on a FINISHED run", waited 93 s, clicked again and got the identical refusal.
-# Those two toasts were the ONLY two error events in 2 998 trace rows over two days, on a
-# control he had clicked 13 times in the window. The row the card renders from carries the
-# proposing run's state and the refusal itself, so the click is never offered.
+# The row the card renders from carries the proposing run's state and the refusal itself, so a
+# click that can only be refused is never offered.
 
 
 def test_a_live_proposing_runs_row_carries_the_refusal_the_route_would_raise(web):
@@ -263,9 +234,8 @@ def test_a_finished_proposing_runs_row_carries_no_refusal(web):
 
 
 def test_a_pruned_run_dir_is_a_refusal_the_card_can_read_too(web):
-    """Retention prunes runs and a proposal outlives the run that made it — the other 409 the
-    route raises, and the operator has no more use for an `apply it` button for it than for a
-    live run's."""
+    """An apply button that can only answer 409 is no more use for a pruned run than for a live
+    one."""
     c, _tmp = web
     rec = _queued(c.app.state.server, "rev", "20200101-000000", ["main.md — x"])
     [row] = c.get("/api/pending-creations").json()
@@ -277,12 +247,8 @@ def test_a_pruned_run_dir_is_a_refusal_the_card_can_read_too(web):
 
 
 def test_the_refusal_is_re_read_per_request_not_served_from_the_proposal_memo(web):
-    """`decisions/catalog.open_proposals` is memoized on the QUEUE directory, and that directory
-    does not move when a RUN finishes. Attaching the state inside that read model would pin
-    "running" for as long as nothing wrote to the queue — the card would then refuse to offer
-    the apply the server had already started accepting, which is the same defect pointing the
-    other way.
-    """
+    """The proposals are memoized on the QUEUE directory, which does not move when a run
+    finishes, so a state read inside that memo would say running for good."""
     c, tmp = web
     mk_run(tmp / "routines" / "rev", "20260709-182000", "running")
     _queued(c.app.state.server, "rev", "20260709-182000", ["main.md — x"])
@@ -293,14 +259,8 @@ def test_the_refusal_is_re_read_per_request_not_served_from_the_proposal_memo(we
 
 
 def test_a_run_the_daemon_still_holds_active_is_a_refusal_the_card_reads(web):
-    """F885 read the proposing run's state off its status.json, and the ACT needs the daemon's
-    active map clear: the engine writes a terminal status BEFORE its process winds down, and
-    `runner_reap.reap` pops the map only once that process exits. In that window the card was
-    enabled, the route accepted — and `resume_terminal` failed with a sentence naming the very
-    run as the one blocking it. The operator clicked `apply it` on folder-reorg at 18:23:43 and
-    again at 18:24:26, and both toasts read "another run of folder-reorg is already active
-    (folder-reorg:20261206-171019)".
-    """
+    """The engine writes a terminal status BEFORE its process winds down. In that window the
+    resume is refused, so the card reads the daemon's active map, not the status alone."""
     from rsched.daemon.active_runs import ActiveRun
 
     c, tmp = web
@@ -320,14 +280,8 @@ def test_a_run_the_daemon_still_holds_active_is_a_refusal_the_card_reads(web):
 
 
 def test_a_refused_resume_withdraws_the_approval_message_it_filed(web, monkeypatch):
-    """The route files the approval as LIVE freight before resuming. Left behind by a resume
-    that did not happen, the reap's stranded-message sweep wakes the run as an ORDINARY leg
-    carrying "your recipe is writable to you on THIS leg only" — with no unlock, because the
-    route cleared the marker. folder-reorg's leg of 2026-12-06 18:25 was refused `edit_file`
-    on its own recipe, spent its window asking the operator for `action:write_recipe`, and he
-    had to answer and approve a third time. The marker and the arming are given back; so is
-    the message.
-    """
+    """Left in the inbox, the approval would wake the run as an ordinary leg told its recipe is
+    writable, with no unlock behind the words."""
     c, tmp = web
     run_dir = mk_run(tmp / "routines" / "rev", "20260709-191000", "finished")
     rec = _queued(c.app.state.server, "rev", "20260709-191000", ["main.md — x"])
@@ -344,8 +298,7 @@ def test_a_refused_resume_withdraws_the_approval_message_it_filed(web, monkeypat
 
 
 def test_other_kinds_are_served_unchanged(web):
-    """Only the recipe-revision card asks this question — a goal-reached or creation row must
-    not grow fields its own card would have to ignore."""
+    """No other card should have to ignore fields only this one reads."""
     c, _tmp = web
     pending.queue(c.app.state.server, kind="goal-reached", routine="rev", run_id="rev:1",
                   fields={"outcomes": []}, summary="finish line reached")

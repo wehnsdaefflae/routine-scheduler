@@ -1,5 +1,5 @@
 """The four-folder messages read model (`readmodels/messages.py`) called directly; the GET
-route over it is covered in test_api.py."""
+route over it is covered in tests/web/routines/test_messages.py."""
 
 from __future__ import annotations
 

@@ -1,0 +1,8 @@
+{
+  "id": "rem-git-stash-is-shared",
+  "regex": "^shell: .*stash (pop|apply)(?!.*stash@\\{)",
+  "description": "git's stash stack is SHARED by every worktree of a repository, so a pop in a worktree that stashed nothing takes a sibling's entry and applies it to the wrong tree. Run `git stash list` first and pop by explicit stash@{n}, after reading its 'On <branch>' label. A command that names stash@{n} is not held.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

@@ -1,4 +1,4 @@
-"""The run gate's HISTORY: every run row carries the verdict that decided that fire."""
+"""The run gate's history: every run row carries the verdict that decided its fire."""
 
 import pytest
 
@@ -55,7 +55,7 @@ def _rows(client):
 
 
 def test_a_skipped_fires_verdict_rides_its_own_run_row(gated):
-    """"Which ones didn't" — the skip, with the check that decided it, on the run row."""
+    """The row says which fires did not run, and the check that decided it."""
     gate = _rows(gated)[SKIP_TS]["gate"]
     assert gate["decision"] == "skip"
     assert gate["fire_reason"] == "schedule"
@@ -67,7 +67,7 @@ def test_a_skipped_fires_verdict_rides_its_own_run_row(gated):
 
 
 def test_an_admitted_fires_verdict_says_which_check_found_the_work(gated):
-    """"Which ones fired" — and WHY a fire became a run at all, which is the same question."""
+    """The row says why a fire became a run at all."""
     gate = _rows(gated)[RUN_TS]["gate"]
     assert gate["decision"] == "run"
     assert gate["reason"] == "3 new messages"
@@ -75,9 +75,8 @@ def test_an_admitted_fires_verdict_says_which_check_found_the_work(gated):
 
 
 def test_a_fire_no_gate_judged_carries_no_verdict(tmp_path, make_routine):
-    """An ungated routine's rows read exactly as they did: `gate` is None, not an empty
-    verdict. A gate that never ran must not render as a gate that found nothing.
-    """
+    """`gate` is None, not an empty verdict: a gate that never ran must not render as one that
+    found nothing."""
     make_routine(slug="plain")
     mk_run(tmp_path / "routines" / "plain", RUN_TS, "finished", outcome="ok")
     with authed_client(make_test_server(tmp_path)) as c:
@@ -91,21 +90,16 @@ def _rows_for(client, slug):
 
 
 def test_the_verdict_is_bounded_and_leaks_no_gate_bookkeeping(gated):
-    """Only the named fields cross the wire. `fingerprints` is the gate's baseline — hashes
-    of what the checks saw, meaningless to a reader and unbounded in width — so a verdict
-    carries the decision, not a copy of gate.json.
-    """
+    """`fingerprints` is the gate's own baseline, meaningless to a reader and unbounded in width,
+    so only the named fields cross the wire."""
     gate = _rows(gated)[SKIP_TS]["gate"]
     assert set(gate) == {"decision", "fire_reason", "reason", "checks", "source", "rejected"}
     assert set(gate["checks"][0]) == {"id", "kind", "work", "unknown", "reason"}
 
 
 def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gated, tmp_path):
-    """F1073: `unknown` is the gate's own mark for a check it could not READ (the kit's
-    `_unreadable`), and such a check answers `work: True` by default — so a projection that
-    dropped the flag made an admission by IGNORANCE identical to one by work, which is how a
-    check answering "could not check — HTTP 422" on six of six asks went unnoticed for a
-    month."""
+    """An unreadable check admits the fire by default. Without its `unknown` mark, admission by
+    ignorance reads the same as admission by work."""
     d = tmp_path / "routines" / "gater"
     atomic_write_json(d / "runs" / RUN_TS / "gate.json", {
         **ADMITTED_GATE,
@@ -117,9 +111,7 @@ def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gate
 
 
 def test_the_resume_window_each_run_row_already_carried_is_untouched(gated):
-    """The verdict is ADDED to `readmodels.run_view.rows.run_row`'s row, never a replacement for it:
-    F564/D155's window, the turn count and the summary stay where their readers expect them.
-    """
+    """The verdict is ADDED to the row `run_view.rows.run_row` builds."""
     row = _rows(gated)[RUN_TS]
     assert {"run_id", "ts", "state", "summary", "turn", "usage", "elapsed_s", "window"} <= set(row)
     assert row["window"] is None

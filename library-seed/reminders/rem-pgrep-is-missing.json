@@ -1,0 +1,8 @@
+{
+  "id": "rem-pgrep-is-missing",
+  "regex": "^shell: .*\\bpgrep\\b",
+  "description": "The scheduler's container image installs no `pgrep`. Where it is missing, a guard of the form `if pgrep -f X; then skip; else launch; fi` ALWAYS takes the else branch, so it launches a SECOND worker beside a live one and reports it as new work. Read /proc/[0-9]*/cmdline instead.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

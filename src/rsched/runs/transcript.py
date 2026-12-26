@@ -40,6 +40,16 @@ EVENT_TYPES = (
     "action_cancelled",
 )
 
+#: Every observation kind that means "the action did not run", with the SOURCE that held it — the
+#: one table the engine's hold ledger and every reader of a run ask, so a new hold is a row here.
+HOLD_SOURCES = {"reminder_hold": "reminder", "assist_hold": "rule",
+                "provenance_hold": "provenance"}
+
+
+def is_hold(obs: dict) -> bool:
+    """Did this observation report a HELD action — one the engine did not execute?"""
+    return bool(obs) and obs.get("kind") in HOLD_SOURCES
+
 
 class Transcript:
     """Append-side handle. One instance per (sub)run; the engine is the only writer.

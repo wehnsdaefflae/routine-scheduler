@@ -1,0 +1,8 @@
+{
+  "id": "rem-pytest-selection-in-a-pipe",
+  "regex": "^shell:.*pytest.*(tests/\\S+\\.py\\s+){3,}",
+  "description": "A pytest selection naming several test files collects NOTHING if one path is wrong: 'no tests ran', 'file or directory not found', exit 4. Piped into tail or grep, the command still exits 0, because $? is the pipe's last command: read ${PIPESTATUS[0]}, or count the tests that ran.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

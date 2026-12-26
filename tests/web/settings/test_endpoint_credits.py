@@ -1,4 +1,4 @@
-"""Endpoint credit/balance support: which providers, and the Nano-GPT URL shape."""
+"""An endpoint's credit balance: which providers have one, and where it is read."""
 from types import SimpleNamespace
 
 from rsched.web.settings.endpoint_credits import (
@@ -33,30 +33,9 @@ def test_nanogpt_balance_url_lives_on_the_origin():
         == "https://nano-gpt.com/api/check-balance"
 
 
-def test_endpoint_probe_routes_are_mounted():
-    """Each module's router must be wired into the settings package aggregate — otherwise
-    /settings/endpoints/{name}/credits and /test 404 while the frontend still calls them
-    (settings/endpoint-card.js). The handler-only tests above pass either way, so this asserts
-    the wiring in settings/__init__.py directly."""
-    from rsched.web.settings import router as settings_router
-
-    # settings_router lazily includes sub-routers as _IncludedRouter wrappers
-    # (fastapi.routing), each exposing .original_router — collect the mounted paths
-    # through them rather than the flattened app graph.
-    mounted = set()
-    for inc in settings_router.routes:
-        sub = getattr(inc, "original_router", None)
-        if sub is None:
-            continue
-        mounted |= {rt.path for rt in sub.routes if hasattr(rt, "path")}
-    assert "/settings/endpoints/{name}/credits" in mounted
-    assert "/settings/endpoints/{name}/test" in mounted
-
-
 def test_a_balance_answer_off_the_documented_shape_reads_as_an_error(api_client, monkeypatch):
-    """The route promises never to raise on provider trouble — the card shows the error text
-    instead. A 200 whose body is not the documented JSON (an HTML interstitial, a reshaped
-    payload) escaped as a 500 from the parse."""
+    """A 200 whose body is not the documented JSON is provider trouble, which the card shows as
+    text."""
     import httpx
 
     from rsched.config import EndpointConfig

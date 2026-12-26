@@ -12,13 +12,7 @@ from __future__ import annotations
 
 from rsched.engine.actions import thenscript, writeform
 from rsched.engine.actions.canon import canon
-
-#: Every observation kind that means "the action did not run", with the SOURCE whose ledger
-#: entry it records. `is_hold` and the ledger's rebuild read this one table, so a third hold
-#: kind is a row here.
-HOLD_SOURCES = {"reminder_hold": "reminder", "assist_hold": "rule",
-                "provenance_hold": "provenance"}
-HOLD_KINDS = frozenset(HOLD_SOURCES)
+from rsched.runs.transcript import HOLD_SOURCES, is_hold
 
 
 def configure(loop) -> None:
@@ -94,16 +88,6 @@ def hold_keys(obs: dict) -> list[str]:
     if obs.get("kind") == "provenance_hold":
         return [str(obs.get("key") or "")]     # once per scope, whatever the action
     return [str(obs.get("action") or "")]
-
-
-def is_hold(obs: dict) -> bool:
-    """Did this observation report a HELD action — one the engine did not execute?
-
-    The predicate behind two consequences that must stay in step: a held action grounds no
-    finish (`executed_actions`, live and rebuilt on resume) and spends no allow-once grant
-    (spent by USE, not by attempt).
-    """
-    return bool(obs) and obs.get("kind") in HOLD_KINDS
 
 
 def held_before(loop, source: str, key: str) -> bool:

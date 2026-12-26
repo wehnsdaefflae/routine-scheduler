@@ -82,6 +82,7 @@ def routine_surface(server: ServerConfig, cfg: RoutineConfig, *,
     rows += routine.outcome_nodes(server, cfg)
     rows += routine.overhead_nodes(server, cfg)
     rows += routine.gate_nodes(server, cfg)
+    rows += routine.script_nodes(cfg)
     rows += _util_rows(cfg, libraries_home, lib_requires)
     rows += capabilities.self_revision_nodes(cfg)
     rows += capabilities.unsatisfied_nodes(cfg, lib_requires)

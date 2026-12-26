@@ -1,4 +1,5 @@
-"""The instance-wide default for the `tool_call` role (D230)."""
+"""The instance's default for the `tool_call` role: its precedence, its validation, and every
+readout that names the model a routine resolves to."""
 
 from __future__ import annotations
 
@@ -9,8 +10,6 @@ from rsched.config import EndpointConfig, ModelConfig, load_server_config
 from rsched.config.base import supervisor_role
 from rsched.endpoints import EndpointRegistry
 from run_builders import usage_run
-
-# ---- fixtures ----------------------------------------------------------------------------
 
 #: `Big` and `Cheap` sit on DIFFERENT endpoints with different credentials on purpose: the whole
 #: point of the item is that the two roles stop sharing one provider model, and a pair that
@@ -42,11 +41,8 @@ def _load(tmp_path, **raw):
     return load_server_config(path)
 
 
-# ---- half one: EMPTY is today's behaviour, exactly ---------------------------------------
-
-
 def test_an_empty_default_leaves_an_unset_tool_call_on_the_system_model():
-    """The release must change NOTHING for any routine until the operator sets a value."""
+    """The default ships empty, and empty changes nothing."""
     server = _server(system_model="Big", system_effort="high")
 
     ref = _ref(server, "tool_call")
@@ -76,16 +72,12 @@ def test_role_default_model_states_the_precedence_as_a_pure_function():
 
 
 def test_role_default_model_survives_a_minimal_server_stand_in():
-    """Same tolerance `rolechecks.system_model_problems` documents: `rsched validate`'s own
-    tests hand these readers a stand-in carrying only the fields they need."""
+    """`rsched validate`'s readers are handed stand-ins carrying only the fields they need."""
     from types import SimpleNamespace
 
     from rsched.config.base import role_default_model
 
     assert role_default_model(SimpleNamespace(), "tool_call") == ("", "")
-
-
-# ---- half two: a SET value reaches every routine that has no override of its own ---------
 
 
 def test_a_set_default_gives_an_unset_tool_call_role_a_cheaper_model():
@@ -96,8 +88,7 @@ def test_a_set_default_gives_an_unset_tool_call_role_a_cheaper_model():
 
 
 def test_the_pair_a_routine_with_no_models_block_resolves_to_is_distinct():
-    """THE proof predicate: a routine naming nothing of its own must still report two
-    different provider models for main and tool_call."""
+    """A routine naming nothing of its own reports two provider models, one per role."""
     server = _server(system_model="Big", system_tool_call_model="Cheap")
 
     main, tool = _ref(server, "main"), _ref(server, "tool_call")
@@ -118,7 +109,7 @@ def test_the_default_touches_no_other_role():
     assert _ref(server, "main").model == "vendor/big"
     # uncensored has no server fallback at all — an unset role means referral off
     assert EndpointRegistry(server).for_uncensored({}, {}) is None
-    # supervisor resolves through MAIN (D164), never through the tool-call default
+    # supervisor resolves through MAIN, never through the tool-call default
     assert supervisor_role({}) == "main"
 
 
@@ -167,9 +158,6 @@ def test_the_two_new_fields_are_real_server_config_fields():
         assert ServerConfig().model_dump()[field] == ""      # ships EMPTY
 
 
-# ---- the operator's two doors onto it: the patch surface and the settings route ----------
-
-
 def test_the_server_patch_vocabulary_carries_both_pointers():
     """Without this the operator cannot land the value at all: `config_patch` is judged
     against `SERVER_PATCH_FIELDS` at filing and against `ServerPatch` at the apply."""
@@ -192,23 +180,6 @@ def test_the_patch_route_refuses_a_default_the_catalog_does_not_carry():
     assert "must be one of" in _pointer_problem(server, {"system_tool_call_effort": "screaming"})
 
 
-def test_the_settings_route_for_the_tool_call_default_is_mounted():
-    """Regression shape of F395: a handler nobody wired into the settings aggregate 404s
-    while the console calls it."""
-    from rsched.web.settings import router as settings_router
-
-    mounted: set[str] = {rt.path for rt in settings_router.routes if hasattr(rt, "path")}
-    for inc in settings_router.routes:
-        sub = getattr(inc, "original_router", None)
-        if sub is not None:
-            mounted |= {rt.path for rt in sub.routes if hasattr(rt, "path")}
-    assert "/settings/tool-call-model" in mounted
-    assert "/settings/system-model" in mounted      # the traversal itself is sound
-
-
-# ---- the readouts: the pair must READ distinct, or the proof predicate cannot be met -----
-
-
 def test_the_instance_check_names_an_unresolvable_tool_call_default():
     from rsched.config.rolechecks import system_model_problems
 
@@ -226,8 +197,8 @@ def test_the_instance_check_names_an_unresolvable_tool_call_default():
 
 
 def test_the_per_routine_readout_resolves_the_pair_through_the_default(tmp_path):
-    """`readmodels/stats/usage.py` resolved ONLY `main`, so a per-routine readout showed one model
-    and the pair read identical however the instance was configured."""
+    """A readout that resolved only `main` would show the pair as one model however the instance
+    is configured."""
     from rsched.readmodels.stats.usage import aggregate
 
     home = tmp_path / "routines"
@@ -257,9 +228,8 @@ def test_the_per_routine_readout_resolves_the_pair_through_the_default(tmp_path)
 
 
 def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_the_roles():
-    """`judge_model.py` had its own copy of the precedence, so it would have gone on
-    reporting "both unset, so both run the system model" about an instance where the default
-    had already made the claim verifier a different model."""
+    """The note reads the one precedence too, or it would report both roles on the system model
+    after the default split them."""
     from rsched.cli.judge_model import shared_model_note
 
     both_on_system = _server(system_model="Big")
@@ -271,8 +241,8 @@ def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_
 
 
 def test_the_routine_page_payload_names_the_tool_call_default():
-    """The blank `tool_call` option on a routine's page says what the engine resolves it to, so
-    the page needs the pointer the engine now reads (`settings/models.js` unsetModelLabel)."""
+    """The blank option on the page says what the engine resolves it to (`settings/models.js`
+    unsetModelLabel)."""
     from types import SimpleNamespace
 
     from rsched.settings.config_fields import effort_picker

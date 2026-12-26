@@ -1,7 +1,8 @@
 """The setup surface's rows about the ROUTINE ITSELF — read from its own files and runs, where
 the other emitters read what the library declares: when it fires (`schedule_nodes`), the phase
 it records (`phase_nodes`), the outcome it exists to produce (`outcome_nodes`), where its runs'
-actions go (`overhead_nodes`) and what its gate has done (`gate_nodes`).
+actions go (`overhead_nodes`), what its gate has done (`gate_nodes`) and what its scripts take of
+the scheduler's own code (`script_nodes`).
 
 Every one is the routine's own to close — its `source` names a lane, a gate check or the recipe,
 never a library document, so the library watch files none of them as drift. A conversation has
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.paths import directly_under, read_json
+from rsched.execution import scriptapi, scripts
 from rsched.fleet import lanes
 from rsched.library import donewhen
 from rsched.measures import gate_yield, overhead_reading
@@ -230,3 +232,27 @@ def gate_nodes(server: ServerConfig, cfg: RoutineConfig) -> list[dict]:
                  "like finding work; fix the query or drop the check",
                  {"kind": "edit_gate", "check": c["id"]}, {"gate": c["id"]})
             for c in reading["always_unknown"]]
+
+
+def script_nodes(cfg: RoutineConfig) -> list[dict]:
+    """The routine's scripts that reach the scheduler's own code past `rsched.api`, one row each
+    — and those that declare they work on its source, which is a deliberate exception and so
+    carries no fix, but is always shown.
+
+    A NOTE: such a script runs today and breaks at the release that moves what it imports.
+    """
+    routine_dir = Path(cfg.dir)
+    rows = [node(f"script:{name}", "undeclared", NOTE,
+                 f"scripts/{name}.py: {'; '.join(found)}",
+                 "nothing keeps such an import working from one release to the next",
+                 {"kind": "use_api", "name": name, "expected": scriptapi.DECLARATION},
+                 {"script": name})
+            for name, found in scriptapi.script_findings(routine_dir).items()]
+    reported = {row["id"] for row in rows}
+    return rows + [
+        node(f"script:{s['name']}", "exempt", NOTE,
+             f"scripts/{s['name']}.py declares `uses: {scriptapi.SOURCE}`",
+             "it imports a scheduler checkout on purpose, so its imports are not checked",
+             source={"script": s["name"]})
+        for s in scripts.list_scripts(routine_dir)
+        if scriptapi.SOURCE in s["uses"] and f"script:{s['name']}" not in reported]

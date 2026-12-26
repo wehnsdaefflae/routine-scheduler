@@ -1,10 +1,5 @@
-"""D306 pt 4: a fork may carry the branch's FIRST INSTRUCTION, so starting a branch is one act —
-a fork used to create the branch as a finished run and navigate to it, leaving the person to type
-its first instruction there, while `ForkBody.instruction` files that text through the same
-inbox + wake path `POST /conversations/{slug}/message` uses, so the branch is already working when
-they arrive; an empty instruction keeps the old behaviour exactly (the branch opens idle). Its own
-module because tests/runs/test_branches.py is 18 lines under the 350-line house bar.
-"""
+"""A fork may carry the branch's first instruction, so the branch is already working when the
+person arrives; without one it opens idle."""
 
 from __future__ import annotations
 
@@ -62,9 +57,8 @@ def _parent(server, *, slug="c-p"):
 
 
 def test_a_fork_with_an_instruction_files_it_and_starts_the_branch(server, client):
-    """The instruction rides the same channel a typed message does (`via="conversation"`), and
-    the branch is woken through `resume_terminal` — the path that REPLAYS the inherited
-    transcript. A fresh fire would throw that history away."""
+    """The instruction rides the channel a typed message does, and the wake RESUMES the branch: a
+    fresh run would throw the inherited transcript away."""
     _parent(server)
     r = client.post("/api/conversations/c-p/branch",
                     json={"turn": 1, "name": "Cost curve",
@@ -86,7 +80,7 @@ def test_a_fork_with_an_instruction_files_it_and_starts_the_branch(server, clien
 
 
 def test_a_fork_without_an_instruction_leaves_the_branch_idle(server, client):
-    """Today's behaviour, kept exactly: nothing queued, nothing woken."""
+    """Nothing is queued and nothing is woken."""
     _parent(server)
     r = client.post("/api/conversations/c-p/branch", json={"turn": 1})
     assert r.status_code == 200, r.text
@@ -97,8 +91,8 @@ def test_a_fork_without_an_instruction_leaves_the_branch_idle(server, client):
 
 
 def test_a_whitespace_only_instruction_is_no_instruction(server, client):
-    """A textarea the person tabbed through holds a newline, not an intention — and an empty
-    message is what the message route itself refuses."""
+    """A textarea the person tabbed through holds a newline, and the message route refuses an
+    empty message too."""
     _parent(server)
     r = client.post("/api/conversations/c-p/branch",
                     json={"turn": 1, "instruction": "  \n \t "})
@@ -126,9 +120,8 @@ def test_the_instruction_does_not_disturb_the_fork_itself(server, client):
 
 
 def test_a_fork_with_an_instruction_is_refused_while_the_server_is_restarting(server, client):
-    """R81, the branch door: in the restart's exit window the wake is refused. Forking first
-    would leave a branch in the list holding an instruction nobody is reading, and the retry
-    would make a second one — so the refusal comes BEFORE the fork."""
+    """No wake is taken while the daemon drains. The refusal comes BEFORE the fork, or a branch
+    nobody is reading would stay behind and the retry would make a second one."""
     _parent(server)
     client.app.state.runner.draining = True
     try:

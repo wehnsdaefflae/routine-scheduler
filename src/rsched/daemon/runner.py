@@ -247,6 +247,7 @@ class Runner:
                     stderr=asyncio.subprocess.PIPE,
                     start_new_session=True,
                     cwd=str(cfg.dir),
+                    env=engine_process.engine_env(),
                 ))
                 # Shielded: a cancel must not lose a process created before its handle arrives.
                 run.proc = await asyncio.shield(spawn)

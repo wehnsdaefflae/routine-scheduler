@@ -211,6 +211,11 @@ channel, so a judgment call belongs in the recipe.
 - One without PEP 723 dependencies runs on the engine's interpreter; any other gets a persistent venv at
   `scripts/.venv`. The venv sits inside `scripts/` because the jail mounts the routine directory's
   existing children and can create no new top-level entry (`rsched/execution/scriptenv.py`).
+- `rsched.api` is the only part of the scheduler a script may import. It declares `uses: rsched-api`, and
+  the jail then mounts the running engine's own package read-only (`rsched/execution/scriptapi.py`,
+  `sandbox.wrap(engine_api=…)`). The declaration adds code, never data: a reader opens what the routine's
+  roots cover and nothing more. An import past the API is a setup row, not a refusal. The surface is
+  recorded in `tests/api/surface.json`; a name leaves it only under a new major `API_VERSION`.
 - It is a base kind with no capability and no approval, since what it can reach is a subset of the
   routine's own sandboxed permissions.
 
@@ -590,7 +595,7 @@ test, by the engine, or stands because of a failure it prevents.
   and a file copied in with an old timestamp are invisible to it.
 
 - **A run's turns belong to its task, and that is measured** (docs/run-analytics.md, "Process overhead").
-  `engine/overhead.py` classifies every landed action as task, process or friction. The reading is the
+  `measures/overhead.py` classifies every landed action as task, process or friction. The reading is the
   median `process_share` of a routine's newest measured runs under its **current recipe**, against
   `THRESHOLD` (0.27, `rsched/measures/overhead_reading.py`).
 
@@ -681,7 +686,10 @@ test, by the engine, or stands because of a failure it prevents.
   `--config` nor `--homes` (F394). It loads the config it was handed and refuses when that resolves to
   other run homes than its spawner's. A spawner whose config came from no file is refused before a process
   exists (`daemon/engine_process.py`). Never give either flag a default: the fallback is the home
-  directory, which is production.
+  directory, which is production. Nor does it import from its working directory, the routine's own, which
+  every run may write: a module planted there would run outside the jail. `-P` in `engine_cmd` keeps the
+  directory off the import path, and `engine_env` keeps relative `PYTHONPATH` entries from naming it.
+  Never use `PYTHONSAFEPATH` for this: scripts would inherit it and lose the modules beside them.
 
 - **Under memory pressure the kernel takes a run, never the daemon** (`rsched/core/oomrank.py`). The daemon
   is the container's main process, so killing it ends the container and orphans every live run.

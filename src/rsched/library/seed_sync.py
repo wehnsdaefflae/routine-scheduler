@@ -21,16 +21,20 @@ from rsched.utils import library as util_library
 
 log = logging.getLogger(__name__)
 
+#: The glob of the curated reminders. They are seeded into a store that holds none and never
+#: topped up: a rule binds nobody until somebody holds it, but a universal reminder holds actions
+#: in every routine at once, and what joins a store in use is approved there (`remind_confirm`).
+CURATED = "*.json"
+
 #: The library's flat document kinds with the glob that finds each — ONE list, so every reader
-#: agrees about what a seeded library holds. `reminders` seeds only its README: runs write the
-#: entries, but the directory has to be tracked for the store to be visible.
+#: agrees about what a seeded library holds. `reminders` has two: its README and its entries.
 SEED_DOC_KINDS = (("workflows", "*.py"), ("rules", "*.md"), ("permissions", "*.md"),
-                  ("patterns", "*.yaml"), ("reminders", "*.md"))
+                  ("patterns", "*.yaml"), ("reminders", "*.md"), ("reminders", CURATED))
 
 
 def sync_seed_library_docs(libraries_home: Path, *, routines_home: Path) -> int:
     """Install every seed document and playbook folder the live library lacks, verbatim, and
-    commit them. Returns how many landed.
+    commit them; the curated reminders only into a store that holds none. Returns how many landed.
     """
     root = repo_root() / "library-seed"
     if not libraries_home.is_dir():
@@ -41,6 +45,8 @@ def sync_seed_library_docs(libraries_home: Path, *, routines_home: Path) -> int:
         if not src.is_dir():
             continue
         dest.mkdir(exist_ok=True)
+        if pattern == CURATED and any(dest.glob(CURATED)):
+            continue
         for f in sorted(src.glob(pattern)):
             rel = f"{kind}/{f.name}"
             if not (dest / f.name).exists() and not libgit.path_was_deleted(libraries_home, rel):

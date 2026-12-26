@@ -10,10 +10,9 @@ import os
 import pytest
 
 from ctx_builders import make_ctx
-from rsched.engine import overhead
 from rsched.engine.finish import runrecord
 from rsched.engine.finish.rungs import RUNG_KEYS
-from rsched.measures import frictions
+from rsched.measures import frictions, overhead
 
 
 def _obs(**payload):

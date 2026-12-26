@@ -1,4 +1,4 @@
-"""Archiving a routine names the published state it CANNOT reach (R1658, bina 2026-09-21)."""
+"""Archiving a routine names the published state it cannot reach."""
 
 from __future__ import annotations
 
@@ -34,9 +34,8 @@ def test_a_site_publisher_is_recognised_from_the_config_it_already_carries(make_
 
 
 def test_the_named_owner_is_someone_who_can_actually_remove_it():
-    """An owner who cannot perform the removal is the silence this inventory exists to end.
-    An archived routine holds no write path any more, so the row names the OPERATOR, never a
-    routine — a slug here reads as "someone else will handle it" and nothing ever does."""
+    """An archived routine holds no write path, so the row names the OPERATOR: a slug would read
+    as work somebody else will do."""
     for surface in lifecycle.EXTERNAL_SURFACES:
         assert "operator" in surface["owner"], surface["surface"]
 
@@ -69,8 +68,7 @@ def test_archiving_hands_back_the_residue_it_cannot_reach(api_client, make_routi
 
 
 def test_archiving_an_ordinary_routine_says_so_explicitly(api_client, make_routine):
-    """An empty list, always present — never a missing key. A caller that must ask whether
-    the field exists cannot tell 'nothing left behind' from 'nobody looked'."""
+    """With the key missing, a caller could not tell nothing left behind from nobody looked."""
     c, _ = api_client
     make_routine(slug="plainr")
 

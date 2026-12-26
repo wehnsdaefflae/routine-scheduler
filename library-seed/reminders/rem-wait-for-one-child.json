@@ -1,0 +1,8 @@
+{
+  "id": "rem-wait-for-one-child",
+  "regex": "^wait ",
+  "description": "The engine already tells you at a turn boundary when a child run exits, and a background call's observation arrives the same way. Blocking is right only when your VERY NEXT action needs that result and nothing else can proceed. Otherwise do other work first, and read the status cheaply with `children`.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

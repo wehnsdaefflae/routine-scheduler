@@ -61,7 +61,7 @@ its disposition says what closed it.
 ## D219 asserts the frame-ancestors header outside a loaded page
 
 - **Not covered:** no browser test asserts the security header's effect inside a page the browser has loaded.
-- **Evidence:** `tests/web/test_security_headers.py` checks the header on responses; no test embeds the console from another origin.
+- **Evidence:** `tests/web/test_response_headers.py` checks the header on responses; no test embeds the console from another origin.
 - **Declared:** 0.471.0 (2026-10-28)
 - **Clause:** "D219 ships no browser test asserting the header VALUE inside a loaded page"
 - **Would matter when:** an operator frames the console from another host and sees it blank, or a change relaxes the header and no test notices.

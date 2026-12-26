@@ -10,7 +10,7 @@ from __future__ import annotations
 from helpers import write_usage_stream
 from rsched.config import ServerConfig
 from rsched.core import memo
-from rsched.engine import overhead
+from rsched.measures import overhead_reading
 from rsched.measures.run_health import routine_health
 from run_builders import git_in
 
@@ -52,7 +52,7 @@ def test_each_version_bucket_carries_the_process_overhead_median(tmp_path):
     bucket = next(b for b in h["versions"] if b["runs"])
     assert bucket["overhead_median"] == 0.3, "the median of 0.1/0.5/0.3 is 0.3"
     assert bucket["overhead_runs"] == 3
-    assert h["overhead_threshold"] == overhead.THRESHOLD, (
+    assert h["overhead_threshold"] == overhead_reading.THRESHOLD, (
         "the bar is SERVED with the payload, so no view carries a second copy of it")
 
 

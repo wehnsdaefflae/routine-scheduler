@@ -33,7 +33,7 @@ def _write_config(tmp_path, **overrides):
 def test_engine_cmd_names_the_config_and_the_homes(tmp_path):
     path, server = _write_config(tmp_path)
     cmd = engine_cmd(server, str(tmp_path / "routines" / "r"), "20260827-190000")
-    assert cmd[:2] == [sys.executable, "-m"]
+    assert cmd[:3] == [sys.executable, "-P", "-m"]
     assert cmd[cmd.index("--config") + 1] == str(path)
     assert cmd[cmd.index("--homes") + 1] == homes_fingerprint(server)
     assert str(tmp_path / "routines") in cmd[cmd.index("--homes") + 1]

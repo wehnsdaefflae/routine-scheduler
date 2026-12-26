@@ -1,0 +1,8 @@
+{
+  "id": "rem-backtick-in-a-commit-message",
+  "regex": "^shell: .*git commit [^\\n]*-[a-z]*m \"(?!\\$\\(cat <<-?\\s*['\"\\\\])(?:[^\"\\\\]|\\\\[\\s\\S])*`",
+  "description": "A backtick inside a double-quoted `git commit -m \"...\"` is COMMAND SUBSTITUTION: bash runs the word and puts its output, usually nothing, into the message before git sees it. For a message that carries code identifiers, use `git commit -F -` with a quoted heredoc (<<'MSG').",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

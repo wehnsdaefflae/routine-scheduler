@@ -171,6 +171,27 @@ the engine skips.
 
 In the transcript, a reminder or a label is drawn on the turn that wrote it.
 
+### What ships
+
+The library seed carries eight curated reminders, all `universal`, each about an action form or a
+seeded util that surprises any caller:
+
+| reminder | holds | because |
+|---|---|---|
+| `rem-shell-holds-no-secret` | a shell command that calls a util which needs a credential | a shell command is handed none |
+| `rem-wait-for-one-child` | a `wait` for one child run | the engine announces its exit anyway |
+| `rem-pgrep-is-missing` | a shell command that uses `pgrep` | the container image has none, so a guard built on it always starts a second worker |
+| `rem-pytest-selection-in-a-pipe` | a pytest selection of three or more files with something after them | one wrong path collects nothing, and a pipe hides the exit code |
+| `rem-git-sync-commits-everything` | a git sync with no message | it commits everything dirty under one word |
+| `rem-git-stash-is-shared` | a stash pop or apply that names no entry | all worktrees share one stack |
+| `rem-backtick-in-a-commit-message` | a backtick in a double-quoted commit message | the shell runs it |
+| `rem-memory-write-replaces-the-note` | a `memory_write` that replaces a whole note | the old text is gone |
+
+They are in force from the first run in every routine whose `reminders` dial is not `none`, which is
+the default. Nothing asks first: a fresh install has no curator yet. A daemon start installs them only
+into a store that holds no curated reminder (`library/seed_sync.py`), so a store in use changes only
+through `remind_confirm` and the Library tab, and one you removed does not come back.
+
 ### Curation: how a caution becomes shared
 
 Reminders are born local and shared once earned. A bad local reminder taxes one routine's turns, a

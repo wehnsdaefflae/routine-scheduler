@@ -151,6 +151,103 @@ Three rules are specific to scripts:
   the JSON object on its last output line as the routine's outcome reading. It gets no secret
   and one minute.
 
+### What a script may use of the scheduler
+
+A script can import `rsched.api`: the scheduler's defaults and vocabulary, its config readers, its
+run and usage readers, and its writer of the change contract. One header line asks for it:
+
+```python
+"""defaults — list the budgets a routine.yaml may leave out.
+
+uses: rsched-api
+net: none
+"""
+
+from rsched.api import DEFAULT_BUDGETS
+
+print(DEFAULT_BUDGETS)
+```
+
+The line makes the jail mount the `rsched` package of the engine that is running the script,
+read-only. The script names no path and no interpreter. If it also declares PEP 723
+`dependencies`, it gets a second environment (`scripts/.venv-api`) that holds the script's
+packages and can import the engine's; a package the engine also uses is held to the engine's
+version, and a conflict fails the build with uv's message. The line adds code, never data: a
+reader still opens only files the routine's own roots cover, and needs a read root for the
+instance's config, its usage stream or another routine's folder.
+
+**The decision.** The surface is one package with a recorded shape, reached by a header line,
+because a declaration can be seen on the routine page, checked, and turned into exactly one more
+read-only mount. The engine's own package is mounted and not a copy, so the API is always the
+version that runs the script.
+
+**What was rejected.** An exported path to the engine's interpreter: each script would still
+re-execute itself by hand, and nothing would show which ones do. A util answering in JSON: a
+second surface to keep equal to the first, with neither types nor constants. Mounting the package
+for every script: imports nobody declared are what made scripts break unnoticed. `PYTHONPATH`: it
+reaches the utils a script calls, which run on other interpreters. The engine instead starts the
+script through a small file of its own (`execution/apistart.py`), which loads `rsched` from the
+engine's folder before the script runs. The gate starts `scripts/admit.py` the same way.
+
+What it offers, version `1.0` (`API_VERSION`):
+
+| Name | What it is |
+|---|---|
+| `API_VERSION` | `<major>.<minor>` of this surface |
+| `DEFAULT_BUDGETS`, `DEFAULT_PERMISSIONS`, `DEFAULT_CAPABILITIES`, `DEFAULT_RULES`, `DEFAULT_DELIBERATION`, `DEFAULT_LADDER`, `DEFAULT_TURN_INTERVAL`, `DEFAULT_ROOT_CHECK` | what a routine.yaml that leaves the key out means |
+| `DEFAULT_CONTEXT_TOKENS`, `DEFAULT_MODEL_MAX_TOKENS` | the limits of a model nobody measured or typed |
+| `MODEL_KINDS`, `ROUTINE_MODEL_ROLES`, `DECISION_ROLES`, `UNCENSORED_OFF` | the model roles, and the word that turns referral off |
+| `EFFORT_LEVELS`, `DELIBERATION_LEVELS`, `LADDER_KEYS`, `TUNING_KEYS`, `MIN_OVERSIGHT_TURNS` | the words and floors of those settings |
+| `ENDPOINT_KINDS`, `NATIVE_MM_KINDS`, `KEY_VAR_DEFAULTS` | the endpoint kinds, which take images natively, and the name of each one's key variable |
+| `CONFIG_CONSTANTS` | every config constant offered here (the names in the five rows above) in one read-only mapping, name to value, so a script that audits them need not guess which exports are config. Every value is a number, a string, a boolean, or a list, tuple, dict or set of those: `json.dumps(dict(CONFIG_CONSTANTS), default=sorted)` renders them all; without `dict(…)` it renders only the names |
+| `ACTION_KINDS`, `kind_prose` | every action kind, and what a run is told one is for |
+| `HEALTH_EVENTS`, `HealthEvent` | the health stream's events and what each means |
+| `SIGNALS`, `Signal` | what a change is judged by |
+| `TASK`, `PROCESS`, `FRICTION`, `BY_RULE`, `OVERHEAD_THRESHOLD` | the four buckets a turn falls in, and the process share that counts as too much |
+| `load_routine`, `RoutineConfig` | a routine's settings as the engine reads them, with the problems found |
+| `load_tuning` | a routine's `tuning.yaml` |
+| `load_server_config`, `ServerConfig` | the instance's config, every token and key blank |
+| `role_default_model` | the instance's model for a role no routine sets |
+| `resolve_model`, `resolve_role`, `ResolvedModel` | the model behind a catalog name, and the models behind a role in fallback order |
+| `allowed_actions` | the action kinds a routine's settings let its runs take |
+| `run_events` | one run's transcript, plain or rotated |
+| `classify_action`, `run_overhead` | the bucket of one action, and the counts of a run |
+| `run_frictions` | what went wrong in a run, by signature |
+| `usage_runs`, `fold_legs`, `run_signals` | the usage stream by run, the folding of a resumed run's legs, and a run's signals |
+| `judge_change` | whether the runs after a change are better than those before |
+| `routine_health` | a routine's runs by recipe version, and whether it regressed |
+| `cache_gap` | what a prompt cache that went cold between fires cost |
+| `write_contract` | file a change contract under a routine's `state/changes.jsonl` |
+
+A reader raises `PermissionError` for a file that exists and the script may not read, where the
+daemon's own readers would answer "nothing there"; the three `load_…` functions name it among the
+problems they return instead. A model's limits come back as None when the
+instance's record of them cannot be read.
+
+**Not offered**, and what a script does instead:
+
+- Calling a model, the endpoint registry, OAuth, the secrets store, any credential: call a util
+  that declares the secret, on the `calls:` line.
+- Starting, stopping or answering a run, and anything the running daemon knows: the recipe's own
+  actions, or the HTTP API through a util.
+- The web app, the jail's own profile, the util runner: these are the scheduler, not facts
+  about it. A script that tests a CANDIDATE scheduler imports it from its checkout, and declares
+  `uses: scheduler-source`. That hands it nothing and exempts it from the check below; the
+  routine page shows the exemption. Developing the scheduler stays outside this API.
+- Writing any other record: `routine.yaml` is changed by proposal, and the engine writes the rest.
+
+**What you may rely on.** Within a major version no name goes away, no signature or field changes
+its meaning; new names raise the minor. A removal raises the major and has a CHANGELOG line. The
+daemon loads code only when it starts, while a script reads the package from disk when it starts,
+so after a release lands and before the restart the two can differ. A deploy that drains first
+never lets a run see that; otherwise `rsched.api` warns on stderr, naming both versions.
+
+**The check.** The routine page's setup list and `rsched validate` name a script that imports
+anything else of `rsched`, puts a folder on `sys.path` to import it, names the engine's
+environment by path, or uses the API without the line. It is a note, and the script still runs.
+`rsched lint` reads the library, whose utils run on interpreters of their own and cannot hold
+the API.
+
 ## Workflow patterns — control flow as a Python file
 
 A pattern depicts a routine's control flow and is never executed. It is read with `ast`, and

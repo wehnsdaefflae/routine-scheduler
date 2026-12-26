@@ -1,148 +1,126 @@
-"""The two bearer tiers, on the READ half (R94)."""
+"""The two bearer tiers: how a request's credential is read, what the routine tier is refused and
+how the refusal says so, and where a run's own token comes from. Which route takes which
+credential is `test_route_access.py`'s table.
+"""
 
 from __future__ import annotations
+
+import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from rsched.config import ServerConfig, first_boot
+from rsched.core import paths
+from rsched.engine.actions.exec_env import extra_secrets
+from rsched.execution.childenv import scoped_env
 from rsched.web.app import create_app
-from rsched.web.auth import ROUTINE_TOKEN_DENIED_READS, ROUTINE_TOKEN_MUTATIONS, _in_subtree
+from rsched.web.auth import (
+    ROUTINE_TOKEN_DENIED_READS,
+    ROUTINE_TOKEN_MUTATIONS,
+    _in_subtree,
+    _routine_token_allowed,
+)
 from servers import TEST_TOKEN, make_test_server
 
-ROUTINE_TOKEN = "routine-tok"
+OPERATOR = {"Authorization": f"Bearer {TEST_TOKEN}"}
+ROUTINE = {"Authorization": "Bearer routine-tok"}
 
 
 @pytest.fixture
 def client(tmp_path, make_routine):
+    """The app with both tiers configured and a routine `tiered`; it sends no credential itself."""
     make_routine(slug="tiered")
-    server = make_test_server(tmp_path, routine_token=ROUTINE_TOKEN)
+    server = make_test_server(tmp_path, routine_token="routine-tok")
     with TestClient(create_app(server, with_scheduler=False)) as c:
         yield c
 
 
-def _as_routine(client, path: str):
-    return client.get(path, headers={"Authorization": f"Bearer {ROUTINE_TOKEN}"})
+def test_only_a_whole_bearer_header_is_a_credential(client):
+    """A bearer in the query string would lie in every access log."""
+    for headers in ({}, {"Authorization": "Bearer nope"}, {"Authorization": TEST_TOKEN},
+                    {"Authorization": "Bearer "}):
+        assert client.get("/api/routines", headers=headers).status_code == 401
+    assert client.get(f"/api/routines?token={TEST_TOKEN}").status_code == 401
+    assert client.get("/api/routines", headers=OPERATOR).status_code == 200
 
 
-def _as_operator(client, path: str):
-    return client.get(path, headers={"Authorization": f"Bearer {TEST_TOKEN}"})
-
-
-def test_no_mutation_is_open_to_the_routine_tier():
-    """A new endpoint is born sealed; opening one is an explicit allowlist entry with its
-    reason. Empty is the whole seal."""
+def test_no_mutation_is_open_to_the_routine_tier(client):
+    """A new endpoint is born sealed; opening one is an allowlist entry with its reason."""
     assert ROUTINE_TOKEN_MUTATIONS == ()
+    assert not _routine_token_allowed("POST", "/api/anything")
+    for headers, status in ((ROUTINE, 403), (OPERATOR, 200)):
+        assert client.patch("/api/routines/tiered", json={"description": "x"},
+                            headers=headers).status_code == status
 
 
-@pytest.mark.parametrize("path", [
-    "/api/fs/list?path={dir}",
-    "/api/settings/secrets",
-    "/api/debug/slow",
-    "/api/search?q=token",
-])
-def test_the_reads_that_defeat_the_sandbox_take_the_operator_token(client, tmp_path, path):
-    """`{dir}` is the test's OWN directory, not `/` (F534). The claim here is about the
-    TIER — routine denied, operator served — and probing the filesystem root made the
-    operator half depend on where the suite runs: `Path("/").iterdir()` raises EACCES
-    inside the Landlock jail a util subprocess gets, so `fs` answered its own 403 and
-    this test failed for the one runner that executes the gate from inside a sandbox. Two
-    release entries reported green from the unjailed partition while it was red.
-    """
-    assert _as_routine(client, path).status_code == 403
-    assert _as_operator(client, path.format(dir=tmp_path)).status_code == 200
+@pytest.mark.parametrize("path", ["/api/fs/list?path={dir}", "/api/settings/secrets",
+                                  "/api/debug/slow", "/api/debug/threads", "/api/search?q=token"])
+def test_a_read_that_defeats_the_sandbox_is_the_operators(client, tmp_path, path):
+    """`{dir}` is the test's own directory: inside a jail, listing `/` is refused by the kernel and
+    would read as a tier refusal."""
+    url = path.format(dir=tmp_path)
+    assert client.get(url, headers=ROUTINE).status_code == 403
+    assert client.get(url, headers=OPERATOR).status_code == 200
 
 
-def test_a_tier_refusal_is_distinguishable_from_an_ordinary_403(client):
-    """static/data/api.js drops the stored token on `insufficient_scope` alone, so a browser
-    holding the routine token is never stranded with an unactionable toast."""
-    r = _as_routine(client, "/api/search?q=token")
-    assert "insufficient_scope" in r.headers.get("www-authenticate", "")
-    assert "cross-routine search" in r.json()["detail"]
+def test_the_reads_a_run_makes_every_day_still_answer(client):
+    for path in ("/api/routines", "/api/routines/tiered", "/api/status", "/api/items",
+                 "/api/questions", "/api/runs", "/api/stats"):
+        assert client.get(path, headers=ROUTINE).status_code == 200, path
 
 
-def test_the_reads_a_run_actually_uses_still_answer(client):
-    """The 2026-08-05 rsched-api usage survey: items, questions, the routine cards, the runs
-    index, status and stats. Closing a door a run walks through daily is the failure mode on
-    the other side of this."""
-    for path in ("/api/routines", "/api/status", "/api/items", "/api/questions"):
-        assert _as_routine(client, path).status_code == 200, path
-
-
-def test_a_curator_denied_the_reminder_route_is_told_its_own_one(client):
-    """F914: `rules-review` held `capabilities.reminders: global`, met this 403 on
-    `DELETE /api/routines/{slug}/reminders/{rid}`, concluded no curator lever existed, and
-    left an operator-approved cleanup unapplied — proposing a duplicate route instead.
-    """
-    r = client.delete("/api/routines/tiered/reminders/rem-20260101-000000-1",
-                      headers={"Authorization": f"Bearer {ROUTINE_TOKEN}"})
+def test_a_refusal_names_the_way_a_run_does_have(client):
+    """A run told only "forbidden" gives an approved piece of work up or proposes a second route."""
+    r = client.delete("/api/routines/tiered/reminders/rem-20260101-000000-1", headers=ROUTINE)
     assert r.status_code == 403
-    detail = r.json()["detail"]
-    assert "remind" in detail
-    # it must name the FIELD as the route, not merely mention the word
-    assert "side field" in detail
-    assert "insufficient_scope" in r.headers.get("www-authenticate", "")
+    assert 'error="insufficient_scope"' in r.headers["www-authenticate"]
+    for way in ("config_patch", "read_file", "`remind` side field", "cross-routine search"):
+        assert way in r.json()["detail"]
+    # the operator's click on the same route reaches the handler
+    assert client.delete("/api/routines/tiered/reminders/rem-20260101-000000-1",
+                         headers=OPERATOR).status_code == 404
 
 
-def test_the_operator_still_owns_the_console_delete(client):
-    """The fix is prose in a refusal, so the tier itself must not have moved: the reminder
-    route stays shut to the routine tier and open to the operator's token."""
-    assert ROUTINE_TOKEN_MUTATIONS == ()
-    r = client.delete("/api/routines/tiered/reminders/rem-20260101-000000-1",
-                      headers={"Authorization": f"Bearer {TEST_TOKEN}"})
-    assert r.status_code != 403        # 404 (no such reminder) — reached the handler
+def test_a_pattern_covers_whole_segments_and_a_star_exactly_one():
+    """A bare prefix would close `/api/fsomething` with `/api/fs`, or open what lies beside it."""
+    secrets = "/api/routines/*/secrets"
+    assert {"/api/fs", secrets} <= set(ROUTINE_TOKEN_DENIED_READS)
+    for path, pattern, covered in [
+            ("/api/fs", "/api/fs", True), ("/api/fs/list", "/api/fs", True),
+            ("/api/fsomething", "/api/fs", False),
+            ("/api/routines/alpha/secrets", secrets, True),
+            ("/api/routines/alpha/secrets/SFTP_USER", secrets, True),
+            ("/api/routines/alpha", secrets, False),
+            ("/api/routines/alpha/secretsx", secrets, False),
+            ("/api/routines/secrets", secrets, False)]:
+        assert _in_subtree(path, pattern) is covered, (path, pattern)
 
 
-def test_the_deny_list_matches_subtrees_not_prefixes():
-    """`/api/fs` must not swallow a future `/api/fsomething`, and must catch `/api/fs/list`
-    — a bare startswith would silently deny (or open) any sibling route sharing the prefix."""
-    assert "/api/fs" in ROUTINE_TOKEN_DENIED_READS
-    assert _in_subtree("/api/fs", "/api/fs") and _in_subtree("/api/fs/list", "/api/fs")
-    assert not _in_subtree("/api/fsomething", "/api/fs")
+@pytest.mark.parametrize("encoded", ["%3F", "%23"])
+def test_the_tier_judges_the_path_the_router_dispatches(client, encoded):
+    """An encoded `?` or `#` decodes into the path. Judged by a re-parsed URL, the path would end
+    there: the router would list the host while the tier saw a harmless `/api`."""
+    assert client.get(f"/api/routines/a{encoded}b/secrets", headers=ROUTINE).status_code == 403
 
 
-def test_a_star_segment_stands_for_exactly_one_segment():
-    """`/api/routines/*/secrets` reaches every routine's own secret store and nothing beside
-    it: the routine card and its sibling routes stay readable."""
-    pattern = "/api/routines/*/secrets"
-    assert pattern in ROUTINE_TOKEN_DENIED_READS
-    assert _in_subtree("/api/routines/alpha/secrets", pattern)
-    assert _in_subtree("/api/routines/alpha/secrets/SFTP_USER", pattern)
-    assert not _in_subtree("/api/routines/alpha", pattern)
-    assert not _in_subtree("/api/routines/alpha/secretsx", pattern)
-    assert not _in_subtree("/api/routines/secrets", pattern)
-
-
-def test_the_tier_judges_the_path_the_router_dispatches(client):
-    """An encoded `?` (or `#`) inside a segment used to end the path the tier judged:
-    `request.url.path` is RE-PARSED from the decoded path, so `/api/runs/events%3Fx/transcript`
-    routed to the transcript route while auth read `/api/runs/events` — then a stream path,
-    which a URL-carriable ticket admitted. Auth passed (the handler's own 400 proved it). A
-    ticket now admits no HTTP route at all, and only the socket it was minted for."""
-    from starlette.websockets import WebSocketDisconnect
-
-    from rsched.web.live.streams import CLOSE_GONE
-
-    def mint() -> str:
-        return client.post("/api/stream-ticket",
-                           headers={"Authorization": f"Bearer {TEST_TOKEN}"}).json()["ticket"]
-
-    for encoded in ("%3F", "%23"):
-        r = client.get(f"/api/runs/events{encoded}x/transcript?ticket={mint()}")
-        assert r.status_code == 401, (encoded, r.status_code, r.text)
-    # the stream the ticket exists for still opens on it (CLOSE_GONE: admitted, no such run)
-    with client.websocket_connect(f"/api/runs/ghost:00000000-000000/events?ticket={mint()}"
-                                  ) as ws, pytest.raises(WebSocketDisconnect) as gone:
-        ws.receive_json()
-    assert gone.value.code == CLOSE_GONE
+def test_a_stream_ticket_opens_no_http_route(client):
+    """A ticket rides a URL, so it may stand in for the bearer nowhere: not on the stream's own
+    path, and not on a path that decodes to look like it."""
+    for method, path in [("GET", "/api/routines"), ("POST", "/api/settings/restart"),
+                         ("GET", "/api/runs/ghost:00000000-000000/transcript"),
+                         ("GET", "/api/runs/events%3Fx/transcript"),
+                         ("GET", "/api/runs/events%23x/transcript")]:
+        minted = client.post("/api/stream-ticket", headers=OPERATOR).json()
+        assert minted["ttl"] == 60
+        r = client.request(method, f"{path}?ticket={minted['ticket']}")
+        assert r.status_code == 401, (path, r.text)
 
 
 def test_two_mints_purging_one_expired_ticket_do_not_collide(client):
-    """A mint runs on a worker thread, and every tab reconnecting after a restart mints at
-    once: two purges saw the same expired ticket and the slower `del` raised a 500. The
-    dict below loses its expired entries the moment it is listed — the other mint winning
-    the purge between this one's listing and its delete."""
-    import time
-
+    """Every tab reconnects at once after a restart, and each mint purges on its own thread. The
+    store below loses its expired entries the moment it is listed: the other mint winning."""
     class RacingStore(dict):
         def items(self):
             listed = list(super().items())
@@ -151,7 +129,40 @@ def test_two_mints_purging_one_expired_ticket_do_not_collide(client):
                     super().pop(key, None)
             return listed
 
-    client.app.state.stream_tickets = RacingStore({"expired": 0.0})
-    r = client.post("/api/stream-ticket", headers={"Authorization": f"Bearer {TEST_TOKEN}"})
-    assert r.status_code == 200
-    assert "expired" not in client.app.state.stream_tickets
+    for store in (RacingStore({"expired": 0.0}), {"expired": 0.0}):
+        client.app.state.stream_tickets = store
+        assert client.post("/api/stream-ticket", headers=OPERATOR).status_code == 200
+        assert "expired" not in store and len(store) == 1
+
+
+def test_first_boot_writes_both_tokens_and_a_later_one_adds_only_what_is_missing(tmp_path,
+                                                                               monkeypatch):
+    config = tmp_path / "cfg" / "config.yaml"
+    monkeypatch.setattr(paths, "config_file", lambda: config)
+    monkeypatch.setattr(first_boot, "config_file", lambda: config)
+
+    def tokens() -> dict:
+        return dict(line.split(": ", 1) for line in config.read_text().splitlines()
+                    if line.startswith(("token:", "routine_token:")))
+
+    assert first_boot.ensure_config() is True
+    fresh = tokens()
+    assert set(fresh) == {"token", "routine_token"} and fresh["token"] != fresh["routine_token"]
+    config.write_text('token: "old-primary"\n', encoding="utf-8")
+    assert first_boot.ensure_config() is False
+    assert tokens()["token"] == '"old-primary"' and tokens()["routine_token"]
+    settled = config.read_text()
+    assert first_boot.ensure_config() is False
+    assert config.read_text() == settled
+
+
+def test_a_util_is_handed_the_routine_token_and_never_a_stored_one(monkeypatch):
+    """The name is reserved: a store entry called RSCHED_API_TOKEN would hand a util the primary
+    token, also while the tier is off."""
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
+                        lambda: {"RSCHED_API_TOKEN": "the-primary-console-token"})
+    for token in ("routine-tok", ""):
+        ctx = SimpleNamespace(
+            server=ServerConfig(routine_token=token), granted_now=set(), grant_args={},
+            routine=SimpleNamespace(slug="tiered", connections={}, machines=[], models={}))
+        assert scoped_env({"RSCHED_API_TOKEN"}, extra_secrets(ctx))["RSCHED_API_TOKEN"] == token

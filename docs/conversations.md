@@ -255,7 +255,7 @@ wake the parent, whose next reply reads it. A branch can hand back again; its fi
 | `tests/runs/test_branches.py` | the fork and the hand-back |
 | `tests/runs/test_branch_lineage.py` | branches of branches |
 | `tests/runs/test_branch_live_state.py` | a branch's state in the rail |
-| `tests/web/conversations/test_handback_record.py` | the hand-back message |
+| `tests/web/conversations/test_handback.py` | the hand-back message |
 | `tests/ui/conversations/test_branch_control.py` | the control on a reply |
 
 ## Flagging a refusal (⚑)

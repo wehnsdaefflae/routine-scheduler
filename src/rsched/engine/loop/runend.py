@@ -11,12 +11,11 @@ from __future__ import annotations
 import logging
 
 from rsched.endpoints import cache_read_share
-from rsched.engine import overhead
 from rsched.engine.finish import outcome, recipeproposal, runrecord
 from rsched.fleet.incarnations import live_runs, resolver
 from rsched.health.log import log_health_event
 from rsched.library.repo import head_commit
-from rsched.measures import overhead_alarm
+from rsched.measures import overhead, overhead_alarm
 from rsched.measures.regression import recent_trend
 from rsched.measures.trend_attribution import attribute, event_payload
 from rsched.runs.usage_stream import REVISE_LEG, log_workflow_usage, usage_records

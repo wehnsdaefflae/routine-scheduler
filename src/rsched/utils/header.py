@@ -25,7 +25,7 @@ _SUMMARY_RE = re.compile(r'"""(.+?)"""', re.DOTALL)
 #: An `fs:` entry naming one private path: `rw <path>` or `ro <path>`.
 _FS_ENTRY_RE = re.compile(r"^(ro|rw)\s+(\S.*)$")
 #: Where the `usage:` block ends: at the next header key (or at a blank line).
-_HEADER_KEY_RE = re.compile(r"^(tags|calls|secrets|net|fs|ingests|informational-exits)\s*:",
+_HEADER_KEY_RE = re.compile(r"^(tags|calls|uses|secrets|net|fs|ingests|informational-exits)\s*:",
                             re.IGNORECASE)
 _NONE = ("none", "(none)")
 
@@ -150,6 +150,7 @@ def parse_header(src: str) -> dict[str, Any]:
       optional_secrets   the names marked `?`
       verb_secrets       {name: {verbs}} for the names bound with `@`
       calls              sibling util slugs; an entry that is not a slug is dropped
+      uses               what a routine's script is handed beside utils (execution/scriptapi.py)
       net                "outbound" | "none" | "" (undeclared)
       fs                 the `fs:` line's value, verbatim ("" when absent)
       fs_roots           whether it wants the run's granted roots
@@ -171,5 +172,6 @@ def parse_header(src: str) -> dict[str, Any]:
             "secrets": secrets, "optional_secrets": optional_secrets,
             "verb_secrets": verb_secrets,
             "calls": [c for c in _listed(line_value(doc, "calls")) if is_slug(c)],
+            "uses": _listed(line_value(doc, "uses")),
             "net": (line_value(doc, "net") or "").strip().lower(),
             "fs": fs, "fs_roots": fs_roots, "fs_paths": fs_paths, "doc": doc}

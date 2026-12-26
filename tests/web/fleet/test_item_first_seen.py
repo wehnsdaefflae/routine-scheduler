@@ -1,5 +1,5 @@
-"""The item ORIGIN STAMP (F753): how old is an item, and can the index be asked for the
-ten oldest?
+"""How old an item is: the stamp of its first sighting, which the served index carries on every row and
+no rewrite of the report moves.
 """
 
 from __future__ import annotations
@@ -23,14 +23,12 @@ REPORT = {
                    "options": ["do it", "leave it"], "status": "open"}],
 }
 
-#: One row naming F1 explicitly, dated long before any stamping could have begun: it PROVES
-#: F1 existed in July, which is a better floor for a pre-existing item than the epoch.
+#: One row naming F1, dated long before any stamping began: F1 existed by then.
 CHANGELOG = ('{"ts": "2026-07-22T10:00:00+00:00", "commit": "cccc3333", '
              '"run_id": "self-audit:3", "items": ["F1"], '
              '"summary": "0.92.0 \\u2014 F1 was addressed once"}\n')
 
-#: A report carries its own filing time in the ledger — the gap F753 names is findings and
-#: decisions, so this row must keep reading its genuine `ts` rather than a store stamp.
+#: A filed report, whose own time is in the ledger.
 BUG_TS = "2026-07-19T21:20:06+02:00"
 BUG = {"id": "R1", "ts": BUG_TS, "routine": "routine-improver",
        "run_id": "routine-improver:20260719-190013", "title": "write_file clobbered a file",
@@ -39,7 +37,7 @@ BUG = {"id": "R1", "ts": BUG_TS, "routine": "routine-improver",
 
 @pytest.fixture
 def seeded(api_client):
-    """`(client, routines_home)` — an API client over a home holding all three item types."""
+    """(client, routines home) over a finding, a decision and a filed report."""
     c, tmp = api_client
     home = tmp / "routines"
     audit = home / "self-audit" / "audit"
@@ -52,14 +50,12 @@ def seeded(api_client):
 
 
 def _rows(client):
-    # bare `/api/items` is the UNFILTERED index: `status` is a literal comma-list of the
-    # vocabulary (`status=all` matches nothing), so an empty param is how you ask for everything
+    # without a `status` the index is unfiltered
     return {i["id"]: i for i in client.get("/api/items").json()["items"]}
 
 
 def test_every_item_row_carries_a_first_seen_stamp(seeded):
-    """The field F753 is about: an age that can be computed at all. Not a single /api/items
-    row carried a date of first sight before this — only `origin.ts`, the rewrite date."""
+    """`origin.ts` is the date of the last rewrite, so without the stamp no age can be told."""
     client, _ = seeded
     rows = _rows(client)
     assert set(rows) >= {"F1", "D1", "R1"}
@@ -69,36 +65,31 @@ def test_every_item_row_carries_a_first_seen_stamp(seeded):
 
 
 def test_a_report_keeps_its_real_filing_time_from_the_ledger(seeded):
-    """`.control/reports.jsonl` already records when a report was filed, and that record is
-    never rewritten — so an `R<n>` reads its own `ts` exactly, and no second stamp is
-    invented for it."""
+    """That record is never rewritten, so it is an exact time and no second one is invented."""
     client, _ = seeded
     r1 = _rows(client)["R1"]
     assert r1["first_seen"] == BUG_TS
-    assert r1["first_seen_or_earlier"] is False     # a filing time, not a floor
+    assert r1["first_seen_or_earlier"] is False
 
 
 def test_the_stamp_survives_a_wholesale_rewrite_of_report_json(seeded):
-    """THE regression test for F753. `self-audit` rewrites report.json every run: the same
-    finding comes back under a new `generated` date, which is what `origin.ts` reads. The
-    first-seen stamp must not move with it."""
+    """Every audit rewrites its report, and the same finding comes back under a new date."""
     client, home = seeded
     before = _rows(client)["F1"]
     rewritten = {**REPORT, "run_id": "self-audit:20261028-140000",
                  "generated": "2026-10-28T14:00:00+00:00"}
     seed_report(home / "self-audit", rewritten)
     after = _rows(client)["F1"]
-    assert after["origin"]["ts"] == "2026-10-28T14:00:00+00:00"   # the rewrite DID move this
-    assert after["first_seen"] == before["first_seen"]            # F753: the stamp did not
+    assert after["origin"]["ts"] == "2026-10-28T14:00:00+00:00"
+    assert after["first_seen"] == before["first_seen"]
     assert after["first_seen_or_earlier"] == before["first_seen_or_earlier"]
 
 
 def test_an_item_seen_after_stamping_began_reads_as_an_exact_first_sighting(seeded):
-    """What makes "the ten oldest" answerable: an item that turns up later carries a TRUE
-    first-sight date (`first_seen_or_earlier` false), while one that was already in the
-    report when stamping began carries a floor — never a fabricated birth date."""
+    """One already there when stamping began carries a floor instead, never an invented birth
+    date; and the two can be put in order."""
     client, home = seeded
-    assert _rows(client)["F1"]["first_seen_or_earlier"] is True      # already there: a floor
+    assert _rows(client)["F1"]["first_seen_or_earlier"] is True
     audit = home / "self-audit" / "audit"
     grown = {**REPORT, "findings": [*REPORT["findings"],
                                     {"id": "F900", "severity": "info", "status": "open",
@@ -106,66 +97,51 @@ def test_an_item_seen_after_stamping_began_reads_as_an_exact_first_sighting(seed
                                      "detail": ""}]}
     seed_report(audit.parent, grown)
     rows = _rows(client)
-    assert rows["F900"]["first_seen_or_earlier"] is False            # a real first sighting
-    # and the newcomer IS younger than the pre-existing item's floor, which is what makes the
-    # two orderable at all — the point of the field
+    assert rows["F900"]["first_seen_or_earlier"] is False
     assert rows["F900"]["first_seen"] > rows["F1"]["first_seen"]
 
 
 def test_a_pre_existing_items_floor_uses_its_earliest_changelog_trace(seeded):
-    """A pre-existing item has no true first-sight date, and every one of them would
-    otherwise share the epoch — which leaves "the ten oldest" unmeasurable among exactly the
-    items that are oldest. A changelog row naming the id PROVES it existed then, so the
-    earliest such row is the floor when it is older than the epoch."""
+    """Without that evidence every item older than the stamping would share one date, and the
+    oldest are exactly the ones to tell apart."""
     client, _ = seeded
     f1 = _rows(client)["F1"]
-    assert f1["first_seen"] == "2026-07-22T10:00:00+00:00"   # the row that named F1
-    assert f1["first_seen_or_earlier"] is True               # evidence of a floor, not a sighting
+    assert f1["first_seen"] == "2026-07-22T10:00:00+00:00"
+    assert f1["first_seen_or_earlier"] is True
 
 
 def test_the_stamp_is_served_fresh_rather_than_from_the_memoized_index(seeded):
-    """The index is memoized behind the stat fingerprint of its source files; the store is
-    NOT one of them (it is written while serving, which would invalidate the memo on every
-    new item). So the stamps are read per request — proven by removing the store under a
-    warm memo: the next answer re-stamps instead of serving rows with no date."""
+    """The store is written while the index is served, so it is no input of the memo: a warm
+    answer with the store gone stamps anew instead of serving rows without a date."""
     client, home = seeded
     assert _rows(client)["F1"]["first_seen"]
     store = home / ".control" / "item-first-seen.json"
-    assert store.is_file(), "serving the index did not write the store"
+    assert store.is_file()
     store.unlink()
-    again = _rows(client)                       # every memoized source is unchanged
-    assert again["F1"]["first_seen"], "a warm request served a row with no stamp"
-
-# ---- the store itself: what it accepts, and what it will never move ----------------------
+    assert _rows(client)["F1"]["first_seen"]
 
 
 def test_a_stamp_is_never_moved_by_a_later_pass(tmp_path):
-    """The one guarantee the whole feature rests on. The serve path stamps on EVERY request,
-    so the second pass must be a no-op for an id already recorded — a store that re-stamped
-    would read "first seen today" forever, which is the bug F753 describes."""
+    """Every request stamps, so a store that stamped again would read "today" forever."""
     home = tmp_path / "routines"
     firstseen.stamp(home, ["F1"])
     first = firstseen.read_first_seen(home)["items"]["F1"]
-    firstseen.stamp(home, ["F1", "F2"])                  # F1 again, plus a newcomer
+    firstseen.stamp(home, ["F1", "F2"])
     store = firstseen.read_first_seen(home)
-    assert store["items"]["F1"] == first                 # untouched
-    assert store["items"]["F2"]                          # the newcomer got its own
-    assert store["epoch"] == first                       # the epoch is set once, by pass one
+    assert store["items"]["F1"] == first
+    assert store["items"]["F2"]
+    assert store["epoch"] == first
 
 
 def test_only_item_ids_reach_the_store(tmp_path):
-    """`items.records.ITEM_ID_RE` is the one definition of an item id, and this store uses it:
-    anything else is filtered out rather than stored as a junk key. A run SUMMARY's id is a
-    RUN id (`<slug>:<ts>`) by design, and the serve path passes the whole index — so dropping
-    a non-item id silently is the correct behaviour here, not a refusal."""
+    """The serve path passes the whole index, where a run summary carries its run's id."""
     home = tmp_path / "routines"
     firstseen.stamp(home, ["F1", "X99", "", "self-audit:20261028-140001", "d7", "r10000"])
     assert set(firstseen.read_first_seen(home)["items"]) == {"F1", "D7", "R10000"}
 
 
 def test_a_malformed_store_on_disk_reads_as_empty_rather_than_crashing(tmp_path):
-    """Junk in the file must not take the Messages page down with it, and a key that is not
-    an item id must not survive a read even if something wrote one."""
+    """Junk in it may not take the page down, and a key that is no item id is not read back."""
     home = tmp_path / "routines"
     control = home / ".control"
     control.mkdir(parents=True)
@@ -176,12 +152,11 @@ def test_a_malformed_store_on_disk_reads_as_empty_rather_than_crashing(tmp_path)
                     "items": {"F1": "2026-10-28T14:00:00+02:00", "nonsense": "x",
                               "D2": 17}}), encoding="utf-8")
     store = firstseen.read_first_seen(home)
-    assert set(store["items"]) == {"F1"}                 # the junk key and the non-date are gone
+    assert set(store["items"]) == {"F1"}
 
 
 def test_an_unstamped_row_with_no_trace_reads_as_a_floor_not_as_new(tmp_path):
-    """The backfill honesty rule, at the unit level: asked about an item it holds nothing for,
-    the store answers with the epoch AS A FLOOR — never with "today, exactly"."""
+    """"Today" would be a claim the store cannot make about an item it never saw."""
     home = tmp_path / "routines"
     firstseen.stamp(home, ["F1"])
     store = firstseen.read_first_seen(home)

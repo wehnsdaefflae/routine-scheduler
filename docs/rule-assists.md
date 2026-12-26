@@ -130,7 +130,7 @@ itself declares `ingests:`, such as a browser, is a source and not outbound. It 
 `provenance/outbound`, beside the assists.
 
 A held action has not run, so it grounds no finish and spends no allow-once grant
-(`hold.is_hold`).
+(`transcript.is_hold`).
 
 ## Guards
 

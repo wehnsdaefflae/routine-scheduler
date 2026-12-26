@@ -1,0 +1,95 @@
+"""An answered audit decision stays on the page as a receipt until a newer report asks again."""
+from __future__ import annotations
+
+from helpers import seed_report
+from rsched.core import memo
+from rsched.core.paths import read_json
+
+REPORT = {
+    "generated": "2026-10-24T00:15:00+02:00",
+    "findings": [],
+    "decisions": [
+        {"id": "D157", "title": "Drain audit feedback mid-run?", "detail": "context",
+         "status": "open", "options": ["A — drain it", "B — name it"], "resolution": ""},
+        {"id": "D158", "title": "Acknowledge an answer?", "detail": "context",
+         "status": "open", "options": ["yes", "no"], "resolution": ""},
+    ],
+}
+
+
+def _audit(tmp, report=None):
+    rdir = tmp / "routines" / "self-audit"
+    (rdir / "audit").mkdir(parents=True, exist_ok=True)
+    (rdir / "inbox").mkdir(parents=True, exist_ok=True)
+    seed_report(rdir, report or REPORT)
+    memo.reset()
+    return rdir
+
+
+def _metas(c):
+    # with the settled window the Decisions page asks for: a consumed receipt is SETTLED
+    rows = c.get("/api/questions", params={"settled": 25}).json()["items"]
+    return {q["qid"]: q for q in rows if q.get("meta")}
+
+
+def test_an_answered_audit_decision_keeps_a_receipt_with_the_answer(api_client):
+    """The row stays, says it is answered and quotes the answer, so the operator sees it landed."""
+    c, _tmp = _audit_client(api_client)
+    assert sorted(_metas(c)) == ["audit:D157", "audit:D158"]
+
+    assert c.post("/api/questions/audit:D157/answer",
+                  json={"text": "B — name it"}).status_code == 200
+    memo.reset()
+
+    rows = _metas(c)
+    row = rows.get("audit:D157")
+    assert row is not None, "the answered decision vanished — no acknowledgement at all"
+    assert row["answered"] is True
+    assert row["answer"] == "B — name it", row
+    # it is not a new ask: every surface that COUNTS what waits filters `answered` out
+    assert [q["qid"] for q in c.get("/api/questions").json()["items"]
+            if q.get("meta") and not q.get("answered")] == ["audit:D158"]
+
+
+def test_the_receipt_survives_the_run_that_consumes_the_answer(api_client):
+    """A mid-run delivery consumes the queued message at once and leaves only the durable marker,
+    so the receipt then says WHEN it was answered."""
+    c, tmp = _audit_client(api_client)
+    rdir = tmp / "routines" / "self-audit"
+    assert c.post("/api/questions/audit:D157/answer",
+                  json={"text": "B — name it"}).status_code == 200
+
+    for p in (rdir / "inbox").glob("msg-*.json"):     # a run drains it
+        p.unlink()
+    memo.reset()
+
+    row = _metas(c).get("audit:D157")
+    assert row is not None and row["answered"] is True, \
+        "the receipt vanished with the message a run consumed"
+    # no words survive consumption, so it says WHEN he answered rather than inventing what
+    marker = read_json(rdir / "audit" / "decisions-answered.json")
+    assert row["answer"], row
+    assert str(marker["D157"])[:10] in row["answer"], row["answer"]
+
+
+def test_a_newer_report_re_asking_the_decision_is_open_again(api_client):
+    """Once a run has READ the answer, a newer report listing the decision open outranks the
+    receipt. While the answer waits unread, a newer report is a live run's rewrite."""
+    c, tmp = _audit_client(api_client)
+    assert c.post("/api/questions/audit:D157/answer",
+                  json={"text": "B — name it"}).status_code == 200
+    rdir = _audit(tmp, {**REPORT, "generated": "2099-01-01T00:00:00+00:00"})
+    assert _metas(c)["audit:D157"].get("answered") is True, "an unread answer was re-asked"
+
+    for p in (rdir / "inbox").glob("msg-*.json"):     # a run reads it, then re-asks
+        p.unlink()
+    memo.reset()
+    row = _metas(c)["audit:D157"]
+    assert not row.get("answered"), "a newer report re-asking it must read as OPEN again"
+    assert row["options"] == ["A — drain it", "B — name it"]
+
+
+def _audit_client(api_client):
+    c, tmp = api_client
+    _audit(tmp)
+    return c, tmp

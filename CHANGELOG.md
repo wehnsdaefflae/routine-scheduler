@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.798.0] — 2026-12-26
+
+### Fixed
+
+- **An engine process never imports from the routine's directory.** The engine started with that
+  directory first on Python's import path, so a file a run left there under the name of a module
+  the engine imports would have been executed by the routine's next engine, outside the jail.
+  The engine now starts with the working directory off the path, and a relative or empty
+  `PYTHONPATH` entry no longer reaches it. `docs/sandboxing.md` names what stays open on a host
+  install (the jail can write uv's caches, which there hold the interpreter's own files).
+- The screen relay refuses a redirect to another host, as the asset path already did; one stall
+  leaves one diagnostic snapshot, and a snapshot that fails to write costs no request its reading.
+
+### Added
+
+- **A routine's script may use the scheduler through `rsched.api`.** A script that writes
+  `uses: rsched-api` in its header imports `from rsched.api import …`: 56 names at API 1.0 — the
+  defaults behind omitted settings (also as one mapping, `CONFIG_CONSTANTS`), the loaders for a
+  routine's config and tuning, model resolution without any key, the action and health
+  vocabularies, a run's transcript, the overhead classifier and counts, change signals and the
+  change-contract writer. Such a script, and a run-gate predicate alike, is started from the
+  running engine's own package, read-only: the line adds code, never data. `docs/authoring.md`
+  lists the surface and what it leaves out; `tests/api/surface.json` records it.
+- **A script that reaches past the surface is named.** `rsched validate` and the setup list show
+  a note for a script that imports scheduler internals or puts a checkout on `sys.path`; it
+  still runs. `uses: scheduler-source` marks a script that tests a candidate from its checkout.
+- **Twenty general library texts are seeds**: ten rules, two playbooks and eight reminders. A
+  seeded reminder is installed only into a store that holds none.
+
+### Changed
+
+- `rsched.changecontracts` is `rsched.measures.changes.contract_record` and
+  `rsched.engine.overhead` is `rsched.measures.overhead`; the overhead threshold is unchanged.
+- **Every web route of the routine, settings, question, conversation and pending pages names who
+  may call it** in one table; a new route without a row fails the suite. The remaining web tests
+  are filed by behaviour and proven by breaking the code.
+
 ## [0.797.0] — 2026-12-26
 
 ### Changed

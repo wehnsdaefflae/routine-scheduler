@@ -3,7 +3,7 @@ the operator asked for — one row per execution claim with its verdict, its own
 and the recorded call evidencing a supported one, the counts readable without opening anything,
 the coverage limit in the audit's own sentence, and a run that claimed nothing reading as
 "nothing claimed" rather than as an empty box; the audit itself is pinned in
-tests/readmodels/claims/test_claim_audit.py and the served payload in tests/web/runs/test_api_run_claims.py.
+tests/readmodels/claims/test_claim_audit.py and the served payload in tests/web/runs/test_run_claims.py.
 """
 
 from __future__ import annotations

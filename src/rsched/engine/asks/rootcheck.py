@@ -18,12 +18,11 @@ from pathlib import Path
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import DecisionQuestion, decide, pick_decision_model
 from rsched.engine.loop.control import POLL_S
-from rsched.engine.loop.hold import is_hold
 from rsched.machines.privilege import ensure_probed, is_root
 from rsched.machines.remote import REMOTE_UTIL
 from rsched.permissions import rootmodes
 from rsched.runs.runkind import is_detached_run
-from rsched.runs.transcript import read_events
+from rsched.runs.transcript import is_hold, read_events
 
 from .dialog import still_pending
 from .protocol import handle_ask

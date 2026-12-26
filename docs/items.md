@@ -147,7 +147,7 @@ The first rule that applies wins:
 ### An item that came back
 
 **`recurred` is applied after these rules, and only to an item that is `addressed` or `settled`.** It
-needs a measurement: a change contract (`rsched/changecontracts.py`) that names the item, and whose
+needs a measurement: a change contract (`rsched/measures/changes/contract_record.py`) that names the item, and whose
 targeted signal either got worse after the change or, for a friction or health signal, was still
 present with no improvement (`rsched/readmodels/items/recurrence.py`).
 

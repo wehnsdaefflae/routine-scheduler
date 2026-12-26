@@ -69,7 +69,7 @@ A filesystem name is compared in its canonical spelling, with `~` expanded
 
 A rule lives at `<libraries_home>/rules/<slug>.md`: a heading `# rule: <name> — <summary>`,
 frontmatter with at least three `tags:` and an `effect:`, optionally `expects:` and `assists:`, and
-no `requires:`. The shipped set is 18 rules, one file each in `library-seed/rules/`;
+no `requires:`. The shipped set is 28 rules, one file each in `library-seed/rules/`;
 [curated rules](curated-rules.md) records where each came from.
 
 | rule | what it states |
@@ -92,11 +92,21 @@ no `requires:`. The shipped set is 18 rules, one file each in `library-seed/rule
 | `interface-craft` | design for this brief and reader, then look at what you built |
 | `git-checkpoint` | an undo point before you edit a project repo |
 | `second-opinion` | one independent read before a judgment that cannot be taken back |
+| `before-you-send` | establish that a message should go out at all, and that it has not already |
+| `open-threads` | keep a thread open until it is answered, a question to the user included |
+| `outgoing-draft` | the user edits the full text before it goes out; a hold stands until they say send |
+| `unconfirmed-send` | for a routine the user gives it to, not cancelling an announced draft is the sign-off |
+| `text-for-its-reader` | a text carries only what its reader can use, and nothing that is not true |
+| `scam-tarpit` | keep a recognized scam occupied without exposing the user |
+| `scope-of-a-go` | an approval covers the act the user weighed, and nothing else |
+| `conclusion-scepticism` | attack your own conclusion before anything rests on it |
+| `resource-economy` | spend the cheapest thing that can answer the question; make long steps resumable |
+| `watch-it-move` | judge a moving deliverable over time, not from one frame |
 
 The first seven are `DEFAULT_RULES` (`config/base.py`), the conduct every kind of work meets. A
 conversation starts with those except `decision-record`, because its plan file is its spine, plus
-`git-checkpoint`. The others belong to a kind of work and arrive with the settings pattern for that
-kind ([patterns](patterns.md)).
+`git-checkpoint`. The others belong to a kind of work. Most arrive with the settings pattern for that
+kind ([patterns](patterns.md)); the last ten are in no shipped pattern, so you add them yourself.
 
 ### Which rules bind a routine (the set)
 

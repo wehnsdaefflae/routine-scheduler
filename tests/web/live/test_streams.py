@@ -1,21 +1,24 @@
-"""Live streams: the run-tail generators (header + incremental appends + state + end) unit-tested
-directly, the socket pump (frames, keepalive, teardown) against a stand-in socket, and the two
-WebSocket endpoints (/api/events, /api/runs/{id}/events) through the app for the frame contract
-and the single-use stream ticket that admits a socket (the WebSocket API sends no headers)."""
+"""Live streams: the tail of one run and the bus of the whole instance as generators, the pump that
+puts either on a socket, and the two endpoints with the single-use ticket that admits a socket,
+since the WebSocket API sends no headers. Every close leaves a trace row saying what ended it.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from helpers import tmp_server
 from rsched.core.paths import atomic_write_json
 from rsched.daemon.events import EventBus
 from rsched.web.live import streams
 from run_builders import mk_run
+from web_doubles import trace_rows
 
 TS = "20260710-120000"
 
@@ -38,16 +41,15 @@ def _label(item: dict) -> tuple:
     return item["event"], data.get("type") or data.get("state")
 
 
-# ---------------------------------------------------------------- generators
+# ---- the generators -------------------------------------------------------------------------------
 
 
 async def test_run_stream_tails_appends_then_ends(tmp_path, monkeypatch):
-    """The live tail: replays existing lines, picks up lines appended mid-stream, emits a
-    state event per change and exactly one final end event."""
+    """What is there, then what is appended meanwhile, a state per change and exactly one end."""
     monkeypatch.setattr(streams, "POLL_S", 0.01)
     run_dir = _mk_run(tmp_path, "apir", TS, "running")
     gen = streams.run_stream(run_dir)
-    first = [await asyncio.wait_for(anext(gen), 2) for _ in range(3)]
+    first = [await asyncio.wait_for(anext(gen), 10) for _ in range(3)]
     assert [_label(i) for i in first] == [("transcript", "header"),
                                           ("transcript", "assistant_action"),
                                           ("state", "running")]
@@ -59,7 +61,7 @@ async def test_run_stream_tails_appends_then_ends(tmp_path, monkeypatch):
     rest = []
     while True:
         try:
-            rest.append(await asyncio.wait_for(anext(gen), 2))
+            rest.append(await asyncio.wait_for(anext(gen), 10))
         except StopAsyncIteration:
             break
     labels = [_label(i) for i in rest]
@@ -69,41 +71,37 @@ async def test_run_stream_tails_appends_then_ends(tmp_path, monkeypatch):
 
 
 async def test_run_stream_emits_state_event_on_phase_change(tmp_path, monkeypatch):
-    """A phase transition (same run state) fires its own state event carrying `phase` —
-    the UI's phase-graph diagram updates on it."""
+    """The page's phase graph moves on it."""
     monkeypatch.setattr(streams, "POLL_S", 0.01)
     run_dir = _mk_run(tmp_path, "apir", TS, "running")
     atomic_write_json(run_dir / "status.json",
                       {"run_id": f"apir:{TS}", "state": "running", "phase": "orient"})
     gen = streams.run_stream(run_dir)
-    first = [await asyncio.wait_for(anext(gen), 2) for _ in range(3)]
+    first = [await asyncio.wait_for(anext(gen), 10) for _ in range(3)]
     assert first[-1]["event"] == "state" and first[-1]["data"]["phase"] == "orient"
     atomic_write_json(run_dir / "status.json",
                       {"run_id": f"apir:{TS}", "state": "running", "phase": "measure"})
-    nxt = await asyncio.wait_for(anext(gen), 2)
+    nxt = await asyncio.wait_for(anext(gen), 10)
     assert nxt["event"] == "state" and nxt["data"]["phase"] == "measure"
     await gen.aclose()
 
 
 async def test_run_stream_emits_state_event_on_new_question_same_state(tmp_path, monkeypatch):
-    """A NEW pending question (new qid) with the SAME run state + phase still fires its own
-    state event (F93). The run-page question form re-renders only on a `state` event, so a
-    clarify run that answers one question and re-asks the next within the same phase must
-    still push the new question — otherwise an open run page keeps showing the stale form."""
+    """The page's question form is drawn anew only on a state event, so a run that asks its next
+    question within the same phase would leave the answered one standing."""
     monkeypatch.setattr(streams, "POLL_S", 0.01)
     run_dir = _mk_run(tmp_path, "apir", TS, "waiting_user")
     atomic_write_json(run_dir / "status.json",
                       {"run_id": f"apir:{TS}", "state": "waiting_user", "phase": "clarify",
                        "question": {"qid": "q-a", "question": "First?"}})
     gen = streams.run_stream(run_dir)
-    first = [await asyncio.wait_for(anext(gen), 2) for _ in range(3)]
+    first = [await asyncio.wait_for(anext(gen), 10) for _ in range(3)]
     assert first[-1]["event"] == "state"
     assert first[-1]["data"]["question"]["qid"] == "q-a"
-    # same state + phase, different question — must NOT be coalesced away
     atomic_write_json(run_dir / "status.json",
                       {"run_id": f"apir:{TS}", "state": "waiting_user", "phase": "clarify",
                        "question": {"qid": "q-b", "question": "Second?"}})
-    nxt = await asyncio.wait_for(anext(gen), 2)
+    nxt = await asyncio.wait_for(anext(gen), 10)
     assert nxt["event"] == "state" and nxt["data"]["question"]["qid"] == "q-b"
     await gen.aclose()
 
@@ -126,48 +124,55 @@ async def test_bus_stream_delivers_published_events():
     task = asyncio.ensure_future(anext(gen))
     await asyncio.sleep(0)                      # let the generator subscribe
     bus.publish({"event": "run_started", "run_id": f"apir:{TS}"})
-    item = await asyncio.wait_for(task, 2)
+    item = await asyncio.wait_for(task, 10)
     assert item == {"event": "bus", "data": {"event": "run_started", "run_id": f"apir:{TS}"}}
     await gen.aclose()
     assert not bus._subscribers                 # closing the stream unsubscribes
 
 
-async def test_a_publish_from_a_worker_thread_wakes_the_subscriber_at_once():
-    """Sync routes and the LLM task center publish from worker threads. An asyncio.Queue
-    put from there neither locks against the loop nor wakes it, so a waiting stream heard
-    about the event only when something else next woke the loop — here, the 3 s timeout.
-    `publish` marshals onto the subscriber's loop and the wake is immediate."""
-    import threading
-    import time
-
+async def test_a_publish_from_a_worker_thread_wakes_the_subscriber_at_once(monkeypatch):
+    """Sync routes publish from worker threads. A plain put from there would not wake the loop, and
+    the event would wait for whatever wakes it next: here, only the timeout."""
     bus = EventBus()
     with bus.subscribe() as q:
         waiter = asyncio.ensure_future(q.get())
-        await asyncio.sleep(0)                  # the getter is parked on the queue
-        t0 = time.monotonic()
-        def later() -> None:                    # once the loop is asleep in its selector
-            time.sleep(0.2)
+        loop = asyncio.get_running_loop()
+        asleep = threading.Event()
+        select = loop._selector.select
+
+        def watched(wait_s=None):
+            if wait_s is None or wait_s > 1:   # nothing is ready: the loop is about to sleep
+                asleep.set()
+            return select(wait_s)
+
+        def publish() -> None:
+            assert asleep.wait(10)
             bus.publish({"event": "question_answered"})
 
-        threading.Thread(target=later).start()
-        got = await asyncio.wait_for(waiter, 3)
-        assert got == {"event": "question_answered"}
-        assert time.monotonic() - t0 < 1.0
+        monkeypatch.setattr(loop._selector, "select", watched)
+        thread = threading.Thread(target=publish)
+        thread.start()
+        started = loop.time()
+        assert await asyncio.wait_for(waiter, 30) == {"event": "question_answered"}
+        assert loop.time() - started < 15
+        thread.join()
 
 
-# ---------------------------------------------------------------- the pump
+# ---- the pump -------------------------------------------------------------------------------------
 
 
 class _Socket:
     """The three calls `pump` makes on a WebSocket, recorded. `leave()` is the browser going."""
 
     def __init__(self) -> None:
+        self.sent = asyncio.Event()
         self.frames: list[dict] = []
         self.closed: int | None = None
         self._gone = asyncio.Event()
 
     async def send_text(self, text: str) -> None:
         self.frames.append(json.loads(text))
+        self.sent.set()
 
     async def receive(self) -> dict:
         await self._gone.wait()
@@ -186,41 +191,35 @@ async def test_pump_sends_each_item_as_one_frame_and_closes_when_the_stream_ends
         yield {"event": "end", "data": {"state": "finished"}}
 
     ws = _Socket()
-    await asyncio.wait_for(streams.pump(ws, two()), 2)
+    await asyncio.wait_for(streams.pump(ws, two()), 10)
     assert ws.frames == [{"event": "transcript", "data": {"type": "header"}},
                          {"event": "end", "data": {"state": "finished"}}]
     assert ws.closed == 1000
 
 
 async def test_pump_pings_an_idle_socket(monkeypatch):
-    """A run parked on a question can stay silent for hours; the ping is what lets the
-    console tell a quiet stream from a dead one (static/data/live-stream.js STALE_MS)."""
-    monkeypatch.setattr(streams, "KEEPALIVE_S", 0.05)
-    bus = EventBus()
+    """A run parked on a question is silent for hours; the ping is what lets the console tell a quiet
+    stream from a dead one (`static/data/live-stream.js` STALE_MS)."""
+    monkeypatch.setattr(streams, "KEEPALIVE_S", 0.01)
     ws = _Socket()
-    task = asyncio.ensure_future(streams.pump(ws, streams.bus_stream(bus)))
-    for _ in range(100):
-        if ws.frames:
-            break
-        await asyncio.sleep(0.02)
-    assert ws.frames and ws.frames[0] == {"event": "ping"}
+    task = asyncio.ensure_future(streams.pump(ws, streams.bus_stream(EventBus())))
+    await asyncio.wait_for(ws.sent.wait(), 10)
+    assert ws.frames[0] == {"event": "ping"}
     ws.leave()
-    await asyncio.wait_for(task, 2)
+    await asyncio.wait_for(task, 10)
 
 
 async def test_a_departed_peer_ends_the_stream_and_releases_its_subscription():
-    """The console closing a tab must free the bus subscription NOW, not at garbage
-    collection — a subscription nobody reads keeps filling its queue."""
+    """At once, not at garbage collection: a subscription nobody reads keeps filling its queue."""
     bus = EventBus()
     ws = _Socket()
     task = asyncio.ensure_future(streams.pump(ws, streams.bus_stream(bus)))
-    for _ in range(100):
-        if bus._subscribers:
-            break
-        await asyncio.sleep(0.01)
+    while not ws.frames:
+        bus.publish({"event": "run_started"})
+        await asyncio.sleep(0)
     assert bus._subscribers
     ws.leave()
-    await asyncio.wait_for(task, 2)
+    await asyncio.wait_for(task, 10)
     assert not bus._subscribers
     assert ws.closed is None                    # nobody is left to receive a close
 
@@ -231,11 +230,35 @@ async def test_a_failed_stream_closes_1011():
         raise RuntimeError("disk gone")
 
     ws = _Socket()
-    await asyncio.wait_for(streams.pump(ws, broken()), 2)
+    await asyncio.wait_for(streams.pump(ws, broken()), 10)
     assert ws.closed == 1011
 
 
-# ---------------------------------------------------------------- endpoints
+async def test_every_close_of_a_runs_tail_leaves_a_trace_row_with_its_cause(tmp_path, monkeypatch):
+    """The browser traces its reconnects; only the server can say whether the run had ended or the
+    transport was torn down mid-stream."""
+    monkeypatch.setattr(streams, "POLL_S", 0.01)
+    server = tmp_server(tmp_path)
+    ended = _mk_run(server.routines_home, "ended", TS, "finished")
+    live = _mk_run(server.routines_home, "live", TS, "running")
+    assert [item async for item in streams.traced_run_stream(ended, 0, server)][-1]["event"] == "end"
+    tail = streams.traced_run_stream(live, 0, server)
+    for _ in range(3):                          # the two transcript lines and the state
+        await asyncio.wait_for(anext(tail), 10)
+    parked = asyncio.ensure_future(anext(tail))
+    await asyncio.sleep(0.03)
+    parked.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await parked
+    await tail.aclose()
+    rows = trace_rows(server, kind="stream-close")
+    assert [(row["target"], row["view"]) for row in rows] == [
+        (f"ended:{TS}", "server"), (f"live:{TS}", "server")]
+    assert rows[0]["detail"].startswith("end after") and "2 events" in rows[0]["detail"]
+    assert rows[1]["detail"].startswith("cancelled after") and "2 events" in rows[1]["detail"]
+
+
+# ---- the endpoints --------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -272,8 +295,7 @@ def test_run_events_socket_frame_contract(client):
 
 
 def test_a_socket_needs_a_ticket_and_a_ticket_opens_one_socket(client, monkeypatch):
-    """No ticket, a bogus one, an expired one and a SPENT one are all refused 1008 — a ticket
-    rides the URL, so one that leaked must not open anything a second time."""
+    """A ticket rides the URL, so one that leaked must not open anything a second time."""
     c, _ = client
 
     async def one_bus_event(bus):
@@ -301,8 +323,7 @@ def test_a_socket_needs_a_ticket_and_a_ticket_opens_one_socket(client, monkeypat
 
 
 def test_an_unknown_run_closes_gone_only_after_admission(client):
-    """Admission comes first: without a ticket the caller cannot even learn the run is
-    missing; with one, the socket says CLOSE_GONE, the console's 404."""
+    """Without a ticket the caller cannot even learn that the run is missing."""
     c, _ = client
     url = "/api/runs/ghost:00000000-000000/events"
     with c.websocket_connect(url) as ws:

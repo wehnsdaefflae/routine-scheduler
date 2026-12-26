@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 import yaml
 
-from rsched.core.paths import atomic_write_json
+from decision_builders import pending_question
 from rsched.messages import answerfile
 from rsched.messages.questions import collect_deferred_answers, open_questions, take_answer
 from rsched.scheduling.gates.builtin import pending_answers
@@ -16,9 +16,7 @@ WHY = "a recipe-revision leg took this answer on 2026-12-09 and no run ever read
 
 
 def _held(d, qid="q-h1"):
-    atomic_write_json(d / "questions" / "pending" / f"{qid}.json",
-                      {"qid": qid, "question": "Build it?", "options": [], "asked": "20261209",
-                       "mode": "deferred"})
+    pending_question(d, qid)
     answerfile.write(d, qid, {"text": "build it", "source": "web", answerfile.HELD: WHY})
 
 

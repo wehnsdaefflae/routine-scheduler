@@ -214,7 +214,7 @@ def test_a_reply_carries_a_rewind_to_here_control_that_posts_the_reply_turn(ui, 
     behind a prompt asking the user to TYPE a turn. A reply is a clean turn boundary, so — like
     the ⑂ branch control (R1006) — each reply now carries a per-message ⟲ rewind whose cut point
     is its own turn. Clicking it confirms, then POSTs /rewind with that turn (the server-side
-    truncate + re-open is covered in test_api.py::test_rewind_run_endpoint).
+    truncate + re-open is covered in tests/web/runs/test_run_continue.py).
     """
     _slug, conv_dir = start_conversation(ui, ui_page, ASK)
     run_dir = conv_dir / "runs" / "20260827-100000"

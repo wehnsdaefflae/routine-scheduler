@@ -1,6 +1,4 @@
-"""A proxy's failure, explained: the endpoint test says what the error MEANS, not only its HTTP
-status (the live case: Antigravity answering NOT FOUND for a model its own list shows as
-`gemini-4-argon-disabled`)."""
+"""An endpoint test that fails says what the proxy's error MEANS, not only its HTTP status."""
 
 from __future__ import annotations
 
@@ -24,8 +22,8 @@ def test_the_live_antigravity_404_says_the_model_is_not_enabled_yet():
 
 
 def test_the_503_that_follows_it_carries_the_same_cause():
-    """The proxy cools the model after the 404 and answers 503 with the upstream error inside —
-    the cause, not the cooldown, is what the operator needs to read."""
+    """The proxy cools the model after the 404 and answers 503 with the upstream error inside:
+    the cause is what the operator needs, not the cooldown."""
     assert "not enabled for this account" in endpoint_probe.explain_failure(LIVE_503)
 
 

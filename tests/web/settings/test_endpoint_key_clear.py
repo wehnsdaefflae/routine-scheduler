@@ -1,6 +1,5 @@
-"""PUT /api/settings/endpoints/{name} — the three states of the `api_key` field, and the
-refusal that stops a save leaving an endpoint with no credential at all (D208).
-"""
+"""The three states of an endpoint save's `api_key`, and the refusal of a save that would leave
+the endpoint with no credential at all."""
 
 from __future__ import annotations
 
@@ -45,7 +44,7 @@ def _seed_store(c, key: str = "OPENAI_API_KEY") -> None:
 # ---- the three states of the key field ---------------------------------------------------
 
 def test_an_absent_api_key_keeps_the_stored_inline_key(api_client):
-    """Today's behaviour, and it stays: the editor's "edit fields" PUT sends no `api_key`."""
+    """The editor's edit of other fields sends no `api_key`."""
     c, tmp = api_client
     _seed_inline_key(c)
     assert _put(c, _body(base_url="http://y/v1")).status_code == 200
@@ -54,9 +53,7 @@ def test_an_absent_api_key_keeps_the_stored_inline_key(api_client):
 
 
 def test_a_blank_api_key_keeps_the_stored_inline_key(api_client):
-    """The non-destructive case the whole guard exists for: a blank submit must never wipe a
-    key. The credential-save form posts the field, and an empty one means "I did not retype
-    it", never "delete it"."""
+    """An empty field means the key was not retyped, never that it should go."""
     c, tmp = api_client
     _seed_inline_key(c)
     assert _put(c, _body(base_url="http://y/v1", api_key="")).status_code == 200
@@ -65,8 +62,7 @@ def test_a_blank_api_key_keeps_the_stored_inline_key(api_client):
 
 
 def test_an_explicit_null_clears_the_stored_inline_key(api_client):
-    """The item. `api_key: null`, present in the payload, removes the inline key — and the
-    live ServerConfig is re-mirrored, so the card stops claiming one without a restart."""
+    """The live ServerConfig is mirrored too, so the card stops claiming a key without a restart."""
     c, tmp = api_client
     _seed_store(c)
     _seed_inline_key(c)
@@ -80,8 +76,7 @@ def test_an_explicit_null_clears_the_stored_inline_key(api_client):
 
 
 def test_the_null_survives_a_save_that_also_changes_another_field(api_client):
-    """The null is not a special-cased lone payload: it clears while an ordinary edit rides
-    along, which is how the editor would ever send it."""
+    """The null is not a special case of a payload of its own."""
     c, tmp = api_client
     _seed_store(c)
     _seed_inline_key(c)
@@ -92,11 +87,7 @@ def test_the_null_survives_a_save_that_also_changes_another_field(api_client):
 
 
 def test_the_body_tells_an_absent_key_from_an_explicit_null():
-    """The MECHANISM, pinned. `model_dump()` cannot tell these three apart — every one of them
-    is dropped or kept by value alone — so the handler must read `model_fields_set`. A
-    refactor back to `api_key: str = ""`, or a serialisation through
-    `model_dump(exclude_none=True)`, fails here.
-    """
+    """`model_dump()` alone cannot tell them apart, so the handler reads `model_fields_set`."""
     absent = EndpointBody(name="e", kind="openai")
     blank = EndpointBody(name="e", kind="openai", api_key="")
     null = EndpointBody(name="e", kind="openai", api_key=None)
@@ -111,11 +102,8 @@ def test_the_body_tells_an_absent_key_from_an_explicit_null():
 # ---- the refusal, and the shape it must not strand ---------------------------------------
 
 def test_clearing_the_only_credential_is_refused(api_client):
-    """The dangerous save: an inline key is the ONLY thing resolving, its key_var is in nobody's
-    store, and the null would leave the endpoint dead. Refused, and config.yaml is untouched —
-    this is the live `anthropic metered` shape, whose key clearing would take the main loops of
-    every routine riding it down.
-    """
+    """With its key_var in nobody's store, the null would leave the endpoint dead, and every
+    routine riding it."""
     c, tmp = api_client
     _seed_inline_key(c)                      # no OPENAI_API_KEY in the store this time
     before = (tmp / "config.yaml").read_text(encoding="utf-8")
@@ -129,11 +117,8 @@ def test_clearing_the_only_credential_is_refused(api_client):
 
 
 def test_an_endpoint_with_an_inline_key_and_no_stored_secret_still_saves(api_client):
-    """THE caution. `anthropic metered` carries an inline key while ANTHROPIC_API_KEY is not in
-    the central store. A refusal keyed on the key_var alone would make it unsavable; this one
-    reads the resulting state, where the inline key resolves, so an ordinary edit goes through
-    and the key is preserved.
-    """
+    """The refusal reads the resulting state, not the key_var alone, or this endpoint could not
+    be edited."""
     c, tmp = api_client
     assert _put(c, {"name": "metered", "kind": "anthropic", "base_url": "http://a/v1",
                     "api_key": INLINE}, "metered").status_code == 200
@@ -147,10 +132,7 @@ def test_an_endpoint_with_an_inline_key_and_no_stored_secret_still_saves(api_cli
 
 
 def test_pointing_an_endpoint_at_a_secret_nobody_holds_is_refused(api_client):
-    """The operator's second ask: an endpoint cannot be SAVED pointing at a credential nobody
-    holds. Naming a key_var that is in no store, with no inline key and no env file, is exactly
-    that state — and it is the save that creates it, so it is the save that is refused.
-    """
+    """The save that creates the state is the one refused."""
     c, tmp = api_client
     before = (tmp / "config.yaml").read_text(encoding="utf-8")
     r = _put(c, _body(key_var="D208_KEY_NOBODY_HOLDS"))
@@ -164,11 +146,8 @@ def test_pointing_an_endpoint_at_a_secret_nobody_holds_is_refused(api_client):
 
 
 def test_switching_kind_onto_a_key_var_nobody_holds_is_refused(api_client):
-    """A kind switch moves the key_var DEFAULT under the endpoint — openai's OPENAI_API_KEY
-    becomes anthropic's ANTHROPIC_API_KEY — so an endpoint running on a stored secret can be
-    stranded without any credential field being touched. That counts as changing where the
-    credential comes from, which is why `prev` is compared at its own kind.
-    """
+    """A kind switch moves the DEFAULT key_var, so an endpoint on a stored secret can be stranded
+    with no credential field touched."""
     c, tmp = api_client
     _seed_store(c)                                    # OPENAI_API_KEY only
     assert _put(c, _body()).status_code == 200
@@ -185,10 +164,8 @@ def test_switching_kind_onto_a_key_var_nobody_holds_is_refused(api_client):
 
 
 def test_a_keyless_local_backend_still_saves(api_client):
-    """Ollama and vLLM run keyless on purpose — `key_source.keyless_ok` says so — and the
-    editor resends the kind-default key_var it was handed. Nothing about where the credential
-    comes from changed, so the save is not the one that created the state and goes through.
-    """
+    """Ollama and vLLM run keyless on purpose, and the editor resends the default key_var it was
+    handed."""
     c, tmp = api_client
     assert _view(c)["key_source"]["keyless_ok"] is True       # the fixture's dummy endpoint
     r = _put(c, _body(base_url="http://127.0.0.1:11434/v1", key_var="OPENAI_API_KEY"))
@@ -198,9 +175,7 @@ def test_a_keyless_local_backend_still_saves(api_client):
 
 
 def test_a_new_endpoint_may_be_added_before_its_credential_exists(api_client):
-    """docs/endpoints.md sequences it this way — add the endpoint, then give it a key — and the
-    console's add form posts no `api_key` at all. The refusal must not close that door.
-    """
+    """The documented order is the endpoint first and its key afterwards."""
     c, _tmp = api_client
     r = c.post("/api/settings/endpoints", json={"name": "vllm", "kind": "openai",
                                                 "base_url": "http://10.0.0.5:8000/v1"})

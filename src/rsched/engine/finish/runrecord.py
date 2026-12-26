@@ -121,7 +121,7 @@ def quality(ctx: RunContext) -> dict[str, Any]:
         # what the always-on prompt weighed, section by section (composer.system_sections)
         **({"prompt_chars": dict(ctx.prompt_chars)} if ctx.prompt_chars else {}),
         # its landed actions by task/process/friction and the `process_share` — the fleet
-        # invariant's input (engine/overhead.py); absent (unknown) with no transcript to read
+        # invariant's input (measures/overhead.py); absent (unknown) with no transcript to read
         **({"overhead": dict(ctx.overhead)} if ctx.overhead else {}),
         # what the post-run review leg did, when it ran (engine/finish/reviewleg.py)
         **({"review": dict(ctx.review)} if ctx.review else {}),

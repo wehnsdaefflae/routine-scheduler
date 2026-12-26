@@ -14,6 +14,7 @@ commands follow the same rules except where the text says otherwise.
 |---|---|---|---|
 | Folders | its `fs:` line, intersected with the run's roots | the run's roots | the run's roots |
 | Network | its `net:` line | its `net:` line | open |
+| The scheduler's code | none | its `uses: rsched-api` line: the engine's own `rsched` package, read-only | none |
 | Secrets | its `secrets:` line, transitively | its `secrets:` line and its `calls:` utils' | none |
 | Micro-VM | when its profile selects it | never | never |
 
@@ -36,6 +37,19 @@ The wrapper runs as `python landlock.py '<spec>' -- <command>`. It is always str
 cannot be closed it exits 97 and the command never runs. The observation then says the call did not run
 and why, and a util is not charged with a failure. Whether to run unjailed is decided in the
 daemon's own process, never in the child.
+
+### The engine's own imports
+
+**No scheduler process outside the jail may import from a folder a run can write.** The engine works in the
+routine's directory, so the daemon starts it with `python -P`, which leaves the working directory off the
+import path (`daemon/engine_process.py`). A run-gate child starts with `-I`. A routine's script does import
+the modules beside it, inside the jail.
+
+One gap is open, on host installs. The jail mounts `~/.local/share/uv` and `~/.cache` writable. A Python
+that uv downloaded keeps the scheduler's standard library in the first, and uv hard-links the packages of
+the scheduler's venv to its cache in the second, so a write there changes what the scheduler imports. The
+Docker image has neither: its Python is in `/usr/local`, which every jail mounts read-only, and its venv
+is a copy (`UV_LINK_MODE=copy`).
 
 ## What a command can see
 
@@ -117,6 +131,13 @@ its `calls:` utils claim.
 The removal matches the granted root itself, not what lies beneath it. A granted root **above** a store
 is mounted whole, store included, so grant a messenger exactly its session directory and never a folder
 that contains one.
+
+**`uses: rsched-api` adds the engine's code to a script's jail**: the package folder of the running engine
+(`sandbox.engine_package`), read-only, and the names in its parent folder, which Python lists to find it.
+The script starts through `execution/apistart.py`, so it imports that package and not another `rsched`
+its interpreter may have installed.
+No data comes with it: `rsched.api` runs under the same rules as the script that imports it
+([authoring](authoring.md) § What a script may use of the scheduler).
 
 A `calls:` line is a permission question as well: a call that reaches a gated util the routine does not
 hold is refused ([rules and permissions](rules-permissions.md) § The gate follows `calls:` too).

@@ -371,7 +371,7 @@ EVENTS: dict[str, Event] = {
         fields=("median", "threshold", "runs"),
         blocked="a routine's runs go mostly to its OWN PROCESS — recipe reads, "
                 "ledgers, notes, phase files, harness friction — rather than its "
-                "task: the median share is over the fleet bar (engine/overhead.py)",
+                "task: the median share is over the fleet bar (measures/overhead.py)",
         standing=True),
     "cache_read_degraded": Event(
         "A finished run's prompt-cache READ SHARE fell below half: it re-wrote its prefix "

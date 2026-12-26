@@ -135,8 +135,8 @@ Long form: `docs/contracts.md` § Core contracts.
 - Side fields ride any kind turn-free: `note` (filed to `state/notes.md`), `role_swap` (D185),
   `remind` / `remind_feedback` (the reminder layer, held BEFORE the action), `then_script` (gated
   as a `script` call). `goal` keeps what a PERSON asked, quoting their words
-- `script` runs the routine's OWN `scripts/<name>.py` — tooling for judgment-free steps, never a
-  co-interpreter of the task; secrets only as its header and its declared `calls:` utils declare
+- `script` runs the routine's OWN `scripts/<name>.py`, never a co-interpreter of the task; secrets only as its header and declared `calls:` utils declare
+- `rsched.api` is ALL a routine's script may import of the scheduler (`uses: rsched-api`), recorded in `tests/api/surface.json`: a name leaves only under a new major
 - `write_file` is GROUNDED outside the own dir (`ctx.seen_paths`); `delete`/`move` never remove a
   dir holding a sealed path; `read_file` streams a window, lists a directory, converts a document
   through `engine/files/docread.py`, and refuses binaries before decoding
@@ -197,7 +197,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   schema-retry cleanup, the media fallback and an erasing rule unbind
 - **A routine's purpose is its OUTCOME contract** (`outcome:` + `scripts/outcome.py`), measured by
   the engine after every run — no run judges it
-- **A run's turns belong to its task — measured** (`engine/overhead.py`, threshold 0.27,
+- **A run's turns belong to its task — measured** (`measures/overhead.py`, threshold 0.27,
   calibrated; never move it without re-running the calibration)
 - **DONE has three owners, none a budget**: the recipe's `## Done when` (per run), GOALS and
   OBLIGATIONS (what a person asked), the operator's FINISH LINE (`state/finish-line.json`, done
@@ -208,7 +208,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - **A run never writes its own config through an ACTION**, and the jail withholds it
   from every subprocess; `run_jailed` still detects and names a change, for where no jail engages
 - **The engine subprocess INHERITS NOTHING**: `engine-run` defaults neither `--config` nor
-  `--homes` — never give them defaults (the fallback is production)
+  `--homes` — never give them defaults (the fallback is production); `-P`: nor imports from its cwd
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` must classify every RoutineConfig field (a field

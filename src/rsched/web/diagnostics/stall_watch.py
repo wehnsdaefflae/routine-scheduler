@@ -146,11 +146,12 @@ class SlowWatch:
         # zero-padded, because `prune` keeps the newest by sorted name
         name = f"{time.strftime('%Y%m%d-%H%M%S')}-{next(self._samples):03d}.json"
         with self._lock:
-            # Every request in the snapshot, not only the due ones: the cooldown takes no second
-            # one for a request that crosses the floor a tick later.
-            pointed = [r for r in live if not r.sample]
+            # Every request in the snapshot, not only the due ones, and read at the floor by it:
+            # one that crosses the floor a tick later owes no second reading of the same stall.
+            pointed = {r: r.read_at for r in live if not r.sample}
             for r in pointed:
                 r.sample = name
+                r.read_at = max(r.read_at, self._floor())
             for r, step in due.items():
                 r.read_at = max(r.read_at, step)
         try:
@@ -158,8 +159,10 @@ class SlowWatch:
         except OSError as exc:
             log.warning("slow self-sample write failed (%s): %s", d / name, exc)
             with self._lock:
-                for r in pointed:
+                for r, read_at in pointed.items():
                     r.sample = ""
+                    if r not in due:   # it was never read, so its first reading is still owed
+                        r.read_at = read_at
             return
         stall_snapshot.prune(d, self.keep)
         log.warning("slow self-sample %s: %s %s still in flight after %.1fs",

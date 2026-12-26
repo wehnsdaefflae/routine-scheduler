@@ -1,0 +1,8 @@
+{
+  "id": "rem-memory-write-replaces-the-note",
+  "regex": "^memory_write name=\\S+ mode=replace",
+  "description": "memory_write with `content` REPLACES the whole note; it never appends, and what the note held is gone from it. To add to a note that exists, pass `anchor` and `replacement` and edit it in place. Use `content` only to create a note, or re-emit the full text including what is there.",
+  "reach": "universal",
+  "kind": "action",
+  "created_run": "library-seed"
+}

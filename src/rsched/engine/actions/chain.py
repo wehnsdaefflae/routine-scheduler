@@ -12,9 +12,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from rsched.core.actionkinds import ALWAYS_KINDS
-from rsched.engine.loop import hold, repetition
+from rsched.engine.loop import repetition
 from rsched.engine.models.judge import judge
 from rsched.engine.observations import outcome
+from rsched.runs.transcript import is_hold
 
 from .replyactions import unexecuted_row
 
@@ -158,7 +159,7 @@ def _stop_reason(loop: EngineLoop, obs: dict) -> str | None:
     element's own fitness.
     """
     ctx = loop.ctx
-    if hold.is_hold(obs):
+    if is_hold(obs):
         return ("the action above was HELD for your decision, so it has not run yet — "
                 "nothing written after it could run either")
     if outcome.is_failure(obs):

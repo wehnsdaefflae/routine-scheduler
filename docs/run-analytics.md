@@ -158,7 +158,7 @@ would answer for releases the routine no longer runs on.
 `GET /api/changes/{slug}/cost` serves the profile and `static/views/changes/cost-panel.js` renders it
 under Outcome: first what the routine produces, then what a run of it costs. The panel states the
 window behind each figure. `tests/readmodels/costs/test_cost_profile.py` holds the profile's medians
-to the flag's, `tests/web/fleet/test_api_cost_profile.py` pins the route, and
+to the flag's, `tests/web/fleet/test_cost_profile.py` pins the route, and
 `tests/ui/changes/test_cost_panel.py` the panel.
 
 #### Whose regression is it — attribution before the finding names anyone
@@ -305,7 +305,7 @@ routine and a small one weigh the same.
 
 A general verdict does not say whether a change did what it was made for. A proposer may therefore
 write a contract beside the change, before the evidence exists. It is one row in the routine's
-`state/changes.jsonl` (`rsched/changecontracts.py`):
+`state/changes.jsonl` (`rsched/measures/changes/contract_record.py`):
 
 ```json
 {"change": "…", "component": "…", "targets": ["friction:schema"],
@@ -317,7 +317,7 @@ many runs on the changed key the proposer wants before the claim is judged, from
 optional `items` lists the ledger ids the change closes.
 
 A target names a signature that already exists: `friction:<signature>`, `health:<event>` or
-`signal:<name>`. `changecontracts.problem` refuses anything else, because a mistyped target would wait
+`signal:<name>`. `contract_record.problem` refuses anything else, because a mistyped target would wait
 for its runs for ever and look honest doing it.
 
 `measures/changes/contracts.py` scores each target over the runs before the contract and the runs of
@@ -465,7 +465,7 @@ setup surface keeps the contract mandatory
 An outcome says what a routine produced. This says what its runs spent their turns on. A run that
 mostly reads its own recipe and keeps its own records is a failure that every other reading can miss.
 
-**Per run** (`engine/overhead.py`), every landed action goes into one of four buckets, decided from the
+**Per run** (`measures/overhead.py`), every landed action goes into one of four buckets, decided from the
 action and its recorded observation:
 
 | bucket | what lands there |

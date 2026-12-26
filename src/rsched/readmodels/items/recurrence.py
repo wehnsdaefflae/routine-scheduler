@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.changecontracts import contract_path
 from rsched.core.paths import read_jsonl
 from rsched.health.stream import stream_path as health_path
 from rsched.measures.changes import contracts
+from rsched.measures.changes.contract_record import contract_path
 from rsched.runs.usage_stream import stream_path as usage_path
 
 from .rows import RECURRED

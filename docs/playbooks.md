@@ -141,9 +141,10 @@ edited there. Deleting removes the folder; git history keeps it.
 
 The app ships starter playbooks for common kinds of work: research, mail, chat history, websites,
 machine jobs, revising code, turning a need into a routine, funding proposals and manuscripts,
-evaluating an AI-text detector, working through a paper, and changing the scheduler itself. A daemon
-start installs each one the library lacks. It never overwrites one, and does not bring back one you
-deleted.
+evaluating an AI-text detector, working through a paper, turning photos of a space into an inventory
+and a plan, raising a document's score under a fixed evaluator, and changing the scheduler itself. A
+daemon start installs each one the library lacks. It never overwrites one, and does not bring back one
+you deleted.
 
 ## See also
 

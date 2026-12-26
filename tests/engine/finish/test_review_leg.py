@@ -7,9 +7,9 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for
-from rsched.engine import overhead
 from rsched.engine.finish import reviewleg
 from rsched.engine.loop.runtime import run_routine
+from rsched.measures import overhead, overhead_reading
 from rsched.messages import pending
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
@@ -76,7 +76,7 @@ def test_a_run_with_failures_gets_a_leg_and_its_note_lands(make_routine, scripte
     # Every bucket, `by_rule` included: the sum is the run's whole length.
     measured = overhead.of_run(run_dir, d)
     assert measured is not None
-    assert sum(measured[k] for k in ("task", "process", "friction", overhead.BY_RULE)) == 7
+    assert sum(measured[k] for k in ("task", "process", "friction", overhead_reading.BY_RULE)) == 7
 
 
 def test_a_clean_run_gets_no_leg(make_routine, scripted):

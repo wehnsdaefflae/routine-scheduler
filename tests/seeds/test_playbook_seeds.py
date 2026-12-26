@@ -27,7 +27,7 @@ PLAYBOOK_DIR = LIBRARY_SEED / "playbooks"
 
 #: The slugs chosen for shipping; each must be a seeded directory holding a MAIN.md.
 CHOSEN = ("grant-latex-writing", "ai-detection-evaluation", "research-paper-work",
-          "scheduler-change")
+          "scheduler-change", "photo-inventory-to-deliverable", "threshold-driven-text-edit-loop")
 #: Above this ratio two catalog lines read as the same brief filed twice.
 SAME_BRIEF = 0.60
 #: Evasion vocabulary: an AI-detection brief that helps text get past a detector instead of
@@ -177,7 +177,7 @@ def test_the_ai_detection_brief_measures_detectors_and_never_helps_text_evade_th
 # ---- the catalog a new conversation is offered ------------------------------------------------
 
 
-def test_the_seeded_library_serves_all_three_playbooks(tmp_path):
+def test_the_seeded_library_serves_every_chosen_playbook(tmp_path):
     """Served, not merely on disk: the picker reads the library catalog, and a seed the store
     does not list is a brief nobody is offered."""
     server = seeded_server(tmp_path, kinds=("workflows", "rules", "permissions", "playbooks"))

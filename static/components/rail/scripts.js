@@ -14,14 +14,16 @@ function blurb({ name, summary }) {
 }
 
 /** One script: its name, and its summary with the usage — what a reader wants before calling it — on
- *  hover. */
+ *  hover — and what it takes of the scheduler beside utils (its `uses:` line). */
 function scriptNode(row) {
   const line = blurb(row);
   let about = null;
   if (line) about = el("div", { class: "faint small prose", title: row.usage || line }, line);
   else if (row.usage) about = el("div", { class: "faint small mono", title: row.usage }, "usage");
   return el("div", { "data-run-script": row.name },
-    el("div", { class: "rj-title" }, el("b", {}, row.name)), about);
+    el("div", { class: "rj-title" }, el("b", {}, row.name)), about,
+    row.uses?.length ? el("div", { class: "faint small mono", "data-script-uses": "" },
+      `uses: ${row.uses.join(", ")}`) : null);
 }
 
 /** Mount the section into `rail` for the home `slug` under the route prefix `base` (`routines` or

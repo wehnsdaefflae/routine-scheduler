@@ -98,6 +98,10 @@ const FIX = {
     act: named(f.check) ? `narrow or drop the gate check ${f.check}` : "narrow or drop the check",
     where: "Run gate", section: "sec-run-gate",
     focus: byAttr("data-gate-check-id", named(f.check)) }),
+  // A script is a file the routine writes; no control on any page edits its header.
+  use_api: (f) => ({
+    act: `have the script ${f.name} declare "${f.expected}" and import only rsched.api`,
+    where: "its docstring header" }),
 };
 
 function inViewport(node) {

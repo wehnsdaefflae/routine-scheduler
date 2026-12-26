@@ -1,12 +1,14 @@
-"""`GET /api/credential-screen` — what a screen of an admitted path REPORTS: the credential
-names it carries, how far the comparison reached, and the digest of the bytes it read (D296,
-operator decision 2026-11-19, option a).
+"""`GET /api/credential-screen`: which paths may be screened at all, and what a screen of one reports:
+the names of the credentials it carries and never a value, how far the comparison reached, and
+the digest of the bytes it read. `clean` is only ever said of a whole file compared with every
+store.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 import pytest
 import yaml
@@ -24,6 +26,7 @@ from credscreenkit import (
 )
 from rsched.redaction import filescreen, needles
 from rsched.secrets import store as secrets
+from rsched.web.system import credentials
 
 
 @pytest.fixture
@@ -42,8 +45,6 @@ def inside(tmp_path):
     return inside_root(tmp_path)
 
 
-# ---------------------------------------------------------------- the load-bearing property
-
 def test_no_credential_value_ever_reaches_the_response(client, inside):
     """A file carrying every seeded credential is reported by NAME, and the body is free of
     all four values — asserted over the raw JSON, not over fields this test enumerates."""
@@ -57,18 +58,14 @@ def test_no_credential_value_ever_reaches_the_response(client, inside):
 
 
 def test_the_exports_own_token_may_screen(client, inside):
-    """The export runs inside a util under the routine token. A screen it cannot reach is no
-    screen, so the tier is pinned here rather than left to the route's spelling."""
+    """The export runs inside a util, under the routine token."""
     clean = inside / "ordinary.txt"
     clean.write_text("nothing secret here at all", encoding="utf-8")
     assert screen_paths(client, clean, token=ROUTINE_TOKEN).status_code == 200
 
 
-# ------------------------------------------------------------------------- synthetic-secret
-
 def test_a_synthetic_secret_in_a_routine_file_is_found_and_named(client, inside):
-    """The base case the whole interface exists for: a credential pasted into a routine's own
-    state is reported as carried, under the name it is stored as."""
+    """Reported under the name it is stored as."""
     leaky = inside / "config.yaml.proposed"
     leaky.write_text(f"token: {CENTRAL_VALUE}\n", encoding="utf-8")
     result = screen_one(client, leaky)
@@ -97,8 +94,6 @@ def test_a_short_store_value_is_never_a_needle(client, inside, stores):
     assert screen_one(client, f)["disposition"] == "clean"
 
 
-# --------------------------------------------------------------------------- escaped-secret
-
 def test_a_json_escaped_credential_is_found(client, inside):
     """A multi-line private key stored in a .json file is escaped, so a byte match over the
     verbatim spelling alone would never see it — and that file would be mirrored off-box."""
@@ -108,8 +103,6 @@ def test_a_json_escaped_credential_is_found(client, inside):
     assert result["disposition"] == "carries"
     assert any("MY_PRIVATE_KEY" in name for name in result["carries"]), result
 
-
-# ---------------------------------------------------------------------------- boundary-size
 
 def test_a_credential_straddling_a_chunk_boundary_is_found(client, inside, monkeypatch):
     """The failure a chunked reader has by default: a 40-byte token split across a read
@@ -141,12 +134,9 @@ def test_the_bound_is_above_the_exports_own_exclusion():
     assert filescreen.MAX_SCREEN_BYTES > 10 * 1024 * 1024
 
 
-# ------------------------------------------------------------------------------- the race
-
 def test_a_file_replaced_while_it_was_read_is_reported_changed(inside, stores, monkeypatch):
-    """The TOCTOU the decision names: the verdict belongs to the bytes that were hashed. A file
-    swapped under the read is `changed`, and a changed file is never clean — otherwise a
-    caller publishes bytes nobody screened."""
+    """The verdict belongs to the bytes that were hashed: called clean, a file swapped under the read
+    would be published unscreened."""
     target = inside / "swapped.txt"
     target.write_text("original content here", encoding="utf-8")
     roots = (inside.parents[1].resolve(),)
@@ -163,14 +153,9 @@ def test_a_file_replaced_while_it_was_read_is_reported_changed(inside, stores, m
     assert result.disposition == "unknown"
 
 
-# ---------------------------------------------------------------------------- partial-source
-
 def test_an_unreadable_store_makes_coverage_partial_and_forbids_clean(inside, stores,
                                                                       monkeypatch):
-    """The defect that made D296 necessary, in the daemon's own terms: when a source cannot be
-    read, an empty finding list means "nothing was compared", not "nothing is there". So
-    coverage is `partial` and the disposition is `unknown` — a screen may never launder a
-    denial into a clean bill."""
+    """An empty finding list then means "nothing was compared", not "nothing is there"."""
     def denied(*_args, **_kwargs):
         raise PermissionError("denied")
 
@@ -213,8 +198,7 @@ def test_a_denied_parent_of_every_store_is_unreadable_too(tmp_path, stores):
 
 
 def test_the_coverage_statement_names_sources_and_no_values(client, inside):
-    """The caller needs to tell an empty finding list over FULL coverage from one over partial
-    — that distinction is the honest contract D171 could not offer."""
+    """The caller has to tell an empty finding list over full coverage from one over partial."""
     ordinary = inside / "plain.txt"
     ordinary.write_text("nothing of note", encoding="utf-8")
     sources = screen_paths(client, ordinary).json()["sources"]
@@ -222,8 +206,6 @@ def test_the_coverage_statement_names_sources_and_no_values(client, inside):
     assert set(sources) == {"coverage", "unreadable", "denied", "credentials_matched_against"}
     assert isinstance(sources["credentials_matched_against"], int)
 
-
-# ---------------------------------------------------------------------------- webhook tokens
 
 WEBHOOK_VALUE = "hook-token-value-71c0de"
 
@@ -262,8 +244,6 @@ def test_a_single_screen_sweeps_its_own_roots_for_webhook_tokens(stores, tmp_pat
     assert result.carries == ["routine alpha's webhook token"]
 
 
-# ----------------------------------------------------------------------------------- pruning
-
 def test_a_missing_path_is_unknown_and_never_absent(client, inside):
     """A discovery failure read as confirmed absence is how a mirror prunes a file nobody
     screened. A path the daemon could not open is `unknown` with its reason — never a verdict
@@ -301,3 +281,106 @@ def test_a_batch_reads_the_stores_once_and_keeps_going_past_a_refusal(client, in
 
 def test_naming_no_path_is_a_refusal_not_an_empty_clean_report(client):
     assert screen_paths(client).status_code == 400
+
+
+# ------------------------------------------------------------ which paths may be screened at all
+
+
+def test_a_symlink_inside_the_roots_is_refused_rather_than_followed(client, inside):
+    """O_NOFOLLOW on the final component. The target is INSIDE the roots on purpose: a link
+    pointing OUT is already refused by containment, so only this case reaches the open flags —
+    and a mirror would otherwise publish the link's target under the link's name.
+    """
+    (inside / "target.txt").write_text(CENTRAL_VALUE, encoding="utf-8")
+    link = inside / "link.txt"
+    link.symlink_to(inside / "target.txt")
+    body = screen_paths(client, link).json()
+    assert body["screened"] == []
+    assert [r["code"] for r in body["refused"]] == ["symlink"], body
+
+
+def test_a_symlink_out_of_the_roots_is_refused_by_containment(client, inside, tmp_path):
+    """Containment is judged on the RESOLVED path, so a link cannot smuggle an outside target
+    in — and the refusal says which bound stopped it, not merely that one did."""
+    (tmp_path / "outside.txt").write_text(CENTRAL_VALUE, encoding="utf-8")
+    link = inside / "escape.txt"
+    link.symlink_to(tmp_path / "outside.txt")
+    body = screen_paths(client, link).json()
+    assert body["screened"] == []
+    assert [r["code"] for r in body["refused"]] == ["outside-roots"], body
+
+
+def test_a_path_outside_every_authorized_root_is_refused(client, tmp_path):
+    outside = tmp_path / "elsewhere.txt"
+    outside.write_text("x" * 20, encoding="utf-8")
+    body = screen_paths(client, outside).json()
+    assert body["screened"] == []
+    assert [r["code"] for r in body["refused"]] == ["outside-roots"], body
+
+
+def test_a_dotdot_path_cannot_climb_out_of_a_root(client, inside, tmp_path):
+    """The same bound against the other spelling: `..` is resolved before containment is
+    judged, so a path that merely STARTS inside a root does not pass."""
+    (tmp_path / "climbed.txt").write_text("x" * 20, encoding="utf-8")
+    body = screen_paths(client, inside / ".." / ".." / ".." / "climbed.txt").json()
+    assert [r["code"] for r in body["refused"]] == ["outside-roots"], body
+
+
+def test_a_relative_path_is_refused(client):
+    body = screen_paths(client, "state/notes.md").json()
+    assert [r["code"] for r in body["refused"]] == ["not-absolute"], body
+
+
+def test_a_fifo_is_refused_instead_of_blocking_the_daemon(client, inside):
+    """A screen that blocks forever on a pipe takes the daemon's thread with it. The type check
+    is on the open descriptor, not on a prior stat."""
+    fifo = inside / "pipe"
+    os.mkfifo(fifo)
+    body = screen_paths(client, fifo).json()
+    assert body["screened"] == []
+    assert [r["code"] for r in body["refused"]] == ["not-a-regular-file"], body
+
+
+def test_a_call_over_the_query_byte_budget_is_refused_with_the_bound_that_stopped_it(
+        client, inside):
+    """The list rides the query string, so the operative bound is bytes. The server's own refusal of
+    an over-long request line is an opaque 400 sent before this route is reached; this one tells
+    the caller how to batch."""
+    # over the route's budget, and under the 64 KiB the HTTP client refuses to assemble
+    long_name = "x" * 200
+    many = [inside / f"{long_name}-{i}.txt" for i in range(180)]
+    r = screen_paths(client, *many)
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert f"at most {credentials.MAX_QUERY_BYTES} query bytes" in detail, detail
+    assert "batch on BYTES rather than on a path count" in detail, detail
+    # it was not the count bound that stopped it
+    assert len(many) < credentials.MAX_PATHS
+    assert "paths per call" not in detail, detail
+
+
+def test_the_byte_budget_leaves_room_under_the_servers_own_request_line_limit(client, inside):
+    """A list this route admits must be one the server delivers: it refuses a request line over 64 KiB,
+    which the method, the path and the headers share."""
+    assert credentials.MAX_QUERY_BYTES < 65_536
+    assert 65_536 - credentials.MAX_QUERY_BYTES >= 8 * 1024, \
+        "too little headroom: a call this route admits could still be refused by the server"
+    # A batch filling most of the budget is answered, not refused: the bound is usable.
+    padded = "y" * 180
+    paths = [inside / f"{padded}-{i}.txt" for i in range(120)]
+    for p in paths:
+        p.write_text(CENTRAL_VALUE, encoding="utf-8")
+    r = screen_paths(client, *paths)
+    assert r.status_code == 200, r.text
+    sent = len(r.request.url.query)          # httpx hands the raw query back as bytes
+    assert sent > credentials.MAX_QUERY_BYTES // 2, f"not a real test of the bound: {sent}"
+    assert sent < credentials.MAX_QUERY_BYTES, f"over the budget, so not an admitted call: {sent}"
+    assert len(r.json()["screened"]) == len(paths)
+
+
+def test_a_count_over_the_path_bound_still_says_so_first(client, inside):
+    """The cheap check of the two, and the caller is told which bound it hit."""
+    r = screen_paths(client, *[inside / f"{i}.txt" for i in range(credentials.MAX_PATHS + 1)])
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert f"at most {credentials.MAX_PATHS} paths per call" in detail, detail

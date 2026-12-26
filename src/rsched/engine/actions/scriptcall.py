@@ -14,7 +14,7 @@ from rsched.engine.asks import exposure
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.engine.observations.capture import command_output
-from rsched.execution import childenv, scripts
+from rsched.execution import childenv, scriptenv, scripts
 from rsched.permissions.reach import routine_root
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes
@@ -87,7 +87,8 @@ def do_script(action: dict, ctx: RunContext) -> dict:
     killed = note_if_killed(ctx, "script", name, code)
     obs = {"kind": "script", "name": name, "args": args, "exit": code, **killed,
            **command_output(ctx, f"script-{name}", out, err, code),
-           **withheld.note(ctx), **jail_notes(policy, out, err, code)}
+           **withheld.note(ctx),
+           **jail_notes(policy, out, err, code, engine_api=scriptenv.uses_api(home, name))}
     if ended := ended_by_a_person(ctx, code):
         obs[ended] = True
     elif code != 0 and "jail_refused" not in obs and (usage := scripts.usage(home, name)):

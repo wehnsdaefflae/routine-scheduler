@@ -17,8 +17,9 @@ from dataclasses import dataclass, field
 
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation
+from rsched.runs.transcript import is_hold
 
-from . import hold, wrongturn
+from . import wrongturn
 
 #: Identical consecutive actions before the loop warns the run, and before it ends it.
 REPEAT_WARN = 3
@@ -101,7 +102,7 @@ def after(loop, action: dict, obs: dict) -> str:
     mark ride both. A HELD action never ran, so it reads as nothing here.
     """
     shape: Shape = loop.shape
-    if hold.is_hold(obs):
+    if is_hold(obs):
         return ""
     kind = str(action.get("kind") or "")
     call = _digest({k: v for k, v in action.items() if k not in _SIDE})

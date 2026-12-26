@@ -18,7 +18,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from rsched.config import RoutineConfig, ServerConfig
-from rsched.execution import childenv, scriptenv, scripts
+from rsched.execution import childenv, scriptapi, scriptenv, scripts
 from rsched.permissions import rundepth
 from rsched.sandbox import ownseal, sandbox
 from rsched.secrets import store as secrets
@@ -81,10 +81,11 @@ def _scrubbed_env(injected: dict[str, str], declared: set[str]) -> dict[str, str
 
 
 def _wrap(cmd: list[str], policy: sandbox.SandboxPolicy, server: ServerConfig, *,
-          net: bool, fs_roots: bool, fs_paths: tuple = ()) -> list[str]:
+          net: bool, fs_roots: bool, fs_paths: tuple = (), engine_api: bool = False) -> list[str]:
     try:
         return sandbox.wrap(cmd, policy=policy, libraries_home=server.libraries_home,
-                            net=net, fs_roots=fs_roots, fs_paths=fs_paths)
+                            net=net, fs_roots=fs_roots, fs_paths=fs_paths,
+                            engine_api=engine_api)
     except sandbox.JailUnavailableError as exc:
         # Keep the capability diagnosis, not the util-mode fallback advice that follows it.
         diagnosis = str(exc).split(" — ", 1)[0]
@@ -113,22 +114,27 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
     injected = _injectable(cfg, declared, {v.upper() for v in header["optional_secrets"]})
     python = sys.executable
     if scriptenv.script_deps(root, admit_script.ADMIT):
-        py = scriptenv.venv_python(root)
+        py = scriptenv.interpreter(root, admit_script.ADMIT)
         if not py.is_file():
             raise GateError(
-                f"gate deps need a preprovisioned {scriptenv.VENV_DIR}; no admission-time installs")
+                f"gate deps need a preprovisioned {py.parents[1].relative_to(root)}; "
+                "no admission-time installs")
         python = str(py)
     policy = sandbox.SandboxPolicy(
         mode="strict", own_dir=root,
         read_roots=(*cfg.fs_read_roots, *sandbox.shared_read_roots(server)),
         write_roots=tuple(cfg.fs_write_roots), homes=sandbox.run_homes(server))
+    env = _scrubbed_env(injected, declared)
+    api = scriptapi.wants_api(header)
+    program = scriptapi.start(path, env) if api else [str(path)]
     # `-E -s`, NOT `-I`: the same environment and user-site isolation without `-I`'s implied
     # `-P`, which would keep the script's OWN directory off sys.path — and admit.py lives in
     # `scripts/` beside the modules it shares with its run.
-    cmd = _wrap([python, "-E", "-s", str(path)], policy, server,
+    cmd = _wrap([python, "-E", "-s", *program], policy, server,
                 net=header["net"] == "outbound",
-                fs_roots=header["fs_roots"], fs_paths=tuple(header["fs_paths"]))
-    return cmd, _scrubbed_env(injected, declared)
+                fs_roots=header["fs_roots"], fs_paths=tuple(header["fs_paths"]),
+                engine_api=api)
+    return cmd, env
 
 
 def _within(path: Path, roots: list[Path]) -> bool:

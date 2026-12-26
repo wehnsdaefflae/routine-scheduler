@@ -21,8 +21,7 @@ QUESTION = "Raise my turn budget to 600?"
 
 @pytest.fixture
 def client(tmp_path, make_routine):
-    """The same authed API client `tests/web/test_api.py` builds — the routine `apir` under
-    tmp_path/routines, served by a real app."""
+    """An authed client over a real app that serves the one routine `apir`."""
     make_routine(slug="apir")
     with authed_client(make_test_server(tmp_path)) as c:
         yield c, tmp_path

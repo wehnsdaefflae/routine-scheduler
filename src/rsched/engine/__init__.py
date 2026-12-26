@@ -6,5 +6,5 @@ repeats until `finish`. Every sub-package serves that cycle: `loop` the turn cyc
 state; `prompt`, `context` and `observations` what the model reads; `models` getting a valid
 action out of one; `actions`, `files`, `memory`, `jobs`, `goals`, `asks`, `children` and
 `background` what an action does; `reminders`, `assists` and `oversight` what interrupts it;
-`budgets` and `finish` how a run ends. `overhead` measures how much of a run was its task.
+`budgets` and `finish` how a run ends.
 """

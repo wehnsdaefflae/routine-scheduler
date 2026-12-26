@@ -11,7 +11,7 @@ from servers import authed_client, make_test_server
 
 @pytest.fixture
 def client(tmp_path, make_routine):
-    """The same authed console test client test_api.py builds (its fixture is file-local)."""
+    """An authed console client over the one routine `apir`."""
     make_routine(slug="apir")   # lives under tmp_path/routines via the shared fixture
     with authed_client(make_test_server(tmp_path)) as c:
         yield c, tmp_path
