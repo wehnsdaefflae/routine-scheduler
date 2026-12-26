@@ -114,7 +114,7 @@ def test_handle_remove_util_missing(tmp_path):
     assert obs.get("missing") is True
 
 
-def test_handle_remove_util_subrun_declines(tmp_path):
+def test_a_child_run_cannot_remove_a_util(tmp_path):
     library.ensure_library(tmp_path)
     _write(tmp_path, "sub")
     obs = handle_remove_util(_loop(tmp_path, depth=1),

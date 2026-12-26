@@ -1,4 +1,5 @@
-"""`marks_a_write()` shape pins — the noise cases and the shape that never fired (F730)."""
+"""What counts as a write in a shell line: a redirect to a path or a writing command, never a
+comparison, a loop variable or a verb inside quoted text."""
 
 from __future__ import annotations
 
@@ -6,8 +7,8 @@ import pytest
 
 from rsched.engine.actions.shellwrite import marks_a_write, writing_span
 
-# Commands that must NOT be marked: reads, probes and state-filtering one-liners. Each is either
-# a real fleet command of 2026-10-19 or the minimal shape of one.
+# Commands that must NOT be marked: reads, probes and state-filtering one-liners. Each is
+# a real command or the minimal shape of one.
 READS = [
     pytest.param('ls "$d" >/dev/null 2>&1 && echo ok', id="stdout-discarded-probe"),
     pytest.param("ls /tmp 1>/dev/null", id="fd-1-discarded"),
@@ -24,9 +25,8 @@ READS = [
     pytest.param('grep -n "a > b" file', id="quoted-gt-in-pattern"),
     pytest.param("echo 'x > y'", id="quoted-gt-in-echo"),
     # A `>` against a bare NUMBER is a comparison, a slice bound or a format spec — never a
-    # redirect, because a redirect writes a path. `_QUOTED` stops at the newline, so a
-    # MULTI-LINE inline program is no quoted span and these reached the shape test as
-    # redirects: 15 of 3,268 fleet commands flagged on one, every one a pure read (F983).
+    # redirect, because a redirect writes a path; a multi-line inline program is no quoted
+    # span, so these reach the shape test.
     pytest.param("python3 -c \"\nd = json.load(open('f.json'))\nfor v in d:\n"
                  '    if len(v)>4300:\n        print(v)\n"', id="inline-python-gt-number"),
     pytest.param("python3 -c \"\nrows = [r for r in d if r['n']>1]\nprint(rows)\n\"",
@@ -34,8 +34,7 @@ READS = [
     pytest.param('python3 -c "print(f\\"{x:>8} {y:>9,}\\")"', id="inline-python-format-spec"),
     pytest.param("git status --short", id="git-read-verb"),
     pytest.param("wc -l main.md", id="wc"),
-    # `ln` is Python's commonest loop variable, and `\\bln\\b` read it as the symlink command:
-    # 64 of 3,934 fleet commands flagged on this alone (2026-11-10), every one a pure read.
+    # `ln` is Python's commonest loop variable, not the symlink command.
     pytest.param("python3 - <<'PY'\nfor ln in open('f.jsonl'):\n    ln = ln.strip()\n"
                  "    print(ln)\nPY", id="ln-is-a-loop-variable"),
     pytest.param('python3 -c "rows=[json.loads(ln) for ln in open(p) if ln.strip()]"',
@@ -109,14 +108,14 @@ def test_a_write_shaped_command_is_marked(command: str) -> None:
 
 
 def test_the_interpreter_clause_is_reachable_at_all() -> None:
-    """The regression that hid F730: a clause that can never match is worse than a missing one."""
+    """A clause that can never match is worse than a missing one (F730)."""
     command = "python3 -c \"open('x','w')\""
     assert ">" not in command, "no redirect here: only the interpreter clause can match"
     assert marks_a_write(command) is True
 
 
 def test_a_read_chain_is_not_joined_across_and_into_one_apparent_write() -> None:
-    """`&&` ENDS a command, so a shape's scan must not reach past it (measured 2026-11-07)."""
+    """`&&` ends a command, so a shape's scan does not reach past it."""
     command = (
         'cd /home/mark/git-repos/routine-scheduler && echo "=== HEAD ===" && '
         'git log --oneline -8 && echo "=== STATUS ===" && git status --porcelain=v1 | head -30'

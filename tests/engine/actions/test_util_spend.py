@@ -1,4 +1,5 @@
-"""A util's MODEL SPEND is booked against the run that called it (D288 step 1, engine/actions/utilspend.py). The operator's resolution was "Convert fully" — `llm` and `decide` stop being action kinds and one util carries both capabilities — and their retired handlers each call `ctx.add_usage`, while a util call booked nothing: converting without this would make every run's inference spend vanish from its own meter, from the usage stream and from the per-routine cost the operator reads, which is a regression dressed as a cleanup."""
+"""A util's model spend is booked against the run that called it: in the run's own meter, the usage
+stream and the per-routine cost."""
 
 from __future__ import annotations
 
@@ -73,8 +74,7 @@ def test_a_damaged_sink_books_nothing_and_raises_nothing(tmp_path):
 
 
 def test_a_negative_count_is_dropped_rather_than_clamped(tmp_path):
-    """It cannot be a real reading, and booking it would let a util REDUCE a run's measured
-    spend — the one direction an accounting seam must never allow."""
+    """It cannot be a real reading, and booking it would let a util reduce what a run has spent."""
     got = utilspend.collect(_sink(tmp_path, {"in": 50, "out": -40}))
     assert got == {"in": 50}, "a negative count reached the meter"
 
@@ -147,10 +147,8 @@ def test_a_util_that_bought_nothing_books_nothing(tmp_path):
 
 
 def test_a_context_stand_in_without_booking_still_runs_the_util():
-    """FAIL OPEN, for the reason `exec_env.extra_secrets` does: this path runs for EVERY util
-    call and some callers hand in a context stand-in carrying only what their own subject needs,
-    so a hard `ctx.add_usage` would turn an unbooked reading into an AttributeError that kills
-    unrelated util calls (8 tests in 6 files red in 0.532.0's second gate, the same cause)."""
+    """Booking fails open: every util call passes here, and a reading that cannot be booked must
+    not end the call."""
 
     class _Bare:
         pass

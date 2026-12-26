@@ -1,24 +1,22 @@
-"""An `ask_user` may carry a PROOF per option, and it reaches the decision record (D220, #4)."""
+"""An `ask_user` may carry a proof per option, naming what will show that the answer was carried
+out, and it reaches the decision record."""
 
-import json
 
 import jsonschema
 
-from rsched.config import ServerConfig, load_routine
+from ask_loops import ask_loop, pending_records
+from helpers import run_context
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.schema import properties
 from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks import batch
 from rsched.engine.asks.protocol import handle_ask
-from rsched.engine.budgets.ledger import Budgets
-from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.render import format_observation
 from rsched.messages import proofs
-from rsched.runs.transcript import Transcript
 
 TS = "20261121-070000"
 PATCH = {"budgets": {"max_turns": 90}}
-#: A patch-carrying ask offers exactly ONE option, whose text restates its own payload (b10), so
+#: A patch-carrying ask offers exactly ONE option, whose text restates its own payload, so
 #: a `config_patch_live` proof is keyed by that one option. A card offering alternatives beside a
 #: single patch would apply that patch whichever alternative was picked.
 LIVE = {"raise it to 90": {"predicate": "config_patch_live",
@@ -30,32 +28,6 @@ PICKED = {"keep": {"predicate": "schedule_unchanged", "reads": "routine.yaml sch
                    "category": "operator_act"},
           "drop": {"predicate": "schedule_cleared", "reads": "routine.yaml schedule",
                    "category": "operator_act"}}
-
-
-def _ctx(routine_dir) -> RunContext:
-    cfg, _problems = load_routine(routine_dir)
-    assert cfg is not None
-    run_dir = routine_dir / "runs" / TS
-    run_dir.mkdir(parents=True)
-    ctx = RunContext(routine=cfg, server=ServerConfig(), registry=None, run_ts=TS,
-                     run_dir=run_dir, transcript=Transcript(run_dir / "transcript.jsonl"),
-                     budgets=Budgets.from_config(cfg.budgets))
-    ctx.turn = 4
-    return ctx
-
-
-def _loop(ctx):
-    class _Loop:
-        pass
-    loop = _Loop()
-    loop.ctx = ctx
-    loop.dialog_qids = {}
-    return loop
-
-
-def _records(routine_dir) -> list[dict]:
-    pending = sorted((routine_dir / "questions" / "pending").glob("*.json"))
-    return [json.loads(p.read_text(encoding="utf-8")) for p in pending]
 
 
 def _ask(**fields) -> dict:
@@ -71,14 +43,14 @@ def test_the_schema_carries_proof_on_a_single_ask_and_on_a_batch_entry():
 
 def test_a_proof_reaches_the_record_every_option_open(make_routine):
     d = make_routine(slug="proofask")
-    ctx = _ctx(d)
+    ctx = run_context(d, TS, turn=4)
     action = _ask(question="Raise the turn budget to 90?", options=["raise it to 90"],
                   config_patch=PATCH, proof=LIVE)
     assert validate_action(action) == []
 
-    obs = handle_ask(_loop(ctx), action, poll_s=0.01)
+    obs = handle_ask(ask_loop(ctx), action, poll_s=0.01)
 
-    [record] = _records(d)
+    [record] = pending_records(d)
     assert {o: e["state"] for o, e in record["proof"].items()} == {"raise it to 90": proofs.OPEN}
     assert record["proof"]["raise it to 90"]["predicate"] == "config_patch_live"
     text = format_observation(obs)
@@ -89,24 +61,24 @@ def test_an_unknown_predicate_is_filed_and_named_in_the_observation(make_routine
     """Not refused — only that routine can compute it — but the run must hear that the sweep
     will not check it for it."""
     d = make_routine(slug="proofmine")
-    ctx = _ctx(d)
+    ctx = run_context(d, TS, turn=4)
     mine = {o: {"predicate": "release_names_item", "reads": "CHANGELOG.md",
                 "category": "routine_act"} for o in ("ship", "hold")}
     action = _ask(question="Ship 0.6? I recommend ship — holding costs a day.",
                   options=["ship", "hold"], proof=mine)
     assert validate_action(action) == []
 
-    text = format_observation(handle_ask(_loop(ctx), action, poll_s=0.01))
+    text = format_observation(handle_ask(ask_loop(ctx), action, poll_s=0.01))
 
-    assert _records(d)[0]["proof"]["ship"]["state"] == proofs.OPEN
+    assert pending_records(d)[0]["proof"]["ship"]["state"] == proofs.OPEN
     assert "`release_names_item` is not a predicate this instance checks" in text
     assert "config_patch_live" in text and "show the work landed yourself" in text
 
 
 def test_a_record_without_a_proof_is_unchanged(make_routine):
     d = make_routine(slug="proofnone")
-    obs = handle_ask(_loop(_ctx(d)), _ask(question="Fine?", options=["a", "b"]), poll_s=0.01)
-    assert "proof" not in _records(d)[0]
+    obs = handle_ask(ask_loop(run_context(d, TS, turn=4)), _ask(question="Fine?", options=["a", "b"]), poll_s=0.01)
+    assert "proof" not in pending_records(d)[0]
     assert "PROOF" not in format_observation(obs)
 
 
@@ -114,8 +86,6 @@ def test_a_malformed_proof_is_refused_at_validation_naming_what_is_wrong():
     no_options = validate_action(_ask(question="Raise it?", config_patch=PATCH, proof=LIVE))
     assert any("keyed by OPTION" in p for p in no_options)
 
-    # a multi-option proof, so no patch rides it (b10): the claim here is about the PROOF being
-    # complete, which has nothing to do with a patch
     missing = validate_action(_ask(question="Keep Tuesday?", options=["keep", "drop"],
                                    proof={"keep": PICKED["keep"]}))
     assert any("option 'drop' has no proof" in p for p in missing)
@@ -127,11 +97,9 @@ def test_a_malformed_proof_is_refused_at_validation_naming_what_is_wrong():
 
 
 def test_the_field_description_states_the_all_or_nothing_rule_it_is_refused_by():
-    """A caller reading "OPTIONAL" filed a map covering the options it could prove and lost the
-    turn to a refusal the contract could not have warned it about, twice in eight days. The
-    description and the validator are read together here so they cannot drift apart again: what
-    the refusal enforces, the text a caller sees has to say — and within the same character
-    budget, since this text rides every turn of every run."""
+    """What the validator refuses, the field's own description has to say, or a caller loses the
+    turn to a rule the contract never stated: a proof map covers all options or none, and each
+    entry names every required field."""
     text = properties.PROOF_FIELD["description"]
     partial = validate_action(_ask(question="Keep Tuesday?", options=["keep", "drop"],
                                    proof={"keep": PICKED["keep"]}))
@@ -142,7 +110,7 @@ def test_the_field_description_states_the_all_or_nothing_rule_it_is_refused_by()
 
 
 def test_config_patch_live_without_a_patch_is_refused():
-    """It would read negative forever — an unexpected event on his page that nothing caused."""
+    """The predicate would read negative forever, an alarm nothing caused."""
     problems = validate_action(_ask(question="Raise it?", options=["raise it to 90"],
                                     proof=LIVE))
     assert any("this question carries none" in p for p in problems)
@@ -150,7 +118,7 @@ def test_config_patch_live_without_a_patch_is_refused():
 
 def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
     d = make_routine(slug="proofbatch")
-    ctx = _ctx(d)
+    ctx = run_context(d, TS, turn=4)
     action = _ask(questions=[
         {"question": "Raise it?", "options": ["raise it to 90"], "config_patch": PATCH,
          "proof": LIVE},
@@ -158,9 +126,9 @@ def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
          "options": ["keep", "drop"]}])
     assert validate_action(action) == []
 
-    obs = batch.handle(_loop(ctx), action, poll_s=0.01)
+    obs = batch.handle(ask_loop(ctx), action, poll_s=0.01)
 
-    by_q = {r["question"]: r for r in _records(d)}
+    by_q = {r["question"]: r for r in pending_records(d)}
     assert set(by_q["Raise it?"]["proof"]) == {"raise it to 90"}
     kept = next(q for q in by_q if q.startswith("Keep Tuesday?"))
     assert "proof" not in by_q[kept]

@@ -41,7 +41,7 @@ function fileRow(f, routeOf) {
       notServed ? "—" : "…");
   }
   const title = [f.path, opsLine(f), f.bytes ? `${f.bytes} bytes written` : "",
-                 f.sub ? "touched in a subrun" : "",
+                 f.sub ? "touched in a child run" : "",
                  notServed ? "\nnot served: outside the run, its routine directory and "
                    + "the routine's granted read roots" : ""].filter(Boolean).join("\n");
   return el("div", { class: `file-row${f.errors ? " err" : ""}${notServed ? " unservable" : ""}`, title },

@@ -98,7 +98,7 @@ def test_a_child_cannot_rewrite_the_routines_recipe_memory_or_finish_line(make_r
 
 
 def test_a_child_still_works_in_its_workspace_and_the_parents_state(make_routine, tmp_path):
-    """F185 stands: the seals close engine- and operator-owned paths, not the tree."""
+    """The seals close engine- and operator-owned paths, not the tree a child works in."""
     d = _routine(make_routine)
     parent = _top(d, tmp_path)
     child = _child(parent)

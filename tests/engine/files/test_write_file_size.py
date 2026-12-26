@@ -1,8 +1,5 @@
-"""write_file's observation carries the file's TOTAL on-disk size after the write, so an
-`append` that silently overwrote (size == bytes written, not prior+written) is provable from
-the observation alone — the diagnostic that was missing when a routine reported an append
-had clobbered a file's existing content.
-"""
+"""What a write reports about the file it leaves: its total size, so an append that replaced the
+file cannot read as one that grew it, and a warning when a structured body does not parse."""
 
 from __future__ import annotations
 
@@ -35,10 +32,8 @@ def test_write_file_overwrite_size_equals_payload(make_routine, tmp_path):
 
 
 def test_append_outside_own_dir_preserves_existing_content(make_routine, tmp_path):
-    """R1 regression: append:true on an existing file OUTSIDE the routine dir (an
-    fs_write_root — the reported case was a conversation LEDGER) passes the grounding
-    gate UNREAD (append adds without destroying) and keeps every original byte; the
-    observation proves it (size == prior + bytes, never == bytes)."""
+    """An append to an existing file outside the routine's dir passes the grounding gate unread,
+    because it adds without destroying, and keeps every original byte."""
     ctx = action_ctx(make_routine(), tmp_path)
     ext = tmp_path / "conversations" / "c-20260719-162554"
     ext.mkdir(parents=True)
@@ -58,13 +53,8 @@ def test_append_outside_own_dir_preserves_existing_content(make_routine, tmp_pat
 
 
 def test_a_string_record_appended_to_a_jsonl_file_stays_one_line(make_routine, tmp_path):
-    """R2446/R2452, measured: three release rows appended as STRINGS with no trailing newline
-    concatenated — rows 2 and 3 landed on one 5,832-character line carrying three `{` against
-    two `}`, and `json.loads` died at char 2,771. The reader is `self-audit`'s orient stage,
-    which folds this file into its changelog and flips handed rows to `addressed`; a file whose
-    integrity depends on whether each append happened to end in a newline is one it cannot tell
-    "nothing shipped" from "the row was eaten" in.
-    """
+    """A record given as a string without a final newline still ends its line: rows run together
+    parse as none, and the reader cannot tell "nothing shipped" from "the row was eaten"."""
     import json
 
     ctx = action_ctx(make_routine(), tmp_path)
@@ -105,9 +95,8 @@ def test_a_prose_append_is_left_exactly_as_written(make_routine, tmp_path):
 
 
 def test_structured_append_is_one_compact_jsonl_line(make_routine, tmp_path):
-    """An APPENDED structured value is a record: one compact line, so a JSONL ledger stays
-    one-object-per-line. The pretty form landed a 13-line row in a changelog.jsonl once, and
-    every reader then counted it as 13 malformed rows. Overwrite keeps the readable form."""
+    """An appended structured value is a record, so it lands as one compact line; an overwrite
+    keeps the readable form."""
     import json
 
     ctx = action_ctx(make_routine(), tmp_path)
@@ -125,7 +114,8 @@ def test_structured_append_is_one_compact_jsonl_line(make_routine, tmp_path):
 
 
 def test_a_truncated_json_body_does_not_read_as_a_clean_write(make_routine, tmp_path):
-    """F588: a body the MODEL generated incomplete is written whole and reads as a success."""
+    """A body the model generated incomplete is written whole, and the observation says it does not
+    parse, or it would read as a success."""
     import json
 
     ctx = action_ctx(make_routine(), tmp_path)
@@ -164,10 +154,8 @@ def test_a_complete_body_or_a_prose_body_is_reported_without_a_warning(make_rout
 
 
 def test_a_truncated_record_appended_to_a_jsonl_file_is_named(make_routine, tmp_path):
-    """The record-per-line family is exempt from F460's gate on purpose (a partial line is
-    legal mid-append), which leaves an appended record the only thing that can say it: a row
-    cut short merges nothing and corrupts nothing, it just is not JSON — and the reader of
-    that ledger finds out instead of the run that wrote it."""
+    """A partial line is legal while a file is appended to, so nothing refuses it; the observation
+    is the only thing that can say the record is not JSON."""
     ctx = action_ctx(make_routine(), tmp_path)
     obs = do_write_file({"kind": "write_file", "path": "state/shipped.jsonl",
                          "content": '{"version": "0.411.0", "commit": "c03b',

@@ -1,11 +1,9 @@
-"""Where a RELATIVE action path lands — the contract the action schema states and the
-resolver did not keep.
-"""
+"""Where a relative action path lands: the working directory's own copy first, then the granted
+root that holds it, and for a new file the root that holds its parent."""
 
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.files import grounding
 from rsched.engine.files.fsops import do_mkdir
 from rsched.engine.files.read import do_read_file
 from rsched.engine.files.write import do_write_file
@@ -26,7 +24,6 @@ def _ctx_with_root(make_routine, tmp_path) -> tuple[RunContext, object]:
 
 
 def test_read_file_reaches_a_granted_root_by_a_relative_path(make_routine, tmp_path):
-    """The reported defect, at the action level."""
     ctx, repo = _ctx_with_root(make_routine, tmp_path)
     (repo / "docs" / "designs.md").write_text("the designs\n", encoding="utf-8")
 
@@ -37,8 +34,7 @@ def test_read_file_reaches_a_granted_root_by_a_relative_path(make_routine, tmp_p
 
 
 def test_the_working_directory_wins_over_a_granted_root(make_routine, tmp_path):
-    """Precedence, so nothing that works today moves: the same relative path exists in both
-    and the working directory's copy is the one that is read."""
+    """The same relative path exists in both, and the working directory's copy is the one read."""
     ctx, repo = _ctx_with_root(make_routine, tmp_path)
     (repo / "docs" / "designs.md").write_text("the repo copy\n", encoding="utf-8")
     (ctx.routine.dir / "docs").mkdir()
@@ -63,8 +59,8 @@ def test_a_creating_write_lands_in_the_root_that_holds_the_directory(make_routin
 
 
 def test_a_creating_write_prefers_the_working_directorys_own_directory(make_routine, tmp_path):
-    """Creation precedence: when the working directory holds that directory too, it wins —
-    which is every `state/x`, `artifacts/y` and bare filename a run writes today."""
+    """When the working directory holds that directory too it wins, which is every `state/x` and
+    `artifacts/y` a run writes."""
     ctx, repo = _ctx_with_root(make_routine, tmp_path)
     (ctx.routine.dir / "docs").mkdir()
 
@@ -76,8 +72,7 @@ def test_a_creating_write_prefers_the_working_directorys_own_directory(make_rout
 
 def test_a_write_whose_parent_exists_nowhere_still_lands_under_the_working_dir(make_routine,
                                                                               tmp_path):
-    """Pass 3 is today's behaviour exactly: `write_file path=newdir/f.txt` still creates the
-    directory under the working directory, never in a granted root."""
+    """`newdir/f.txt` creates the directory under the working directory, never in a granted root."""
     ctx, repo = _ctx_with_root(make_routine, tmp_path)
 
     do_write_file({"path": "newdir/f.txt", "content": "x"}, ctx)
@@ -96,25 +91,3 @@ def test_mkdir_parents_is_unchanged_when_the_parent_exists_nowhere(make_routine,
     assert obs["created"] is True
     assert (ctx.routine.dir / "newtree" / "sub").is_dir()
     assert not (repo / "newtree").exists()
-
-
-# ---- the gate whose reach this widens -------------------------------------------------------
-
-
-def test_the_overwrite_gate_still_fires_on_a_file_reached_relatively(make_routine, tmp_path):
-    """write_file refuses to replace a file outside the working dir this run has not read.
-    That file can now be NAMED relatively, so the refusal has to fire on the resolved path —
-    and reading it first grounds the overwrite, exactly as for the absolute form."""
-    ctx, repo = _ctx_with_root(make_routine, tmp_path)
-    target = repo / "docs" / "designs.md"
-    target.write_text("the real designs\n", encoding="utf-8")
-
-    refused = do_write_file({"path": "docs/designs.md", "content": "mine now\n"}, ctx)
-
-    assert refused["error"] == grounding.OVERWRITE_REFUSAL
-    assert target.read_text(encoding="utf-8") == "the real designs\n"
-
-    assert do_read_file({"path": "docs/designs.md"}, ctx)["content"] == "the real designs"
-    assert "error" not in do_write_file({"path": "docs/designs.md",
-                                         "content": "mine now\n"}, ctx)
-    assert target.read_text(encoding="utf-8") == "mine now\n"

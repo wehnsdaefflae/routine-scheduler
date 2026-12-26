@@ -71,7 +71,7 @@ export function rowTools(ev, a, turn, opts = {}, brief = "") {
                          "copy this row — its address, what was said and the result")];
   if (opts.slug) {
     tools.push(el("button", { class: "row-bug",
-      title: `report this row as a bug — a message to ${opts.slug}, pre-filled and editable`,
+      title: `report this row as a bug — a report to ${opts.slug}, pre-filled and editable`,
       onclick: () => bugDialog(opts.slug, bugBody(ev, a, turn, opts, brief)) }, "🐞"));
   }
   return tools;

@@ -66,7 +66,7 @@ export function createSubRunTree(container, { treeUrl, isLive, turnHref }) {
     if (!mayPaint()) return;
     loaded = true;
     if (tree.length) box.replaceChildren(...tree.map((n) => childNode(n, turnHref)));
-    else say("no subtasks yet — appears when the run decomposes");
+    else say("no child runs yet — each appears here as the run starts it");
   }, { isLive, everyMs: POLL_MS, wantsLast: () => false });
 
   return {

@@ -2,9 +2,10 @@
 // chain, a stale backup. None of them produces a run, so nothing built over runs can show them. Zero
 // is the good reading, and the section says it: an absent one would look the same.
 //
-// The label, the unit and the "waiting on you" line of a row are the server's, so an event name this
-// page has never heard of still reads right. A row counts in ONE of two units — an incident by how
-// often it happened, a standing condition by how long it has stood — and the two are never added.
+// The label, the unit, what the subject names and the "waiting on you" line of a row are the
+// server's, so an event name this page has never heard of still reads right. A row counts in ONE of
+// two units — an incident by how often it happened, a standing condition by how long it has stood —
+// and the two are never added.
 
 import { th } from "/static/components/ui/table.js";
 import { fmtInt, fmtStamp, plural } from "/static/lib/format.js";
@@ -13,14 +14,6 @@ import { emptySection, foldRows, readOrNull, routineHref, statSection } from "/s
 
 const TITLE = "Blocked work";
 const WINDOW_DAYS = 7;   // a week covers every routine's cadence
-
-/** The events whose subject is a lane. A lane id is opaque and can look like a slug, so the event
- *  says which one it is, never the id's characters. */
-const LANE_EVENTS = new Set(["lane_fire_refused", "lane_fire_paused", "lane_fire_missed",
-                             "lane_chain_stopped"]);
-/** The events whose subject may be anything — a lane, a connection, the daemon, the library's repo —
- *  so it is a routine only when it is a known one. */
-const ANY_SUBJECT = new Set(["scheduler_tick_error", "commit_failed"]);
 
 function magnitudeCell(r) {
   if (r.kind !== "standing") {
@@ -35,14 +28,15 @@ function magnitudeCell(r) {
 
 /** Whose it was, with the link it can have: a lane leads to the page the lanes live on, a routine or
  *  conversation to its own, and an instance-wide event names the instance. */
-function subjectCell({ event, subject }, kinds) {
+function subjectCell({ subject, subject_kind: names }, kinds) {
   if (!subject) return el("td", { class: "faint" }, "the instance");
-  if (LANE_EVENTS.has(event)) {
+  if (names === "lane") {   // an id can look like a slug, so its characters are never read
     return el("td", {}, el("a", { href: "#/routines", title: `lane ${subject}` }, "a lane"),
       el("span", { class: "faint small" }, ` ${subject}`));
   }
-  // a routine no run of which is kept is not in `kinds`, and is exactly what a refused fire names
-  const href = routineHref(subject, kinds[subject] ?? (ANY_SUBJECT.has(event) ? "" : "routine"));
+  // A routine no run of which is kept is not in `kinds`, and is exactly what a refused fire names.
+  // A repo or a serviced item may be anything, so it is linked only when it is a known one.
+  const href = routineHref(subject, kinds[subject] ?? (names === "routine" ? "routine" : ""));
   return el("td", {}, href ? el("a", { href }, subject) : subject);
 }
 

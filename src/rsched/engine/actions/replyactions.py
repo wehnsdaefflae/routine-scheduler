@@ -17,6 +17,7 @@ from rsched.core.actionkinds import KINDS
 from rsched.core.schema_guard import SchemaViolation, extract_json
 from rsched.endpoints.base import Completion
 
+from . import kindaliases
 from .canon import canon
 from .sidefields import FILED_FIELDS
 
@@ -40,14 +41,21 @@ _DECODER = json.JSONDecoder(strict=False)   # tolerant of raw newlines inside st
 
 
 def _is_action(obj: object) -> TypeGuard[dict]:
-    return isinstance(obj, dict) and obj.get("kind") in KINDS
+    """A `kind` the enum lacks still makes an action when it is an accepted spelling or is
+    narrated: skipped here it would vanish, while the checks run the one and refuse the other by
+    name. Any other object is data the text quotes.
+    """
+    if not isinstance(obj, dict) or not isinstance(kind := obj.get("kind"), str):
+        return False
+    return (kind in KINDS or kindaliases.rewrite(obj) is not None
+            or isinstance(obj.get("say"), str))
 
 
 def written_actions(text: str) -> list[dict]:
-    """The action objects a reply's TEXT carries, in order: every JSON object whose `kind` is
-    an action kind. Scans every top-level `{` with the JSON decoder and skips past each object
-    it reads, so an action quoted inside another action's string (a `content` holding JSON) is
-    never counted as a second one.
+    """The action objects a reply's TEXT carries, in order: every JSON object that is an
+    action (`_is_action`). Scans every top-level `{` with the JSON decoder and skips past each
+    object it reads, so an action quoted inside another action's string (a `content` holding
+    JSON) is never counted as a second one.
     """
     found: list[dict] = []
     pos = 0
@@ -98,8 +106,8 @@ def reply_actions(completion: Completion) -> list[dict]:
         written = [obj]
     # `parsed_rest` is the calls a reply carried after its first — a reply that chains as
     # CALLS rather than as text. Empty for every reply with one call or none.
-    rest = [c for c in completion.parsed_rest if _is_action(c)]
-    return _distinct([*written, completion.parsed, *rest])
+    # Whatever their kind: a call is an action by its channel.
+    return _distinct([*written, completion.parsed, *completion.parsed_rest])
 
 
 #: How much of an unexecuted action the run is shown again: enough to recognise it and re-emit it,

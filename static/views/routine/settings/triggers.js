@@ -43,9 +43,9 @@ export function triggersEditor({ value, described = [], set }) {
         live: live[i], replaces: !live[i] && Boolean(origin[i]),
         onCooldown: (seconds) => change(() => { rows[i] = { ...r, cooldown_s: seconds }; }),
         onRemove: () => change(() => { rows.splice(i, 1); origin.splice(i, 1); }) })))
-        : el("div", { class: "muted small" }, "no triggers — this routine fires on schedule, "
-            + "manually or when you answer a question it asked; a report from another routine "
-            + "waits for its next run"),
+        : el("div", { class: "muted small" }, "no triggers — this routine fires on schedule "
+            + "or when you start it; your answer to a question it asked and a report from another "
+            + "routine wait for its next run"),
       el("div", { class: "row mt", style: "gap:8px;flex-wrap:wrap" },
         el("button", { type: "button", class: "btn",
           onclick: () => change(() => { rows.push({ ...NEW_WEBHOOK }); origin.push(null); }) },

@@ -1,7 +1,9 @@
-"""A CHILD's deferred ask must land where a person reads it."""
+"""A child run's question lands where a person reads it: in the routine's pending dir, saying which
+child asks."""
 
 import json
 
+from ask_loops import ask_loop
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
@@ -25,21 +27,12 @@ def _ctx(routine_dir, *, depth: int) -> RunContext:
                       sub_n=4, sub_label="check the portal" if depth else "")
 
 
-def _loop(ctx):
-    class _Loop:
-        pass
-    loop = _Loop()
-    loop.ctx = ctx
-    loop.dialog_qids = {}
-    return loop
-
-
 def test_a_child_files_its_question_where_the_decisions_page_looks(make_routine):
     d = make_routine(slug="childask")
     ctx = _ctx(d, depth=1)
     ctx.turn = 23
 
-    obs = handle_ask(_loop(ctx), {"kind": "ask_user", "question": "Which portal login?",
+    obs = handle_ask(ask_loop(ctx), {"kind": "ask_user", "question": "Which portal login?",
                                   "mode": "blocking"}, poll_s=0.01)
 
     assert obs["mode"] == "deferred"     # a child can never block the run on the user
@@ -60,12 +53,12 @@ def test_a_child_and_its_parent_asking_on_the_same_turn_do_not_collide(make_rout
     d = make_routine(slug="samecollide")
     parent = _ctx(d, depth=0)
     parent.turn = 9
-    first = handle_ask(_loop(parent), {"kind": "ask_user", "question": "parent question",
+    first = handle_ask(ask_loop(parent), {"kind": "ask_user", "question": "parent question",
                                        "mode": "deferred"}, poll_s=0.01)
 
     child = _ctx(d, depth=1)
     child.turn = 9
-    second = handle_ask(_loop(child), {"kind": "ask_user", "question": "child question",
+    second = handle_ask(ask_loop(child), {"kind": "ask_user", "question": "child question",
                                        "mode": "deferred"}, poll_s=0.01)
 
     assert first["qid"] != second["qid"]

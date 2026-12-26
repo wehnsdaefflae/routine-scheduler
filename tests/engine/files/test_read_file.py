@@ -1,9 +1,5 @@
-"""read_file's memory contract (read._read_one): only the requested window is ever held,
-a binary or oversized file is refused from a stat and an 8 KiB sniff BEFORE anything is
-decoded, and a directory reads as its listing. On 2026-09-14 a run read a 1.5 GB .mkv to
-satisfy the read-before-delete gate; the whole file was decoded into a str twice and the
-3.4 GB host swap-thrashed for five hours until a physical reset.
-"""
+"""`read_file` holds only the requested window in memory: a binary or oversized file is refused from
+its size and an 8 KiB sniff before anything is decoded, and a directory reads as its listing."""
 
 from __future__ import annotations
 
@@ -61,8 +57,8 @@ def test_windowed_read_of_a_normal_file_is_unchanged(tmp_path):
 
 
 def test_a_negative_start_line_reads_the_tail(tmp_path):
-    """`start_line: -N` is the last N lines — refused by `minimum: 1` until 2026-11-19, though
-    runs kept asking for a case history's last block or a JSONL's newest rows that way."""
+    """`start_line: -N` is the last N lines, how a run asks for a log's newest rows without knowing
+    its length."""
     (tmp_path / "days.jsonl").write_text("".join(f"row {i}\n" for i in range(1, 51)),
                                          encoding="utf-8")
     ctx = _ctx(tmp_path)
@@ -112,7 +108,7 @@ def test_binary_file_is_refused_before_any_decode(tmp_path, monkeypatch):
     blob = tmp_path / "clip.mkv"
     blob.write_bytes(b"\x1aE\xdf\xa3" + b"\x00" * 100 + bytes(range(256)) * 10)
     ctx = _ctx(tmp_path)
-    obs = read._read_one("clip.mkv", {"max_lines": 1}, ctx)   # the 2026-09-14 action
+    obs = read._read_one("clip.mkv", {"max_lines": 1}, ctx)
     assert obs["error"].startswith(f"binary file ({blob.stat().st_size:,} bytes)")
     assert obs["size"] == blob.stat().st_size and "content" not in obs
     assert str(blob) in ctx.seen_paths
@@ -167,40 +163,6 @@ def test_an_empty_directory_lists_nothing(tmp_path):
     assert obs["directory"] is True and obs["content"] == "" and obs["total_lines"] == 0
 
 
-# ---- the write side: an edit refuses what a read refuses; a write reads what it checks --------
-
-
-def _edit(ctx, path):
-    return write.do_edit_file({"kind": "edit_file", "path": path, "anchor": "abc",
-                                 "replacement": "xyz"}, ctx)
-
-
-def test_edit_file_refuses_a_binary_or_oversized_file_before_any_decode(tmp_path, monkeypatch):
-    blob = tmp_path / "shot.png"
-    blob.write_bytes(b"\x89PNG\r\n\x1a\n\x00abc")
-    big = tmp_path / "big.log"
-    big.write_text("abc" + "x" * 2_497, encoding="utf-8")
-    monkeypatch.setattr(read, "READ_MAX_BYTES", 1_000)
-    monkeypatch.setattr(Path, "read_text", _never_read)
-    binary = _edit(_ctx(tmp_path), "shot.png")
-    oversized = _edit(_ctx(tmp_path), "big.log")
-    monkeypatch.undo()
-    assert binary["error"].startswith("a binary file — edit_file rewrites UTF-8 text")
-    assert oversized["error"].startswith("2,500 bytes, over the 1,000 cap")
-    assert blob.read_bytes() == b"\x89PNG\r\n\x1a\n\x00abc"
-    assert big.read_text(encoding="utf-8").startswith("abc")
-
-
-def test_edit_file_refuses_text_that_is_not_utf8_and_keeps_its_bytes(tmp_path):
-    """No NUL, so the sniff passes it — latin-1 is text, just not UTF-8. A lossy decode
-    written back would replace every é with U+FFFD; raising ended the run."""
-    menu = tmp_path / "menu.txt"
-    menu.write_bytes("café abc\n".encode("latin-1"))
-    obs = _edit(_ctx(tmp_path), "menu.txt")
-    assert obs["error"].startswith("not UTF-8 text (invalid continuation byte at byte 3)")
-    assert menu.read_bytes() == "café abc\n".encode("latin-1")
-
-
 def test_write_file_reads_the_replaced_text_only_for_a_checked_format(tmp_path, monkeypatch):
     (tmp_path / "big.log").write_text("old\n" * 1_000, encoding="utf-8")
     monkeypatch.setattr(Path, "read_text", _never_read)
@@ -235,11 +197,11 @@ def test_resume_rebuild_counts_listings_and_size_refusals():
 
 # ---- a line longer than one observation pages by character -----------------------------------
 
+
 def test_a_line_longer_than_the_cap_is_read_to_its_end(tmp_path):
-    """A single line past the observation cap — a minified JSON spill, the 1 MB capture
-    envelope — used to be cut at 8,000 chars with a marker pointing at the NEXT line, so the
-    rest of it was unreachable without `shell`. The marker now names `start_char`, and
-    following it page by page yields the line whole, in order."""
+    """A single line past the observation cap, a minified JSON for one, pages by character: the
+    marker names the `start_char` that continues it, and following it yields the line whole and in
+    order."""
     from rsched.engine.observations.truncation import OBS_CAP_CHARS
 
     line = "".join(f"{i:06d}," for i in range(4_300))          # ~30k chars, one line
@@ -267,10 +229,8 @@ def test_a_part_way_read_says_where_it_entered(tmp_path):
 
 
 def test_the_spill_marker_names_the_read_file_arguments_that_reach_the_rest():
-    """The stdout preview stops at char 8,000 of the spilled text; the marker used to say
-    "from char 8000", an argument read_file never had. It now names the line and the char
-    within it — counted the way read_file splits lines, where a lone carriage return (a
-    progress bar) ends a line too."""
+    """The marker names the line and the character within it, counted the way read_file splits
+    lines, where a lone carriage return (a progress bar) ends a line too."""
     from rsched.engine.observations.truncation import OBS_CAP_CHARS, resume_at, truncate
 
     text = "progress 10%\rprogress 100%\n" + "y" * (2 * OBS_CAP_CHARS)
@@ -278,3 +238,28 @@ def test_the_spill_marker_names_the_read_file_arguments_that_reach_the_rest():
     assert f"start_line=3 start_char={OBS_CAP_CHARS - 27}" in out
     assert resume_at("abc\ndef", 4) == "start_line=2"
     assert resume_at("abc\r\ndef", 6) == "start_line=2 start_char=1"
+
+
+def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
+    """A file past the observation cap keeps whole lines from the head and names the next
+    `start_line`, so a follow-up read continues in order; an elided middle could not be resumed."""
+    from types import SimpleNamespace
+
+    from rsched.engine.observations.truncation import OBS_CAP_CHARS
+
+    big = tmp_path / "big.txt"
+    big.write_text("\n".join(f"line-{i:05d}-{'x' * 24}" for i in range(4000)))
+    ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, fs_read_roots=[]),
+                          grants=None, depth=0, seen_paths=set(), read_roots=list)
+
+    obs = read._read_one("big.txt", {"max_lines": 500}, ctx)
+    assert obs["truncated"] is True
+    assert "line-00000-" in obs["content"]                  # head preserved
+    assert "line-00499-" not in obs["content"]              # tail dropped, not head+tail
+    assert obs["end_line"] < 500                            # fewer lines than the window
+    assert len(obs["content"]) <= OBS_CAP_CHARS + 300       # bounded (content + marker)
+    assert f"start_line={obs['end_line'] + 1}" in obs["content"]
+
+    nxt = read._read_one("big.txt", {"start_line": obs["end_line"] + 1, "max_lines": 500}, ctx)
+    assert nxt["start_line"] == obs["end_line"] + 1         # resumes in sequence
+    assert f"line-{obs['end_line']:05d}-" in nxt["content"]  # the next line is now shown

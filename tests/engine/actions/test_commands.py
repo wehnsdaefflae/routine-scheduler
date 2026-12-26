@@ -36,10 +36,8 @@ def test_parse_edit_file_quoted_anchor_replacement():
 
 
 def test_a_retired_command_says_where_the_capability_went():
-    """D288: `/llm` was a command because `llm` was a kind. Both retired into a util
-    capability, so the error points at `/util` instead of refusing the word blankly — the
-    operator types this, and "unknown command" would send him to the help panel for nothing.
-    """
+    """`/llm` was a command while `llm` was a kind; the error points at `/util`, because a person
+    types this and "unknown command" would send them to the help panel for nothing."""
     with pytest.raises(CommandError) as exc:
         parse_command("/llm summarize this file")
     said = str(exc.value)

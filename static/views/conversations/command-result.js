@@ -2,6 +2,7 @@
 // answer they asked for, so it never folds away with the model's own work. One rendering per kind of
 // RECORDED observation, retired kinds included: an old transcript still holds them.
 
+import { observationText } from "/static/components/transcript/obs-text.js";
 import { compressionInfo, fullOutput } from "/static/lib/output-notes.js";
 import { el } from "/static/lib/util.js";
 
@@ -19,7 +20,7 @@ function memoryWriteText(p) {
 
 function resultText(p) {
   if (p.error) return `✕ ${p.error}`;
-  if (p.kind === "util") return utilText(p);
+  if (p.kind === "util" && !p.jail_refused) return utilText(p);
   if (p.kind === "read_file") {
     return p.files
       ? p.files.map((f) => `--- ${f.path}\n${f.error || f.content || ""}`).join("\n\n")
@@ -33,9 +34,11 @@ function resultText(p) {
   if (p.kind === "write_file") return `wrote ${p.bytes} bytes to ${p.path}`;
   if (p.kind === "edit_file") return `replaced ${p.replacements} occurrence(s) in ${p.path}`;
   if (p.kind === "llm") return p.reply || "";
-  if (p.kind === "memory_read") return p.missing ? `no note ${p.name}` : (p.content || "");
+  if (p.kind === "memory_read" && p.search == null && p.grep == null) {
+    return p.missing ? `no note ${p.name}` : (p.content || "");
+  }
   if (p.kind === "memory_write") return memoryWriteText(p);
-  return JSON.stringify(p, null, 1);
+  return observationText(p);   // every other kind reads as its transcript row does
 }
 
 /** The block for one observation payload `p`. */

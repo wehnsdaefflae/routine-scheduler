@@ -200,14 +200,8 @@ def _rule_loop(tmp_path, lib, monkeypatch, written: list):
 
 def test_a_revision_that_changes_nothing_is_refused_before_it_commits(tmp_path, lib,
                                                                       monkeypatch):
-    """`write_rule` committed on EVERY call, even when `replacement` was byte-identical to
-    `anchor` — so a no-op revision landed as a real commit on every holder of that rule
-    (100+ for the big ones) and showed in the library's history as a change that changed
-    nothing. rules-review carried a reminder for it from 2026-10-26 and retired it on
-    2026-11-02 (R3148): its predicate — is the replacement identical to the anchor? — is
-    invisible to any regex, so it had to hold on every write_rule whether the hazard was
-    there or not (final tally 15 holds, 3 would_have, 9 didnt).
-    """
+    """A replacement identical to its anchor would be a real commit on every holder of the rule
+    that changed nothing."""
     written: list = []
     # a rule the LINTER accepts: the guard under test sits beside the lint gate, so a
     # non-conforming fixture would prove the lint works and nothing about this defect

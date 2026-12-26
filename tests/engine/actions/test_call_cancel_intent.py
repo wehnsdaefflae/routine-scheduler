@@ -1,4 +1,5 @@
-"""F586 / D160-C, step B2: the INTENT CHANNEL that reaches the call B1 can already stop."""
+"""A person may cancel one running call: the intent reaches the run through its own directory, and
+the call it names is the one that stops."""
 
 from __future__ import annotations
 
@@ -151,8 +152,8 @@ def _util_ctx(home: Path, run_dir: Path, turn: int, ticks: list):
     """Like test_abort_ends_command's `_util_ctx`, plus the two fields the cancel reader needs
     (`root_run_dir`, `turn`) — and `aborted` false, so nothing here can pass by being an abort.
     """
-    from util_call_ctx import _server
-    return SimpleNamespace(server=_server(home),
+    from util_call_ctx import call_server
+    return SimpleNamespace(server=call_server(home),
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),

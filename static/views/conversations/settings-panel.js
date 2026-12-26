@@ -1,6 +1,7 @@
 // The "capabilities & budgets" panel of a conversation's header: every setting an open conversation can
 // change, each saved by its own control. A conversation has no draft to accept: a change is saved at
-// once and the NEXT reply starts with it. Rules and deliberation also reach a reply in flight.
+// once and the NEXT reply starts with it. A reply in flight takes over the budgets, the deliberation,
+// the root check and an added rule at its next turn.
 
 import { abilitiesPanel } from "/static/components/abilities/panel.js";
 import { rulePicker } from "/static/components/abilities/rule-picker.js";
@@ -40,7 +41,7 @@ function budgetsSection(budgets, patch) {
     max_turns: +turnsIn.value || -1, max_wall_clock_min: +minsIn.value || -1,
     max_total_tokens: +tokIn.value || -1, max_cost: +costIn.value || -1,
     ...(+askIn.value > 0 ? { ask_timeout_min: +askIn.value } : {}) } }),
-    "budgets saved — they cap EACH reply, from the next one");
+    "budgets saved — they cap EACH reply; one in progress takes them over at its next turn");
   const budgetField = (label, input) => el("label", { style: "flex-direction:column" },
     el("span", { class: "faint" }, label), input);
   return el("div", { class: "row", style: "gap:12px;flex-wrap:wrap;align-items:flex-end" },

@@ -74,3 +74,12 @@ def test_a_new_triggers_cooldown_edits_in_place(ui, ui_page):
     ui_page.reload()
     panel = open_section(ui, ui_page, "sec-triggers")
     expect(panel.locator(".trigger-row").first.locator("input.cooldown-in")).to_have_value("120")
+
+
+def test_the_empty_list_does_not_claim_an_answer_starts_a_run(ui, ui_page):
+    """An answer waits for the next run: only the schedule, a trigger or a person starts one."""
+    panel = open_section(ui, ui_page, "sec-triggers")
+    expect(panel).to_contain_text("fires on schedule or when you start it")
+    expect(panel).to_contain_text("your answer to a question it asked")
+    expect(panel).to_contain_text("wait for its next run")
+    expect(panel).not_to_contain_text("when you answer")

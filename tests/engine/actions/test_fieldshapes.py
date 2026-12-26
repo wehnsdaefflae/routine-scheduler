@@ -1,8 +1,6 @@
-"""Evidently-intended field shapes put into their canonical one at the normalize seam
-(engine/actions/fieldshapes.py). Every case is a shape the wrong-turn stream recorded being REFUSED,
-2026-11-10..18 — a schema retry each, and a stopped chain when it was not the reply's last
-action. Each repair is lossless; a shape that cannot be made canonical without a guess (several
-labels in one `remind_feedback`) stays refused."""
+"""Evidently intended field shapes are put into their canonical one at the normalize seam. Every
+case is a shape a run really wrote and was refused for; each repair is lossless, and a shape that
+needs a guess stays refused."""
 
 from __future__ import annotations
 
@@ -86,10 +84,8 @@ def test_a_foreign_hooks_disposition_stays_beside_its_label():
 
 
 def test_several_labels_as_a_list_are_accepted():
-    """F925 changed this: a turn has no cap on concurrent fires and the engine asks for every
-    one to be labelled, so a run with one action and two holds had to drop evidence or spend a
-    turn being refused (9 such turns in 14 days across five routines). The list is the shape the
-    contract implies, and each entry is judged on its own."""
+    """A turn may see several reminders fire and is asked to label every one, so the field takes a
+    list, each entry judged on its own (F925)."""
     written = [{"id": RID, "label": "would_have"},
                {"id": "rem-20261115-005415-2", "label": "didnt"}]
     out = normalize_action({"say": "x", "kind": "read_file", "path": "a.txt",
@@ -108,18 +104,17 @@ def test_several_labels_as_one_mapping_still_stay_refused():
     assert validate(out, ACTION_SCHEMA)
 
 
-#: The finish `accounting` shapes the wrong-turn stream recorded being REFUSED, 2026-10-25..11-17
-#: — 19 turns across 12 routines, each one a schema retry at the one turn a run cannot repeat.
+#: Shapes of `accounting` runs were refused for, each at the one turn a run cannot repeat.
 @pytest.mark.parametrize(("written", "entries"), [
-    # newline-separated entries (9 of the 19) — tv-show-tracker-seedbox-manager, 2026-11-16
+    # newline-separated entries
     (("b2 met: Rick and Morty is tracked at Starting Season 10\n"
       "b3 unmet: Wicker was searched across TPB, Torlock and NZBGeek"),
      ["b2 met: Rick and Morty is tracked at Starting Season 10",
       "b3 unmet: Wicker was searched across TPB, Torlock and NZBGeek"]),
-    # ONE entry as a bare string (6 of the 19) — deficit-coach, 2026-11-17
+    # one entry as a bare string
     ("d1 met: read the stale 4 Nov weigh-in and yesterday's close",
      ["d1 met: read the stale 4 Nov weigh-in and yesterday's close"]),
-    # the list's own JSON, as a string (2 of the 19) — folder-reorg, 2026-10-25
+    # the list's own JSON, as a string
     ('["d1 met: phase.json matched the evidence", "d2 met: the unit exit was diagnosed"]',
      ["d1 met: phase.json matched the evidence", "d2 met: the unit exit was diagnosed"]),
     # a `waits on` entry parses as an entry too (accounting._WAITS_RE)

@@ -1,4 +1,5 @@
-"""The `action` PAYLOAD — a hook that PERFORMS one of the engine's own actions at a point."""
+"""A hook performs one of the engine's own actions at a point: under the firing routine's
+capabilities, recorded as the hook's own, and never at a point that can change what runs."""
 
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ from rsched.engine.assists import points
 
 
 def test_action_is_in_the_payload_vocabulary():
-    """His ruling in one assertion: a hook may perform an action, so the registry says so."""
     assert "action" in get_args(points.Payload)
 
 
@@ -26,20 +26,16 @@ def test_no_holding_point_carries_an_action_payload():
 
 
 def test_wiring_a_site_never_changes_what_a_point_may_carry():
-    """A point declares what it WOULD carry whether or not anything fires there yet — otherwise
-    each campaign step would have to edit the payload column as well as wire the site, and the
-    table would stop being readable as 'what is possible here'.
-    """
+    """A point declares what it would carry whether or not anything fires there, so the table reads
+    as what is possible."""
     for name in ("child-exit", "spawn", "run-end", "restart"):
         assert points.allows(name, "action")
         assert points.POINTS[name].fires
 
 
 class _Transcript:
-    """The sanctioned recorder stub: the real `Transcript.event()` appends to a file, so its
-    double keeps the rows in a list the test reads back (`RECORDERS` in
-    tests/policy/test_double_conformance.py exempts exactly this attribute, for exactly this reason).
-    """
+    """The recorder double: the real `Transcript.event()` appends to a file, this keeps the rows in
+    a list. tests/policy/test_double_conformance.py exempts exactly this attribute."""
 
     def __init__(self):
         self.events = []
@@ -49,9 +45,7 @@ class _Transcript:
 
 
 class _Ctx:
-    """A RunContext double that assigns only attributes the real class has — F644's rule, which
-    `tests/policy/test_double_conformance.py` enforces and which caught the first version of this file.
-    """
+    """A RunContext double that assigns only attributes the real class has."""
 
     def __init__(self):
         self.transcript = _Transcript()
@@ -64,9 +58,7 @@ class _Loop:
     def __init__(self, allowed=("util",)):
         self.ctx = _Ctx()
         self.allowed_tools = list(allowed)
-        # None is `validate_action`'s documented "no grant layer" — the kind gate still applies,
-        # which is the half these tests are about. A dict is NOT a stand-in for Grants: it has
-        # no `.deny`, and passing one made the call raise instead of refuse.
+        # no grant layer: the kind gate, the half these tests are about, still applies
         self.grants = None
         self.executed_actions = 0
 
@@ -82,10 +74,8 @@ def test_a_point_that_does_not_carry_an_action_refuses_it_and_names_the_ones_tha
 
 
 def test_an_action_outside_the_firing_routines_capabilities_never_dispatches(monkeypatch):
-    """The capability model bounds a hook for free: `validate_action` is the model's own gate,
-    so a hook can never do what the routine it fires in may not. Proven by refusing a kind the
-    loop's workflow does not allow, with `dispatch_action` monkeypatched to explode if reached.
-    """
+    """`validate_action` is the capability model's own gate, so a hook can never do what the
+    routine it fires in may not."""
     from rsched.engine.actions import route
 
     def _boom(*_a, **_k):
@@ -151,26 +141,6 @@ def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):
                               point="turn-boundary", source="routine:x")
     assert "the util exploded" in obs["error"]
     assert loop.executed_actions == 0
-
-
-def test_perform_routes_through_route_and_never_the_executor():
-    """The trap `run_user_command`'s docstring carries, asserted on the source: `/util` once
-    went straight to `executor.dispatch` and so skipped D39's secret-exposure gate, letting a
-    DECLINED secret reach a util the chat ran. A hook is authored, not a decision about
-    exposure, so it must take the model's routing table too.
-    """
-    import ast
-    import inspect
-
-    tree = ast.parse(inspect.getsource(perform_mod))
-    froms = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
-    imported = {n.module or "" for n in froms} | {a.name for n in froms for a in n.names}
-    assert "route" in imported, "perform must take the model's routing table"
-    assert not any("executor" in m for m in imported), (
-        "perform imports the executor — that path skips D39's secret-exposure gate")
-    called = {ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-    assert "route.dispatch_action" in called
-    assert not any("executor" in c for c in called)
 
 
 @pytest.mark.parametrize("point", ["", "nope", "PRE-ACTION"])

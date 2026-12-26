@@ -109,3 +109,22 @@ def test_a_partly_priced_premium_names_what_it_leaves_out(ui, ui_page):
     section = _section(ui_page)
     expect(section).to_contain_text("$0.31")
     expect(section).to_contain_text("1 cold fire(s) have no recorded price")
+    # the mean is over the priced fire alone, and the cell says so
+    expect(section).to_contain_text("($0.3105 per priced cold fire)")
+    per_cold_fire = section.locator("tbody tr", has_text="uir").locator("td").nth(6)
+    expect(per_cold_fire).to_have_text("$0.3105")
+    expect(per_cold_fire).to_have_attribute("title", "over the 1 cold fire with a recorded price")
+
+
+def test_a_routine_that_never_started_cold_has_no_figure_per_cold_fire(ui, ui_page):
+    """Nothing was paid, which is $0.00; a mean over no fires is not a figure at all."""
+    _prices(ui)
+    _fire(ui, "uir", "20261025-140002",
+          {"in": 2, "out": 258, "cached_in": 50000, "cache_write": 10, "model": "proxy/m"})
+
+    ui_page.goto(f"{ui.url}/#/stats")
+    section = _section(ui_page)
+    cells = section.locator("tbody tr", has_text="uir").locator("td")
+    expect(cells.nth(5)).to_have_text("$0.00")
+    expect(cells.nth(6)).to_have_text("—")
+    expect(section).not_to_contain_text("per cold fire)")

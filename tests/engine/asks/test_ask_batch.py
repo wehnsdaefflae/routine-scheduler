@@ -1,54 +1,27 @@
-"""Several questions in ONE `ask_user`, and the CLASS each filed record carries (D212a)."""
+"""Several questions in one `ask_user`: one record each under one batch id, never blocking, each
+with the class its subject gives it."""
 
-import json
 
 import jsonschema
 import pytest
 
-from rsched.config import ServerConfig, load_routine
+from ask_loops import ask_loop, pending_records
+from helpers import run_context
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.validate import validate_action
 from rsched.engine.asks import batch
 from rsched.engine.asks.protocol import handle_ask
-from rsched.engine.budgets.ledger import Budgets
-from rsched.engine.loop.run_context import RunContext
-from rsched.runs.transcript import Transcript
 
 TS = "20260708-070000"
-
-
-def _ctx(routine_dir) -> RunContext:
-    cfg, _problems = load_routine(routine_dir)
-    assert cfg is not None
-    run_dir = routine_dir / "runs" / TS
-    run_dir.mkdir(parents=True)
-    return RunContext(routine=cfg, server=ServerConfig(), registry=None, run_ts=TS,
-                      run_dir=run_dir, transcript=Transcript(run_dir / "transcript.jsonl"),
-                      budgets=Budgets.from_config(cfg.budgets))
-
-
-def _loop(ctx):
-    class _Loop:
-        pass
-    loop = _Loop()
-    loop.ctx = ctx
-    loop.dialog_qids = {}
-    return loop
-
-
-def _records(routine_dir) -> list[dict]:
-    pending = sorted((routine_dir / "questions" / "pending").glob("*.json"))
-    return [json.loads(p.read_text(encoding="utf-8")) for p in pending]
 
 
 # ---- one action, one dispatch, N records --------------------------------------------------
 
 def test_a_batch_files_one_record_per_question_sharing_a_batch_id(make_routine):
     d = make_routine(slug="batchask")
-    ctx = _ctx(d)
-    ctx.turn = 7
+    ctx = run_context(d, TS, turn=7)
 
-    obs = batch.handle(_loop(ctx), {
+    obs = batch.handle(ask_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which folder do the invoices live in?", "options": ["a", "b"]},
@@ -58,7 +31,7 @@ def test_a_batch_files_one_record_per_question_sharing_a_batch_id(make_routine):
 
     assert obs["kind"] == "ask_user"
     assert obs["count"] == 3
-    rows = _records(d)
+    rows = pending_records(d)
     assert len(rows) == 3, "one record per question — the Decisions page renders one card each"
     assert len({r["qid"] for r in rows}) == 3, "each record keeps its own qid"
     batches = {r["batch"] for r in rows}
@@ -73,51 +46,49 @@ def test_a_batch_files_one_record_per_question_sharing_a_batch_id(make_routine):
 
 
 def test_a_batch_never_blocks_the_process(make_routine):
-    """0% of answers arrive within an hour: N records are filed and the run carries on."""
+    """Answers come hours later if at all, so the records are filed as deferred and the run carries
+    on."""
     d = make_routine(slug="batchdefer")
-    ctx = _ctx(d)
-    ctx.turn = 2
+    ctx = run_context(d, TS, turn=2)
 
-    obs = batch.handle(_loop(ctx), {
+    obs = batch.handle(ask_loop(ctx), {
         "kind": "ask_user",
         "questions": [{"question": "One?"}, {"question": "Two?"}]}, poll_s=0.01)
 
     assert obs["mode"] == "deferred"
-    assert all(r["mode"] == "deferred" for r in _records(d))
+    assert all(r["mode"] == "deferred" for r in pending_records(d))
 
 
 # ---- the class: subject decides the default, the run may override ------------------------
 
 def test_the_subject_sets_the_default_class(make_routine):
     d = make_routine(slug="batchclass")
-    ctx = _ctx(d)
-    ctx.turn = 3
+    ctx = run_context(d, TS, turn=3)
 
-    batch.handle(_loop(ctx), {
+    batch.handle(ask_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which wording do you prefer?"},
             {"question": "May I use the Discord bot?", "request": "util:discord"},
         ]}, poll_s=0.01)
 
-    by_q = {r["question"]: r for r in _records(d)}
+    by_q = {r["question"]: r for r in pending_records(d)}
     assert by_q["Which wording do you prefer?"]["class"] == "closing"
     assert by_q["May I use the Discord bot?"]["class"] == "blocking"
 
 
 def test_the_run_may_override_one_question_to_blocking(make_routine):
     d = make_routine(slug="batchoverride")
-    ctx = _ctx(d)
-    ctx.turn = 4
+    ctx = run_context(d, TS, turn=4)
 
-    batch.handle(_loop(ctx), {
+    batch.handle(ask_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which of the two tones?"},
             {"question": "Which account do I bill this to?", "blocks_work": True},
         ]}, poll_s=0.01)
 
-    by_q = {r["question"]: r for r in _records(d)}
+    by_q = {r["question"]: r for r in pending_records(d)}
     assert by_q["Which of the two tones?"]["class"] == "closing"
     assert by_q["Which account do I bill this to?"]["class"] == "blocking", (
         "the run's own override: without this answer it cannot do the work it was fired to do")
@@ -126,14 +97,13 @@ def test_the_run_may_override_one_question_to_blocking(make_routine):
 def test_a_single_question_ask_is_unchanged_but_for_its_class(make_routine):
     """The dominant live path: same observation, same record keys, plus the class fact."""
     d = make_routine(slug="singleask")
-    ctx = _ctx(d)
-    ctx.turn = 11
+    ctx = run_context(d, TS, turn=11)
 
-    obs = handle_ask(_loop(ctx), {"kind": "ask_user", "question": "Which city?",
+    obs = handle_ask(ask_loop(ctx), {"kind": "ask_user", "question": "Which city?",
                                   "mode": "deferred"}, poll_s=0.01)
 
     assert obs == {"kind": "ask_user", "qid": obs["qid"], "mode": "deferred"}
-    (record,) = _records(d)
+    (record,) = pending_records(d)
     assert set(record) == {"qid", "question", "options", "asked", "mode", "type", "class"}
     assert record["class"] == "closing"
     assert "batch" not in record, "a lone ask was not asked together with anything"
@@ -141,13 +111,12 @@ def test_a_single_question_ask_is_unchanged_but_for_its_class(make_routine):
 
 def test_a_single_question_ask_may_claim_blocking_too(make_routine):
     d = make_routine(slug="singleblocks")
-    ctx = _ctx(d)
-    ctx.turn = 12
+    ctx = run_context(d, TS, turn=12)
 
-    handle_ask(_loop(ctx), {"kind": "ask_user", "question": "Which API key should I use?",
+    handle_ask(ask_loop(ctx), {"kind": "ask_user", "question": "Which API key should I use?",
                             "mode": "deferred", "blocks_work": True}, poll_s=0.01)
 
-    (record,) = _records(d)
+    (record,) = pending_records(d)
     assert record["class"] == "blocking"
 
 
@@ -169,9 +138,8 @@ def test_the_schema_carries_the_batch_fields(make_routine):
 
 
 def test_a_batch_has_a_brief_and_an_observation_that_say_it_is_several():
-    """`BRIEF_FIELD["ask_user"]` is `question`, which a batch does not carry — so every turn
-    record, compaction digest and reminder match would have read an EMPTY brief.
-    """
+    """A batch carries no `question`, the field an `ask_user` is briefed by, so its turn record,
+    digest and reminder match name the first question and how many follow."""
     from rsched.engine.actions.canon import brief_value
     from rsched.engine.observations.asks import ask_user
 
@@ -186,23 +154,20 @@ def test_a_batch_has_a_brief_and_an_observation_that_say_it_is_several():
     assert "filed as deferred" not in line, "a batch is N records, not one"
 
 
-def test_the_count_is_what_reached_his_page(make_routine):
-    """F893, the computation half: one question refused at filing time must leave `count` at
-    the number of records that EXIST. The shape is the one that cost a real run a decision:
-    a `config_patch` whose keys are not routine config.
-    """
+def test_the_count_is_the_records_that_exist(make_routine):
+    """A question refused at filing leaves `count` at the number of records that exist, and the
+    observation carries the refusal beside it."""
     d = make_routine(slug="batchcount")
-    ctx = _ctx(d)
-    ctx.turn = 9
+    ctx = run_context(d, TS, turn=9)
 
-    obs = batch.handle(_loop(ctx), {
+    obs = batch.handle(ask_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which folder do the invoices live in?"},
             {"question": "Add the rule?", "config_patch": {"settings": {"rules": ["a"]}}},
         ]}, poll_s=0.01)
 
-    assert len(_records(d)) == 1, "the refused question filed no record"
+    assert len(pending_records(d)) == 1, "the refused question filed no record"
     assert obs["count"] == 1, f"count must be what reached his page, got {obs['count']}"
     assert len(obs["filed"]) == 2, "the run still sees what happened to each question"
     assert len(obs["refused"]) == 1
@@ -211,11 +176,8 @@ def test_the_count_is_what_reached_his_page(make_routine):
 
 
 def test_a_refused_question_is_not_counted_as_filed():
-    """F893: a question the engine REFUSES (an invalid `config_patch` key, say) files no
-    record and reaches no surface of his — but `count` counted it, so the observation read
-    "2 questions filed as one batch" when one was never asked. self-audit:20261112-233155
-    lost an operator decision for 70 turns to exactly that reading.
-    """
+    """The rendered line says how many were filed, that one was REFUSED so nobody was asked, and
+    why: a run that reads it as filed waits for an answer nobody was asked for (F893)."""
     from rsched.engine.observations.asks import ask_user
 
     obs = {"kind": "ask_user", "batch": "qb-20260708-070000-3", "mode": "deferred",

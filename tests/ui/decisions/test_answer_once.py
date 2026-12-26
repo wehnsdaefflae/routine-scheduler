@@ -66,6 +66,32 @@ def test_the_arrow_keys_visit_every_open_card_after_one_was_answered(ui, ui_page
     expect(box(2)).to_be_focused()
 
 
+def test_the_arrow_keys_pass_over_a_declined_card(ui, ui_page):
+    """A decline takes the box off the page; left in the order it swallowed one press."""
+    for i in range(1, 5):
+        ui.seed_question("uir", f"q-{i}", f"Question number {i}?",
+                         extra={"asked": f"2026070{i}-080000"})
+    ui_page.goto(f"{ui.url}/#/questions")
+
+    def box(i):
+        return ui_page.locator(f'textarea[data-persist="answer-q-{i}"]')
+
+    expect(box(1)).to_be_focused()
+    # the next list repaints the cards and starts a fresh order: this is about the time before it
+    ui_page.route(re.compile(r"/api/questions(\?|$)"), lambda route: route.abort())
+    ui_page.locator(".question-item", has_text="Question number 2?").locator(
+        "[data-decline]").click()
+    expect(box(2)).to_have_count(0)
+    box(1).focus()
+    box(1).press("ArrowDown")
+    expect(box(3)).to_be_focused()
+    box(3).press("ArrowUp")
+    expect(box(1)).to_be_focused()
+    box(1).fill("one")
+    box(1).press("Enter")
+    expect(box(3)).to_be_focused()
+
+
 def test_a_repaint_during_an_answer_does_not_send_the_focus_to_the_top(ui, ui_page):
     """A new list painted while an answer is in flight replaces its box. The focus still goes on to
     the card after the answered one, not back to the first."""

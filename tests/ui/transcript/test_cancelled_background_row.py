@@ -45,25 +45,25 @@ def _open(ui, ui_page):
 
 
 def test_the_kill_confirmation_names_the_handle_it_cancelled(ui, ui_page):
-    """The defect verbatim: `kill handle=bg1` read "sub-workflow #undefined terminated"."""
+    """The defect verbatim: `kill handle=bg1` read "#undefined terminated"."""
     _open(ui, ui_page)
     assert ui_page.evaluate(_FIXTURE, [[_ACT_KILL_HANDLE, _KILL_HANDLE]]) == 1
     row = ui_page.locator("#cx .obs-collapse").first
     text = row.inner_text()
     assert "undefined" not in text, text
-    assert "sub-workflow" not in text, (
-        f"a background call is not a sub-workflow — the two namespaces are separate: {text}")
+    assert "child run" not in text, (
+        f"a background call is not a child run — the two namespaces are separate: {text}")
     expect(row.locator("summary")).to_contain_text("bg1")
 
 
-def test_a_kill_by_number_still_reads_as_a_sub_workflow(ui, ui_page):
+def test_a_kill_by_number_still_reads_as_a_child_run(ui, ui_page):
     """The negative case that earns its place: `kill n=2` is the OTHER namespace and must keep
     its own wording — a fix that renamed both would have broken the half that worked."""
     _open(ui, ui_page)
     ui_page.evaluate(_FIXTURE, [[_ACT_KILL_NUMBER, _KILL_NUMBER]])
     summary = ui_page.locator("#cx .obs-collapse > summary").first.inner_text()
     assert "undefined" not in summary, summary
-    assert "sub-workflow #2" in summary, summary
+    assert "child run #2" in summary, summary
 
 
 def test_the_kill_confirmation_says_whether_the_work_stopped(ui, ui_page):

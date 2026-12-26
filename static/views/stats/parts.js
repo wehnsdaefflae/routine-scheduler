@@ -2,7 +2,7 @@
 // a long one short, a routine's link, and the read of a section that has a source of its own.
 
 import { api } from "/static/data/api.js";
-import { fmtUsd } from "/static/lib/format.js";
+import { fmtInt, fmtUsd, plural } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
 
 /** An empty table cell that keeps its height. */
@@ -59,8 +59,16 @@ export function linked(text, href) {
   return href ? el("a", { href }, text) : text;
 }
 
-/** What tokens cost at list price, "—" when they have no price. The server sums an unpriced run as
- *  0, so a slice that processed context and carries no dollars is unpriced, not free. */
-export function fmtNotional(notional, volume) {
-  return volume > 0 && !notional ? "—" : fmtUsd(notional);
+/** What a slice's or a month's runs cost at list price. The server sums an unpriced run as 0 and
+ *  counts it: with no such run a zero is a free route and reads $0.00; with nothing but zeros beside
+ *  one the figure is not known and reads "—"; a sum that leaves runs out says how many. */
+export function fmtNotional({ notional, unpriced_runs: unpriced }) {
+  if (!unpriced) return fmtUsd(notional);
+  return notional ? `${fmtUsd(notional)} + ${fmtInt(unpriced)} unpriced` : "—";
+}
+
+/** The tooltip that goes with it, "" when every run has a price. */
+export function unpricedNote({ unpriced_runs: unpriced }) {
+  return unpriced ? `${plural(unpriced, "run")} used tokens at no recorded price and `
+    + `${unpriced === 1 ? "adds" : "add"} nothing to this figure` : "";
 }

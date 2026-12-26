@@ -6,9 +6,10 @@
 // re-writes the conversation every turn.
 
 import { th } from "/static/components/ui/table.js";
-import { fmtDur, fmtInt, fmtNum, fmtPct, fmtUsd } from "/static/lib/format.js";
+import { fmtDur, fmtInt, fmtNum, fmtPct, fmtUsd, plural } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
-import { NBSP, fmtNotional, linked, routineHref, statSection } from "/static/views/stats/parts.js";
+import { NBSP, fmtNotional, linked, routineHref, statSection, unpricedNote }
+  from "/static/views/stats/parts.js";
 
 const LOW_CACHE_SHARE = 0.5;
 
@@ -33,7 +34,8 @@ export function headlineTiles(t) {
     tile("volume", fmtNum(volumeOf(t)), `${fmtNum(t.tokens_in)} in · ${fmtNum(t.tokens_out)} out · cache ${fmtNum(cacheTraffic(t))}`),
     tile("prompt cache", fmtPct(cacheShare(t)),
       `${fmtNum(t.tokens_cached)} read · ${fmtNum(t.tokens_cache_write)} written`),
-    tile("notional cost", fmtNotional(t.notional, volumeOf(t)), "at list price"),
+    tile("notional cost", t.unpriced_runs && !t.notional ? "—" : fmtUsd(t.notional),
+      t.unpriced_runs ? `at list price · ${plural(t.unpriced_runs, "run")} unpriced` : "at list price"),
     tile("cost", fmtUsd(t.cost), "provider-reported"),
     tile("compute time", fmtDur(t.elapsed_s), "summed wall-clock"),
     tile("success rate", fmtPct(t.success_rate), "finished ÷ graded"));
@@ -57,13 +59,14 @@ function sliceTable(title, slice, keyLabel, { extra = [], hrefOf = () => null } 
     th("runs", "", "num"), th("tokens in", "", "num"), th("tokens out", "", "num"),
     th("volume", "the whole context the model processed: fresh + output + cache reads + cache writes", "num"),
     th("cache", "prompt-cache read share: reads ÷ (reads + writes). Blank = this endpoint reports no cache traffic", "num"),
-    th("notional", "what these tokens cost at list price, whatever transport carried them; — when no price is recorded", "num"),
+    th("notional", "what these tokens cost at list price, whatever transport carried them: $0.00 on a free route, — when no price is recorded", "num"),
     th("cost", "", "num"), th("time", "", "num"));
   const body = rows.map(([key, d]) => el("tr", {},
     el("td", {}, linked(key, hrefOf(key, d))),
     ...extra.map(([, field]) => el("td", {}, d[field] || NBSP)),
     num(fmtInt(d.runs)), num(fmtInt(d.tokens_in)), num(fmtInt(d.tokens_out)),
-    num(fmtNum(volumeOf(d))), cacheCell(d), num(fmtNotional(d.notional, volumeOf(d))),
+    num(fmtNum(volumeOf(d))), cacheCell(d),
+    el("td", { class: "num", title: unpricedNote(d) }, fmtNotional(d)),
     num(fmtUsd(d.cost)), num(fmtDur(d.elapsed_s))));
   return statSection(title, null, head, body);
 }

@@ -74,7 +74,7 @@ def test_the_observation_reflects_the_reasoning_back():
 
 
 def test_a_do_nothing_turn_is_dispatched_and_recorded(make_routine, scripted):
-    """End to end: the action runs, is observed, and its reasoning is in the transcript."""
+    """The action runs, is observed, and its reasoning is in the transcript."""
     _d, status, events = _run(
         make_routine, scripted,
         [do_nothing("Nothing is due: the feed has no entries newer than the marker."),

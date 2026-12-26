@@ -1,32 +1,37 @@
-"""`websearch` and `code_search` as action kinds — a SPELLING of the util call, not a port."""
+"""`websearch` and `code_search` as action kinds: a spelling of the util call. The call lands as
+the util action it names, and its transcript event, never its payload, says how it was spelled."""
 
 from __future__ import annotations
+
+import json
 
 import jsonschema
 import pytest
 
+from helpers import server_for
 from rsched.core.actionkinds import BACKGROUNDABLE_KINDS, KINDS
+from rsched.endpoints.base import Completion
+from rsched.engine.actions import eventmarks, executor, kindaliases
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
-from rsched.engine.actions.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite
+from rsched.engine.actions.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite, spelled_kind
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 from rsched.engine.actions.validate import KIND_FIELDS, normalize_action, validate_action
+from rsched.engine.loop.history import replay_messages
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.runs.transcript import read_events
+from rsched.utils import catalog, library
+from scripted_endpoint import finish, util
 
-# ---- the contract the operator's answer names ---------------------------------------------
 
-def test_both_kinds_are_in_the_schemas_enum_which_is_what_he_chose():
-    """Option 2 and 3 left the schema alone; he chose the one that does not. The enum is what
-    a wire-enforcing provider's grammar is built from, so this is the part a caller can SEE."""
+def test_both_spellings_are_in_the_schemas_enum():
+    """The enum is what a wire-enforcing provider's grammar is built from, so it is the part a
+    caller can see (D290)."""
     assert "websearch" in KINDS
     assert "code_search" in KINDS
     enum = ACTION_SCHEMA["properties"]["kind"]["enum"]
     assert "websearch" in enum and "code_search" in enum
-
-
-def test_no_action_kind_contains_a_hyphen_even_now():
-    """The property `test_wrong_kind_diagnosis` rests on, re-asserted from this side: the kind
-    is `code_search`, and `code-search` is handled by the rewrite instead of by the enum."""
-    assert [k for k in KINDS if "-" in k] == []
 
 
 @pytest.mark.parametrize("kind", sorted(ALIAS_KINDS))
@@ -39,17 +44,16 @@ def test_an_alias_kind_is_rewritten_into_the_util_call_the_run_meant(kind):
     assert validate_action(out) == [], "the rewritten action must be an ordinary valid util call"
 
 
-def test_the_hyphenated_spelling_callers_actually_send_is_accepted():
-    """`code-search` is what 11 of the 23 measured rejections wrote. It cannot be a kind (the
-    hyphen property above), and it does not need to be: the rewrite runs first."""
+def test_the_hyphenated_spelling_is_accepted():
+    """`code-search` cannot be a kind, which carries no hyphen, and need not be: the rewrite runs
+    first."""
     out = normalize_action({"say": "x", "kind": "code-search", "args": ["needs_you", "src/"]})
     assert out["kind"] == "util" and out["name"] == "code-search"
     assert out["args"] == ["needs_you", "src/"]
 
 
 def test_a_single_string_payload_is_read_as_one_argument():
-    """A query is one string and a model writing a one-field action writes it as one. Refusing
-    the shape would cost the turn the whole change exists to save."""
+    """A query is one string, and a model writing a one-field action writes it as one."""
     out = normalize_action({"say": "x", "kind": "websearch", "args": "one whole query"})
     assert out["args"] == ["one whole query"]
 
@@ -90,12 +94,12 @@ def test_a_side_field_survives_the_rewrite():
 
 # ---- the two existing invariants this kind category collides with --------------------------
 
+
 @pytest.mark.parametrize("kind", sorted(ALIAS_KINDS))
 def test_an_alias_kind_may_defer_because_the_util_call_it_becomes_may(kind):
     """A search is exactly the fetch a run should background, so the flag must be allowed."""
     assert kind in BACKGROUNDABLE_KINDS
     assert "background" in KIND_FIELDS[kind][1]
-    from rsched.engine.actions import executor
     assert normalize_action(KIND_EXAMPLES[kind])["kind"] in executor.DISPATCH
 
 
@@ -109,9 +113,10 @@ def test_the_kinds_own_example_is_a_valid_action_and_rewrites(kind):
 
 # ---- availability: an alias rides the util kind, never its own grant -----------------------
 
+
 def test_a_workflow_that_may_call_utils_may_spell_it_either_way():
-    """The alias is a spelling of a call the workflow already permits. Making it a separate
-    entry in every workflow's `tools:` would mean editing 31 routines to keep what they have."""
+    """The alias is a spelling of a call the workflow already permits, so it needs no entry of its
+    own in the workflow's `tools:`."""
     kinds = effective_kinds({"util", "read_file", "finish"})
     assert "websearch" in kinds and "code_search" in kinds
 
@@ -132,11 +137,12 @@ def test_the_projection_carries_the_alias_kinds_fields():
 
 # ---- the map itself ------------------------------------------------------------------------
 
+
 def test_every_alias_names_a_real_kind_and_every_spelling_resolves():
     assert set(ALIAS_KINDS) <= set(KINDS), "an alias kind the enum does not carry is unreachable"
     assert set(ALIAS_KINDS) <= set(SPELLINGS)
-    for util in SPELLINGS.values():
-        assert util and " " not in util
+    for name in SPELLINGS.values():
+        assert name and " " not in name
 
 
 def test_rewrite_leaves_every_other_kind_untouched():
@@ -144,3 +150,70 @@ def test_rewrite_leaves_every_other_kind_untouched():
     `diagnosis.field_shift_diagnosis` says the same of its own signature."""
     for kind in ("util", "script", "shell", "read_file", "finish", "report", "llm"):
         assert rewrite({"say": "x", "kind": kind, "name": "n", "args": ["a"]}) is None
+
+
+def _reply(*actions):
+    text = "\n".join(json.dumps(a) for a in actions[:-1])
+    return Completion(text=text, parsed=actions[-1], usage={"in": 1, "out": 1})
+
+
+def _run(make_routine, scripted, monkeypatch, replies, slug):
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
+    monkeypatch.setattr(utils_run, "run_util", lambda home, name, args, **_kw: (0, "hit", ""))
+    d = make_routine(slug=slug)
+    scripted(replies)
+    status, run_dir = run_routine(d, server_for(d), run_ts="20261121-090000")
+    assert status == "ok"
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    return [e for e in events if e["type"] == "assistant_action"]
+
+
+def test_each_element_of_a_chain_carries_its_own_spelling(make_routine, scripted, monkeypatch):
+    """A chain of an alias, a plain util call and the hyphenated alias: three util events, and
+    only the two aliases marked — each with its OWN kind, so no single slot could have served."""
+    landed = _run(make_routine, scripted, monkeypatch, [
+        _reply({"say": "s", "kind": "websearch", "args": ["three terms"]},
+               util("page-fetch", ["https://example.org"]),
+               {"say": "s", "kind": "code-search", "args": ["needle", "src/"]}),
+        finish()], "spelled1")
+    assert [e["payload"]["kind"] for e in landed] == ["util", "util", "util", "finish"]
+    assert [e["payload"].get("name") for e in landed[:3]] == ["websearch", "page-fetch",
+                                                              "code-search"]
+    assert [e.get("spelled") for e in landed] == ["websearch", None, "code_search", None]
+    assert all("spelled" not in e["payload"] for e in landed)
+
+
+def test_the_same_call_written_as_a_util_lands_unmarked(make_routine, scripted, monkeypatch):
+    """Two turns making one call, spelled two ways: identical payloads, one mark."""
+    landed = _run(make_routine, scripted, monkeypatch, [
+        util("websearch", ["q"], say="s"), {"say": "s", "kind": "websearch", "query": "q"},
+        finish()], "spelled2")
+    assert "spelled" not in landed[0]
+    assert landed[1]["spelled"] == "websearch"
+    assert landed[0]["payload"] == landed[1]["payload"]
+
+
+def test_a_replayed_leg_hands_back_the_util_call_alone(make_routine, scripted, monkeypatch):
+    d = make_routine(slug="spelled3")
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
+    monkeypatch.setattr(utils_run, "run_util", lambda home, name, args, **_kw: (0, "hit", ""))
+    scripted([{"say": "s", "kind": "websearch", "args": ["q"]}, finish()])
+    _status, run_dir = run_routine(d, server_for(d), run_ts="20261121-090100")
+    messages, _turn, _records = replay_messages(read_events(run_dir / "transcript.jsonl")[0])
+    first = json.loads(next(m["content"] for m in messages if m["role"] == "assistant"))
+    assert first["kind"] == "util" and "spelled" not in first
+
+
+def test_the_mark_names_the_kind_and_declines_what_is_not_rewritten():
+    assert spelled_kind({"kind": "code-search", "args": ["x"]}) == "code_search"
+    assert spelled_kind({"kind": "websearch", "args": ["x"]}) == "websearch"
+    assert spelled_kind({"kind": "websearch"}) is None          # no payload: not rewritten
+    assert spelled_kind({"kind": "util", "name": "websearch", "args": ["x"]}) is None
+    marked = kindaliases.stamp({"kind": "util", "name": "websearch"},
+                               written={"kind": "websearch", "args": ["x"]})
+    assert marked == {"kind": "util", "name": "websearch"}      # a plain dict to every reader
+    assert json.loads(json.dumps(marked)) == dict(marked)
+    assert eventmarks.of(marked) == {"spelled": "websearch"}
+    assert eventmarks.of(dict(marked)) == {}

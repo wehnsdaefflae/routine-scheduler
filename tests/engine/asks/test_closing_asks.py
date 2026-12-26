@@ -1,7 +1,9 @@
-"""The CLOSING asks a finishing run leaves behind — D212 increment (b)."""
+"""The open questions a finishing run hands over with its result: this run's own closing ones, in
+the order asked."""
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 from rsched.engine.asks import closing
@@ -34,10 +36,8 @@ def test_a_closing_ask_of_this_run_reaches_its_finish(tmp_path):
 
 
 def test_a_blocking_ask_never_rides_the_finish(tmp_path):
-    """The whole point of the axis. A blocking question is one the run could NOT work without;
-    it belongs on the Decisions page while the run is still going, not in a banner saying the
-    run finished.
-    """
+    """A blocking question is one the run could not work without; it belongs on the Decisions page
+    while the run is going, not beside a result saying it finished."""
     ctx = _ctx(tmp_path)
     _ask(tmp_path, "q-20261101-140001-3", "may I write there?", request=["fs-write:/srv"])
     assert closing.for_run(ctx) == []
@@ -69,14 +69,11 @@ def test_an_ask_already_answered_is_not_offered_again(tmp_path):
     assert closing.for_run(ctx) == []
 
 
-def test_a_record_written_before_the_class_existed_reads_as_closing(tmp_path):
-    """Increment (a)'s own instruction to its readers: a record filed before it has no `class`
-    key, and a reader must default a missing one to `closing` rather than hide it. The
-    conservative direction — it costs a reader one glance instead of vanishing.
-    """
+def test_a_record_without_a_class_reads_as_closing(tmp_path):
+    """A record with no `class` key reads as `closing`, which costs a reader one glance where
+    hiding it would lose the question."""
     ctx = _ctx(tmp_path)
     path = _ask(tmp_path, "q-20261101-140001-5", "old shape")
-    import json
     rec = json.loads(path.read_text(encoding="utf-8"))
     del rec["class"]
     path.write_text(json.dumps(rec), encoding="utf-8")

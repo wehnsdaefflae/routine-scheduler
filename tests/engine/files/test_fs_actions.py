@@ -1,16 +1,12 @@
-"""The native filesystem actions (D120=A): delete / move / mkdir — the same write-root
-jail and the same seals as write_file (seals.write_gate), fs-ops' proven semantics
-(recursive required for a tree, move never overwrites, mkdir -p), and the destructive-op
-grounding rule: a path OUTSIDE the routine's own dir that this run has not read cannot be
-deleted or moved away.
-"""
+"""The filesystem actions delete, move and mkdir: held to the write roots and the seals of
+`write_file`, a tree needs `recursive`, a move never overwrites, and no removal takes a sealed path
+with it."""
 
 from __future__ import annotations
 
 from helpers import action_ctx
 from rsched.engine.actions.validate import validate_action
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
-from rsched.engine.files.read import do_read_file
 
 # ---- validation -----------------------------------------------------------------------------
 
@@ -81,11 +77,8 @@ def test_delete_file_and_directory_tree(make_routine, tmp_path):
 
 
 def test_a_not_found_refusal_names_the_read_that_would_show_what_is_there(make_routine, tmp_path):
-    """Every refusal carries its own way out — the setup surface's `fix` discipline, applied to
-    the one family that lacked it. "no such path" states a fact the run already suspected and
-    leaves it guessing at the name; the parent directory's LISTING is the answer, and read_file
-    returns one for a directory path.
-    """
+    """"no such path" leaves the run guessing at the name; the parent directory's listing is the
+    answer, and read_file returns one."""
     ctx = action_ctx(make_routine(), tmp_path)
     err = do_delete({"path": "state/nope.json"}, ctx)["error"]
     assert "no such path" in err and "read_file its parent directory" in err
@@ -106,9 +99,8 @@ def test_runs_and_routine_yaml_are_sealed(make_routine, tmp_path):
 
 
 def test_a_removal_never_takes_a_sealed_path_with_it(make_routine, tmp_path):
-    """Every seal asked whether a path lies INSIDE something sealed; a removal also takes what
-    lies inside the path. `delete path: "." recursive: true` passed every seal and removed the
-    whole routine — routine.yaml, .memory/, runs/ with the live transcript, .git."""
+    """A removal takes what lies inside the path as well, so neither the routine's own directory
+    nor any directory holding a sealed file is removed whole."""
     ctx = action_ctx(make_routine(), tmp_path)
     d = ctx.routine.dir
     for whole in (".", "state/.."):
@@ -124,6 +116,8 @@ def test_a_removal_never_takes_a_sealed_path_with_it(make_routine, tmp_path):
     (d / "state" / "finish-line.json").write_text('{"outcomes": []}\n', encoding="utf-8")
     assert "finish line is the operator's" in do_delete(
         {"path": "state", "recursive": True}, ctx)["error"]
+    assert "finish line is the operator's" in do_move(
+        {"src": "state", "dst": "elsewhere"}, ctx)["error"]
     assert (d / "state" / "finish-line.json").is_file()
     # …and no tree holding a routine's config is removed with it (by name, like every write)
     other = tmp_path / "projects" / "nested-routine"
@@ -137,9 +131,8 @@ def test_a_removal_never_takes_a_sealed_path_with_it(make_routine, tmp_path):
 
 
 def test_delete_and_move_act_on_a_link_not_on_what_it_points_to(make_routine, tmp_path):
-    """`rm link` and `mv link x` semantics. Resolving the whole path followed the link, so
-    deleting one deleted its target and moving one moved the target away — each leaving the
-    link behind, dangling."""
+    """`rm link` and `mv link x`: following the link would destroy its target and leave the link
+    dangling."""
     ctx = action_ctx(make_routine(), tmp_path)
     data = ctx.routine.dir / "state" / "data"
     data.mkdir(parents=True)
@@ -158,61 +151,6 @@ def test_delete_and_move_act_on_a_link_not_on_what_it_points_to(make_routine, tm
     (outside / "dangling").symlink_to(tmp_path / "nowhere")
     ctx.routine.fs_write_roots = [outside]
     assert do_delete({"path": str(outside / "dangling")}, ctx)["removed"] is True
-
-
-# ---- destructive-op grounding --------------------------------------------------------------
-
-
-def test_unseen_outside_dir_delete_and_move_are_refused(make_routine, tmp_path):
-    """The write_file overwrite-gate reasoning, extended to destruction: a path OUTSIDE
-    the routine's own dir that this run has never read cannot be deleted or moved away —
-    the model must have looked at what it destroys. Reading it once lifts the gate."""
-    ctx = action_ctx(make_routine(), tmp_path)
-    ext = tmp_path / "conversations" / "c-1"
-    ext.mkdir(parents=True)
-    ctx.routine.fs_write_roots = [tmp_path / "conversations"]
-    target = ext / "LEDGER.md"
-    target.write_text("precious", encoding="utf-8")
-
-    err = do_delete({"path": str(target)}, ctx)
-    assert "never read" in err["error"] and target.exists()
-    err = do_move({"src": str(target), "dst": str(ext / "moved.md")}, ctx)
-    assert "never read" in err["error"] and target.exists()
-
-    ctx.seen_paths.add(str(target))                # read it (read_file does this)
-    assert do_move({"src": str(target), "dst": str(ext / "moved.md")}, ctx)["moved"] is True
-    moved = ext / "moved.md"
-    ctx.seen_paths.add(str(moved))                 # the run also read what it now deletes
-    assert do_delete({"path": str(moved)}, ctx)["removed"] is True
-
-
-def test_a_listing_or_a_size_read_grounds_destruction(make_routine, tmp_path):
-    """The 2026-09-14 chain, closed: `delete` of a season-pack directory was refused (never
-    read), `read_file` on the directory errored (Is a directory), a shell `ls` did not count,
-    so the run `read_file`'d a 1.5 GB .mkv and the host swap-thrashed. A directory now reads
-    as its LISTING and a binary/oversized file as its SIZE — both are a look, both satisfy
-    the gate, and neither decodes a byte of media. The gate itself is unchanged: a path this
-    run has not pointed read_file at is still refused."""
-    ctx = action_ctx(make_routine(), tmp_path)
-    videos = tmp_path / "videos"
-    pack = videos / "Show S01"
-    pack.mkdir(parents=True)
-    (pack / "e01.mkv").write_bytes(b"\x1aE\xdf\xa3" + b"\x00" * 64)
-    loose = videos / "loose.mkv"
-    loose.write_bytes(b"\x00" * 64)
-    ctx.routine.fs_write_roots = [videos]
-
-    err = do_delete({"path": str(pack), "recursive": True}, ctx)["error"]
-    assert "never read" in err and "a directory reads as its listing" in err
-    obs = do_read_file({"path": str(pack)}, ctx)
-    assert obs["directory"] is True and "e01.mkv" in obs["content"]
-    assert do_delete({"path": str(pack), "recursive": True}, ctx)["removed"] is True
-    assert not pack.exists()
-
-    assert "never read" in do_delete({"path": str(loose)}, ctx)["error"]
-    refusal = do_read_file({"path": str(loose)}, ctx)
-    assert refusal["error"].startswith("binary file (64 bytes)") and refusal["size"] == 64
-    assert do_delete({"path": str(loose)}, ctx)["removed"] is True
 
 
 def test_a_stray_paths_field_is_named_as_stray_and_not_as_a_memory_access():

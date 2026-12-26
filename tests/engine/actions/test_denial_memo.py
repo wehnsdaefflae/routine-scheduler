@@ -74,11 +74,8 @@ def _corrections(ep) -> list[str]:
 
 
 def test_a_capability_refusal_leaves_a_durable_line_the_next_turn_reads(make_routine, scripted):
-    """The defect itself. Turn 1 attempts the recipe write and is refused; the turn recovers on
-    a read, and the refusal is dropped as debris. The prompt that asks for turn 2 must still
-    say the action was refused — otherwise the run reads its own reasoning and nothing else,
-    which is what produced four attempts in the measured specimen.
-    """
+    """The turn that recovers drops the refusal from the conversation, so the next prompt says the
+    action was refused; without that line the run reads only its own reasoning and asks again."""
     ep, status, events = _run(make_routine, scripted, [
         RECIPE_WRITE,                            # turn 1: refused by the capability gate
         READ,                                    # …the same turn recovers
@@ -195,9 +192,8 @@ def test_the_same_target_through_another_kind_is_its_own_refusal(make_routine, s
 
 
 def test_a_repeated_capability_attempt_does_not_end_the_run(make_routine, scripted):
-    """The anti-requirement, as a regression guard. Three turns each attempting the refused
-    write still reach a finish: the mechanism refuses the ASK, never the run.
-    """
+    """Three turns each attempting the refused write still reach a finish: the mechanism refuses
+    the ask, never the run."""
     _ep, status, events = _run(make_routine, scripted, [
         RECIPE_WRITE, READ,
         RECIPE_WRITE, READ,

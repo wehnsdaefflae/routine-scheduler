@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import expect
 
-from ui_helpers import unfold
+from ui_helpers import start_conversation, unfold, visible_toast
 
 
 def _fails_once(page, pattern):
@@ -53,3 +53,49 @@ def test_a_failed_gate_vocabulary_read_is_asked_again_on_the_next_visit(ui, ui_p
     ui_page.wait_for_selector("#view h1")
     ui_page.evaluate("location.hash = '#/routine/uir?tab=settings'")
     expect(ui_page.locator("#sec-run-gate + .panel [data-gate-add]")).to_be_visible()
+
+
+def test_a_command_is_not_sent_as_prose_after_a_failed_catalog_read(ui, ui_page):
+    """A command sent as prose is answered, never run. The failed read refuses the send, the text
+    stays, and the next send reads the catalog again."""
+    slug, _ = start_conversation(ui, ui_page, "hello there")
+    calls = _fails_once(ui_page, re.compile(r"/api/conversations/[^/]+/commands$"))
+    box = ui_page.locator(".conv-composer textarea").first
+    # set without an input event, so the send itself makes the first read
+    box.evaluate("(b) => { b.value = '/read_file state/plan.md'; }")
+    send = ui_page.locator(".conv-composer").get_by_role("button", name="send", exact=True)
+    send.click()
+    expect(visible_toast(ui_page)).to_contain_text("not sent")
+    expect(box).to_have_value("/read_file state/plan.md")
+
+    with ui_page.expect_request(lambda r: r.url.endswith(f"/{slug}/message")) as sent:
+        send.click()
+    assert 'name="command"' in (sent.value.post_data_buffer or b"").decode("utf-8", "replace")
+    assert len(calls) == 2
+
+
+def test_the_dropdown_and_the_panel_ask_for_the_commands_again(ui, ui_page):
+    start_conversation(ui, ui_page, "hello there")
+    _fails_once(ui_page, re.compile(r"/api/conversations/[^/]+/commands$"))
+    button = ui_page.get_by_role("button", name="/ commands")
+    panel = ui_page.locator(".cmd-help")
+    button.click()
+    expect(panel).to_contain_text("commands unavailable — busy, try again")
+    button.click()
+    expect(panel).to_be_hidden()
+    button.click()
+    expect(panel.locator(".cmd-row").first).to_be_visible()
+
+
+def test_a_dock_appears_once_the_daemon_answers(ui, ui_page):
+    """A console opened while the daemon was still starting had no docks until a reload."""
+    ui.server_cfg.browser_view_url = "http://127.0.0.1:1/vnc.html"
+    state = {"down": True}
+    ui_page.route(re.compile(r"/api/status$"), lambda r: r.fulfill(
+        status=503, json={"detail": "starting"}) if state["down"] else r.fallback())
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("#view h1")
+    expect(ui_page.locator("#nav-browser")).to_be_hidden()
+    state["down"] = False
+    expect(ui_page.locator("#nav-browser")).to_be_visible(timeout=15_000)
+    expect(ui_page.locator("#browser-dock")).to_be_visible()

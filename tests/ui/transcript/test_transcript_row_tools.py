@@ -306,3 +306,14 @@ def test_an_unreadable_image_points_nowhere(ui, ui_page):
     expect(row).to_contain_text("no such file")
     expect(row.locator(".obs-answer-link")).to_have_count(0)
     expect(row.locator("img.att-thumb")).to_have_count(0)
+
+
+def test_the_bug_control_and_its_dialog_name_the_same_thing(ui, ui_page):
+    """What it files is a report (it gets an R id), so the tooltip says report too."""
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    title = ui_page.evaluate("""async () => {
+      const {rowTools} = await import('/static/components/transcript/row-tools.js');
+      return rowTools({turn: 1}, {kind: 'util'}, null, {slug: 'uir'})
+        .find((n) => n.className === 'row-bug').title; }""")
+    assert title == "report this row as a bug — a report to uir, pre-filled and editable"

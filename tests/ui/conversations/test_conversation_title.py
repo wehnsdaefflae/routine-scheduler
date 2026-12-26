@@ -46,6 +46,8 @@ def test_a_double_click_saves_once(ui, ui_page):
 
     ui_page.locator("summary", has_text="capabilities & budgets").click()
     ui_page.get_by_role("button", name="save budgets").dblclick()
-    expect(ui_page.locator("#toast:not([hidden])")).to_contain_text("budgets saved")
+    # a live reply adopts a changed budget (settings/configflow.py), so the toast may not say otherwise
+    expect(ui_page.locator("#toast:not([hidden])")).to_have_text(
+        "budgets saved — they cap EACH reply; one in progress takes them over at its next turn")
     ui_page.wait_for_timeout(500)
     assert len(patches) == 1, patches

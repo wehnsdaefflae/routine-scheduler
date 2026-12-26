@@ -1,6 +1,5 @@
-"""The rejection a run earns AGAIN — the correction that teaches, and the retry that is not
-the identical ask (F736).
-"""
+"""A rejection earned again: the correction names the repeat across turns, quotes the field it is
+about, and never ends the run."""
 
 from __future__ import annotations
 
@@ -18,15 +17,11 @@ TS = "20261025-090000"
 #: A valid, side-effect-free action — the reply that RECOVERS a turn after its rejection.
 READ = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}
 
-#: The specimen itself: an action the schema rejects with `(root): 'say' is a required
-#: property`, which is what eleven turns of one run were told.
+#: An action the schema rejects with `(root): 'say' is a required property`.
 NO_SAY = {"kind": "read_file", "path": "main.md"}
 
-#: A DIFFERENT rejection — an unknown kind, the `bahnbonus-seat-position` specimen's shape.
-# `immich` since 0.545.0: `websearch` was this specimen until D290 made it a real kind, and the
-# premise needs a kind the enum does NOT carry — the rejection then names `kind`, which is a bare
-# enum with no description, so `field_help` has nothing to quote. A one-word util name is the
-# measured shape (12 of 23 such rejections in 30 days) and `immich` is one that stayed a util.
+#: A different rejection: a util name as the kind, which the rejection answers without quoting a
+#: field, since `kind` is a bare enum.
 BAD_KIND = {"say": "Reading the photo library.", "kind": "immich"}
 
 
@@ -87,10 +82,8 @@ def test_the_first_rejection_names_the_field_not_only_the_validator_message(
 
 def test_the_second_identical_rejection_is_named_as_a_repeat_across_turns(
         make_routine, scripted):
-    """The defect itself. Two SEPARATE turns earn the identical rejection; the correction for
-    the second one must say so. Today it cannot: `repeated` compares `prev_raw`, a per-turn
-    local, so the second turn's correction is byte-identical to the first's.
-    """
+    """Two separate turns earn the identical rejection, and the second correction says so, or it
+    would be byte-identical to the one that taught nothing."""
     ep, status, events = _run(make_routine, scripted, [
         NO_SAY, READ,                            # turn 1: rejected, then recovered
         NO_SAY, READ,                            # turn 2: the IDENTICAL rejection, again
@@ -134,10 +127,8 @@ def test_a_repeated_rejection_is_retried_with_a_different_ask(make_routine, scri
 
 
 def test_a_different_rejection_is_not_treated_as_a_repeat(make_routine, scripted):
-    """The refusal must not fire on a run that is making progress through DIFFERENT mistakes:
-    `rules-review:20261021-234708` earned three rejections, all different, and recovered from
-    each. A correction that cries repeat on those teaches the model to ignore it.
-    """
+    """A run progressing through different mistakes is not repeating itself, and a correction that
+    says so would teach the model to ignore it."""
     ep, status, events = _run(make_routine, scripted, [
         NO_SAY, READ,                            # turn 1: `say` missing
         BAD_KIND, READ,                          # turn 2: a different fault entirely
@@ -156,12 +147,8 @@ def test_a_different_rejection_is_not_treated_as_a_repeat(make_routine, scripted
 
 
 def test_the_refused_repeat_does_not_end_the_run(make_routine, scripted):
-    """The measured anti-requirement, held as a REGRESSION guard (it passes on the unchanged
-    tree): a second identical rejection must not end the run.
-    `llmsectest-weekday:20261023-040002` earned `'say' is a required property` on eleven
-    separate turns — 236 through 683 — and recovered from every one. Ending at the second
-    would have discarded 396 turns of work.
-    """
+    """A run can earn the same rejection on many turns and recover from each, so a repeat ends
+    nothing."""
     ep, status, events = _run(make_routine, scripted, [
         NO_SAY, READ,
         NO_SAY, READ,
@@ -174,11 +161,8 @@ def test_the_refused_repeat_does_not_end_the_run(make_routine, scripted):
 
 
 def test_an_unparseable_reply_is_told_what_the_required_fields_are(make_routine, scripted):
-    """The rejection with NO object to name a field in — and the one 9 of 37 runs earn at turn
-    1, where no earlier turn exists to learn from. `grant-hunter:20261020-011336` and
-    `scheduler-builder:20261021-130003` both died into `turn 1: reply did not contain a
-    parseable JSON object`; three separate runs earned it at turn 1 on 2026-10-23 alone.
-    """
+    """A reply with no object has no field to name, and at the first turn there is no earlier one
+    to learn from, so the correction states the required fields."""
     ep, status, events = _run(make_routine, scripted, [
         "I'll start by reading the recipe. Let me look at main.md first.",   # prose, no JSON
         READ,                                    # …the same turn recovers
@@ -202,11 +186,8 @@ def test_an_unparseable_reply_is_told_what_the_required_fields_are(make_routine,
 
 def test_a_repeat_across_turns_files_repeat_invalid_not_a_second_rejection(
         make_routine, scripted):
-    """`repeat_invalid` means "the correction taught nothing" — and until F736 it could only
-    ever see a repeat INSIDE one turn (`completion.next_action`'s `prev_raw`, a local that dies
-    with the turn). Measured on this instance's health stream: ZERO `repeat_invalid` rows,
-    while ten runs earned a byte-identical rejection on separate turns.
-    """
+    """`repeat_invalid` means the correction taught nothing, so it is filed for a repeat in a later
+    turn as well as inside one (F736)."""
     home, _ep, status, events = _run_home(make_routine, scripted, [
         NO_SAY, READ,                            # turn 1: the rejection is earned
         NO_SAY, READ,                            # turn 2: the IDENTICAL message, again

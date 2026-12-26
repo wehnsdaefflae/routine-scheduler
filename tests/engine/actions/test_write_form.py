@@ -1,11 +1,7 @@
-"""D342 — a memory_write that CREATES its note renders `mode=create`, so a caution about
-whole-note REPLACEMENT stops holding the creations it could never apply to (23 of 26 holds in
-three censuses were labelled `could_not` by the routines themselves, ~7 interrupts a day), while
-the operator's row keeps its exact regex; and because `canon` must stay a pure function of the
-action — `hold.rearm` re-renders it AFTER the write, when the note now exists, and every replay
-renders archived turns long after the file changed — the fact is stamped once at the judge seam
-and recorded as an EVENT mark, which these tests pin from both ends.
-"""
+"""A `memory_write` that creates its note renders `mode=create`, so a caution about replacing a
+whole note never holds a creation. The fact is stamped once, before the write, and recorded as an
+event mark, because `canon` is a pure function of the action and is asked again after the note
+exists."""
 
 from __future__ import annotations
 
@@ -18,7 +14,7 @@ from rsched.engine.actions import eventmarks, writeform
 from rsched.engine.actions.canon import canon
 from rsched.engine.loop import hold
 
-#: The operator's own shared row (rem-20261204-010313-1), verbatim.
+#: A real shared reminder's pattern.
 OPERATOR_REGEX = re.compile(r"^memory_write name=\S+ mode=replace")
 
 CREATE = {"kind": "memory_write", "name": "a-new-note", "content": "x", "about": "y"}

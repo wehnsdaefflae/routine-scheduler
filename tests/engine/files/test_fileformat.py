@@ -1,4 +1,4 @@
-"""F460 — the PARSE GATE: an edit or overwrite may not leave a structured file unparseable."""
+"""An edit or overwrite may not leave a structured file that parsed unparseable."""
 
 from types import SimpleNamespace
 

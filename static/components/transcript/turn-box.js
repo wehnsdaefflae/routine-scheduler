@@ -97,7 +97,8 @@ export function turnBox(ev, opts, referBtn) {
 function resultFold(o) {
   const text = observationText(o);
   const state = obsState(o);
-  const prose = (o.kind === "llm" && !o.error) || (o.kind === "memory_read" && !o.missing);
+  const prose = (o.kind === "llm" && !o.error)
+    || (["memory_read", "read_rule"].includes(o.kind) && Boolean(o.content));
   const firstLine = (text.split("\n")[0] || "").slice(0, SUMMARY_CHARS);
   return el("details", { class: `obs-collapse${state ? ` obs-${state}` : ""}` },
     el("summary", {}, `result — ${firstLine}${text.length > firstLine.length ? " …" : ""}`),

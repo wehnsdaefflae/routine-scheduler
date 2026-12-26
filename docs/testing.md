@@ -151,7 +151,7 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   Its SECOND rule runs the other way and F766 (0.448.0) is why: a `SimpleNamespace` the real
   dataclass would have CONSTRUCTED from the same keywords is itself the violation
   (`test_no_namespace_stands_in_for_a_real_dataclass`). The stand-in at
-  `tests/engine/actions/test_util_guard.py:85` assigned `parsed` and `text` — both REAL `Completion` fields, so
+  `tests/engine/actions/test_write_util.py:92` assigned `parsed` and `text` — both REAL `Completion` fields, so
   the assigns-only rule was green — and the release broke on the field it OMITTED
   (`parsed_rest`, F754), which `engine/models/completion.py` had just started reading. No check of
   assigned names can see a field that is not there, so the rule removes the hand-built surface

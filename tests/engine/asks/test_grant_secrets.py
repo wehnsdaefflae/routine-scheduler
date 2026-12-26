@@ -1,6 +1,4 @@
-"""A util grant carries the util's OWN declared secrets (F562) — one operator decision for
-one capability.
-"""
+"""A grant of a util carries the secrets that util declares, so one decision covers one capability."""
 
 from __future__ import annotations
 
@@ -61,8 +59,8 @@ def test_a_util_grant_carries_the_secrets_that_util_declares(tmp_path):
 
 
 def test_a_verb_scoped_grant_carries_only_that_verbs_secrets(tmp_path):
-    """R2622 stays intact: a `NAME@verb` secret rides only with a grant that REACHES the verb.
-    A bare `util:probe` grants every verb, so it carries both."""
+    """A `NAME@verb` secret rides only with a grant that reaches the verb; a bare `util:probe`
+    grants every verb, so it carries both."""
     secrets.set_secret("PROBE_READ_KEY", "r")
     secrets.set_secret("PROBE_SEND_KEY", "s")
     ctx = _ctx(_lib(tmp_path, probe=_util(

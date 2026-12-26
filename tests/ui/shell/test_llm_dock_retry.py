@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
+from ui_helpers import hold_requests, release, until
+
 STATES = ("running", "retrying", "done", "error")
 
 
@@ -86,3 +88,44 @@ def test_a_retrying_child_keeps_its_group_row_honest(ui, ui_page):
               process_id="p1"),
     ])
     expect(ui_page.locator(".lt-proc-count").first).to_have_text("1 running")
+
+
+def test_an_event_during_a_snapshot_read_is_not_overwritten_by_it(ui, ui_page):
+    """The snapshot was taken before the call ended, and arrives after its event."""
+    held = hold_requests(ui_page, "**/api/llm-tasks")
+    _open_dock(ui_page, ui.url)
+    until(lambda: held, what="the snapshot read", page=ui_page)
+    _fire(ui_page, [_task("t1", "running", phase="started"), _task("t1", "done", phase="finished"),
+                    _task("t2", "running", phase="started")])
+    held[0].fulfill(json={"processes": [], "tasks": [
+        {"id": "t1", "status": "running", "purpose": "turn t1"},
+        {"id": "t0", "status": "done", "purpose": "turn t0"}]})
+    try:
+        expect(ui_page.locator(".lt-task", has_text="turn t0")).to_have_count(1)    # it has landed
+        expect(ui_page.locator(".lt-task", has_text="turn t1")).to_have_attribute(
+            "data-lt-status", "done")
+        expect(ui_page.locator(".lt-task", has_text="turn t2")).to_have_count(1)
+        expect(ui_page.locator(".lt-head-n")).to_have_text("1 running")
+    finally:
+        release(ui_page, "**/api/llm-tasks", held[1:])      # the periodic re-reads since
+
+
+def test_a_group_unfolds_from_the_keyboard_and_keeps_the_focus(ui, ui_page):
+    _open_dock(ui_page, ui.url)
+    _fire(ui_page, [
+        {"event": "llm_process", "phase": "opened", "id": "p1", "kind": "run", "label": "A run"},
+        _task("x", "running", phase="started", process_id="p1")])
+    head = ui_page.locator(".lt-proc-head")
+    expect(head).to_have_attribute("aria-expanded", "false")
+    ui_page.locator(".lt-close").focus()
+    ui_page.keyboard.press("Tab")
+    expect(head).to_be_focused()
+    ui_page.keyboard.press("Enter")
+    expect(head).to_have_attribute("aria-expanded", "true")
+    expect(ui_page.locator(".lt-proc-children .lt-task")).to_have_count(1)
+    expect(head).to_be_focused()
+    _fire(ui_page, [_task("y", "running", phase="started", process_id="p1")])   # a repaint
+    expect(ui_page.locator(".lt-proc-children .lt-task")).to_have_count(2)
+    expect(head).to_be_focused()
+    ui_page.keyboard.press(" ")
+    expect(ui_page.locator(".lt-proc-children")).to_have_count(0)

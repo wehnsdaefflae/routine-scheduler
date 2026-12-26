@@ -222,15 +222,9 @@ def test_recipe_commit_stamped_from_git(make_routine, scripted):
     assert current_recipe_commit(d, routines_home=None) == expected
 
 
-# ---- F182: a resumed leg must report cumulative elapsed, not a reset clock --------------
-
-
 def test_resumed_leg_reports_cumulative_elapsed(make_routine, tmp_path):
-    """A resume builds a FRESH RunContext (the monotonic clock restarts), so status.json
-    used to report elapsed_s near 0 on a resumed run. The prior leg's persisted elapsed_s
-    must seed elapsed_base_s at construction, and write_status must report the cumulative
-    total — while the budget meter stays window-scoped (a resume gets a fresh window,
-    mirroring usage_base)."""
+    """A resume restarts the monotonic clock, so the earlier leg's elapsed time seeds the total the
+    status reports; the budget meter stays per leg."""
     d = make_routine(slug="elapsed")
     cfg, _ = load_routine(d)
     run_dir = d / "runs" / TS
@@ -262,9 +256,8 @@ def test_fresh_run_carries_no_elapsed_base(make_routine, tmp_path):
 
 
 def test_write_status_samples_vm_hwm(make_routine, tmp_path):
-    """F348: every status write samples the engine process's peak resident memory
-    (VmHWM, /proc/self/status), so a kernel-OOM SIGKILL leaves its key datum in the
-    run's LAST status.json for the daemon's close-out post-mortem."""
+    """Every status write samples the engine's peak resident memory, so a kernel kill leaves that
+    figure in the last status.json for the daemon's post-mortem."""
     ctx = _ctx(make_routine, tmp_path, slug="hwm")
     ctx.write_status("running")
     st = read_json(ctx.run_dir / "status.json")

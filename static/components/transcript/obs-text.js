@@ -6,6 +6,8 @@
 
 import { accountingGaps } from "/static/components/transcript/obs-accounting.js";
 import { backgroundState, backgroundText, killText } from "/static/components/transcript/obs-background.js";
+import { createRoutineText, declinedBeyond, manageLaneText, readRuleText, removeUtilText, reportText,
+         scheduleRunText, writeRuleText, writeUtilText } from "/static/components/transcript/obs-instance.js";
 import { plural } from "/static/lib/format.js";
 import { compressionInfo, fullOutput } from "/static/lib/output-notes.js";
 
@@ -25,7 +27,9 @@ export function obsState(o) {
   const background = backgroundState(o);
   if (background) return background;
   if (HOLDS.includes(o.kind)) return "held";
-  if (o.missing || o.declined || o.rejected || o.callers) return "refused";
+  if (o.missing || o.declined || o.rejected || o.callers || o.jail_refused || declinedBeyond(o)) {
+    return "refused";
+  }
   // A change that carried a script landed, so the row means what the script said about it.
   if (o.then_script) return obsState(o.then_script);
   if (COMMANDS.includes(o.kind)) return exitState(o);
@@ -81,16 +85,10 @@ function thenScriptText(o) {
       + (s.declined_secrets ? "declined" : `pending for ${s.pending_secrets.join(", ")}`);
   }
   if (s.missing) return `\nthen_script: script "${s.name}" does not exist`;
-  if (s.exit == null) return `\nthen_script ${s.name} NOT run: ${s.error || ""}`;
+  if (s.jail_refused) return `\nthen_script ${s.name} NOT run — the jail refused it: ${s.jail_refused}`;
+  if (s.exit == null) return `\nthen_script ${s.name} ${s.engine_error ? "FAILED" : "NOT run"}: ${s.error || ""}`;
   return `\nthen_script ${s.name} → exit ${s.exit}\n${s.stdout || ""}${stderrNote(s)}`
     + fullOutput(s.full_output);
-}
-
-function writeUtilText(o) {
-  if (o.pending_approval) return `write_util "${o.name}": awaiting user approval`;
-  if (o.declined) return `write_util "${o.name}": declined`;
-  return o.selftest_ok ? `write_util "${o.name}": selftest passed, committed`
-    : `write_util "${o.name}": selftest FAILED\n${o.output || ""}`;
 }
 
 function readFileText(o) {
@@ -106,7 +104,22 @@ function viewImageText(o) {
     : f.text ? `${f.path}:\n${f.text}` : f.path).join("\n\n") || "no image";
 }
 
+const sized = (bytes) => (bytes == null ? "" : ` (${plural(bytes, "byte")})`);
+
+/** A search names its words and what it covered; when no text had all of them it matched any. */
+function memorySearchText(o) {
+  const any = o.broadened ? ", matching any of the words" : "";
+  if (o.grep != null) {
+    return `note "${o.name}" searched for "${o.grep}": ${o.total} of ${plural(o.lines, "line")}${any}\n`
+      + (o.matches || []).map((m) => `${m.line}: ${m.text}`).join("\n");
+  }
+  return `past runs searched for "${o.search}": ${plural((o.hits || []).length, "hit")} in `
+    + `${plural(o.runs ?? 0, "run")}${any}\n`
+    + (o.hits || []).map((h) => `run ${h.run}, turn ${h.turn}: ${h.snippet}`).join("\n");
+}
+
 function memoryReadText(o) {
+  if (o.search != null || o.grep != null) return memorySearchText(o).trimEnd();
   return o.missing ? `no note "${o.name}" (topics: ${(o.topics || []).join(", ") || "none yet"})`
     : o.content || "";
 }
@@ -118,14 +131,14 @@ function memoryWriteText(o) {
 
 function childText(o) {
   if (o.rejected) return `child REJECTED: ${o.reason}`;
-  return `sub-workflow #${o.n} "${o.label}" started (${o.workflow}) — running `
+  return `child run #${o.n} "${o.label}" started (${o.workflow}) — running `
     + (o.mode === "sequential" ? "sequentially" : "in parallel");
 }
 
 function childrenText(o) {
   return (o.rows || []).map((r) =>
     `#${r.n} "${r.label}" [${r.workflow}] ${r.state} · ${r.turns} turns · ${r.elapsed_s}s`)
-    .join("\n") || "no sub-workflows";
+    .join("\n") || "no child runs";
 }
 
 /** A wait ends on a child's finish or on a background call's landing; both are named. */
@@ -134,7 +147,8 @@ function waitText(o) {
     `#${f.n} "${f.label}" finished (${f.status}, ${f.turns} turns):\n${f.summary}`)
     .concat((o.background_landed || []).map((h) => `background call ${h} landed`));
   return o.error || ended.join("\n\n")
-    || (o.timed_out ? "wait timed out" : "nothing new finished");
+    || (o.timed_out ? "wait timed out"
+      : o.interrupted_by_user ? "wait paused — a user message arrived" : "nothing new finished");
 }
 
 /** A batch files one decision per question, so its row counts them. `blocking` is the CLASS of a
@@ -199,10 +213,45 @@ function finishText(o) {
   return "finish REJECTED — no action had been executed yet (fabrication guard)";
 }
 
+function detachText(o) {
+  if (o.rejected) return `detach REFUSED: ${o.reason}`;
+  return `background task "${o.label}" started as ${o.taskid} (${o.workflow}) — its result arrives here`;
+}
+
+function listModelsText(o) {
+  const bound = Object.entries(o.roles || {})
+    .map(([role, m]) => `${role}: ${m ? m.catalog || m.error || "?" : "off"}`);
+  return [`${plural((o.models || []).length, "model")} in the catalog`, ...bound,
+    ...(o.models || []).map((m) => `${m.name}${m.error ? ` — ${m.error}` : ""}`)].join("\n");
+}
+
+/** Where a relative path really led, when that was not the working directory. */
+function elsewhereNote(o) {
+  const where = [o.resolved_path, o.resolved_src, o.resolved_dst].filter(Boolean);
+  return where.length ? `\nresolved outside the working directory: ${where.join(" → ")}` : "";
+}
+
+/** What the engine set aside before the action's own words apply: refused, raised, or not run. Null
+ *  for a result. A command the jail refused carries the launcher's exit code, never its own; one whose
+ *  handler raised may have run. A kind that words its own error in place (a read, a write) keeps doing
+ *  so. */
+function unexecutedText(o) {
+  const what = [o.kind, o.src ? `${o.src} → ${o.dst}` : o.path || o.name || o.slug].filter(Boolean).join(" ");
+  if (o.rejected && o.reason && !OWN_REFUSAL.includes(o.kind)) return `${what} REFUSED: ${o.reason}`;
+  if (o.jail_refused) return `${what} NOT run — the jail refused it: ${o.jail_refused}`;
+  if (!o.error || o.exit != null || OWN_ERROR.includes(o.kind)) return null;
+  const notRun = o.root_check || (COMMANDS.includes(o.kind) && !o.engine_error);
+  return `${what} ${notRun ? "NOT run" : "FAILED"}: ${o.error}`;
+}
+
+const OWN_REFUSAL = ["child", "detach", "finish"];
+const OWN_ERROR = ["read_file", "write_file", "edit_file", "kill", "wait", "llm"];
+
 // The words per observation kind. A function answering null has none for that payload.
 const KIND_TEXT = {
   util: utilText,
-  script: (o) => o.exit == null ? null : utilText(o),
+  script: (o) => o.missing
+    ? `script "${o.name}" does not exist (available: ${(o.available || []).join(", ") || "none"})` : utilText(o),
   shell: shellText,
   write_util: writeUtilText,
   read_file: readFileText,
@@ -210,12 +259,32 @@ const KIND_TEXT = {
   write_file: (o) => (o.error || `wrote ${o.bytes} bytes → ${o.path}`) + thenScriptText(o),
   edit_file: (o) => (o.error || `replaced ${o.replacements} occurrence(s) in ${o.path}`)
     + thenScriptText(o),
+  delete: (o) => `deleted ${o.type === "dir" ? "directory " : ""}${o.path}${sized(o.bytes_freed)}`
+    + elsewhereNote(o),
+  move: (o) => `moved ${o.src} → ${o.dst}${sized(o.bytes_moved)}` + elsewhereNote(o),
+  mkdir: (o) => `directory ${o.path} ${o.created ? "created" : "was already there"}`
+    + elsewhereNote(o),
   memory_read: memoryReadText,
   memory_write: memoryWriteText,
+  read_rule: readRuleText,
+  write_rule: writeRuleText,
+  remove_util: removeUtilText,
   child: childText,
+  detach: detachText,
   children: childrenText,
   kill: killText,
   wait: waitText,
+  schedule_run: scheduleRunText,
+  create_routine: createRoutineText,
+  manage_lane: manageLaneText,
+  report: reportText,
+  // the engine's own sentence: what the job or the goal list is now
+  job: (o) => o.message || "",
+  goal: (o) => o.message || "",
+  list_models: listModelsText,
+  do_nothing: (o) => `nothing was done, on purpose: ${o.reasoning || "no reason given"}`,
+  outcome_unknown: (o) => `outcome UNKNOWN — the process ended while this ${o.action_kind || "action"} `
+    + "was running, so it may or may not have taken effect",
   ask_user: askUserText,
   reminder_hold: reminderHoldText,
   assist_hold: assistHoldText,
@@ -231,6 +300,8 @@ function resultText(o) {
   if ((o.kind === "util" || o.kind === "script") && (o.pending_secrets || o.declined_secrets)) {
     return secretGateText(o);
   }
+  const unexecuted = unexecutedText(o);
+  if (unexecuted) return unexecuted;
   const words = Object.hasOwn(KIND_TEXT, o.kind) ? KIND_TEXT[o.kind](o) : null;
   return words ?? JSON.stringify(o, null, 1);
 }

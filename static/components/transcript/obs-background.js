@@ -38,7 +38,7 @@ export function backgroundText(o, resultText) {
     // read as an ordinary success.
     return `NEVER READ BY THE RUN — ${o.kind} ${o.handle} finished after the last turn, so `
       + "nothing acted on this result:\n"
-      + (o.exit == null ? o.error || resultText(o)
+      + (o.exit == null || o.jail_refused ? o.error || resultText(o)
         : (o.name ? `${o.name} → exit ${o.exit}\n` : "")
           + (o.stdout || "") + (o.stderr ? `\n[stderr] ${o.stderr}` : ""));
   }
@@ -61,7 +61,8 @@ export function backgroundState(o) {
 export function killText(o) {
   if (o.error) return o.error;
   if (!o.handle) {
-    return `sub-workflow #${o.n} ${o.already_finished ? "had already finished" : "terminated"}`;
+    return `child run #${o.n} ${o.already_finished ? "had already finished"
+      : o.status === "stopping" ? "was told to stop and is still winding down" : "terminated"}`;
   }
   const what = o.background_kind
     ? `${o.background_kind}${o.brief ? `: ${o.brief}` : ""}` : "background call";

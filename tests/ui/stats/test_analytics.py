@@ -124,6 +124,34 @@ def test_recipe_health_shows_the_process_overhead_median_per_version(ui, ui_page
     expect(unmeasured.locator(".health-over")).to_have_count(0)
 
 
+def test_recipe_health_dashes_a_volume_no_run_recorded(ui, ui_page):
+    """The served median is 0 with nothing behind it, which would read as the leanest version."""
+    d = ui.routine_dir("uir")
+    _git(d, "init", "-q")
+    (d / "main.md").write_text("# recipe v1\n", encoding="utf-8")
+    _git(d, "add", "-A")
+    _git(d, "commit", "-qm", "scaffold")
+    (d / "main.md").write_text("# recipe v2\n", encoding="utf-8")
+    _git(d, "add", "-A")
+    v2 = _git(d, "commit", "-qm", "recipe: measure it", date="2026-07-10T10:00:00+00:00")
+    run = {"routine": "uir", "depth": 0, "status": "ok", "turns": 8, "tokens": 4000}
+    write_usage_stream(ui.routines, [
+        {**run, "run_id": "uir:20260702-070000", "ts": "2026-07-02T07:10:00+00:00"},
+        {**run, "run_id": "uir:20260711-070000", "ts": "2026-07-11T07:10:00+00:00",
+         "recipe_commit": v2, "volume": 5000},
+        {**run, "run_id": "uir:20260712-070000", "ts": "2026-07-12T07:10:00+00:00",
+         "recipe_commit": v2}])
+    ui_page.goto(f"{ui.url}/#/changes/uir")
+
+    def volume(change):
+        return ui_page.locator("tr", has_text=change).locator('td[data-label="med. volume"]')
+
+    expect(volume("recipe: measure it")).to_have_text("5.0k")
+    expect(volume("recipe: measure it")).to_have_attribute(
+        "title", "median of 1 run(s) of this version that recorded a volume")
+    expect(volume("scaffold")).to_have_text("—")
+
+
 def test_stats_utils_table(ui, ui_page):
     """The Stats tab answers the per-util questions: executed / ok / syntax errors /
     permission denials, first & last execution — and 'never' for an idle util."""
@@ -212,6 +240,41 @@ def test_stats_shows_unpriced_usage_as_a_dash_and_never_as_zero_dollars(ui, ui_p
     monthly = ui_page.locator(".stat-section", has=ui_page.get_by_role(
         "heading", name="Monthly spend by routine")).locator("tbody tr", has_text="uir")
     expect(monthly.locator("td.num")).to_have_text(["2.00M · $2.00", "1.5k · —"])
+
+
+def test_stats_shows_a_free_route_as_zero_and_says_what_a_sum_leaves_out(ui, ui_page):
+    """A price of 0 is a figure: the run and its month read $0.00. A sum over a priced and an
+    unpriced run names the one it could not count."""
+    ui.seed_run("uir", "20260715-100000", "finished", summary="ok",
+                usage={"in": 1000, "out": 500, "notional": 0.0})
+    write_usage_stream(ui.routines, [
+        {"routine": "uir", "run_id": "uir:20260615-100000", "depth": 0, "status": "ok", "turns": 3,
+         "volume": 2_000_000, "notional_cost": 2.0, "ts": "2026-06-15T10:05:00+00:00"},
+        {"routine": "uir", "run_id": "uir:20260616-100000", "depth": 0, "status": "ok", "turns": 3,
+         "volume": 1_000_000, "ts": "2026-06-16T10:05:00+00:00"},
+        {"routine": "uir", "run_id": "uir:20260715-100000", "depth": 0, "status": "ok", "turns": 3,
+         "volume": 1500, "notional_cost": 0.0, "ts": "2026-07-15T10:05:00+00:00"}])
+    ui_page.goto(f"{ui.url}/#/stats")
+    tile = ui_page.locator(".stat", has_text="notional cost")
+    expect(tile.locator(".v")).to_have_text("$0.00")
+    expect(tile.locator(".s")).to_have_text("at list price")
+    by_kind = ui_page.locator(".stat-section", has=ui_page.get_by_role("heading", name="By kind"))
+    notional = by_kind.locator("tbody tr", has_text="routine").locator("td").nth(6)
+    expect(notional).to_have_text("$0.00")
+    monthly = ui_page.locator(".stat-section", has=ui_page.get_by_role(
+        "heading", name="Monthly spend by routine")).locator("tbody tr", has_text="uir")
+    expect(monthly.locator("td.num")).to_have_text(
+        ["3.00M · $2.00 + 1 unpriced", "1.5k · $0.00"])
+
+    ui.seed_run("uir", "20260716-100000", "finished", summary="ok",
+                usage={"in": 1000, "out": 500, "notional": 3.0})
+    ui.seed_run("uir", "20260717-100000", "finished", summary="ok", usage={"in": 1000, "out": 500})
+    ui_page.get_by_role("button", name="↻ refresh").click()
+    expect(tile.locator(".v")).to_have_text("$3.00")
+    expect(tile.locator(".s")).to_have_text("at list price · 1 run unpriced")
+    expect(notional).to_have_text("$3.00 + 1 unpriced")
+    expect(notional).to_have_attribute(
+        "title", "1 run used tokens at no recorded price and adds nothing to this figure")
 
 
 def test_leaving_stats_takes_the_chart_tooltip_with_it(ui, ui_page):

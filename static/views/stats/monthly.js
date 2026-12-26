@@ -4,13 +4,13 @@
 import { th } from "/static/components/ui/table.js";
 import { fmtNum } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
-import { NBSP, fmtNotional, foldRows, linked, routineHref, statSection }
+import { NBSP, fmtNotional, foldRows, linked, routineHref, statSection, unpricedNote }
   from "/static/views/stats/parts.js";
 
 const SHOWN_MONTHS = 6;
 const MOVED = 0.2;   // a month within 20% of the one before is steady
 
-const spend = (c) => (c ? `${fmtNum(c.volume)} · ${fmtNotional(c.notional, c.volume)}` : NBSP);
+const spend = (c) => (c ? `${fmtNum(c.volume)} · ${fmtNotional(c)}` : NBSP);
 
 function trendChip(now, before) {
   if (!now || !before) return NBSP;
@@ -23,9 +23,10 @@ function monthTotals(rows, months) {
   const totals = {};
   for (const [, cells] of rows) {
     for (const m of months.filter((month) => cells[month])) {
-      totals[m] ??= { volume: 0, notional: 0 };
+      totals[m] ??= { volume: 0, notional: 0, unpriced_runs: 0 };
       totals[m].volume += cells[m].volume;
       totals[m].notional += cells[m].notional;
+      totals[m].unpriced_runs += cells[m].unpriced_runs;
     }
   }
   return totals;
@@ -39,7 +40,8 @@ export function monthlySection(monthly, kinds) {
   const rows = Object.entries(monthly?.by_routine || {});
   if (!months.length || !rows.length) return null;
   const [latest, previous] = [months.at(-1), months.at(-2)];
-  const monthCells = (cells) => months.map((m) => el("td", { class: "num" }, spend(cells[m])));
+  const monthCells = (cells) => months.map((m) => el("td",
+    { class: "num", title: cells[m] ? unpricedNote(cells[m]) : "" }, spend(cells[m])));
   const rowFor = ([slug, cells]) => el("tr", {},
     el("td", {}, linked(slug, routineHref(slug, kinds[slug]))),
     ...monthCells(cells),

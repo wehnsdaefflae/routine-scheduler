@@ -176,6 +176,17 @@ def _stop_reason(loop: EngineLoop, obs: dict) -> str | None:
     return _next_unfit(loop)
 
 
+def _late_claim(action: dict) -> str | None:
+    """Why `action` may not follow another one, when it is a claim; None for every other kind,
+    a malformed one included.
+    """
+    kind = action.get("kind")
+    if not isinstance(kind, str) or kind not in CLAIM_KINDS:
+        return None
+    return (f"a `{kind}` only runs as a reply's FIRST action: written after another "
+            "action, its account was composed before that action's result existed")
+
+
 def _next_unfit(loop: EngineLoop) -> str | None:
     """Why the NEXT queued element may not run, or None — and, when it may, the repaired
     version of it is put back in the queue so what runs is what the checks passed.
@@ -185,13 +196,15 @@ def _next_unfit(loop: EngineLoop) -> str | None:
     reason lets the run re-emit it correctly.
     """
     nxt = loop.chain_queue[0]
-    if nxt.get("kind") in CLAIM_KINDS:
-        return (f"a `{nxt['kind']}` only runs as a reply's FIRST action: written after another "
-                "action, its account was composed before that action's result existed")
+    if late := _late_claim(nxt):
+        return late
     repaired, problems = judge(loop, nxt)
     if problems:
         return (f"the next action did not pass the checks every action meets: "
                 f"{'; '.join(str(p) for p in problems)[:400]}")
+    # the checks unwrap a tool-call envelope, so a claim may show itself only here
+    if late := _late_claim(repaired):
+        return late
     loop.chain_queue[0] = repaired
     return None
 

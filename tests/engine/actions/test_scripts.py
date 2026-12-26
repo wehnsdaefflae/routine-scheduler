@@ -1,9 +1,5 @@
-"""Per-routine scripts — the routine's own persistent helper tooling. A
-`scripts/<name>.py` PEP 723 script runs in the routine-workdir venv with the routine's
-fs roots and ONLY the granted secrets its header declares as env (the util model),
-resolved transitively over the library utils its `calls:` line names. That declaration is
-also what puts `gu` on PATH: declare none and no library handle reaches the child.
-"""
+"""The routine's own scripts/ — header parsing (secrets, network, declared util calls, the misdeclared
+and undeclared shapes), the declared-only environment and the `script` action end to end."""
 
 from __future__ import annotations
 
@@ -11,9 +7,12 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
+from helpers import routine_yaml, server_for, transcript_events
 from rsched.config import ServerConfig
+from rsched.core.paths import atomic_write_yaml
 from rsched.engine.actions.validate import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import scriptenv, scripts
@@ -25,8 +24,6 @@ from script_builders import SCRIPT
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
-
-
 CALLER = '''# /// script
 # requires-python = ">=3.11"
 # dependencies = []
@@ -47,7 +44,6 @@ print(json.dumps({"gu_home": os.environ.get("GLOBAL_UTILS_HOME"),
                   "mail_key": os.environ.get("MAIL_KEY"),
                   "dispatched": r.stdout.strip()}))
 '''
-
 UTIL = '''"""{name} — a library util for the scripts tests.
 
 usage: gu {name}
@@ -58,6 +54,20 @@ net: {net}
 """
 print("{name}")
 '''
+STORE_UTIL = '''"""mailer — a util with a PRIVATE STORE, for the scripts tests.
+
+usage: gu mailer
+tags: test
+calls: (none)
+secrets: (none)
+net: none
+fs: roots, rw $MAIL_STORE
+"""
+print("mailer")
+'''
+VAR, VALUE = "BROWSER_CDP_TOKEN", "daemon-only-credential"
+PROBE = (f"\nimport os\nvalue = os.environ.get('{VAR}', '')\n"
+         "print('length', len(value))\nprint('value', value)\n")
 
 
 def _routine(tmp_path):
@@ -175,10 +185,9 @@ def test_call_problems_refuse_undeclared_and_unknown_utils(tmp_path):
 
 
 def test_misdeclared_engine_keys_in_pep723_block(tmp_path):
-    """F369 (R444/R419): `secrets = [...]` / `net = "outbound"` inside the PEP 723 block is
-    a plausible author guess the engine never reads — needs() would silently yield no
-    secrets and no network. misdeclared() names the misplaced keys so the script action can
-    refuse loudly instead of the script failing obscurely at its first env read / socket."""
+    """`secrets = [...]` or `net = "outbound"` inside the PEP 723 block is a plausible guess the
+    engine never reads, so the action refuses it by name instead of the script failing at its first
+    env read or socket."""
     d = _routine(tmp_path)
     assert scripts.misdeclared(d, "probe") == []          # docstring form: clean
     bad = SCRIPT.replace("# dependencies = []",
@@ -268,10 +277,8 @@ def test_missing_script_names_the_available_ones(tmp_path):
 
 
 def test_snake_case_script_name_is_reachable(tmp_path):
-    """R336/R337: a run that authors scripts/gen_random_strings.py must be able to CALL
-    it. The old kebab-only name check reported the very file the miss message told the
-    model to write as nonexistent — while listing its stem as available — forever.
-    """
+    """A script a run wrote as scripts/gen_random_strings.py must be callable: the miss message
+    lists its stem as available."""
     d = _routine(tmp_path)
     (d / "scripts" / "gen_random_strings.py").write_text(
         SCRIPT.replace("probe —", "gen_random_strings —"), encoding="utf-8")
@@ -336,25 +343,10 @@ def test_script_action_end_to_end(make_routine, scripted, monkeypatch):
     assert obs["payload"]["withheld_optional"] == {"undecided": [], "denied": 1}
 
 
-STORE_UTIL = '''"""mailer — a util with a PRIVATE STORE, for the scripts tests.
-
-usage: gu mailer
-tags: test
-calls: (none)
-secrets: (none)
-net: none
-fs: roots, rw $MAIL_STORE
-"""
-print("mailer")
-'''
-
-
 def test_script_inherits_its_callees_private_stores(tmp_path, monkeypatch):
-    """F465/R1354: a script's jail is the run's roots wholesale, and `sandbox.wrap` subtracts
-    EVERY util's private store from that mount. A util called directly gets its own store
-    re-admitted through its `fs_paths` term; a script calling the same util through `gu`
-    passed none — so the messenger session directory its `gu whatsapp` needed was exactly
-    the path missing from the jail. The callees' stores now ride the script's wrap call."""
+    """A script's jail leaves out every util's private store, so the stores of the utils the script
+    declares it calls are admitted by name; a `gu` call inside it needs them as a direct call does
+    (F465)."""
     home = _lib(tmp_path)
     d = home / "utils" / "mailer"
     d.mkdir(parents=True)
@@ -378,3 +370,26 @@ def test_script_inherits_its_callees_private_stores(tmp_path, monkeypatch):
     assert seen and seen[-1]["fs_paths"] == (("rw", "$MAIL_STORE"),)
     assert seen[-1]["fs_roots"] is True                          # the wholesale mount stays
 
+
+@pytest.mark.parametrize(("declares", "grants", "length"), [
+    (VAR, {}, len(VALUE)),
+    ("(none)", {}, 0),
+    (VAR, {f"secret:{VAR}": False}, 0)])
+def test_only_a_declaration_brings_a_script_the_daemons_credential(
+        make_routine, scripted, monkeypatch, declares, grants, length):
+    monkeypatch.setenv(VAR, VALUE)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
+    d = make_routine(slug="daemonenv")
+    atomic_write_yaml(d / "routine.yaml", {**routine_yaml(d), "grants": grants})
+    (d / "scripts").mkdir(exist_ok=True)
+    (d / "scripts" / "probe.py").write_text(
+        f'"""probe — fixture.\n\nusage: probe\nnet: none\nsecrets: {declares}\n"""{PROBE}',
+        encoding="utf-8")
+    (d / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
+    (d / ".venv" / "bin" / "python").symlink_to(sys.executable)
+    scripted([{"say": "run it", "kind": "script", "name": "probe", "args": []}, finish()])
+    _status, run_dir = run_routine(d, server_for(d), run_ts="20260708-070000")
+    obs = next(e["payload"] for e in transcript_events(run_dir)
+               if e["type"] == "observation" and e["payload"].get("kind") == "script")
+    assert f"length {length}\n" in obs["stdout"], obs
+    assert VALUE not in obs["stdout"]        # what was injected is redacted from the capture

@@ -456,6 +456,7 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   background: var(--plate-2);
 }
 .lt-proc-head:hover { background: var(--plate-3); }
+.lt-proc-head:focus-visible { outline-offset: -2px; }   /* the group clips what lies outside it */
 .lt-proc-head .lt-dot { margin-top: 0; }
 .lt-caret { color: var(--ink-3); width: 10px; flex: 0 0 auto; }
 .lt-proc-label { color: var(--ink); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

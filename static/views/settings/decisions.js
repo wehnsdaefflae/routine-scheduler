@@ -3,6 +3,7 @@
 // endpoints and models of its own beside the chat ones, and no chat role can pick one.
 
 import { api } from "/static/data/api.js";
+import { uncatalogedOption } from "/static/components/ui/model-picker.js";
 import { credentialLine, keyRow, runTest } from "/static/views/settings/endpoint-parts.js";
 import { addFold, choice, editFold, field } from "/static/views/settings/fields.js";
 import { deleteButton, panelSection, savedToast } from "/static/views/settings/panel.js";
@@ -186,7 +187,8 @@ function addModelForm(endpoints, reload) {
 function defaultsEditor(d, reload) {
   const picker = (label, models, current) => {
     const sel = el("select", { "aria-label": label }, el("option", { value: "" }, "none"),
-      models.map((m) => el("option", {}, m.name)));
+      models.map((m) => el("option", {}, m.name)),
+      uncatalogedOption(current, models.map((m) => m.name), "not one it can use"));
     sel.value = current || "";
     return sel;
   };

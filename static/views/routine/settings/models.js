@@ -3,7 +3,7 @@
 // often oversight steps in.
 
 import { el } from "/static/lib/util.js";
-import { effortSelect } from "/static/components/ui/model-picker.js";
+import { effortSelect, uncatalogedOption } from "/static/components/ui/model-picker.js";
 import { settingsSection } from "/static/components/settings/section.js";
 import { fieldBlock } from "/static/components/settings/field.js";
 import { settingsGroup } from "/static/components/settings/group.js";
@@ -54,12 +54,11 @@ function unsetDecisionLabel(role, defaults = {}) {
 /** A role's model <select>. `options` are [value, label]; a stored name they lack stays offered,
  *  marked with `missing`, so it can be seen and changed. */
 function modelSelect(role, blank, options, current, missing, onPick) {
-  const known = !current || options.some(([value]) => value === current);
   const sel = el("select", { "data-model-role": role, "data-nopersist": true,
     onchange: () => onPick(sel.value) },
     blank,
     ...options.map(([value, label]) => el("option", { value }, label)),
-    known ? null : el("option", { value: current }, `${current} — ${missing}`));
+    uncatalogedOption(current, options.map(([value]) => value), missing));
   sel.value = current || "";
   return sel;
 }

@@ -1,13 +1,14 @@
-"""Where read_file's document conversion is WRITTEN — the one path the util's own jail can take."""
+"""Where a document's conversion is written: outside every sealed directory of the routine, in the
+one place the util's own jail can write."""
 
 import json
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from docread_builders import _ctx, _pdf
+from docread_builders import docread_ctx, text_pdf
 from helpers import server_config
-from jail_builders import _base_spec, _run_jailed, needs_landlock
+from jail_builders import base_spec, needs_landlock, run_jailed
 from rsched.core.paths import within
 from rsched.engine.files import docread, read
 from rsched.sandbox import ownseal, rootseal, sandbox
@@ -56,7 +57,7 @@ def _converter(routine_dir: Path, monkeypatch):
 
 
 def _run_ctx(tmp_path: Path):
-    ctx = _ctx(tmp_path)
+    ctx = docread_ctx(tmp_path)
     ctx.aborted = lambda: False
     ctx.server = server_config(libraries_home=tmp_path / "libraries")
     return ctx
@@ -67,7 +68,7 @@ def test_the_conversion_destination_is_outside_every_sealed_dir(tmp_path, monkey
     must be somewhere the util jail actually mounts read-write.
     """
     state = _converter(tmp_path, monkeypatch)
-    _pdf(tmp_path / "fresh.pdf", ["Clause one applies."])
+    text_pdf(tmp_path / "fresh.pdf", ["Clause one applies."])
     docread.converted(_run_ctx(tmp_path), tmp_path / "fresh.pdf", "pdf")
     assert len(state.outs) == 1
     out = state.outs[0]
@@ -80,11 +81,10 @@ def test_the_conversion_destination_is_outside_every_sealed_dir(tmp_path, monkey
 
 
 def test_a_never_converted_document_reads_as_markdown(tmp_path, monkeypatch):
-    """The whole point, over a document this routine has never converted: `read_file` returns
-    Markdown instead of the binary refusal with a `Permission denied` appended.
-    """
+    """Over a document this routine never converted, `read_file` returns Markdown, and the drop
+    directory is gone afterwards."""
     state = _converter(tmp_path, monkeypatch)
-    _pdf(tmp_path / "contract.pdf", ["Clause one applies."])
+    text_pdf(tmp_path / "contract.pdf", ["Clause one applies."])
     ctx = _run_ctx(tmp_path)
     obs = read._read_one("contract.pdf", {}, ctx)
     assert "error" not in obs, obs
@@ -108,12 +108,12 @@ def test_the_real_jail_refuses_the_cache_and_permits_the_drop_dir(make_routine, 
     rw: list[str] = []
     ls: list[str] = []
     ownseal.mount_own_dir(sandbox.SandboxPolicy(mode="permissive", own_dir=d), ro, rw, ls)
-    spec = _base_spec(str(drop), *rw)
+    spec = base_spec(str(drop), *rw)
     spec["ro"] = rootseal.resolved([*spec["ro"], *ro])
     spec["ls"] = ls
-    sealed = _run_jailed(spec, WRITE_BESIDE, str(d / docread.CACHE_DIR / "x.md"))
+    sealed = run_jailed(spec, WRITE_BESIDE, str(d / docread.CACHE_DIR / "x.md"))
     assert sealed.returncode != 0 and "PermissionError" in sealed.stderr
-    legal = _run_jailed(spec, WRITE_BESIDE, str(drop / "x.md"))
+    legal = run_jailed(spec, WRITE_BESIDE, str(drop / "x.md"))
     assert legal.returncode == 0, legal.stderr
     assert (drop / "x.md").read_text(encoding="utf-8") == "converted"
     assert tempfile.gettempdir() not in spec["rw"]       # the hole this test refuses to have

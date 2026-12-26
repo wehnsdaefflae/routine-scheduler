@@ -54,9 +54,9 @@ def test_manage_lane_registered_and_validated():
 
 
 def test_manage_lane_queues_changes_outside_a_root_conversation(tmp_path):
-    """F328: outside a root conversation a MUTATING verb becomes a proposal for the Decisions
-    page; `list` answers directly, because it writes nothing and a run that cannot read the
-    store cannot propose a correct change to it."""
+    """Outside a root conversation a changing verb becomes a proposal for the Decisions page;
+    `list` answers directly, because a run that cannot read the lanes cannot propose a correct
+    change to them."""
     from rsched.messages import pending
 
     server = _server(tmp_path)
@@ -156,10 +156,8 @@ def test_manage_lane_lifecycle(tmp_path):
 
 
 def test_manage_lane_schedules_a_lane(tmp_path):
-    """R311/R312: a root conversation sets, changes and clears the LANE's cron itself — the
-    user's scheduling request is completed in the conversation, with no operator round-trip to
-    the console. The server tz is recorded beside a set cron, exactly as the web layer's lane
-    surface writes it."""
+    """A root conversation sets, changes and clears a lane's cron itself, and the server's time
+    zone is recorded beside it as the console does."""
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
 
@@ -207,8 +205,7 @@ def test_manage_lane_run_empty_lane_rejected(tmp_path):
 
 
 def test_manage_lane_pause_toggle(tmp_path):
-    """D77 parity with the web layer's lane surface: update carries `paused` (gate the cron,
-    keep it stored); absent = unchanged."""
+    """`paused` gates the cron and keeps it stored; absent, it is unchanged."""
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     obs = manage_lane.handle_manage_lane(
@@ -233,9 +230,8 @@ def test_manage_lane_pause_toggle(tmp_path):
 
 
 def test_manage_lane_list_names_its_members(tmp_path):
-    """F424/R1142: the listing answers WHICH routines are in a lane, in fire order — a count
-    answers "how big" and nothing else does. A lane's members are its whole semantics, so a
-    run reasoning about one is guessing until it is told them."""
+    """The listing names a lane's routines in fire order: the members are what a lane means, and a
+    count says only how big it is."""
     from rsched.engine.observations import routines
 
     server = _server(tmp_path, members=("weight-coach", "tv-tracker"))

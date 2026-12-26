@@ -129,3 +129,25 @@ def test_a_lane_subject_is_not_parsed_into_a_route(ui, ui_page):
     link = section.get_by_role("link", name="a lane")
     expect(link).to_have_attribute("href", "#/routines")
     expect(section).to_contain_text("grp-3235d2ee")
+
+
+def test_the_row_says_what_its_subject_is_and_the_page_keeps_no_list_of_events(ui, ui_page):
+    """An event this page has never heard of still leads to the right place, by the subject kind
+    the server sends; a repo is linked only when it is a routine's."""
+    _a_counted_run(ui)
+    ts = _now_iso(ui_page)
+    row = {"means": "something due did not happen", "kind": "incident", "count": 1,
+           "first_ts": ts, "last_ts": ts, "detail": "d"}
+    ui_page.route("**/api/health/blocked?*", lambda r: r.fulfill(json={
+        "window_days": 7, "incident_total": 4, "standing_rows": 0, "rows": [
+            {**row, "event": "new_lane_event", "subject": "lane-1", "subject_kind": "lane"},
+            {**row, "event": "new_routine_event", "subject": "unkept", "subject_kind": "routine"},
+            {**row, "event": "new_repo_event", "subject": "library", "subject_kind": "repo"},
+            {**row, "event": "new_repo_event", "subject": "uir", "subject_kind": "repo"}]}))
+    ui_page.goto(f"{ui.url}/#/stats")
+    rows = ui_page.locator(".stat-section", has=ui_page.get_by_role(
+        "heading", name="Blocked work")).locator("tbody tr")
+    expect(rows.nth(0).locator("a")).to_have_attribute("href", "#/routines")
+    expect(rows.nth(1).locator("a")).to_have_attribute("href", "#/routine/unkept")
+    expect(rows.nth(2).locator("a")).to_have_count(0)
+    expect(rows.nth(3).locator("a")).to_have_attribute("href", "#/routine/uir")

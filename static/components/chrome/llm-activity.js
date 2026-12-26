@@ -1,12 +1,13 @@
 // The LLM activity dock: a hideable mirror of the model calls in flight across the whole backend, on
 // every page. The daemon's task centre is the one truth and nothing here starts work: bus events move
 // the mirror, and a periodic re-read of GET /api/llm-tasks catches what the bus dropped and prunes
-// what is over. It fills `#llm-tasks`, a slot in the docks column that base.css alone positions.
+// what is over. An event that arrives while that read is out is applied again on top of it, because the
+// snapshot may be older. It fills `#llm-tasks`, a slot in the docks column that base.css alone positions.
 
 import { api } from "/static/data/api.js";
 import { fmtTokens } from "/static/lib/format.js";
 import { newestRead } from "/static/lib/latest.js";
-import { el, storage } from "/static/lib/util.js";
+import { asButton, el, storage } from "/static/lib/util.js";
 
 const KEY_OPEN = "llm-tasks-open";   // "1" = the panel is open, else only the pill
 const RECONCILE_MS = 10000;
@@ -108,7 +109,8 @@ function processRow({ process: p, calls }, isOpen, onToggle) {
   const failed = p.error || calls.some((c) => c.status === "error");
   const state = !p.closed ? "running" : failed ? "error" : "done";
   return el("div", { class: "lt-proc" },
-    el("div", { class: `lt-proc-head ${state}`, onclick: onToggle },
+    el("div", { class: `lt-proc-head ${state}`, onclick: onToggle, ...asButton(onToggle),
+                "aria-expanded": String(isOpen), "data-lt-proc": p.id },
       el("span", { class: "lt-caret" }, isOpen ? "▾" : "▸"),
       statusDot(state),
       el("span", { class: "lt-proc-label" }, p.label || p.id),
@@ -124,6 +126,7 @@ export function initLlmActivity() {
   const reads = newestRead();
   let open = storage.get(KEY_OPEN) === "1";
   let paintTimer = null;
+  let sinceRead = null;   // the events since the newest read began, null while none is out
 
   const pill = el("button", { class: "lt-pill", type: "button", title: "LLM activity",
                               onclick: () => setOpen(true) });
@@ -149,6 +152,8 @@ export function initLlmActivity() {
       ...groups.map((g) => processRow(g, mirror.isExpanded(g.process.id),
         () => { mirror.toggle(g.process.id); render(); })),
       ...loose.map(callRow)];
+    // every event rebuilds the panel: the control the keyboard is on keeps the focus
+    const held = panel.contains(document.activeElement) ? document.activeElement : null;
     panel.replaceChildren(
       el("div", { class: "lt-head" },
         el("span", { class: "lt-title" }, "LLM activity"),
@@ -157,6 +162,12 @@ export function initLlmActivity() {
                        onclick: () => setOpen(false) }, "–")),
       rows.length ? el("div", { class: "lt-list" }, rows)
         : el("div", { class: "lt-empty" }, "No LLM calls in flight."));
+    if (held) {
+      const same = held.dataset.ltProc
+        ? [...panel.querySelectorAll("[data-lt-proc]")].find((n) => n.dataset.ltProc === held.dataset.ltProc)
+        : panel.querySelector(".lt-close");
+      same?.focus({ preventScroll: true });
+    }
   }
 
   function render() {
@@ -167,16 +178,24 @@ export function initLlmActivity() {
 
   async function reconcile() {
     const isNewest = reads.begin();
-    let snap;
+    sinceRead = [];
+    let snap = null;
     try { snap = await api("/api/llm-tasks"); }
-    catch { return; }   // the daemon lamp reports the link
+    catch { /* the daemon lamp reports the link */ }
     if (!isNewest()) return;
+    const missed = sinceRead;
+    sinceRead = null;
+    if (!snap) return;
     mirror.load(snap);
+    missed.forEach(mirror.apply);
     render();
   }
 
   window.addEventListener("rsched-bus", (e) => {
-    if (!mirror.apply(e.detail || {}) || paintTimer) return;
+    const ev = e.detail || {};
+    if (!mirror.apply(ev)) return;
+    sinceRead?.push(ev);
+    if (paintTimer) return;
     paintTimer = setTimeout(() => { paintTimer = null; render(); }, RENDER_MS);
   });
   render();

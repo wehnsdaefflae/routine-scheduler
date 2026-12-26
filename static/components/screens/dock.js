@@ -9,6 +9,7 @@
 // stream one. From then on it keeps the connection, folded too, until the screen to show changes.
 
 import { api } from "/static/data/api.js";
+import { backoffMs } from "/static/data/live-stream.js";
 import { el, storage } from "/static/lib/util.js";
 import { grantPass } from "/static/components/screens/relay.js";
 import { createViewer } from "/static/components/screens/viewer.js";
@@ -22,13 +23,20 @@ const WIDE = "(min-width: 1900px)";
 export async function admittedSlot(slotId, { navId, prefix, published }) {
   const slot = document.getElementById(slotId);
   if (!slot) return null;
-  try {
-    if (!published(await api("/api/status"))) return null;
-    const navLink = document.getElementById(navId);
-    if (navLink) navLink.hidden = false;
-    await grantPass(prefix);
-  } catch { return null; }       // the daemon lamp reports connectivity; an absent preview is enough
-  return slot;
+  // A daemon that is down says nothing about the screen, so it is asked again until it answers; a
+  // refusal (4xx) is an answer.
+  for (let retry = 0; ; retry++) {
+    try {
+      if (!published(await api("/api/status"))) return null;
+      const navLink = document.getElementById(navId);
+      if (navLink) navLink.hidden = false;
+      await grantPass(prefix);
+      return slot;
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500) return null;
+      await new Promise((resolve) => { setTimeout(resolve, backoffMs(retry)); });
+    }
+  }
 }
 
 /**

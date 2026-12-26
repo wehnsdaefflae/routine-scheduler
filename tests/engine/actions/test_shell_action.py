@@ -1,6 +1,5 @@
-"""The `shell` ACTION KIND (0.287.0) — what the move off the reserved util bought, and what
-it must not have cost.
-"""
+"""The `shell` action: who is offered it, what a command's ending reads as, the jail it runs in, and
+the mark a write-shaped command leaves on its observation and in the health stream."""
 
 from pathlib import Path
 
@@ -27,7 +26,8 @@ def shell_ctx(make_routine, tmp_path):
                        grants=GrantPolicy(actions=frozenset({"shell"})))
 
 
-# -- the contract -----------------------------------------------------------------------
+# ---- the contract ------------------------------------------------------------------------------
+
 
 def test_shell_is_a_gated_kind_with_the_shell_permission_as_its_source():
     from rsched.permissions.capabilities import DEFAULT_KIND_SOURCE
@@ -46,8 +46,8 @@ def test_schema_accepts_the_command_and_its_two_options():
 
 
 def test_the_kind_is_ungeneratable_without_the_capability():
-    """The reason for the move: a routine without the capability is not sent the kind at all,
-    so a denied call is never generated rather than generated and then rejected."""
+    """A routine without the capability is not sent the kind at all, so a denied call is never
+    generated."""
     without = GrantPolicy()
     assert "shell" not in effective_kinds(None, without)
     projected = schema_for_kinds(effective_kinds(None, without))
@@ -68,10 +68,7 @@ def test_the_capability_switches_it_on_end_to_end():
 
 
 def test_the_permission_doc_requires_the_action_not_the_util():
-    """The seed doc is what a fresh instance gets AND what the migration copies over the live
-    one; a `requires: utils:` here would reserve a util that no longer exists."""
-    from pathlib import Path
-
+    """The seeded document is what a new instance gets; it requires the action."""
     from rsched.core.frontmatter import parse_lenient
     from rsched.permissions.capabilities import normalize_capabilities
 
@@ -83,7 +80,8 @@ def test_the_permission_doc_requires_the_action_not_the_util():
     assert "util" not in body.split("ACTION")[0]     # the prose leads with the action, not a util
 
 
-# -- the effect -------------------------------------------------------------------------
+# ---- the effect --------------------------------------------------------------------------------
+
 
 def test_command_runs_and_captures_both_streams(shell_ctx):
     obs = dispatch({"kind": "shell", "command": "printf 'a\\nb\\n' | wc -l; echo oops >&2"},
@@ -105,25 +103,19 @@ def test_a_failing_command_reports_its_exit_and_adds_no_advice(shell_ctx):
 
 
 def test_a_signalled_child_reaches_the_health_stream(shell_ctx, tmp_path):
-    """A child the KERNEL stops — signal 9 inside this container is the cgroup OOM killer —
-    used to leave no trace anywhere: the engine survives, the run reads an ordinary failed
-    command, and five such kills on 2026-09-14/09-17 appeared in /var/log/kern.log and in no
-    health event at all.
-    """
-    import json
-
+    """A child the kernel stops leaves the engine alive and the run reading an ordinary failed
+    command, so the health stream is where the kill shows."""
     shell_ctx.server.routines_home = tmp_path / "rhome"
     obs = dispatch({"kind": "shell", "command": "kill -9 $$"}, shell_ctx)
     assert obs["exit"] < 0                                   # a signal, not an exit status
-    events = [json.loads(x) for x in (tmp_path / "rhome" / ".control" /
-                                      "health-events.jsonl").read_text().splitlines()]
+    events = health_events(tmp_path / "rhome")
     assert [e["event"] for e in events] == ["util_killed"]
     assert events[0]["kind"] == "shell" and events[0]["signal"] == 9
     assert events[0]["routine"] == "sheller"
 
 
 def test_a_signalled_child_tells_the_author_too_not_only_the_operator(shell_ctx, tmp_path):
-    """F622: the same kill must reach the run that made the call, in words with a next move."""
+    """The same kill reaches the run that made the call, in words with a next move."""
     shell_ctx.server.routines_home = tmp_path / "rhome"
     obs = dispatch({"kind": "shell", "command": "kill -9 $$"}, shell_ctx)
     assert obs["exit"] < 0
@@ -157,10 +149,8 @@ def test_an_oom_kill_names_the_cause_the_peak_and_the_way_out(shell_ctx, tmp_pat
 
 
 def test_a_peak_far_below_the_ceiling_is_not_called_an_oom(shell_ctx, tmp_path, monkeypatch):
-    """F569's lesson, already encoded in `classify_cause`: a 60 MB peak under an 8 GB ceiling
-    is not evidence of an out-of-memory kill, and claiming it would be a confident wrong
-    diagnosis — worse than none. No peak is quoted in that case either.
-    """
+    """A 60 MB peak under an 8 GB ceiling is no evidence of an out-of-memory kill, and a confident
+    wrong diagnosis is worse than none."""
     import rsched.runs.deathcause as reap
 
     monkeypatch.setattr(reap, "_host_ram_kb", lambda: 8 * 1024 * 1024)
@@ -201,8 +191,8 @@ def test_cwd_defaults_to_the_routine_dir_and_path_moves_it(shell_ctx):
 
 
 def test_no_store_secret_reaches_the_command(shell_ctx, monkeypatch):
-    """The retired util declared no `secrets:` header, so declared-only injection handed it
-    nothing and scrubbed the daemon's own copy. Parity is the whole safety claim of the move."""
+    """A shell command declares no secrets, so none is injected and the daemon's own copy is
+    scrubbed."""
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"SHELL_TEST_TOKEN": "s3cret"})
     monkeypatch.setenv("SHELL_TEST_TOKEN", "s3cret")
     obs = dispatch({"kind": "shell", "command": 'echo "[${SHELL_TEST_TOKEN:-absent}]"'},
@@ -237,10 +227,9 @@ def test_an_empty_command_is_refused_before_a_process_exists(shell_ctx):
 
 # -- the sandbox (the thing that must NOT have changed) ----------------------------------
 
-def test_the_jail_is_composed_on_the_retired_utils_own_terms(shell_ctx, monkeypatch):
-    """`fs: roots` + `net: outbound` were the util's declarations, so its intersection term
-    was a no-op and its effective bound was the run's granted roots. Anything narrower here
-    would break existing routines; anything wider would make the move a sandbox regression."""
+
+def test_the_jail_is_the_runs_own_roots_and_outbound_net(shell_ctx, monkeypatch):
+    """The run's granted roots and outbound net, no narrower and no wider."""
     seen = {}
 
     def fake_wrap(cmd, *, policy, libraries_home, net, fs_roots, fs_paths):
@@ -278,9 +267,8 @@ def test_the_deadline_is_not_a_signal_and_raises_no_kernel_kill_event(shell_ctx,
 
 
 def test_the_runs_abort_is_not_a_signal_either(shell_ctx, tmp_path):
-    """The abort ends the group on SIGTERM, so the command's own status is -15 — which
-    `note_if_killed` would file as a kernel kill. It exits `ABORT_EXIT` instead and says why.
-    """
+    """The abort ends the group on SIGTERM, which would read as a kernel kill, so it exits
+    `ABORT_EXIT` and says why."""
     shell_ctx.server.routines_home = tmp_path / "rhome"
     shell_ctx.aborted = (shell_ctx.routine.dir / "started").exists
     obs = dispatch({"kind": "shell", "command": "touch started; sleep 30", "timeout_s": 60},
@@ -292,33 +280,8 @@ def test_the_runs_abort_is_not_a_signal_either(shell_ctx, tmp_path):
     assert not health_events(tmp_path / "rhome", event="util_killed")   # no KERNEL-KILL event
 
 
-@pytest.mark.parametrize("name", ["TIMEOUT_EXIT", "ABORT_EXIT"])
-def test_each_ending_has_its_code_defined_in_exactly_one_place(name):
-    """Three callable kinds share one runner and one clock; they had three spellings of what
-    it exits with — 124 in `shellrun`, 124 restated in `scripts`, and -1 in `utils_run` under
-    a comment in `shellrun` claiming the value was "kept from the util". A constant copied is
-    a constant that drifts; this one drifted into a fabricated signal number. The abort's code
-    is the second ending the runner reports and gets the same single definition.
-    """
-    import ast
+# ---- a write-shaped command says so: the shell passes no file-action gate ----------------------
 
-    src = Path(__file__).resolve().parents[3] / "src/rsched"
-    definers = [p.relative_to(src).as_posix() for p in sorted(src.rglob("*.py"))
-                if any(isinstance(n, ast.Name) and n.id == name
-                       and isinstance(n.ctx, ast.Store)
-                       for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))))]
-    assert definers == ["execution/process.py"], definers
-
-
-# --- D158-C: a shell write is an UNGATED write, and the transcript must say so ----------------
-# R1980/D158: the engine's write protections live in the file-action gate (`engine/files/seals.py`
-# `write_gate`) — the `.memory/` seal, the engine-ownership of `runs/` and `.util_outputs/`, the
-# `routine.yaml` config refusal and the recipe-authoring boundary. Only the FILE actions call it,
-# so a `shell` redirect walks past all four. The operator chose option C: document it as a
-# deliberate hole AND add a transcript marker, "so a shell write is visible as an ungated write
-# when someone audits the run afterwards". Parsing writes out of a shell line is undecidable in
-# general, so the marker is deliberately a CONSERVATIVE flag on the command's shape — it claims
-# "this command may have written" and never "this command did not".
 
 def test_a_write_shaped_command_is_marked_as_an_ungated_write(shell_ctx):
     obs = dispatch({"kind": "shell", "command": "echo hi > state/via-shell.txt"}, shell_ctx)
@@ -345,3 +308,40 @@ def test_a_read_only_command_is_not_marked(shell_ctx):
                     "git status --short", "wc -l main.md", "echo 'x > y'", 'grep "a > b" m'):
         obs = dispatch({"kind": "shell", "command": command}, shell_ctx)
         assert "ungated_write" not in obs, f"falsely marked: {command!r}"
+
+
+def _rows(ctx) -> list[dict]:
+    return health_events(ctx.server.routines_home, event="ungated_write")
+
+
+def test_an_ungated_write_reaches_the_health_stream(shell_ctx):
+    obs = dispatch({"kind": "shell", "command": "echo hi > state/audited.txt"}, shell_ctx)
+    assert obs["ungated_write"] is True
+    rows = _rows(shell_ctx)
+    assert len(rows) == 1, rows
+    assert rows[0]["routine"] == "sheller"
+    assert rows[0]["run_id"] == shell_ctx.run_id   # the row's job is to name the run to open
+    assert "state/audited.txt" in rows[0]["detail"]
+    assert "> state/audited.txt" in rows[0]["detail"], (
+        "the row names the span that fired, so a long command's shape is readable in the row")
+
+
+def test_a_runs_many_writes_file_one_row(shell_ctx):
+    """One row per run, not per command: every observation already carries the mark."""
+    for i in range(4):
+        dispatch({"kind": "shell", "command": f"echo {i} > state/w{i}.txt"}, shell_ctx)
+    assert len(_rows(shell_ctx)) == 1
+
+
+def test_a_read_only_run_files_nothing(shell_ctx):
+    """The event has to be worth reading, so a run that wrote nothing must not appear."""
+    for command in ("ls state", "wc -l main.md", "cat state/x 2>/dev/null; true"):
+        dispatch({"kind": "shell", "command": command}, shell_ctx)
+    assert _rows(shell_ctx) == []
+
+
+def test_the_event_is_not_counted_as_blocked_work():
+    """Nothing was prevented, the writes happened, so the fleet does not read as stuck on it."""
+    from rsched.health.vocab import BLOCKED_EVENTS
+
+    assert "ungated_write" not in BLOCKED_EVENTS

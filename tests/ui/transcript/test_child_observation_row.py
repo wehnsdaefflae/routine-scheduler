@@ -42,8 +42,8 @@ def test_child_rows_say_what_started_and_in_which_mode(ui, ui_page):
     parallel, sequential, rejected = (rows.nth(i).inner_text() for i in range(3))
     for text in (parallel, sequential, rejected):
         assert '"kind"' not in text, f"the row is the raw payload: {text}"
-    assert 'sub-workflow #1 "survey" started' in parallel and "in parallel" in parallel
-    assert 'sub-workflow #2 "build" started' in sequential and "sequentially" in sequential
+    assert 'child run #1 "survey" started' in parallel and "in parallel" in parallel
+    assert 'child run #2 "build" started' in sequential and "sequentially" in sequential
     assert "child REJECTED: the run is at its child-run cap" in rejected
 
 

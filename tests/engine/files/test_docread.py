@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from docread_builders import _ctx, _pdf
+from docread_builders import docread_ctx, text_pdf
 from helpers import needs_uv, run_context, server_config
 from rsched.engine.files import docread, read, write
 from rsched.engine.loop.history import seen_paths
@@ -40,7 +40,7 @@ def _fixtures(d: Path) -> dict[str, tuple[Path, str | None]]:
     (d / "notes.md").write_text("A note about %PDF-1.7 headers.\n", encoding="utf-8")
     (d / "fake.docx").write_bytes(b"PK\x03\x04 not really a zip")
     return {
-        "pdf": (_pdf(d / "a.pdf", ["Hello"]), "pdf"),
+        "pdf": (text_pdf(d / "a.pdf", ["Hello"]), "pdf"),
         "docx": (_zip(d / "a.docx", ["[Content_Types].xml", "word/document.xml"]), "docx"),
         "pptx": (_zip(d / "a.pptx", ["[Content_Types].xml", "ppt/slides/slide1.xml"]), "pptx"),
         "xlsx": (_zip(d / "a.xlsx", ["[Content_Types].xml", "xl/workbook.xml"]), "xlsx"),
@@ -117,8 +117,8 @@ def converter(monkeypatch):
 
 
 def test_a_converted_pdf_pages_like_a_text_file(tmp_path, converter):
-    _pdf(tmp_path / "report.pdf", ["Hello", "", "World"])
-    ctx = _ctx(tmp_path)
+    text_pdf(tmp_path / "report.pdf", ["Hello", "", "World"])
+    ctx = docread_ctx(tmp_path)
     obs = read._read_one("report.pdf", {"start_line": 95, "max_lines": 10}, ctx)
     assert obs["total_lines"] == PAGES * LINES_PER_PAGE
     assert obs["content"].splitlines() == [
@@ -135,22 +135,22 @@ def test_a_converted_pdf_pages_like_a_text_file(tmp_path, converter):
 def test_a_tail_read_of_a_pdf_names_the_pages_the_tail_is_on(tmp_path, converter):
     """A negative `start_line` is resolved before the window is placed on pages, or the head
     claims the first page for lines that stand on the last."""
-    _pdf(tmp_path / "report.pdf", ["Hello", "", "World"])
-    obs = read._read_one("report.pdf", {"start_line": -5}, _ctx(tmp_path))
+    text_pdf(tmp_path / "report.pdf", ["Hello", "", "World"])
+    obs = read._read_one("report.pdf", {"start_line": -5}, docread_ctx(tmp_path))
     assert obs["start_line"] == PAGES * LINES_PER_PAGE - 4
     assert obs["converted"]["window_pages"] == [3, 3]
 
 
 def test_the_conversion_is_cached_by_content_hash(tmp_path, converter):
-    pdf = _pdf(tmp_path / "a.pdf", ["Hello"])
-    ctx = _ctx(tmp_path)
+    pdf = text_pdf(tmp_path / "a.pdf", ["Hello"])
+    ctx = docread_ctx(tmp_path)
     read._read_one("a.pdf", {}, ctx)
     read._read_one("a.pdf", {"start_line": 201}, ctx)          # the next window: a hit
     assert len(converter.calls) == 1
     shutil.copy(pdf, tmp_path / "copy.pdf")                       # same bytes, another name
     read._read_one("copy.pdf", {}, ctx)
     assert len(converter.calls) == 1
-    _pdf(pdf, ["Hello, changed"])                                 # new bytes, a new key
+    text_pdf(pdf, ["Hello, changed"])                                 # new bytes, a new key
     read._read_one("a.pdf", {}, ctx)
     assert len(converter.calls) == 2
     cache = tmp_path / docread.CACHE_DIR
@@ -161,8 +161,8 @@ def test_the_conversion_is_cached_by_content_hash(tmp_path, converter):
 def test_a_document_over_the_read_cap_is_converted_not_refused(tmp_path, converter,
                                                                monkeypatch):
     monkeypatch.setattr(read, "READ_MAX_BYTES", 10)
-    _pdf(tmp_path / "big.pdf", ["Hello"])
-    obs = read._read_one("big.pdf", {}, _ctx(tmp_path))
+    text_pdf(tmp_path / "big.pdf", ["Hello"])
+    obs = read._read_one("big.pdf", {}, docread_ctx(tmp_path))
     assert "error" not in obs and obs["content"].startswith("<!-- page 1 of 3 -->")
 
 
@@ -175,9 +175,9 @@ def test_a_document_over_the_read_cap_is_converted_not_refused(tmp_path, convert
 ])
 def test_a_failed_conversion_falls_back_to_the_binary_refusal(tmp_path, converter, result,
                                                               said):
-    pdf = _pdf(tmp_path / "a.pdf", ["Hello"])
+    pdf = text_pdf(tmp_path / "a.pdf", ["Hello"])
     converter.fail = result
-    ctx = _ctx(tmp_path)
+    ctx = docread_ctx(tmp_path)
     obs = read._read_one("a.pdf", {}, ctx)
     size = pdf.stat().st_size
     assert obs["size"] == size and "content" not in obs
@@ -192,17 +192,17 @@ def test_a_failed_conversion_falls_back_to_the_binary_refusal(tmp_path, converte
 
 def test_a_missing_util_is_said_and_nothing_runs(tmp_path, converter, monkeypatch):
     monkeypatch.setattr(docread.library, "exists", lambda home, name: False)
-    _pdf(tmp_path / "a.pdf", ["Hello"])
-    obs = read._read_one("a.pdf", {}, _ctx(tmp_path))
+    text_pdf(tmp_path / "a.pdf", ["Hello"])
+    obs = read._read_one("a.pdf", {}, docread_ctx(tmp_path))
     assert "the `doc-read` util that converts a PDF is not installed" in obs["error"]
     assert converter.calls == []
 
 
 def test_the_cache_keeps_the_most_recently_read(tmp_path, converter, monkeypatch):
     monkeypatch.setattr(docread, "KEEP_DOCS", 2)
-    ctx = _ctx(tmp_path)
+    ctx = docread_ctx(tmp_path)
     for i in range(3):
-        _pdf(tmp_path / f"d{i}.pdf", [f"doc {i}"])
+        text_pdf(tmp_path / f"d{i}.pdf", [f"doc {i}"])
         read._read_one(f"d{i}.pdf", {}, ctx)
     assert len(list((tmp_path / docread.CACHE_DIR).glob("*.md"))) == 2
     read._read_one("d0.pdf", {}, ctx)          # pruned: converted again
@@ -213,8 +213,8 @@ def test_the_cache_keeps_the_most_recently_read(tmp_path, converter, monkeypatch
 
 
 def test_the_observation_says_it_is_a_conversion(tmp_path, converter):
-    _pdf(tmp_path / "report.pdf", ["Hello"])
-    ctx = _ctx(tmp_path)
+    text_pdf(tmp_path / "report.pdf", ["Hello"])
+    ctx = docread_ctx(tmp_path)
     obs = read._read_one("report.pdf", {"max_lines": 150}, ctx)
     head = read_file({"kind": "read_file", **obs}).splitlines()[0]
     assert head == (
@@ -248,8 +248,8 @@ def test_the_window_pages_follow_the_line_window():
 
 
 def test_a_converted_read_grounds_on_resume_too(tmp_path, converter):
-    _pdf(tmp_path / "a.pdf", ["Hello"])
-    obs = read.do_read_file({"kind": "read_file", "path": "a.pdf"}, _ctx(tmp_path))
+    text_pdf(tmp_path / "a.pdf", ["Hello"])
+    obs = read.do_read_file({"kind": "read_file", "path": "a.pdf"}, docread_ctx(tmp_path))
     assert seen_paths([{"type": "observation", "payload": obs}]) == ["a.pdf"]
 
 
@@ -342,7 +342,7 @@ def test_the_real_util_converts_a_pdf_through_the_engine(make_routine, tmp_path,
     library.ensure_library(home)
     library.write_util_file(home, "doc-read", UTIL.read_text(encoding="utf-8"))
     d = make_routine()
-    _pdf(d / "contract.pdf", ["Clause one applies.", ""])
+    text_pdf(d / "contract.pdf", ["Clause one applies.", ""])
     ctx = run_context(d, "20261008-070000", server=server_config(libraries_home=home))
     obs = read._read_one("contract.pdf", {}, ctx)
     assert "error" not in obs, obs

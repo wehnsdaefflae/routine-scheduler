@@ -28,6 +28,15 @@ function overheadCell(b, bar) {
         + (bar == null ? "" : ` · bar ${fmtPct(bar)}`) }, fmtPct(b.overhead_median)));
 }
 
+/** The median context volume of this version's runs; a dash when none recorded one, where the served
+ *  median is a 0 that would read as the best possible version. */
+function volumeCell(b) {
+  return el("td", { class: "num inline", "data-label": "med. volume",
+    title: b.volume_runs ? `median of ${b.volume_runs} run(s) of this version that recorded a volume`
+      : b.runs ? "no run of this version recorded its volume" : "" },
+  b.volume_runs ? fmtNum(b.volume_median) : "—");
+}
+
 function versionRow(b, { bar, canRevert, onRevert }) {
   const outcomes = ["ok", "partial", "failed", "aborted"].filter((k) => b[k]).map((k) => `${b[k]} ${k}`);
   return el("tr", {},
@@ -41,7 +50,7 @@ function versionRow(b, { bar, canRevert, onRevert }) {
     el("td", {}, outcomes.join(" · ") || "—",
       b.inferred_runs ? el("span", { class: "muted small", title: "runs from before version stamping — attributed by date (can be off by one run around a change)" }, ` · ~${b.inferred_runs} date-mapped`) : null),
     el("td", { class: "num inline", "data-label": "med. turns" }, b.runs ? fmtNum(b.turns_median) : "—"),
-    el("td", { class: "num inline", "data-label": "med. volume" }, b.runs ? fmtNum(b.volume_median) : "—"),
+    volumeCell(b),
     overheadCell(b, bar),
     el("td", { class: "num inline", "data-label": "asks", title: "decisions deferred to you during these runs" }, b.asks_deferred ? String(b.asks_deferred) : "—"),
     el("td", {}, canRevert

@@ -106,7 +106,7 @@ def test_the_rendered_kind_prose_never_says_a_retired_name(retired):
 def test_the_mode_is_taught_where_the_wire_carries_it():
     """The two schedulings are taught by the FIELD's own description, which every transport
     sends with the request — not by the kind bullet, which carries identity and conduct only
-    (0.536.0, and `test_kind_bullets_carry_conduct.py` enforces it). So the bullet names the
+    (tests/engine/actions/schema/test_kind_prose.py holds it). So the bullet names the
     child run and the field says when it runs; neither repeats the other.
     """
     bullet = kindprose.kind_bullets(["child"])

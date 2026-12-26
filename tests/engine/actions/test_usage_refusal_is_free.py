@@ -1,4 +1,6 @@
-"""D340 — a tool's own USAGE REFUSAL does not cost the run a turn. The operator's ruling, on a measured tax of 112 refused calls across 87 transcripts and 20 utils: "the engine hands the usage block back and lets the run retry once inside the same turn". The refusal already teaches the correct call, so charging for the correction bills the run for knowledge it was handed; these guards pin the credit, the three cases that must NOT earn it, and that the run is TOLD."""
+"""A tool's own usage refusal costs the run no turn, once: the refusal teaches the correct call, so
+the run retries inside the same turn. The cases that must not earn the credit are held beside it,
+and that the run is told (D340)."""
 
 from __future__ import annotations
 

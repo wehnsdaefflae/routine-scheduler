@@ -1,5 +1,6 @@
 // Slash commands: the person runs the same actions and utils the assistant can. The catalog is read
-// once, on first need; the dropdown completes the message box, the panel lists everything.
+// once, on first need, and again after a read that failed; the dropdown completes the message box, the
+// panel lists everything.
 
 import { api } from "/static/data/api.js";
 import { el } from "/static/lib/util.js";
@@ -38,7 +39,7 @@ function helpRows(catalog) {
 export function slashCommands(slug, input) {
   let reading = null;
   const loadCatalog = () => {
-    reading ??= api(`/api/conversations/${slug}/commands`).catch(() => ({ kinds: [], utils: [] }));
+    reading ??= api(`/api/conversations/${slug}/commands`).catch((err) => { reading = null; throw err; });
     return reading;
   };
 
@@ -61,7 +62,9 @@ export function slashCommands(slug, input) {
   }
   async function update() {
     if (!mayComplete(input.value)) { offer([]); return; }
-    const catalog = await loadCatalog();
+    let catalog;
+    try { catalog = await loadCatalog(); }
+    catch { offer([]); return; }   // completing is a help; the next keystroke asks again
     offer(suggestionsFor(input.value, catalog));   // the box as it reads NOW, not before the read
   }
   input.addEventListener("input", update);
@@ -70,7 +73,10 @@ export function slashCommands(slug, input) {
   const helpBtn = el("button", { class: "btn small ghost",
     title: "slash commands — run the same actions and utils the assistant uses" }, "/ commands");
   helpBtn.onclick = async () => {
-    if (helpPanel.hidden) helpPanel.replaceChildren(...helpRows(await loadCatalog()));
+    if (helpPanel.hidden) {
+      helpPanel.replaceChildren(...await loadCatalog().then(helpRows, (err) =>
+        [el("div", { class: "cmd-cap" }, `commands unavailable — ${err.message}; open this again to retry`)]));
+    }
     helpPanel.hidden = !helpPanel.hidden;
   };
 
@@ -84,10 +90,16 @@ export function slashCommands(slug, input) {
 
   return {
     suggests, helpPanel, helpBtn,
-    /** True when `text` leads with a known `/<kind>`: the engine executes it as a command. */
+    /** True when `text` leads with a known `/<kind>`: the engine executes it as a command. Throws when
+     *  the catalog cannot be read: a command sent as prose would be answered, never run. */
     async isCommand(text) {
       const lead = text.trimStart().match(/^\/([a-z_]+)/);
-      return Boolean(lead && (await loadCatalog()).kinds.some((k) => k.kind === lead[1]));
+      if (!lead) return false;
+      const catalog = await loadCatalog().catch((err) => {
+        throw new Error(`not sent — whether /${lead[1]} is a command could not be read (${err.message}); `
+          + "send it again");
+      });
+      return catalog.kinds.some((k) => k.kind === lead[1]);
     },
     onKey(e) {
       if (suggests.hidden || !Object.hasOwn(keys, e.key)) return false;

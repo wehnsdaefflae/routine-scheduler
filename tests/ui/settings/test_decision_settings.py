@@ -58,3 +58,21 @@ def test_a_failed_probe_reads_as_a_failure(ui, ui_page):
     row = ui_page.locator('[data-decision-model="jev"]')
     row.get_by_role("button", name="test").click()
     expect(row.locator(".test-result.bad")).to_contain_text("auth problem")
+
+
+def test_a_default_the_catalog_lost_is_shown_not_blanked(ui, ui_page):
+    """A blank select read as "none", and saving the other default would have written that."""
+    def serve(route):
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "decision_model": "gone"})
+
+    headers = {"Authorization": "Bearer ui-test-token"}
+    assert ui_page.request.post(f"{ui.url}/api/settings/decision-endpoints", headers=headers,
+        data={"name": "jev-direct", "protocol": "systemone"}).ok
+    assert ui_page.request.post(f"{ui.url}/api/settings/decision-models", headers=headers,
+        data={"name": "jev", "endpoint": "jev-direct", "model": "jev-latest"}).ok
+    ui_page.route("**/api/settings/decisions", serve)
+    ui_page.goto(f"{ui.url}/#/settings?section=decisions")
+    picker = ui_page.get_by_label("default decision model")
+    expect(picker).to_have_value("gone")
+    expect(picker.locator("option:checked")).to_have_text("gone — not one it can use")

@@ -27,8 +27,8 @@ def server(tmp_path):
 
 @pytest.fixture
 def sched_ctx(server, make_routine):
-    """A ctx that looks like a SCHEDULED run: depth 0, but its dir is under routines_home, so
-    `runkind.is_root_conversation` is False — exactly the caller that used to be refused."""
+    """A scheduled run's context: depth 0 with its directory under the routines home, so it is no
+    root conversation."""
     from types import SimpleNamespace
 
     # make_routine already writes into routines_home — this IS the scheduled routine's dir
@@ -55,11 +55,8 @@ def test_scheduled_run_queues_a_routine_instead_of_being_refused(server, sched_c
 
 
 def test_one_standing_proposal_per_ask_however_often_a_run_repeats_it(server, sched_ctx):
-    """A proposal outlives the run that made it BY DESIGN — the operator may be away for days
-    — so a scheduled routine re-proposing on its next fire is the normal case. Without one
-    rule at the write, the operator comes back to three identical cards of which two can only
-    409, and `notify_proposer` tells the routine about a proposal it no longer has.
-    """
+    """A proposal outlives the run that made it, so a scheduled routine proposing again on its next
+    fire is the normal case, and the user should come back to one card."""
     ask = {"target": "fau-comms-steward", "name": "FAU comms steward",
            "prompt": "Watch the comms inbox and stage replies.", "workflow": "general-task"}
     first = _create(sched_ctx, ask)
@@ -268,7 +265,7 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
     line = create_routine(created)
     assert "QUEUED" in line and "NOTHING CHANGED" in line
     assert "fau-comms-steward" in line and "general-task" in line
-    assert "created routine" not in line          # the false success it used to render
+    assert "created routine" not in line
 
     for action, must_contain in (
         ({"verb": "update", "target": lane["id"], "members": ["routine-improver"]},
@@ -287,7 +284,7 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
         assert rec["summary"] == obs["proposal"]
 
     # `run` is NOT proposable — a fire is ephemeral and the materializer cannot build it, so a
-    # no-user run FAILS LOUDLY instead of queuing a dead "create it" card (2026-09-03 fix).
+    # no-user run FAILS LOUDLY instead of queuing a dead "create it" card.
     run_obs = handle_manage_lane(sched_ctx, {"verb": "run", "target": lane["id"]})
     assert run_obs.get("rejected") and not run_obs.get("queued")
     assert "cannot be queued" in run_obs["reason"]

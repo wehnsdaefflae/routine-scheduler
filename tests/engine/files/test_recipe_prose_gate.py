@@ -1,4 +1,6 @@
-"""A recipe may not name a tool, and the write path is where that is REFUSED (b12). The standing order has been in the rule library and in `lint/toolnames.py` for weeks and was still breached by 7 files across 5 routines, because `rsched validate` only reports to whoever runs it while a recipe is written by a revise leg, by routine-improver and by the routine itself — so the refusal belongs at the write, which is also the one moment the writer can fix it for free; what it must NOT do is block the repair of a breach that was already there, or judge a document whose subject matter IS the tool."""
+"""A recipe names no tool, and the write is where that is refused: the moment the writer can fix it
+for free. The refusal never blocks the repair of a breach already there, nor a document whose
+subject is the tool."""
 
 from __future__ import annotations
 
@@ -11,9 +13,7 @@ from rsched.engine.files.write import do_edit_file, do_write_file
 
 
 def _ctx(tmp_path):
-    """The narrowest RunContext stand-in the two write handlers actually touch — the same
-    shape `test_fileformat` builds, kept local because `tests/` is not a package.
-    """
+    """What the two write handlers read of a run context."""
     return SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, slug="prose"),
                            server=SimpleNamespace(routines_home=tmp_path / "routines"),
                            write_roots=lambda: [tmp_path], grants=None, depth=0,
@@ -62,10 +62,8 @@ def test_the_capability_wording_passes(tmp_path):
 
 
 def test_a_breach_that_was_already_there_does_not_block_the_repair(tmp_path):
-    """The one thing a write-time refusal must never do. 7 live recipes hold a breach today;
-    refusing every edit to them would make them unmaintainable, and refusing the edit that
-    REMOVES the breach would be perverse. Only a NEW tool name is refused.
-    """
+    """Only a new tool name is refused. Refusing every edit to a recipe that already names one
+    would make it unmaintainable, the edit that removes the name included."""
     before = f"## Do\n{CALL}"
     assert recipeprose.refusal(tmp_path / "main.md", before, before + "More prose.\n") is None
     assert recipeprose.refusal(tmp_path / "main.md", before, f"## Do\n{CAPABILITY}") is None
@@ -82,7 +80,7 @@ def test_the_catalog_meta_verbs_are_not_tools(tmp_path):
 
 
 def test_write_file_refuses_a_recipe_that_names_a_tool(tmp_path, monkeypatch):
-    """Through the real action, which is where the operator put the check."""
+    """Through the real action, as a run reaches it."""
     ctx = _ctx(tmp_path)
     obs = do_write_file({"kind": "write_file", "path": "main.md",
                          "content": f"# Job\n{CALL}"}, ctx)
@@ -97,10 +95,8 @@ def test_write_file_refuses_a_recipe_that_names_a_tool(tmp_path, monkeypatch):
 
 
 def test_edit_file_refuses_the_same_way_and_leaves_the_file_alone(tmp_path):
-    """The other half of the recipe-authoring path: a revise leg edits in place, one anchor at
-    a time, and never reads the finished document back — which is exactly how the breaches
-    landed.
-    """
+    """A revision edits one anchor at a time and never reads the finished document back, so the
+    edit is checked like the write."""
     ctx = _ctx(tmp_path)
     stages = tmp_path / "stages"
     stages.mkdir()

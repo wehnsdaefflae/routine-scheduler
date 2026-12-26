@@ -1,6 +1,5 @@
-"""F868 — what a run and a util learn about the configured endpoints: `list_models` names
-them, and the engine tells a util which endpoint its own routine runs on.
-"""
+"""What a run and a util learn about the configured endpoints: `list_models` names them, and the
+engine tells a util which endpoint its own routine runs on."""
 
 from __future__ import annotations
 
@@ -60,6 +59,8 @@ def _server(**over):
 
 
 # ------------------------------------------------------------------ the endpoint resolver ----
+
+
 class _Ep:
     def __init__(self, text="reply"):
         self.calls: list[dict] = []
@@ -116,6 +117,8 @@ def test_a_child_run_cannot_take_an_endpoint_spec():
 
 
 # ---------------------------------------------------------------------- the env injection ----
+
+
 def test_llm_env_carries_the_endpoints_and_the_role_map(monkeypatch):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"OTARI_API_KEY": "sk-live"})
     env = routine_env.llm_env_for_routine("folder-reorg", {"main": "opus"}, _server())
@@ -183,11 +186,8 @@ def test_llm_env_is_resolved_from_the_routine_not_from_an_argument(monkeypatch):
 
 
 def test_a_config_shape_fault_raises_rather_than_injecting_an_empty_catalog(monkeypatch):
-    """Neither injection read is hedged: a server missing `endpoints`/`decision_endpoints` is a
-    config-shape FAULT, and answering `{}` would ship a run with no endpoints while looking
-    like an instance that has none. The guards that used to do that were protecting incomplete
-    test doubles, never production — every caller passes the real ctx.
-    """
+    """A server without `endpoints` is a config fault; answering `{}` would ship a run that looks
+    like an instance with none configured."""
     monkeypatch.setattr(secrets, "load_secrets", dict)
     bare = SimpleNamespace(routine=SimpleNamespace(slug="r", models={}),
                            server=SimpleNamespace())
@@ -213,6 +213,8 @@ def test_a_real_config_carries_both_catalogs_so_no_guard_is_owed(monkeypatch):
 
 
 # ------------------------------------------------------------------ the declared-only gate ---
+
+
 def test_a_declaring_util_receives_the_endpoint_vars(tmp_path):
     home = util_library(tmp_path, "llmish", DECLARING)
     env = childenv.util_env(home, "llmish",
@@ -242,6 +244,8 @@ def test_the_keys_var_is_credential_shaped_so_the_authoring_gate_forces_its_decl
 
 
 # --------------------------------------------------------------------------- the surface -----
+
+
 def test_llm_env_vars_are_the_engine_injected_endpoint_names():
     """The INFERENCE pair plus the DECISION pair (D288): one set, because they are one fact —
     env vars assembled from the instance's `endpoints:` / `decision_endpoints:` config rather

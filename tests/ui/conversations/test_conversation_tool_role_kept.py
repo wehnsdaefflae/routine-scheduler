@@ -89,3 +89,42 @@ def test_clearing_main_keeps_a_chosen_tool_call_model(ui, ui_page):
     assert models["tool_call"] == "m2"                 # the chosen role stays
     until(lambda: _stored(path).get("models", {}).get("tool_call") == "m2",
           what="the kept tool-call role")
+
+
+def _forget_model(ui, name):
+    ui.server_cfg.models.pop(name)
+
+
+def test_a_model_the_catalog_lost_is_shown_and_survives_an_apply(ui, ui_page):
+    """The select fell back to "default", and the next apply of anything else on the line dropped
+    the role. The stored name stays selected and marked, and an effort is saved beside it."""
+    _two_models(ui, "m2")
+    _slug, conv = start_conversation(ui, ui_page, "keep the chosen model")
+    path = _set_roles(conv, main="m2", tool_call="m", uncensored="m2")
+    _forget_model(ui, "m2")
+    ui_page.reload()
+
+    expect(_main_picker(ui_page)).to_have_value("m2")
+    expect(_main_picker(ui_page).locator("option:checked")).to_have_text(
+        "m2 — not in the catalog")
+    ui_page.locator('.conv-model select[title="main reasoning effort"]').select_option("high")
+    ui_page.locator(".conv-model").get_by_role("button", name="apply").click()
+    until(lambda: _stored(path).get("efforts", {}).get("main") == "high",
+          what="the saved effort")
+    assert _stored(path)["models"] == {**_stored(path)["models"], "main": "m2",
+                                       "uncensored": "m2"}
+
+
+def test_a_line_applied_twice_saves_the_second_choice(ui, ui_page):
+    """A pick is judged against the last save, not against the page's opening."""
+    _two_models(ui, "m2")
+    slug, conv = start_conversation(ui, ui_page, "switch there and back")
+    path = _set_roles(conv, main="m", tool_call="m")
+    ui_page.reload()
+    _main_picker(ui_page).select_option("m2")
+    assert _apply(ui_page, slug)["main"] == "m2"
+    until(lambda: _stored(path)["models"].get("main") == "m2", what="the first save")
+    expect(ui_page.locator(".conv-model").get_by_role("button", name="apply")).to_be_hidden()
+    _main_picker(ui_page).select_option("m")
+    assert _apply(ui_page, slug)["main"] == "m"
+    until(lambda: _stored(path)["models"].get("main") == "m", what="the second save")

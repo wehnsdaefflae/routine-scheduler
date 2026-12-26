@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.796.0] — 2026-12-26
+
+### Fixed
+
+- **No action of a reply vanishes.** A chained action whose kind is outside the known set,
+  including the accepted spelling `code-search`, was dropped without a word. It now runs, or is
+  named NOT EXECUTED with the reason, like every other action that did not run. An unknown kind
+  written FIRST makes the run retry; it no longer runs the later action in its place.
+- **A command that did not run says so in the console.** One the jail refused reads "NOT run —
+  the jail refused it" and is coloured refused; a call whose handler raised reads FAILED, not
+  "NOT run". This holds in transcript rows, `then_script` lines, unread background results and
+  typed util commands.
+- A decision can be answered once: a second decline, defer or apply on the same card does
+  nothing.
+- A conversation's header keeps the roles it did not change when one is saved, and a model
+  that left the catalog reads "NAME — not in the catalog" instead of "default".
+
+### Changed
+
+- **Results read as sentences.** File actions show what happened and where the path really
+  led, in place of raw JSON.
+- Stats tell free from unpriced: a free route shows $0.00, an unpriced one a dash, and
+  unpriced runs are counted beside the total; the cache-gap panel and blocked rows show the
+  fields the server already served.
+- The console says "child run" wherever it said sub-workflow, subtask or subrun.
+- The budgets toast says a reply in progress takes new budgets over at its next turn; the
+  triggers page no longer says that answering a question fires a routine.
+- A failed read of the command list says commands are unavailable instead of sending the
+  typed command as prose.
+
+### Internal
+
+- The tests of the engine's actions, asks and file handling are reworked: 309 merged, moved
+  or removed tests are recorded in a ledger, and a policy test holds where a test file may sit.
+
 ## [0.795.0] — 2026-12-26
 
 ### Security

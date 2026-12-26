@@ -21,6 +21,14 @@ export function modelOption(name, w, extra = {}) {
   return el("option", attrs, label);
 }
 
+/** The <option> that keeps a stored name its catalog no longer lists on offer — marked, selected — or
+ *  null when `names` has it or nothing is stored. Without it a select falls back to its blank option:
+ *  the page would name a default that is not in force, and the next save would write it. */
+export function uncatalogedOption(stored, names, why = "not in the catalog") {
+  return !stored || names.includes(stored) ? null
+    : el("option", { value: stored, selected: true }, `${stored} — ${why}`);
+}
+
 /** The <option>s of `levels` — for a select drawn before its levels were read. */
 export function effortOptions(levels = []) {
   return levels.map((level) => el("option", { value: level }, level));

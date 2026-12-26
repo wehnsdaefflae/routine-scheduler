@@ -1,10 +1,18 @@
-"""F447: scoped request decisions preserve authority across their real lifecycle."""
+"""A scoped access request keeps its scope from the ask to the grant: through the record, the
+answer, the overlay and the next run."""
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
-from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
+from request_loops import (
+    TS,
+    answer_when_asked,
+    once_loop,
+    request_action,
+    request_loop,
+    reserve_discord,
+)
 from rsched.core.paths import atomic_write_yaml, read_yaml
 from rsched.engine.asks.grantoverlay import (
     apply_decision,
@@ -18,7 +26,7 @@ from rsched.permissions.grantpolicy import GrantPolicy, load_policy
 from rsched.permissions.grants_apply import apply_forever
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
-from scripted_run import _server
+from scripted_run import scripted_server
 
 
 def call(verb=None, name="signal"):
@@ -34,23 +42,23 @@ def test_malformed(eid):
 def test_availability(tmp_path):
     assert parse_entity("util:signal:read") == ("util", "signal:read")
     g = GrantPolicy(gated_utils={"signal": ("messaging",)})
-    assert request_denial(_loop(tmp_path, grants=g), _ask("util:signal:read")) == []
+    assert request_denial(request_loop(tmp_path, grants=g), request_action("util:signal:read")) == []
     for utils in ({"signal"}, {"signal:read"}):
         held = GrantPolicy(utils=frozenset(utils), gated_utils=g.gated_utils)
         assert "already enabled" in request_denial(
-            _loop(tmp_path, grants=held), _ask("util:signal:read"))[0]
+            request_loop(tmp_path, grants=held), request_action("util:signal:read"))[0]
     narrow = GrantPolicy(utils=frozenset({"signal:read"}), gated_utils=g.gated_utils)
-    assert request_denial(_loop(tmp_path, grants=narrow), _ask("util:signal")) == []
+    assert request_denial(request_loop(tmp_path, grants=narrow), request_action("util:signal")) == []
     for eid in ("util:signal", "util:signal:read"):
         denied = GrantPolicy(denied=frozenset({eid}), gated_utils=g.gated_utils)
         assert "PERMANENTLY declined" in request_denial(
-            _loop(tmp_path, grants=denied), _ask("util:signal:read"))[0]
+            request_loop(tmp_path, grants=denied), request_action("util:signal:read"))[0]
 
 
 @pytest.mark.parametrize("deferred", [False, True])
 @pytest.mark.parametrize("decision", ["allow_once", "allow_now"])
 def test_decision_consumption_lifecycle(deferred, decision):
-    loop = _once_loop(set())
+    loop = once_loop(set())
     loop.base_grants = GrantPolicy(gated_utils={"signal": ("messaging",)})
     eid = "util:signal:read"
     if deferred:
@@ -131,14 +139,14 @@ def test_a_verb_doc_grants_at_its_own_grain(tmp_path):
 
 @pytest.mark.parametrize("decision", ["allow_now", "allow_once"])
 def test_broad_deny_declines_expansion_not_existing_scope(tmp_path, decision):
-    loop = _once_loop(set())
+    loop = once_loop(set())
     loop.base_grants = GrantPolicy(gated_utils={"signal": ("messaging",)})
     apply_decision(loop, ["util:signal:read"], decision)
     apply_decision(loop, ["util:signal"], "deny_now")
     assert loop.grants.deny(call("read")) is None
     assert loop.grants.deny(call("send"))
     assert "THIS RUN" in request_denial(
-        _loop(tmp_path, grants=loop.grants), _ask("util:signal:send"))[0]
+        request_loop(tmp_path, grants=loop.grants), request_action("util:signal:send"))[0]
     server, routine = library(tmp_path)
     apply_forever(server, routine, ["util:signal:read"], "allow_forever")
     apply_forever(server, routine, ["util:signal"], "deny_forever")
@@ -152,14 +160,14 @@ def test_blocking_real_dispatch(make_routine, scripted, monkeypatch, decision):
     from rsched.execution import utils_run
 
     d = make_routine(slug="scoped-dispatch", budgets={"ask_timeout_min": 1})
-    server = _server(d)
-    _reserve_discord(server)
+    server = scripted_server(d)
+    reserve_discord(server)
     # Stub only the external subprocess, not decisions, validation, dispatch or spending.
     monkeypatch.setattr(utils_run, "run_util", lambda *a, **kw: (0, "sent", ""))
     util_dir = server.libraries_home / "utils" / "discord"
     util_dir.mkdir(parents=True)
     (util_dir / "main.py").write_text('"""discord — test\nusage: gu discord read\n"""\n')
-    thread = _answer_when_asked(d, {"decision": decision, "text": decision})
+    thread = answer_when_asked(d, {"decision": decision, "text": decision})
     scripted([
         {"say": "ask", "kind": "ask_user", "mode": "blocking",
          "request": "util:discord:read", "question": "Read?", "default": "skip"},
@@ -180,14 +188,14 @@ def test_blocking_real_dispatch(make_routine, scripted, monkeypatch, decision):
 
 @pytest.mark.parametrize("decision", ["allow_now", "allow_once", "allow_forever"])
 def test_pending_scoped_answer_after_broad_denial(tmp_path, decision):
-    loop = _once_loop(set())
+    loop = once_loop(set())
     loop.base_grants = GrantPolicy(gated_utils={"signal": ("messaging",)})
     apply_decision(loop, ["util:signal"], "deny_now")
     apply_decision(loop, ["util:signal:read"], decision)
     assert loop.grants.deny(call("read")) is None
     assert loop.grants.deny(call("send"))
     assert "THIS RUN" in request_denial(
-        _loop(tmp_path, grants=loop.grants), _ask("util:signal:send"))[0]
+        request_loop(tmp_path, grants=loop.grants), request_action("util:signal:send"))[0]
 
 
 def test_forever_pending_answer_and_exact_tombstone(tmp_path):
@@ -200,4 +208,4 @@ def test_forever_pending_answer_and_exact_tombstone(tmp_path):
     _, g = reload_policy(server, routine)
     assert g.deny(call("read")) is None
     assert "PERMANENTLY declined" in request_denial(
-        _loop(tmp_path, grants=g), _ask("util:signal:read"))[0]
+        request_loop(tmp_path, grants=g), request_action("util:signal:read"))[0]

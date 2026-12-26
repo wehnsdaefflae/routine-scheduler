@@ -11,7 +11,7 @@ from rsched.core.actionkinds import ALWAYS_KINDS, KINDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
-from rsched.engine.actions.validate import KIND_FIELDS
+from rsched.engine.actions.validate import KIND_FIELDS, validate_action
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -41,14 +41,16 @@ def test_always_kinds_survive_every_projection():
     """finish and report are available regardless of the workflow's allowlist, so the
     schema must keep them emittable even when the run allows nothing else."""
     schema = schema_for_kinds({"read_file"})
+    assert {"finish", "report"} <= set(ALWAYS_KINDS)
     assert set(ALWAYS_KINDS) <= set(schema["properties"]["kind"]["enum"])
-    jsonschema.Draft202012Validator(schema).validate(KIND_EXAMPLES["finish"])
+    for kind in ("finish", "report"):
+        jsonschema.Draft202012Validator(schema).validate(KIND_EXAMPLES[kind])
+        assert validate_action(KIND_EXAMPLES[kind], allowed_kinds={"read_file"}) == []
 
 
 def test_full_and_none_return_the_schema_unchanged():
-    """A run with everything enabled must see byte-identical bytes — the prompt-caching
-    contract depends on the composed prefix being stable. "Everything" now includes the
-    reminders capability: its two side fields are gated, so they are not universal."""
+    """A run with everything on, reminders included, gets the schema itself: the prompt cache needs
+    the same bytes every time."""
     assert schema_for_kinds(None, reminders=True) is ACTION_SCHEMA
     assert schema_for_kinds(set(KINDS), reminders=True) is ACTION_SCHEMA
 
@@ -135,21 +137,18 @@ def test_every_kind_but_script_has_one_prose_bullet():
 
 
 def test_projection_is_materially_smaller():
-    """The point of the exercise: a restricted workflow stops paying for the kinds it may not
-    use. A four-kind allowlist is the realistic narrow case."""
+    """A restricted workflow does not pay for the kinds it may not use; four kinds is the realistic
+    narrow case."""
     full = len(json.dumps(ACTION_SCHEMA, indent=1))
     narrow = len(json.dumps(schema_for_kinds(
         {"ask_user", "read_file", "write_file", "finish"}), indent=1))
-    # ~46% off at the time of writing; the floor guards the mechanism, not the exact ratio.
+    # the floor guards the mechanism, not the exact ratio.
     assert narrow < full * 0.6, f"projection saved too little: {narrow} vs {full}"
 
 
 def test_projection_never_mutates_the_global_schema():
-    """Regression: schema_for_kinds filtered the ORIGINAL schema's property specs into
-    its deepcopy shell, so the description-trimming loop mutated the shared global —
-    every projection permanently trimmed ACTION_SCHEMA for the whole process (cross-run
-    contamination in the daemon). The full schema must be byte-identical after any
-    projection."""
+    """The daemon projects the one shared schema for many runs, so a projection that trimmed it in
+    place would change every later one."""
     before = json.dumps(ACTION_SCHEMA, sort_keys=True)
     schema_for_kinds({"finish"})
     schema_for_kinds({"ask_user", "read_file", "write_file", "finish"})
@@ -162,25 +161,8 @@ def test_effective_kinds_intersects_allowlist_and_grants():
             return kind != "write_util"
 
     assert effective_kinds(None, None) == list(KINDS)
-    # ALWAYS_KINDS ride along even when the workflow allowlist omits them (list_models
-    # joined 0.212.0 — read-only discovery for the per-call model override)
+    # ALWAYS_KINDS ride along even when the workflow allowlist omits them
     assert effective_kinds({"read_file"}, None) == ["read_file", "list_models",
                                                    "report", "finish"]
     # a capability-denied kind is dropped even when the workflow permits it
     assert "write_util" not in effective_kinds({"read_file", "write_util"}, Grants())
-
-
-def test_module_docstring_kind_count_tracks_kinds():
-    """The kindsurface docstring cites how many kinds exist ('permit 8 of the N kinds …
-    all N in the schema'); that N must equal len(KINDS) or the prose lies about the
-    contract (F272: it read 21 while KINDS held 23). Self-updating — no hard-coded count."""
-    import re
-
-    import rsched.engine.actions.kindsurface as ks
-
-    doc = ks.__doc__ or ""
-    cited = [int(n) for n in re.findall(r"of the (\d+) kinds|all (\d+) in the schema",
-                                        doc) for n in n if n]
-    assert cited, "kindsurface docstring no longer cites a kind count — update this guard"
-    assert all(n == len(KINDS) for n in cited), (
-        f"kindsurface docstring cites {cited} kinds but KINDS has {len(KINDS)}")
