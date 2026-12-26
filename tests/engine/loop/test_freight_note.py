@@ -20,11 +20,8 @@ def _prompt(ep, call: int) -> str:
 
 
 def test_an_answer_that_lands_mid_run_is_named_to_the_live_run(make_routine, scripted):
-    """The incident. The run boots, works, and the operator answers a decision at turn 2 —
-    after the only digest this run will ever compose. Before this, nothing in the run's
-    context said an answer had landed, so the run kept calling the decision open and the
-    report it wrote recorded it as awaiting him: the DOUBLE ASK the row is about.
-    """
+    """The operator answers a decision after the only digest this run will ever compose. Named at
+    the next boundary, it is not reported as still open or asked again."""
     d = make_routine(slug="freightr")
     (d / "inbox").mkdir(exist_ok=True)
 

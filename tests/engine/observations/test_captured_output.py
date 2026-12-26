@@ -1,4 +1,10 @@
-"""Capture loss remains parseable and distinct from observation preview truncation."""
+"""What a command printed is captured under a hard limit: an overflow becomes a parseable envelope
+that says it is incomplete, which is another loss than an observation's shortened preview. A secret
+the command was handed is REDACTED by name in the capture itself, since the observation, the
+transcript and the spill file are all copies of it."""
+
+from __future__ import annotations
+
 import io
 import json
 
@@ -7,11 +13,12 @@ import pytest
 from rsched.engine.observations import outputs
 from rsched.engine.observations.capture import command_output
 from rsched.redaction.captured_output import read_capped
-from util_output_ctx import _ctx
+from util_output_ctx import output_ctx
 
 
 @pytest.mark.parametrize("size", [999, 1000])
 def test_under_limit_output_is_unchanged(size):
+    """The limit itself is still inside."""
     text = "x" * size
     result = read_capped(io.StringIO(text), 1000)
     assert result == text
@@ -24,6 +31,7 @@ def test_under_limit_output_is_unchanged(size):
 @pytest.mark.parametrize("diagnostic", ["", "process group killed after timeout"],
                          ids=["no-diagnostic", "killed-after-timeout"])
 def test_overflow_envelope_is_parseable_and_serialized_size_bounded(text, diagnostic):
+    """Whatever the text escapes to, and with the reason the capture ended when there is one."""
     result = read_capped(io.StringIO(text), 1000, diagnostic=diagnostic)
     value = json.loads(result)
     assert result.capture_truncated
@@ -35,7 +43,8 @@ def test_overflow_envelope_is_parseable_and_serialized_size_bounded(text, diagno
 
 
 def test_spill_does_not_claim_lost_original_is_complete(make_routine):
-    ctx = _ctx(make_routine)
+    """The pointer says the file holds an incomplete capture."""
+    ctx = output_ctx(make_routine)
     result = read_capped(io.StringIO("x" * 30001), 30000)
     obs = command_output(ctx, "fixture", result, result, 0)
     assert obs["capture_truncated"] == {"stdout": True, "stderr": True}
@@ -51,8 +60,7 @@ TOKEN = "ghp_SECRETVALUE0123456789"
 
 
 def test_a_printed_secret_is_redacted_by_name():
-    """A command that prints a credential it was handed must not carry the value into the
-    observation, the transcript and the spill file — every copy is made from this capture."""
+    """The name stays, so the run can see what was withheld."""
     text = f"Authorization: Bearer {TOKEN}\nok\n"
     result = read_capped(io.StringIO(text), 1000, secrets={"GH_TOKEN": TOKEN, "PIN": "1234"})
     assert TOKEN not in result

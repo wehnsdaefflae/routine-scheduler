@@ -73,9 +73,7 @@ def test_a_run_with_failures_gets_a_leg_and_its_note_lands(make_routine, scripte
     assert note.startswith("REVIEW LEG. This run has FINISHED (status ok)")
     assert "because 2 of its actions failed" in note
     # the task's overhead counts the six task actions and the task's finish — not the leg.
-    # EVERY bucket: since D331 the finish is `by_rule` (counted in the share's denominator, not
-    # charged to its numerator), so a sum over three of the four would silently stop counting
-    # the run's whole length — which is the one thing this assertion is about.
+    # Every bucket, `by_rule` included: the sum is the run's whole length.
     measured = overhead.of_run(run_dir, d)
     assert measured is not None
     assert sum(measured[k] for k in ("task", "process", "friction", overhead.BY_RULE)) == 7
@@ -99,7 +97,7 @@ def test_the_instance_switch_turns_it_off(make_routine, scripted):
 
 
 def test_a_run_that_kept_its_own_notes_gets_no_leg(make_routine, scripted):
-    """Hermes' back-off: a foreground memory write resets the counter."""
+    """It has kept what it learned already."""
     _d, ep, _status, run_dir, _events = _run(make_routine, scripted, [
         *TASK_WITH_FAILURES, _note("own-note"), finish(summary="done")])
     assert "Review leg" not in (run_dir / "result.md").read_text(encoding="utf-8")

@@ -1,14 +1,20 @@
-"""D265 — a stage's declared outputs are checked deterministically before the LLM verifier."""
+"""A stage's declared outputs are checked against the filesystem and the run's own file record before
+any model judges the claim that rests on them. A check that cannot run knows nothing and refutes
+nothing; a binding one has the last word."""
 
 from __future__ import annotations
 
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from helpers import run_context, server_config
 from rsched.engine.assists.state import AssistState
-from rsched.engine.finish import exitchecks
+from rsched.engine.finish import exitchecks, gate, verifier
+from rsched.engine.goals import goals
 from rsched.engine.reminders.layer import ReminderState
+from rsched.runs import finishline
 from rsched.runs.transcript import read_events
 from scripted_endpoint import NULL_VERDICT
 
@@ -77,54 +83,30 @@ def test_broken_frontmatter_declares_nothing_rather_than_raising(make_routine):
 # ---- written_this_run ----------------------------------------------------------------------
 
 
-def test_a_declared_file_the_run_never_wrote_refutes_the_claim(make_routine, tmp_path):
-    d = make_routine(slug="exitchecks-unwritten")
-    _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
-    ctx = _ctx(d, tmp_path)
-    got = exitchecks.failures(ctx, [_claim("publish")])
-    assert [g["id"] for g in got] == ["d1"]
-    assert "state/signal.json" in got[0]["evidence"]
-    assert got[0]["binding"] is False
+_WRITTEN = "outputs:\n  - path: state/a.json\n    check: written_this_run\n"
 
 
-def test_a_write_this_run_satisfies_the_check(make_routine, tmp_path):
-    """Read from the run's own file record (`readmodels/fileactivity`), which is derived from
-    the transcript's write OBSERVATIONS — so this is the engine's own account, not a stat()."""
+@pytest.mark.parametrize(("write", "met"), [
+    pytest.param(None, False, id="never-written"),
+    pytest.param({"path": "state/a.json", "bytes": 12}, True, id="written"),
+    pytest.param({"path": "{own}/state/a.json", "bytes": 4}, True, id="recorded-absolutely"),
+    pytest.param({"path": "state/a.json", "error": "denied"}, False, id="a-failed-write"),
+    pytest.param({"path": "state/a.json.bak", "bytes": 3}, False, id="a-longer-path"),
+])
+def test_a_declared_file_is_met_only_by_this_runs_own_write_of_it(make_routine, tmp_path, write,
+                                                                  met):
+    """Read from the run's file record, the engine's own account rather than a stat; the
+    declaration matches exactly or as a path TAIL, never as a prefix."""
     d = make_routine(slug="exitchecks-written")
-    _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
+    _stage(d, "publish", _WRITTEN)
     ctx = _ctx(d, tmp_path)
-    ctx.transcript.event("observation", {"kind": "write_file", "path": "state/signal.json",
-                                         "bytes": 12}, turn=1)
-    assert exitchecks.failures(ctx, [_claim("publish")]) == []
-
-
-def test_a_failed_write_does_not_satisfy_the_check(make_routine, tmp_path):
-    d = make_routine(slug="exitchecks-failed-write")
-    _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
-    ctx = _ctx(d, tmp_path)
-    ctx.transcript.event("observation", {"kind": "write_file", "path": "state/signal.json",
-                                         "error": "denied"}, turn=1)
-    assert len(exitchecks.failures(ctx, [_claim("publish")])) == 1
-
-
-def test_a_write_to_a_longer_path_does_not_satisfy_a_declared_one(make_routine, tmp_path):
-    """`state/a.json` must not be met by a write to `state/a.json.bak`: the declaration is
-    matched exactly or as a path TAIL, never as a prefix."""
-    d = make_routine(slug="exitchecks-prefix")
-    _stage(d, "publish", "outputs:\n  - path: state/a.json\n    check: written_this_run\n")
-    ctx = _ctx(d, tmp_path)
-    ctx.transcript.event("observation", {"kind": "write_file", "path": "state/a.json.bak",
-                                         "bytes": 3}, turn=1)
-    assert len(exitchecks.failures(ctx, [_claim("publish")])) == 1
-
-
-def test_an_absolute_recorded_path_satisfies_a_relative_declaration(make_routine, tmp_path):
-    d = make_routine(slug="exitchecks-abs")
-    _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
-    ctx = _ctx(d, tmp_path)
-    ctx.transcript.event("observation", {"kind": "write_file", "bytes": 4,
-                                         "path": str(d / "state" / "signal.json")}, turn=1)
-    assert exitchecks.failures(ctx, [_claim("publish")]) == []
+    if write:
+        ctx.transcript.event("observation", {
+            "kind": "write_file", **write, "path": write["path"].format(own=d)}, turn=1)
+    got = exitchecks.failures(ctx, [_claim("publish")])
+    assert [g["id"] for g in got] == ([] if met else ["d1"])
+    if got:
+        assert "state/a.json" in got[0]["evidence"] and got[0]["binding"] is False
 
 
 # ---- state ---------------------------------------------------------------------------------
@@ -145,8 +127,6 @@ def test_a_state_check_reads_the_key_and_its_value(make_routine, tmp_path):
 
 def test_equals_today_compares_against_the_run_date(make_routine, tmp_path):
     """The claim recipes write as prose ("dated TODAY is the proof it ran") as a check."""
-    from rsched.runs import finishline
-
     d = make_routine(slug="exitchecks-today")
     _stage(d, "record", "outputs:\n  - path: state/x.json\n    check: state\n"
                         "    key: generated\n    equals: today\n")
@@ -176,29 +156,19 @@ def test_a_missing_or_unparseable_state_file_refutes_the_claim(make_routine, tmp
 # ---- script --------------------------------------------------------------------------------
 
 
-def test_a_check_script_that_exits_nonzero_refutes_the_claim(make_routine, tmp_path):
+@pytest.mark.parametrize(("body", "evidence"), [
+    ("import sys\nsys.stderr.write('the page is not published\\n')\nsys.exit(1)\n", ["exited 1"]),
+    ('print("ok")\n', []),
+], ids=["exits-1", "exits-0"])
+def test_a_check_script_decides_by_its_exit(make_routine, tmp_path, body, evidence):
     d = make_routine(slug="exitchecks-script")
     _stage(d, "verify", "outputs:\n  - check: script\n    name: check_verify\n")
-    scripts_dir = d / "scripts"
-    scripts_dir.mkdir(exist_ok=True)
-    (scripts_dir / "check_verify.py").write_text(
-        '"""check_verify — fail on purpose.\n\nusage: check_verify\n"""\n'
-        "import sys\nsys.stderr.write('the page is not published\\n')\nsys.exit(1)\n",
-        encoding="utf-8")
-    ctx = _ctx(d, tmp_path)
-    got = exitchecks.failures(ctx, [_claim("verify")])
-    assert len(got) == 1 and "exited 1" in got[0]["evidence"]
-
-
-def test_a_check_script_that_exits_zero_satisfies_the_claim(make_routine, tmp_path):
-    d = make_routine(slug="exitchecks-script-ok")
-    _stage(d, "verify", "outputs:\n  - check: script\n    name: check_verify\n")
-    scripts_dir = d / "scripts"
-    scripts_dir.mkdir(exist_ok=True)
-    (scripts_dir / "check_verify.py").write_text(
-        '"""check_verify — pass.\n\nusage: check_verify\n"""\nprint("ok")\n', encoding="utf-8")
-    ctx = _ctx(d, tmp_path)
-    assert exitchecks.failures(ctx, [_claim("verify")]) == []
+    (d / "scripts").mkdir(exist_ok=True)
+    (d / "scripts" / "check_verify.py").write_text(
+        f'"""check_verify — read the page.\n\nusage: check_verify\n"""\n{body}', encoding="utf-8")
+    got = exitchecks.failures(_ctx(d, tmp_path), [_claim("verify")])
+    assert len(got) == len(evidence)
+    assert all(want in g["evidence"] for want, g in zip(evidence, got, strict=True))
 
 
 def test_a_named_script_that_does_not_exist_refutes_nothing(make_routine, tmp_path):
@@ -257,11 +227,8 @@ def test_the_challenge_message_names_the_check_and_the_binding_consequence():
 
 def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routine, tmp_path,
                                                                      monkeypatch):
-    """The whole point of D265: a `met` line whose declared output is missing is challenged
-    deterministically, so the judge is never called for it.
-    """
-    from rsched.engine.finish import gate, verifier
-
+    """A `met` line whose declared output is missing is challenged off the filesystem, so the judge
+    is never called for it."""
     d = make_routine(slug="exitchecks-rung")
     _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
     (d / "main.md").write_text(
@@ -281,25 +248,11 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
     assert "state/signal.json" in loop.messages[-1]["content"]
 
 
-def test_the_sensor_rung_is_declared_in_the_ladder():
-    """Its own rung, asked before the judge's: the console and `measures/frictions.py` read the
-    deferral key off this declaration, so a rung that defers under a key the ladder does not
-    carry is counted as the fabrication rung instead of itself.
-    """
-    from rsched.engine.finish import rungs
-
-    keys = list(rungs.RUNG_KEYS)
-    assert keys.index("checks_failed") < keys.index("claims_unsupported")
-
-
 def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_path, monkeypatch):
     """The one power a sensor has that the judge does not. The judge keeps the last word
     because it reads a tail and can be wrong about work it cannot see; a binding check read the
     filesystem, so a re-asserted `met` over it is recorded `unmet (check failed)`.
     """
-    from rsched.engine.finish import gate, verifier
-    from rsched.engine.goals import goals
-
     d = make_routine(slug="exitchecks-bound")
     _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n"
                          "    binding: true\n")

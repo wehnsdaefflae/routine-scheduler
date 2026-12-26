@@ -1,10 +1,12 @@
 """A loop over a prompt of a known size, for the tests that measure what a turn costs and how
-the prompt is cut into segments."""
+the prompt is cut into segments, and the run context the composed prompt is read off."""
 
 from __future__ import annotations
 
+from helpers import run_context, server_config
 from loop_endpoints import FakeEndpoint, FakeRegistry, fake_loop
 from rsched.config import ModelRef
+from rsched.engine.loop.run_context import RunContext
 
 REF = ModelRef("calib-ep", "calib-model", context_tokens=200_000, max_tokens=1_000)
 
@@ -34,6 +36,13 @@ def loop_with_prompt(make_routine, ep=None, *, messages: int = 40, body: int = 1
     # no stages, so no stage boundary can take a pass either
     loop.ctx.budgets.max_total_tokens = -1
     return loop
+
+
+def prompt_ctx(make_routine, tmp_path, slug: str = "composed") -> RunContext:
+    """A run context to compose a prompt from: a scaffolded routine, no grant policy, and a
+    library that is EMPTY until the test puts something in it."""
+    return run_context(make_routine(slug=slug), "20260708-070000",
+                       server=server_config(libraries_home=tmp_path / "libraries"))
 
 
 # The names these builders had; an importer still using one moves to the name on the right.

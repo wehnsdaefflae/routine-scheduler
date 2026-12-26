@@ -111,7 +111,7 @@ as it learns, gives a large step a file of its own under `stages/`, and deletes 
 - **Large steps are handed to child runs**, each with its own context and budget ([child runs](child-runs.md)). A long
   job that should outlive the reply is detached instead ([background tasks](background-tasks.md)).
 
-`tests/engine/prompt/test_composer.py` covers how the plan reaches the agent.
+`tests/engine/prompt/test_state_digest.py` covers how the plan reaches the agent.
 
 ## The three panes
 

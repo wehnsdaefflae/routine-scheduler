@@ -1,11 +1,14 @@
-"""The finish gate's ladder, declared and asked through the hook-point registry (D152 step 6)."""
+"""The finish gate's ladder: which guards are asked of a finish, of whose finish, in what order, and
+what the first objection does. The declaration is one table that the gate walks, the hook-point
+registry names and the friction counter reads."""
 
 from __future__ import annotations
 
 import dataclasses
-import inspect
 from types import SimpleNamespace
 from typing import get_args
+
+import pytest
 
 from rsched.engine.assists import points
 from rsched.engine.finish import gate, rungs
@@ -21,10 +24,8 @@ def _ctx(*, depth: int = 0):
 
 
 def test_the_registry_names_the_guard_mechanism_at_pre_finalize():
-    """The gate's ladder is the mechanism that fires MOST at `pre-finalize` and the table named
-    only the two authored faces riding it. A `fires` list that omits a live mechanism is the
-    same defect routing the reminder layer through this table exposed in step 4.
-    """
+    """The ladder is the mechanism that fires MOST there; a `fires` list that omits a live
+    mechanism misinforms everything that reads the table."""
     assert "guard" in get_args(points.Mechanism)
     point = points.POINTS[rungs.POINT]
     assert rungs.MECHANISM in point.fires
@@ -65,21 +66,6 @@ def _walk(monkeypatch, *, objecting: str = "", loop=None, ctx=None):
     return gate.check_finish(loop, {"kind": "finish"}, ctx), asked, events
 
 
-def test_the_table_lists_exactly_the_rungs_the_gate_asks(monkeypatch):
-    """The pin that keeps the declaration honest: the gate asks every rung the table declares,
-    under that name, and no question that is not in the table — the ladder IS the table, so
-    adding a rung is one row and cannot become a guard on a policy nobody declared.
-    """
-    outcome, asked, events = _walk(monkeypatch)
-    assert outcome == "stood" and events == []
-    assert set(asked) == set(rungs.RUNG_KEYS)
-    assert all(callable(r.ask) for r in rungs.RUNGS)
-    # 12 since the browser-tab rung joined `recipe_verdict` (D200) and `checks_failed` (D265):
-    # a finish that leaves a tab open in the one browser the whole fleet shares is handed back
-    # once, because nothing closes it afterwards
-    assert len(rungs.RUNG_KEYS) == len(rungs.RUNGS) == 12
-
-
 def test_the_first_rung_that_objects_sets_the_finish_aside_and_ends_the_walk(monkeypatch):
     """Each rung is its own teaching deferral, never merged: the first objection is the one
     message the run reads, recorded under that rung's key, and no later rung is asked.
@@ -89,47 +75,6 @@ def test_the_first_rung_that_objects_sets_the_finish_aside_and_ends_the_walk(mon
     assert asked == list(rungs.RUNG_KEYS[:rungs.RUNG_KEYS.index("accounting") + 1])
     assert events == [{"kind": "finish", "rejected": True, "accounting": True,
                        "message": "set aside"}]
-
-
-def test_the_gate_keeps_no_hand_written_copy_of_the_access_policy():
-    """The duplication the declaration removes: a copy of `ctx.depth == 0 and not
-    loop._finish_reserved` per rung, where a copy that dropped the reserved half would lose a
-    budget-exhausted run its authored summary, invisibly. The policy is read in ONE place; one
-    more `_finish_reserved` read is LEFT on purpose: the unbacked-claim rung is ASKED on the
-    reserved turn and records an error event instead of deferring, so that branch is a
-    disposal, not an eligibility test.
-    """
-    source = inspect.getsource(rungs) + inspect.getsource(gate)
-    assert source.count("_finish_reserved") == 2
-    assert "_finish_reserved" in inspect.getsource(rungs._policy_ok)
-    assert "_finish_reserved" in inspect.getsource(rungs._unbacked_claims)
-    assert "ctx.depth == 0 and not loop._finish_reserved" not in source
-    walker = inspect.getsource(gate.check_finish)
-    assert "depth" not in walker and "_finish_reserved" not in walker
-
-
-def test_a_child_is_asked_only_the_rung_declared_for_it():
-    """A child run owes no accounting, no goals and no summary claims — but it CAN hold jobs,
-    and one action settles that rung, so it is the single rung declared for any depth. That
-    asymmetry was readable before only by noticing which `if` the jobs check sat outside of.
-    """
-    child = _ctx(depth=1)
-    assert rungs.eligible(_loop(), child, "jobs_owed") is True
-    for key in rungs.RUNG_KEYS:
-        if key != "jobs_owed":
-            assert rungs.eligible(_loop(), child, key) is False
-
-
-def test_the_reserved_finish_turn_keeps_the_two_rungs_that_may_run_there():
-    """Deferring the reserved turn force-finishes the run with an engine string and loses the
-    summary the reserve exists to author — so every rung skips it EXCEPT the two whose
-    declaration says otherwise: `jobs_owed` (one action settles it) and `unbacked_claims`
-    (asked there, disposed of as an error event).
-    """
-    reserved = _loop(reserved=True)
-    allowed = {k for k in rungs.RUNG_KEYS
-               if rungs.eligible(reserved, _ctx(), k)}
-    assert allowed == {"jobs_owed", "unbacked_claims"}
 
 
 def test_an_undeclared_rung_is_not_asked_rather_than_asked_blindly():
@@ -162,30 +107,31 @@ def test_the_friction_counter_reads_the_declaration_instead_of_a_copy():
     assert frictions.from_events([deferral], ()) == {"deferral:no_action": 1}
 
 
-def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them(monkeypatch):
-    """A reader's list is only worth anything in the gate's own order — `frictions` picks the
-    FIRST key a deferral carries, and the console names the rung from it.
-    """
-    _outcome, asked, _events = _walk(monkeypatch)
-    assert asked == list(rungs.RUNG_KEYS)
-
-
-def test_the_ladder_keeps_its_order():
+def test_the_gate_asks_every_declared_rung_in_the_order_written_here(monkeypatch):
     """The gate walks the table, so the table's order IS which objection a run reads first — and
-    it is written out here because nothing else holds it. A user's message outranks everything;
-    a reply declares itself final before it is asked to account; due jobs come before the
-    accounting they feed; the free sensors come before the judge that costs a model call.
+    it is written out because nothing else holds it. A user's message outranks everything; a reply
+    declares itself final before it is asked to account; due jobs come before the accounting they
+    feed; the free sensors come before the judge that costs a model call.
     """
-    assert rungs.RUNG_KEYS == (
+    outcome, asked, events = _walk(monkeypatch)
+    assert outcome == "stood" and events == []
+    assert asked == list(rungs.RUNG_KEYS) == [
         "pending_user_input", "asked_back", "final_undeclared", "jobs_owed", "accounting",
         "recipe_verdict", "open_tabs", "assist", "no_actions", "unbacked_claims",
-        "checks_failed", "claims_unsupported")
+        "checks_failed", "claims_unsupported"]
 
 
-def test_a_rung_that_may_not_be_asked_of_this_finish_is_skipped_by_the_walk(monkeypatch):
-    """The walk asks the declared policy before the question, so a child is put only the one
-    rung declared for any depth.
-    """
-    child = SimpleNamespace(depth=1)
-    _outcome, asked, _events = _walk(monkeypatch, ctx=child)
-    assert asked == ["jobs_owed"]
+@pytest.mark.parametrize(("loop", "ctx", "allowed"), [
+    pytest.param({}, {"depth": 1}, ["jobs_owed"], id="a-child"),
+    pytest.param({"_finish_reserved": True}, {"depth": 0}, ["jobs_owed", "unbacked_claims"],
+                 id="the-reserved-turn"),
+])
+def test_the_walk_puts_only_the_rungs_that_may_be_asked_of_this_finish(monkeypatch, loop, ctx,
+                                                                       allowed):
+    """A child owes no accounting, goals or summary claims, but it CAN hold jobs. Deferring the
+    reserved turn would force-finish the run and lose the summary the reserve exists to author, so
+    it keeps the rung one action settles and the one that records an error instead of deferring."""
+    _outcome, asked, _events = _walk(
+        monkeypatch, loop=SimpleNamespace(**{"_finish_reserved": False, "messages": []} | loop),
+        ctx=SimpleNamespace(**ctx))
+    assert asked == allowed

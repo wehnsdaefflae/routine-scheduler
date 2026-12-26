@@ -1,10 +1,14 @@
-"""F521 — a run that never entered a stage its recipe DECLARES says so at finish."""
+"""A run that never entered a stage its recipe DECLARES says so at its finish and in status.json, and
+what an earlier leg entered counts."""
+
 from __future__ import annotations
+
+import json
 
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
-from scripted_run import TS, _server, probe
+from scripted_run import TS, probe, scripted_server
 
 
 def _with_stages(d, *names: str):
@@ -22,12 +26,8 @@ def _with_stages(d, *names: str):
     return stages
 
 
-def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scripted,
-                                                              monkeypatch):
-    """THE DEFECT ITSELF: three stages declared, one entered, and the run finishes clean."""
-    from rsched.engine.finish import verifier
-    monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
-
+def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scripted):
+    """Three stages declared, one entered, and the run finishes clean."""
     d = make_routine(slug="skipper")
     _with_stages(d, "gather", "analyse", "record")
 
@@ -35,7 +35,7 @@ def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scri
         {"say": "Reading my first stage.", "kind": "read_file", "path": "stages/gather.md"},
         finish(summary="gathered what there was"),
     ])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS)
     assert status == "ok"
 
     events, _ = read_events(run_dir / "transcript.jsonl")
@@ -47,11 +47,8 @@ def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scri
     assert payload["declared"] == ["gather", "analyse", "record"]
 
 
-def test_a_run_that_enters_every_declared_stage_is_silent(make_routine, scripted, monkeypatch):
+def test_a_run_that_enters_every_declared_stage_is_silent(make_routine, scripted):
     """The other half of the contract: no event when nothing was skipped."""
-    from rsched.engine.finish import verifier
-    monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
-
     d = make_routine(slug="thorough")
     _with_stages(d, "gather", "record")
 
@@ -60,35 +57,27 @@ def test_a_run_that_enters_every_declared_stage_is_silent(make_routine, scripted
         {"say": "Stage two.", "kind": "read_file", "path": "stages/record.md"},
         finish(summary="worked through both"),
     ])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS)
     assert status == "ok"
 
     events, _ = read_events(run_dir / "transcript.jsonl")
     assert not [e for e in events if e["type"] == "stages_skipped"]
 
 
-def test_a_routine_with_no_stage_modules_is_silent(make_routine, scripted, monkeypatch):
+def test_a_routine_with_no_stage_modules_is_silent(make_routine, scripted):
     """A recipe that declares no stages cannot skip one — most routines are single-file."""
-    from rsched.engine.finish import verifier
-    monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
-
     d = make_routine(slug="flat")
     scripted([probe(), finish(summary="done")])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS)
     assert status == "ok"
 
     events, _ = read_events(run_dir / "transcript.jsonl")
     assert not [e for e in events if e["type"] == "stages_skipped"]
 
 
-def test_the_skipped_set_reaches_status_json(make_routine, scripted, monkeypatch):
+def test_the_skipped_set_reaches_status_json(make_routine, scripted):
     """The dashboard's half: 1-of-3 must be distinguishable from 3-of-3 without reading
-    the transcript, which is the form the operator asked for in R1681."""
-    import json
-
-    from rsched.engine.finish import verifier
-    monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
-
+    the transcript."""
     d = make_routine(slug="dashy")
     _with_stages(d, "one", "two", "three")
 
@@ -96,7 +85,7 @@ def test_the_skipped_set_reaches_status_json(make_routine, scripted, monkeypatch
         {"say": "Only the first.", "kind": "read_file", "path": "stages/one.md"},
         finish(summary="stopped early"),
     ])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS)
     assert status == "ok"
 
     st = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
@@ -105,13 +94,9 @@ def test_the_skipped_set_reaches_status_json(make_routine, scripted, monkeypatch
     assert st["stages"]["skipped"] == ["two", "three"]
 
 
-def test_entering_a_stage_twice_counts_once_and_keeps_flow_order(make_routine, scripted,
-                                                                 monkeypatch):
+def test_entering_a_stage_twice_counts_once_and_keeps_flow_order(make_routine, scripted):
     """Re-reading a module (a loop back to an earlier stage) is normal and must not make
     the run look like it entered more stages than the recipe declares."""
-    from rsched.engine.finish import verifier
-    monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
-
     d = make_routine(slug="looper")
     _with_stages(d, "alpha", "beta", "gamma")
 
@@ -121,7 +106,7 @@ def test_entering_a_stage_twice_counts_once_and_keeps_flow_order(make_routine, s
         {"say": "back to alpha.", "kind": "read_file", "path": "stages/alpha.md"},
         finish(summary="looped"),
     ])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS)
     assert status == "ok"
 
     events, _ = read_events(run_dir / "transcript.jsonl")
@@ -131,23 +116,17 @@ def test_entering_a_stage_twice_counts_once_and_keeps_flow_order(make_routine, s
 
 
 def test_a_resumed_leg_remembers_the_stages_earlier_legs_entered(make_routine, scripted):
-    """Coverage is a fact about the RUN, not the leg. A resumed leg builds a fresh RunContext,
-    and boot reseeded the phase, the grounding set and the counters but not the stages — so a
-    run that worked its first stage, was interrupted and resumed into its second reported the
-    first as SKIPPED, and the finish's claim check would challenge a `met` the run had earned
-    a leg earlier.
-    """
-    import json
-
+    """Coverage is a fact about the RUN, not the leg: a stage worked before an interruption is not
+    reported as skipped after it, nor is a `met` it earned challenged."""
     d = make_routine(slug="twolegs")
     _with_stages(d, "gather", "record")
     scripted([{"say": "gathering.", "kind": "read_file", "path": "stages/gather.md"},
               finish(summary="leg one")])
-    run_routine(d, _server(d), run_ts=TS)
+    run_routine(d, scripted_server(d), run_ts=TS)
 
     scripted([{"say": "recording.", "kind": "read_file", "path": "stages/record.md"},
               finish(summary="leg two")])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS, resume_from=TS)
+    status, run_dir = run_routine(d, scripted_server(d), run_ts=TS, resume_from=TS)
     assert status == "ok"
 
     st = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))

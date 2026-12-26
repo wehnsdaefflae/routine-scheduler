@@ -78,7 +78,7 @@ about to touch, not all of them.
 - `uv run pytest -q` — the FAST suite (parallel via xdist; `-n0` for serial/`-s`). It first waits
   for memory headroom, sizes `-n auto` to it and ends itself over its cap (`tests/support/memgate.py`;
   `RSCHED_TEST_MEM_WAIT=0` skips). Single test:
-  `uv run pytest tests/engine/loop/test_loop.py -q` or `-k <name>`. Live endpoint tests need `RSCHED_LIVE_TESTS=1`
+  `uv run pytest tests/engine/loop/test_finish_turn.py -q` or `-k <name>`. Live endpoint tests need `RSCHED_LIVE_TESTS=1`
 - `-m ui` is the opt-in BROWSER suite, `-m ""` is everything (**what ships a release**). Browser
   selections run in the `uitest` container, never beside the daemon:
   `docker compose exec uitest /opt/rsched-venv/bin/python -m pytest -q -m ui`. Serialize every

@@ -1,11 +1,6 @@
-"""The transport-refusal takeover seam (engine/models/degrade.py, 0.760.0): a classifier refusal a
-gateway forwards VERBATIM as an HTTP 400 — no completion, so no stop_reason — arms the
-uncensored takeover BEFORE the chain, once per turn. Mirrors the loop-level assertions of
-test_failover.test_classifier_refusal_is_taken_over_by_uncensored, with the 400 RAISED by the
-scripted transport instead of a refusal Completion returned. The gateway forwards provider
-errors as received, so the engine reads the message the provider wrote: refusal.is_refusal
-judges it, errorsignal stays enum-only (R3108).
-"""
+"""A classifier refusal that a gateway forwards as an HTTP 400 is a refusal all the same: it has no
+completion and no stop reason, so the message the provider wrote is judged, and the uncensored
+model takes the turn over before the fallback chain is walked. Any other 400 walks the chain."""
 
 from __future__ import annotations
 
@@ -13,13 +8,13 @@ import json
 
 import yaml
 
-from failover_builders import _catalog_server, _wire
+from failover_builders import catalog_server, wire_endpoints
 from helpers import read_events
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints.base import EndpointError
+from rsched.engine.loop.runtime import run_routine
 from rsched.engine.models import refusal as refusal_mod
 from scripted_endpoint import finish, write_file
-from scripted_run import run_routine
 
 TS = "20260717-080000"
 
@@ -33,15 +28,9 @@ FORWARDED_400 = EndpointError(
 
 def _rig(make_routine, monkeypatch, models: dict, ep_a: list, ep_b: list,
          ep_u: list | None = None, refusal_texts: tuple[str, ...] = ()):
-    """The shared rig: a routine bound to `models`, the catalog server with epU added,
-    wired replies per endpoint, run — returns (status, run_dir, eps, server).
-
-    The scripted transport answers every refusal-CLASSIFICATION subcall out-of-band as
-    "not a refusal" (its own convention), so `refusal_texts` patches `refusal._classify`
-    to decide the FORWARD-MESSAGE judgement per case: True when the prompt carries one of
-    these texts, False otherwise. The rig, not the engine, decides which prose reads as a
-    refusal — the classifier itself is the unit under test elsewhere (test_refusal_referral).
-    """
+    """A run of a routine bound to `models`, over scripted endpoints: `(status, run_dir, eps,
+    server)`. The scripted transport answers the refusal classifier out of band, so `refusal_texts`
+    decides here which forwarded messages read as a refusal; the classifier has tests of its own."""
     def fake_classify(ctx, reply):
         return any(t in reply for t in refusal_texts) if refusal_texts else False
     monkeypatch.setattr(refusal_mod, "_classify", fake_classify)
@@ -49,19 +38,21 @@ def _rig(make_routine, monkeypatch, models: dict, ep_a: list, ep_b: list,
     cfg = yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))
     cfg["models"] = models
     (d / "routine.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
-    server = _catalog_server(d.parent)
+    server = catalog_server(d.parent)
     if ep_u is not None:
         server.endpoints["epU"] = EndpointConfig(kind="openai", base_url="http://127.0.0.1:3/v1")
         server.endpoints["epU"].name = "epU"
         server.models["unc"] = ModelConfig(endpoint="epU", model="m-u")
         server.models["unc"].name = "unc"
-    eps = _wire(monkeypatch, server, {"epA": ep_a, "epB": ep_b, **({"epU": ep_u} if ep_u else {})})
+    eps = wire_endpoints(monkeypatch, server, {"epA": ep_a, "epB": ep_b, **({"epU": ep_u} if ep_u else {})})
     status, run_dir = run_routine(d, server, run_ts=TS)
     return status, run_dir, eps, server
 
 
 def test_a_forwarded_400_refusal_arms_the_uncensored_takeover_before_the_chain(
         make_routine, monkeypatch):
+    """The refused turn goes to the uncensored model, the fallback is never asked, and the regular
+    model's clean next turn ends the episode."""
     status, run_dir, eps, _ = _rig(
         make_routine, monkeypatch,
         models={"main": "prime", "uncensored": "unc"},
@@ -89,8 +80,7 @@ def test_a_forwarded_400_refusal_arms_the_uncensored_takeover_before_the_chain(
 
 
 def test_a_400_that_is_not_a_refusal_keeps_the_chain_walk(make_routine, monkeypatch):
-    """A 400 whose message no refusal classifier would judge — a stray field — walks the chain
-    exactly as before: the net must not arm the takeover on transport noise."""
+    """A stray field in the request is transport noise: plain failover, no refusal on record."""
     stray_field = EndpointError(
         'otari: HTTP 400: {"type":"error","error":{"type":"invalid_request_error",'
         '"message":"extra_fields is not permitted"}}')
@@ -114,9 +104,8 @@ def test_a_400_that_is_not_a_refusal_keeps_the_chain_walk(make_routine, monkeypa
 
 
 def test_no_uncensored_role_keeps_the_chain_walk(make_routine, monkeypatch):
-    """With no `uncensored` binding, the forwarded 400 refusal runs today's path: the refusal
-    event records takeover:false (no uncensored model configured), the chain walks, and the
-    run fails HONESTLY naming what it was when the chain dies."""
+    """The refusal is recorded with why nothing took over, the chain is walked, and the run fails
+    when it ends."""
     status, run_dir, _eps, _ = _rig(
         make_routine, monkeypatch,
         models={"main": "prime"},
@@ -133,9 +122,8 @@ def test_no_uncensored_role_keeps_the_chain_walk(make_routine, monkeypatch):
 
 
 def test_the_takeover_served_turn_keeps_the_back_off_episode(make_routine, monkeypatch):
-    """The turn the uncensored model serves after a forwarded 400 is TAKEOVER-served, as on
-    the HTTP-200 seam: it must not reset `refusal_level`, so a second refusal escalates to
-    level 2 and widens the window to two turns instead of re-entering at level 1."""
+    """A turn the takeover served proves nothing about the regular model, so a second refusal
+    escalates to the wider window."""
     status, run_dir, eps, _ = _rig(
         make_routine, monkeypatch,
         models={"main": "prime", "uncensored": "unc"},

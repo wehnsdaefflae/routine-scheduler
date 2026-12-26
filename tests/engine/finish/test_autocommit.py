@@ -2,8 +2,10 @@
 end commits it with the neutral identity (routines have no shell and never run git), and a
 dir without .git (a conversation) is left untouched."""
 
+import json
 
 from rsched.config import ServerConfig
+from rsched.engine.finish import autocommit as ac
 from rsched.engine.finish.autocommit import autocommit
 from rsched.engine.loop.runtime import run_routine
 from run_builders import git_in
@@ -48,12 +50,9 @@ def test_autocommit_noops_without_a_git_dir(tmp_path):
 
 def test_oversize_file_is_left_out_of_the_commit_and_reported(make_routine, tmp_path,
                                                               monkeypatch):
-    """A file over the ceiling never becomes a blob in the routine's repo — the repo is
-    mirrored into the library and pushed, and one 223 MB inventory once blocked every
-    push for days. The file stays on disk; a health event names it; the rest commits."""
-    import json
-
-    from rsched.engine.finish import autocommit as ac
+    """A file over the ceiling never becomes a blob in the routine's repo — the repo is mirrored
+    into the library and pushed, where one such blob blocks every push. The file stays on disk; a
+    health event names it; the rest commits."""
     d = make_routine(slug="bigstate")
     assert _git(d, "init", "-q").returncode == 0
     monkeypatch.setattr(ac, "OVERSIZE_BYTES", 64)
@@ -82,14 +81,10 @@ def test_oversize_file_is_left_out_of_the_commit_and_reported(make_routine, tmp_
 
 def test_the_same_oversize_file_is_reported_once_per_size_bucket(make_routine, tmp_path,
                                                                  monkeypatch):
-    """An oversize state file is oversize on EVERY run, so re-reporting it each time made
-    the one signal that would have caught a 2 GB download into noise by construction (18 of
-    the last 400 events were three files repeating). It fires when the file crosses a new
+    """An oversize state file is oversize on EVERY run, so re-reporting it each time makes
+    the signal noise by construction. It fires when the file crosses a new
     size bucket — first sight, then only once it has DOUBLED.
     """
-    import json
-
-    from rsched.engine.finish import autocommit as ac
     d = make_routine(slug="repeater")
     assert _git(d, "init", "-q").returncode == 0
     monkeypatch.setattr(ac, "OVERSIZE_BYTES", 1)      # every file counts; buckets do the work

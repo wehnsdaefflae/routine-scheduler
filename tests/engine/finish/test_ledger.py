@@ -44,6 +44,21 @@ def test_a_finished_run_leaves_one_engine_entry(make_routine, scripted):
     assert "Recipe revisions:\n- stages/scan.md — skip the mirror" in entries[0]
 
 
+def test_each_leg_of_a_run_leaves_its_own_entry(make_routine, scripted):
+    """A resumed leg appends beside what the first one wrote, under its own leg number."""
+    d = make_routine(slug="twolegs")
+    scripted([write_file("artifacts/a.md"), finish(summary="first half")])
+    run_routine(d, server_for(d), run_ts=TS)
+    scripted([write_file("artifacts/b.md"), finish(summary="second half")])
+    run_routine(d, server_for(d), run_ts=TS, resume_from=TS)
+    _pre, entries = ledger.split((d / ledger.FILE).read_text(encoding="utf-8"))
+    by_summary = {half: head for head, *body in (e.splitlines() for e in entries)
+                  for half in ("first half", "second half") if half in "\n".join(body)}
+    assert len(entries) == 2
+    assert by_summary["first half"].startswith(f"### {TS} · ok")
+    assert by_summary["second half"].startswith(f"### {TS} · leg 2 · ok")
+
+
 def test_the_entry_shape_names_a_resumed_leg_and_drops_empty_blocks(make_routine, tmp_path):
     ctx = run_context(make_routine(slug="legs"), TS, turn=1)
     text = entry(ctx, status="partial", summary="half done", leg=3)

@@ -11,7 +11,7 @@ from rsched.endpoints.base import Completion
 from rsched.endpoints.usage import cache_read_share
 from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish
-from scripted_run import TS, _server, probe
+from scripted_run import TS, probe, scripted_server
 
 
 def test_share_is_none_when_the_transport_reports_no_cache():
@@ -33,7 +33,7 @@ def _run_with_usage(make_routine, scripted, usage: dict):
     reply = Completion(text=json.dumps(probe()), parsed=probe(), usage=usage)
     done = Completion(text=json.dumps(finish()), parsed=finish(), usage=usage)
     scripted([reply, done])
-    server = _server(d)
+    server = scripted_server(d)
     status, _ = run_routine(d, server, run_ts=TS)
     assert status == "ok"
     return server

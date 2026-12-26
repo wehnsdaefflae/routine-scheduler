@@ -1,4 +1,5 @@
-"""Mid-run config changes as in-flow messages (F337)."""
+"""A config edit saved while a run is live reaches that run as one in-flow message: the fields it can
+use now are adopted at the next turn boundary, the others are named as waiting for the next run."""
 
 from __future__ import annotations
 
@@ -31,14 +32,9 @@ GRANTABLE_MID_RUN = ("permissions", "capabilities", "machines", "fs_read_roots",
 
 @pytest.mark.parametrize("field", GRANTABLE_MID_RUN)
 def test_an_authority_fields_reason_says_a_mid_run_request_still_reaches_the_run(field):
-    """R3380: a run was told three contradictory things in two turns — the refusal said the
-    refusal was "permanent for this run", the grant answer said "allowed permanently … usable
-    now", and the config-patch ENGINE NOTE in the SAME observation said it "takes effect at your
-    NEXT RUN". The send then worked immediately, so the note was what misled: it is right about a
-    config EDIT and was read as a statement about the GRANT. Three of these five fields already
-    carved the request out in their reason; `permissions` and `capabilities` did not, which is
-    the pair the reporter hit. The half stays NEXT_RUN — a config edit really does wait — so what
-    a test can hold is that the reason a run READS names the live route."""
+    """The grant answer says "usable now" while the config note says "takes effect at your NEXT
+    RUN": right about a config EDIT, and read as a statement about the grant unless the reason names
+    both. The half stays next-run, since an edit really does wait."""
     half, why = configflow.CLASSIFICATION[field]
     assert half == configflow.NEXT_RUN, f"{field} is no longer next-run; revisit this pin"
     low = why.lower()
@@ -67,7 +63,7 @@ def test_each_surface_vocabulary_is_exactly_its_patch_model():
 
 
 def test_the_server_vocabulary_is_exactly_its_patch_model():
-    """The THIRD surface (the instance's own config.yaml, 2026-10-19). Same pin as the two
+    """The THIRD surface (the instance's own config.yaml). Same pin as the two
     above: `settings/config_bridge.server_shape` refuses a stray key at filing time against
     `configflow.SERVER_PATCH_FIELDS`, and `PATCH /api/settings/server` accepts
     `ServerPatch` — a drift between them is either a refusal of a field that works or a
@@ -303,7 +299,7 @@ def test_patch_tells_a_live_run_and_stays_quiet_otherwise(api_client, make_routi
 
 @pytest.mark.parametrize("field", ["budgets", "deliberation", "grants"])
 def test_the_designed_live_fields_are_classified_live(field):
-    """The three F337 names as adoptable. Pinned so a later edit cannot quietly demote one."""
+    """Pinned so a later edit cannot quietly demote one."""
     assert configflow.CLASSIFICATION[field][0] == configflow.LIVE
 
 

@@ -37,7 +37,7 @@ KEPT: dict[tuple[str, str], str] = {
         "The per-call cancel is also asked of the BACKGROUND proxy (engine/background."
         "_cancellable_ctx), a `__getattr__` delegate rather than a RunContext, and of contexts "
         "no loop drives — `no run dir` is a documented answer (never cancelled, as "
-        "`_never_aborted` answers for the abort), pinned by tests/engine/background/test_background_actions.py::"
+        "`_never_aborted` answers for the abort), pinned by tests/engine/background/test_cancelling.py::"
         "test_the_cancel_check_is_keyed_by_handle_not_by_the_turn_that_started_it with "
         "`root_run_dir = None` on both of its classes.",
     ("src/rsched/engine/loop/control.py", "turn"):

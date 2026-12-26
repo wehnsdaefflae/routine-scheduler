@@ -48,7 +48,7 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   env knobs keep it honest AND fast: `RSCHED_SKIP_DOCS_BUILD` (the app lifespan's docs build
   — a to_thread task shutdown can only await) and `RSCHED_RETRY_BASE_DELAY` (endpoint retry
   LOGIC runs, the 1s/2s backoff clock doesn't); test_guides / test_with_retries_backoff
-  clear them to pin the real paths. Single test: `uv run pytest tests/engine/loop/test_loop.py -q`
+  clear them to pin the real paths. Single test: `uv run pytest tests/engine/loop/test_finish_turn.py -q`
   or `-k <name>`. Live endpoint smoke tests run only with `RSCHED_LIVE_TESTS=1`, as does
   `tests/live/test_live_judge.py` — every judge model in use (and `RSCHED_JUDGE_MODEL`, a candidate)
   scored against the person's labels in the judge eval set (docs/architecture.md).

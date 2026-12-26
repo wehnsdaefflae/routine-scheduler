@@ -15,7 +15,7 @@ TS = "20260708-070000"
 
 
 def _loop(make_routine, allowed_tools):
-    """A configured run, the way tests/engine/loop/test_loop.py builds one."""
+    """A configured run, the way the loop tests build one."""
     d = make_routine(slug="tv")
     server = server_for(d)
     run_dir = d / "runs" / TS

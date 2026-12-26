@@ -4,6 +4,8 @@ the run was already shown — plus the `shell` exit attribution (engine/observat
 
 from __future__ import annotations
 
+import pytest
+
 from helpers import health_events, server_for
 from rsched.engine.loop import wrongturn
 from rsched.engine.loop.runtime import run_routine
@@ -45,18 +47,13 @@ def test_a_cycle_of_unchanged_results_is_warned_once_and_filed(make_routine, scr
     assert len(rows) == 1
 
 
-def test_a_poll_never_forms_a_cycle(make_routine, scripted):
-    wait = {"say": "Waiting.", "kind": "wait", "timeout_s": 1}
-    _d, _ep, _status, events = _run(make_routine, scripted, [
-        _read("main.md"), wait, _read("main.md"), wait, finish()])
-    assert not any("one cycle" in o.get("tails", "") for o in _observations(events))
-
-
-def test_a_children_poll_never_forms_a_cycle(make_routine, scripted):
-    """D241 renamed `subruns` to `children`; `_WAITING` kept the old name, so a run checking on
-    its children between reads — the same answer each time, because nothing had finished yet —
-    was warned it was stuck and filed as an `action_cycle`."""
-    poll = {"say": "Checking my children.", "kind": "children"}
+@pytest.mark.parametrize("poll", [
+    {"say": "Waiting.", "kind": "wait", "timeout_s": 1},
+    {"say": "Checking my children.", "kind": "children"},
+], ids=["wait", "children"])
+def test_a_poll_never_forms_a_cycle(make_routine, scripted, poll):
+    """The same answer each time, because nothing has finished yet, is waiting and not being
+    stuck."""
     d, _ep, _status, events = _run(make_routine, scripted, [
         _read("main.md"), poll, _read("main.md"), poll, finish()])
     assert not any("one cycle" in o.get("tails", "") for o in _observations(events))

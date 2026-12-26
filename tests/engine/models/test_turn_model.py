@@ -1,9 +1,9 @@
-"""D188 — which model answered THIS turn, recorded on the turn itself."""
+"""Every turn records which model answered it, and in which role (D188)."""
 
 from __future__ import annotations
 
 from helpers import server_for
-from loop_endpoints import CLASSIFIER_REFUSAL, _FakeEndpoint, _FakeRegistry, _loop
+from loop_endpoints import CLASSIFIER_REFUSAL, FakeEndpoint, FakeRegistry, fake_loop
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.models.completion import next_action
 from rsched.runs.transcript import read_events
@@ -13,9 +13,8 @@ TS = "20261022-090000"
 
 
 def test_every_turn_records_the_role_and_the_model_that_served_it(make_routine, scripted):
-    """Both halves on every turn: the concrete catalog model that was called, and the role
-    the run asked for. A reader scanning the transcript can tell them apart without holding
-    the config in their head."""
+    """A reader of the transcript tells the model that was called from the role the run asked for,
+    without the config beside it."""
     d = make_routine("turnmodel")
     scripted([write_file("state/probe.txt", say="grounding work"), finish()])
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
@@ -28,13 +27,11 @@ def test_every_turn_records_the_role_and_the_model_that_served_it(make_routine, 
 
 
 def test_a_turn_the_uncensored_model_served_is_recorded_under_that_role(make_routine):
-    """The role is what actually served the turn, never a constant. A classifier refusal hands
-    the refused TURN to the uncensored model (engine/models/serving.py) and its reply IS the
-    action — so the turn is attributed to `uncensored` and to the uncensored model, not to the
-    `main` slot the run started the turn in."""
-    main = _FakeEndpoint([CLASSIFIER_REFUSAL])
-    unc = _FakeEndpoint([finish(summary="served by the uncensored model")])
-    loop = _loop(make_routine, _FakeRegistry(main, unc, main, main_name="d188-unc"),
+    """The role is what served the turn, not the slot the turn started in: a refused turn is the
+    uncensored model's."""
+    main = FakeEndpoint([CLASSIFIER_REFUSAL])
+    unc = FakeEndpoint([finish(summary="served by the uncensored model")])
+    loop = fake_loop(make_routine, FakeRegistry(main, unc, main, main_name="d188-unc"),
                  slug="d188unc")
     action, usage = next_action(loop)
     assert action["kind"] == "finish"

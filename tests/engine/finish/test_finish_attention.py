@@ -1,4 +1,4 @@
-"""`finish.attention` (D289): the run marks only the three classes nothing records — a message,
+"""`finish.attention`: the run marks only the three classes nothing records — a message,
 a pivot, a dead end — refused at the action seam otherwise, and a standing finish lands its
 marks in `status.json` where the attention read model shows them to the operator."""
 
@@ -10,7 +10,7 @@ from rsched.engine.actions.finishfields import ATTENTION_FIELD, MAX_MARKS, norma
 from rsched.engine.actions.validate import validate_action
 from rsched.readmodels.attention import classify_run
 from scripted_endpoint import finish
-from scripted_run import _run, probe
+from scripted_run import probe, run_scripted
 
 
 def _finish(attention) -> dict:
@@ -39,7 +39,7 @@ def test_marks_are_numbered_per_class_and_carry_their_detail():
 def test_a_standing_finish_lands_its_marks_where_the_operator_reads(make_routine, scripted):
     marks = [{"class": "g", "text": "the vendor API has no bulk export",
               "detail": "GET /v2/export answers 404 for every account tier"}]
-    _d, _ep, status, run_dir, _events = _run(make_routine, scripted, [
+    _d, _ep, status, run_dir, _events = run_scripted(make_routine, scripted, [
         probe(), {**finish(summary="**Process:** probed\n**Work:** blocked"),
                   "attention": marks}])
     assert status == "ok"
@@ -50,11 +50,9 @@ def test_a_standing_finish_lands_its_marks_where_the_operator_reads(make_routine
 
 
 def test_the_field_teaches_every_sub_field_it_can_refuse_a_mark_for():
-    """A mark missing `text` is refused ("attention[1] needs its 'text'"), and for two months
-    the field's own description named only the OPTIONAL `detail` — so the contract a run reads
-    every turn taught the field that is allowed and not the one that is required. Two runs on
-    one day (self-audit and bina, 2026-12-10) each lost their finish turn to it. Whatever the
-    validator can reject a mark for, the description has to name."""
+    """Naming only the optional field teaches a run the one that is allowed and not the one that is
+    required, which costs it the finish turn. Whatever the validator rejects a mark for, the
+    description names."""
     description = ATTENTION_FIELD["description"]
     refused = validate_action(_finish([{"class": "c", "detail": "asked for June"}]))
     assert any("needs its 'text'" in p for p in refused), refused

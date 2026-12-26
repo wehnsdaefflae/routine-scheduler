@@ -1,26 +1,32 @@
-"""Compression must preserve evidence, replay and the uncompressed baseline."""
+"""Command output may be re-encoded to be shorter, only where the exact inverse gives the original
+back and the result is smaller. Anything else — an unverified candidate, a compressor that fails, an
+original that cannot be saved — leaves the observation as it was without compression, and the
+original stays readable from the spill store."""
+
+from __future__ import annotations
 
 import json
 
 import pytest
 
-from rsched.config import load_routine
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.loop.history import replay_messages
-from rsched.engine.observations import capture, outputs
+from rsched.engine.observations import capture, lossless, outputs
 from rsched.engine.observations.render import format_observation
-from util_output_ctx import _ctx
+from rsched.permissions.grantpolicy import GrantPolicy
+from util_output_ctx import output_ctx
 
 DATA = json.dumps([{"id": i, "status": "ok", "service": "scheduler"} for i in range(150)])
+MINIFIED = json.dumps(json.loads(DATA), separators=(",", ":"))
 
 
 @pytest.fixture
 def ctx(make_routine):
-    return _ctx(make_routine)
+    return output_ctx(make_routine)
 
 
 def _baseline(ctx, monkeypatch, text: str, err: str) -> dict:
-    """The observation with no encoding applied — the existing capped output and pointer."""
+    """The observation with no encoding applied: the capped output and its pointer."""
     with monkeypatch.context() as m:
         m.setattr(capture.lossless, "compress", lambda *_: None)
         obs = capture.command_output(ctx, "sample", text, err, 0)
@@ -46,8 +52,9 @@ def _baseline(ctx, monkeypatch, text: str, err: str) -> dict:
         "large-int", "precise-decimal", "signed-zero", "duplicate-original",
         "duplicate-candidate", "nan", "infinity", "negative-infinity", "overflow"])
 def test_rejects_unverified_json_without_changing_baseline(ctx, monkeypatch, original, candidate):
-    # Padding makes each synthetic JSON eligible without obscuring the changed value.
-    original = original + " " * 2500
+    """Equal to a JSON reader is not enough: a number's type, precision and sign count, and so do
+    duplicate keys."""
+    original += " " * 2500   # over the size floor
     baseline = _baseline(ctx, monkeypatch, original, "warning")
     monkeypatch.setattr(capture.lossless, "encode_json", lambda *_: (candidate, False))
     obs = capture.command_output(ctx, "sample", original, "warning", 0)
@@ -56,7 +63,9 @@ def test_rejects_unverified_json_without_changing_baseline(ctx, monkeypatch, ori
 
 
 def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
-    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    """The original outlives the pruning that later runs do, and a replay words the stored result
+    without compressing again."""
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", MINIFIED))
     obs = {"kind": "util", "name": "sample", "exit": 0,
            **capture.command_output(ctx, "sample", DATA, "unchanged stderr", 0)}
     assert obs["compression"]["status"] == "applied"
@@ -80,6 +89,7 @@ def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
 @pytest.mark.parametrize("result", [DATA, "x" * 9_000],
                          ids=["unchanged-result", "larger-result"])
 def test_unusable_or_larger_result_falls_back(ctx, monkeypatch, result):
+    """No saving, no encoding."""
     monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", result))
     obs = capture.command_output(ctx, "sample", DATA, "", 0)
     assert obs["compression"]["status"] in {"fallback", "unchanged"}
@@ -88,6 +98,7 @@ def test_unusable_or_larger_result_falls_back(ctx, monkeypatch, result):
 
 @pytest.mark.parametrize("error", [ImportError("missing"), RuntimeError("secret text")])
 def test_a_failed_compressor_is_visible_without_leaking(ctx, monkeypatch, error):
+    """The error's own text may quote the output, so only the status is told."""
     def fail(*_):
         raise error
     monkeypatch.setattr(capture.lossless, "compress", fail)
@@ -97,7 +108,8 @@ def test_a_failed_compressor_is_visible_without_leaking(ctx, monkeypatch, error)
 
 
 def test_original_save_failure_never_replaces_output(ctx, monkeypatch):
-    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    """An encoding without its original would be the only copy."""
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", MINIFIED))
     def fail(*_):
         raise OSError("no disk space")
     monkeypatch.setattr(capture, "atomic_write", fail)
@@ -106,10 +118,8 @@ def test_original_save_failure_never_replaces_output(ctx, monkeypatch):
     assert obs["stdout"] == capture.truncate(DATA, keep="head")[0]
 
 
-# The shape the native crusher silently truncated to `max_items_after_crush`
-# (headroomlabs-ai/headroom#3625) — the reason JSON is stdlib-minified here. Sized to
-# minify UNDER the observation cap: a payload whose minified form still exceeds it keeps
-# the capped head and its pointer, which is the honest outcome, not this test's subject.
+# Mixed values, sized to minify UNDER the observation cap: one still over it keeps the capped head
+# and its pointer.
 HETEROGENEOUS = json.dumps(["first", {"critical": "middle", "n": 1.0}, None, True,
                             *[f"unique dependency {i} >= {i}.0" for i in range(150)],
                             "last"], indent=2)
@@ -117,10 +127,8 @@ HETEROGENEOUS = json.dumps(["first", {"critical": "middle", "n": 1.0}, None, Tru
 
 @pytest.mark.parametrize("text", [DATA, HETEROGENEOUS], ids=["uniform", "heterogeneous"])
 def test_json_is_encoded_losslessly(ctx, text):
-    """JSON is minified and a uniform array of flat objects is written as a table — the
-    preview must decode back to the ORIGINAL value, the middle included.
-    """
-    from rsched.engine.observations import lossless
+    """Minified, and a uniform array of flat objects as a table: either decodes to the original value,
+    the middle included."""
     obs = capture.command_output(ctx, "sample", text, "", 0)
     assert obs["compression"]["status"] == "applied"
     assert "minified JSON" in obs["stdout"] and "nothing removed" in obs["stdout"]
@@ -130,24 +138,16 @@ def test_json_is_encoded_losslessly(ctx, text):
     assert tabulated == (text == DATA)
 
 
-def test_minified_json_keeps_the_verification_gate(ctx, monkeypatch):
-    """Minification is faithful by construction, so the verifier is now an assertion
-    rather than a safety net — it must still refuse a candidate that is not.
-    """
-    monkeypatch.setattr(capture.lossless, "encode_json",
-                        lambda *_: ('{"value": 1.0}', False))
-    obs = capture.command_output(ctx, "sample", '{"value": 1}' + " " * 2500, "", 0)
-    assert obs["compression"]["status"] == "fallback"
-
-
 @pytest.mark.parametrize(("text", "code"), [(DATA, 1), ("short", 0)],
                          ids=["nonzero-exit", "under-the-size-floor"])
 def test_ineligible_output_is_never_compressed(ctx, monkeypatch, text, code):
+    """A failure's output is repair material and is shown as it came."""
     monkeypatch.setattr(capture.lossless, "compress", lambda *_: pytest.fail("must bypass"))
     capture.command_output(ctx, "sample", text, "exact", code)
 
 
 def test_prose_is_never_re_encoded(ctx):
+    """There is no lossless encoding for it."""
     prose = "ordinary prose " * 300
     obs = capture.command_output(ctx, "sample", prose, "", 0)
     assert obs["compression"]["status"] == "skipped"
@@ -155,12 +155,10 @@ def test_prose_is_never_re_encoded(ctx):
 
 
 def test_every_outcome_is_tallied_on_the_run(ctx, monkeypatch):
-    """The run carries ONE tally — what the durable usage record hands the Stats tab's
-    per-routine roll-up. A saving counts for an APPLIED preview only; the time counts for
-    every outcome, because a rejected compression cost the run exactly what a kept one did.
-    """
+    """A saving counts only when it was applied; the time counts for every outcome, since a rejected
+    attempt cost as much as a kept one."""
     monkeypatch.setattr(capture.lossless, "compress",
-                        lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+                        lambda *_: ("json", MINIFIED))
     applied = capture.command_output(ctx, "sample", DATA, "", 0)
     assert applied["compression"]["status"] == "applied"
     monkeypatch.undo()
@@ -175,18 +173,8 @@ def test_every_outcome_is_tallied_on_the_run(ctx, monkeypatch):
     assert tally["ms"] > 0
 
 
-def test_compression_is_engine_behaviour_not_a_setting(make_routine):
-    """No routine chooses it: an encoding is used only when its exact inverse gives back the
-    output and the result is smaller, so there is nothing to decide per routine."""
-    cfg, _ = load_routine(make_routine())
-    assert not hasattr(cfg, "output_compression")
-
-
 def test_log_shaped_output_keeps_the_capped_head_and_its_pointer(ctx):
-    """No lossless encoding fits a log (it pulled 28 packages into the engine image once, for
-    0.03% of the fleet's input tokens): the observation keeps the capped head, the spill
-    pointer still carries the rest.
-    """
+    """No encoding fits a log, so it takes the ordinary way."""
     logs = "\n".join(f"INFO heartbeat healthy worker {i % 3}" for i in range(500))
     obs = capture.command_output(ctx, "logs", logs, "", 0)
     assert obs["compression"]["status"] == "skipped"
@@ -198,7 +186,7 @@ GREP = "\n".join(f"src/rsched/{f}.py:{n}:    value = compute({n})"
 
 
 def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
-    from rsched.engine.observations import lossless
+    """The path is said once per file."""
     obs = capture.command_output(ctx, "code-search", GREP, "", 0)
     assert obs["compression"]["status"] == "applied" and obs["compression"]["kind"] == "grep"
     body = obs["stdout"].split("\n", 1)[1]
@@ -213,7 +201,7 @@ def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
     "\n".join(f"/abs/path/{i % 3}/file {i}" for i in range(30)),
 ], ids=["grep-hits-with-separator", "repeated-grep-line", "relative-paths", "absolute-paths"])
 def test_every_encoding_round_trips(text):
-    from rsched.engine.observations import lossless
+    """Or declines, when the text is not its shape."""
     for encode, decode in ((lossless.encode_grep, lossless.decode_grep),
                            (lossless.encode_paths, lossless.decode_paths)):
         encoded = encode(text)
@@ -222,10 +210,8 @@ def test_every_encoding_round_trips(text):
 
 
 def test_a_second_original_under_the_same_turn_keeps_the_first(ctx, monkeypatch):
-    """Same turn number, same command name — a slash command right after the model's own
-    call — must not overwrite the original the earlier pointer names."""
-    minify = json.dumps(json.loads(DATA), separators=(",", ":"))
-    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", minify))
+    """A slash command runs under the number of the model's own call."""
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", MINIFIED))
     first = capture.command_output(ctx, "sample", DATA, "", 0)["full_output"]["stdout"]
     second = capture.command_output(ctx, "sample", DATA + " ", "", 0)["full_output"]["stdout"]
     assert first != second and second.endswith("t7-sample-2.out")
@@ -233,14 +219,13 @@ def test_a_second_original_under_the_same_turn_keeps_the_first(ctx, monkeypatch)
 
 
 def test_child_original_is_engine_owned(ctx, monkeypatch):
-    from rsched.permissions.grantpolicy import GrantPolicy
-
+    """A child run may read it and never write it, where its own directory is the run's."""
     ctx.run_dir = ctx.run_dir / "sub" / "1"
     ctx.run_dir.mkdir(parents=True)
     ctx.routine = ctx.routine.model_copy(update={"dir": ctx.run_dir})
     ctx.depth = 1
     ctx.grants = GrantPolicy()
-    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", json.dumps(json.loads(DATA), separators=(",", ":"))))
+    monkeypatch.setattr(capture.lossless, "compress", lambda *_: ("json", MINIFIED))
     obs = capture.command_output(ctx, "sample", DATA, "", 0)
     path = obs["full_output"]["stdout"]
     result = dispatch({"kind": "write_file", "path": path, "content": "forged"}, ctx)

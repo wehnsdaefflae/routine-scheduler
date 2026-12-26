@@ -1,14 +1,15 @@
-"""A CARRIED goal is dropped on the words that withdrew it, even when those words were spoken
-to an EARLIER run (F911).
-"""
+"""A CARRIED goal is dropped on the words that withdrew it, even when those words were spoken to an
+EARLIER run: they are in the answer store, not in this run's transcript."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from helpers import server_for, transcript_events
-from rsched.engine.goals import goalops, goals
+from rsched.core.paths import atomic_write_json
+from rsched.engine.goals import goalops
 from rsched.engine.loop.runtime import run_routine
+from rsched.messages.inbox import file_message
 from scripted_endpoint import finish
 
 TS = "20261120-030000"
@@ -20,8 +21,6 @@ def goal(verb: str, **fields) -> dict:
 
 def _answer(routine_dir: Path, qid: str, question: str, answer: str, *, ts: str) -> None:
     """One settled answer, in the shape `questions._archive_answer` writes."""
-    from rsched.core.paths import atomic_write_json
-
     adir = routine_dir / "questions" / "answered"
     adir.mkdir(parents=True, exist_ok=True)
     atomic_write_json(adir / f"{qid}.json",
@@ -34,8 +33,6 @@ def _answer(routine_dir: Path, qid: str, question: str, answer: str, *, ts: str)
 
 def _obligation(routine_dir: Path, gid: str, text: str, quote: str) -> None:
     """One open obligation the next run carries, as `obligations.save` leaves it."""
-    from rsched.core.paths import atomic_write_json
-
     atomic_write_json(routine_dir / "state" / "obligations.json",
                       {"open": [{"id": gid, "text": text, "quote": quote,
                                  "since": "2026-11-12", "from_run": "r:20261112-170537",
@@ -49,7 +46,7 @@ def _observations(run_dir, kind: str) -> list[dict]:
 
 def test_a_settled_answer_from_an_earlier_run_retires_the_goal_it_withdrew(
         make_routine, scripted):
-    """The defect itself: the operator's words are in the store, not in this transcript."""
+    """The operator's words are in the store, not in this transcript."""
     d = make_routine(slug="goaldrop", instruction="keep the folders tidy")
     (d / "state").mkdir(exist_ok=True)
     _obligation(d, "b19", "the storage attribution report is delivered",
@@ -78,8 +75,6 @@ def test_the_store_grounds_only_a_goal_whose_words_were_spoken_to_an_earlier_run
     """A goal set from THIS run's words keeps transcript ordering: `after=` still means
     "later than the words it came from", so an answer cannot retire a goal the person set
     afterwards."""
-    from rsched.messages.inbox import file_message
-
     d = make_routine(slug="goalorder", instruction="x")
     (d / "state").mkdir(exist_ok=True)
     _answer(d, "q-20261101-000000-1", "Drop it?", "Yes, drop the mirror work", ts="20261101")
@@ -125,29 +120,17 @@ def test_words_in_no_answer_and_no_transcript_still_refuse(make_routine, scripte
     assert "answered" in refused["reason"], refused["reason"]
 
 
-def test_answer_texts_are_the_persons_words_newest_last():
+def test_answer_texts_are_the_persons_words_newest_last(tmp_path):
     """The reader itself, away from the loop: every settled answer's text, oldest first, so a
     quote spanning two answers cannot match by accident of ordering."""
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        _answer(d, "q-20261101-000000-1", "a?", "first answer", ts="20261101")
-        _answer(d, "q-20261112-000000-2", "b?", "second answer", ts="20261112")
-        texts = goalops.answered_texts(d)
-    assert texts == ["first answer", "second answer"]
+    _answer(tmp_path, "q-20261101-000000-1", "a?", "first answer", ts="20261101")
+    _answer(tmp_path, "q-20261112-000000-2", "b?", "second answer", ts="20261112")
+    assert goalops.answered_texts(tmp_path) == ["first answer", "second answer"]
 
 
-def test_a_carried_goal_is_grounded_only_in_answers_after_it_was_asked():
+def test_a_carried_goal_is_grounded_only_in_answers_after_it_was_asked(tmp_path):
     """`since` bounds the store read: an answer that predates the obligation cannot withdraw
     it, which is the store's version of `after=`."""
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        _answer(d, "q-20261001-000000-1", "a?", "drop the old thing", ts="20261001")
-        _answer(d, "q-20261115-000000-2", "b?", "drop the new thing", ts="20261115")
-        carried = {**goals.blank("b3", "t", "q", source="carried", heard=-1, turn=0),
-                   "since": "2026-11-12"}
-        texts = goalops.answered_texts(d, since=str(carried.get("since") or ""))
-    assert texts == ["drop the new thing"]
+    _answer(tmp_path, "q-20261001-000000-1", "a?", "drop the old thing", ts="20261001")
+    _answer(tmp_path, "q-20261115-000000-2", "b?", "drop the new thing", ts="20261115")
+    assert goalops.answered_texts(tmp_path, since="2026-11-12") == ["drop the new thing"]

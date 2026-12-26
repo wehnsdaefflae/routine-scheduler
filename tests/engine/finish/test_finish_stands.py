@@ -1,7 +1,5 @@
-"""F658: a finish gate that RAISES must not cost the run the summary it authored."""
-
-import ast
-from pathlib import Path
+"""A finish gate that RAISES must not cost the run the summary it authored: the finish stands, and
+the failure is filed as its own health event."""
 
 import pytest
 
@@ -12,7 +10,6 @@ from rsched.engine.loop.control import RunAborted
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 
-SRC = Path(__file__).resolve().parents[3] / "src" / "rsched" / "engine"
 TS = "20260101-000000"
 STALE_IMPORT = "module 'rsched.engine.finish.verifier' has no attribute 'unentered'"
 
@@ -22,55 +19,15 @@ def probe(say="Doing work."):
 
 
 def exploding_gate(loop, action, ctx):
-    """The 2026-10-09 failure, verbatim."""
+    """What an old caller meets in a module a release replaced under it."""
     raise AttributeError(STALE_IMPORT)
 
 
-# ---- option 2: the finish path imports at module scope ------------------------------------
-
-def _lazy_imports(module: str) -> list[str]:
-    """Every import of this package INSIDE a function body of that module, relative or absolute."""
-    tree = ast.parse((SRC / module).read_text(encoding="utf-8"))
-    found: list[str] = []
-    for func in [n for n in ast.walk(tree)
-                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-        for node in ast.walk(func):
-            if isinstance(node, ast.ImportFrom) and (
-                    node.level or (node.module or "").split(".")[0] == "rsched"):
-                found.extend(f"{func.name} -> {a.name}" for a in node.names)
-    return found
-
-
-def test_the_finish_gate_imports_the_whole_finish_path_at_module_scope():
-    """The gate's three lazy imports (`verifier`, `assist`, `retirement`) are what made the
-    2026-10-09 loss possible: the engine holds this module's bytecode from boot, but a lazy
-    import resolves its target FRESH FROM DISK at the finish, so a run that edits src/rsched/
-    reaches its ending with an old caller calling a new module. None of the three imports
-    anything that imports the gate back, so there was never a cycle to avoid.
-    """
-    assert _lazy_imports("finish/gate.py") == []
-    assert _lazy_imports("finish/rungs.py") == []
-
-
-def test_goal_check_imports_its_verifier_at_module_scope():
-    """`goal check` runs the same claim verification a finish does — same shape, same loss."""
-    assert _lazy_imports("goals/goalops.py") == []
-
-
-def test_the_guard_keeps_its_one_lazy_import_and_says_why():
-    """finishstands -> gate STAYS lazy (at module scope it cycles through assist). It is
-    safe where the gate's own were not — a pass-through naming no symbol of the gate's — and
-    the module must keep saying so, or a later reader will "fix" it the wrong way.
-    """
-    assert _lazy_imports("finish/finishstands.py") == ["pin -> gate"]
-    assert "cycle" in (SRC / "finish" / "finishstands.py").read_text(encoding="utf-8")
-
-
-# ---- option 3: the guard, through real runs ----------------------------------------------
+# ---- through real runs ----------------------------------------------
 
 def test_a_raising_finish_gate_still_records_the_authored_summary(make_routine, scripted,
                                                                   monkeypatch):
-    """The heart of F658: the run ends `ok` on ITS OWN summary and writes result.md."""
+    """The run ends `ok` on ITS OWN summary and writes result.md."""
     monkeypatch.setattr(gate, "check_finish", exploding_gate)
     d = make_routine(slug="gateboom")
     scripted([probe(), {"say": "done", "kind": "finish", "status": "ok",
@@ -88,8 +45,8 @@ def test_a_raising_finish_gate_still_records_the_authored_summary(make_routine, 
 
 def test_the_failure_is_its_own_health_event_naming_the_cause(make_routine, scripted,
                                                              monkeypatch):
-    """Distinguishable from a gate that ran and rejected, and from the engine crash it used to
-    be — with enough of the traceback to recognise it without opening the transcript."""
+    """Distinguishable from a gate that ran and rejected — with enough of the traceback to recognise
+    it without opening the transcript."""
     monkeypatch.setattr(gate, "check_finish", exploding_gate)
     d = make_routine(slug="gateboom2")
     scripted([probe(), {"say": "done", "kind": "finish", "status": "partial",
@@ -143,7 +100,7 @@ def test_an_abort_is_not_a_guard_failure(monkeypatch):
 
 
 def test_the_event_is_not_cooled_down_as_a_standing_condition():
-    """F653 governs STANDING CONDITIONS only. Two broken finishes are two facts — the second
+    """The cooldown governs STANDING CONDITIONS only. Two broken finishes are two facts — the second
     must never be dropped as a repeat of the first."""
     from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
 

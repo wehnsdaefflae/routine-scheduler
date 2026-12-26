@@ -30,16 +30,9 @@ def test_a_note_is_recorded_verbatim_and_replays_as_an_engine_note():
 
 
 def test_a_resumed_leg_with_nothing_above_it_is_framed_as_a_kickoff():
-    """D246. `boot`'s resume note said "the conversation above is the run so far — continue
-    from the last observation; do NOT restart from step 1" on EVERY resumed leg. But
-    `rewind_transcript`'s `before_reply` cut keeps everything BEFORE the message that opened a
-    reply, and for a conversation's FIRST reply that is "the very start, the header alone" —
-    which is precisely what the operator's ⚑ refusal flag does: it discards the reply and
-    re-sends its message to another model. So the commonest way to reach an empty window was
-    also the one case where the sentence was false twice over, telling the run to continue
-    from a last observation that does not exist AND not to start from step 1 — leaving it no
-    permitted action at all.
-    """
+    """A rewind can cut a run back to before its first reply. Told to continue from the last
+    observation and not to restart, the leg would have no permitted action at all, so an empty
+    window is framed as a kickoff."""
     from rsched.runs.rewind import resume_framing
 
     carried = resume_framing([{"role": "user", "content": "task"},
@@ -66,9 +59,7 @@ def test_a_resumed_leg_with_nothing_above_it_is_framed_as_a_kickoff():
 
 def test_a_note_the_resume_re_authors_is_not_replayed():
     """`replay=False` marks the notes `boot` writes afresh on every leg — the resume framing
-    and the setup-gap list. Replaying them too stacked one copy per leg: a 40-reply
-    conversation carried 40 identical "[engine] setup gaps at boot" messages.
-    """
+    and the setup-gap list. Replaying them too would stack one copy per leg."""
     loop, events = _loop()
     enginenote.append(loop, "this run was interrupted and is now RESUMED.", replay=False)
     enginenote.append(loop, "the user bound the general rule 'x' to this routine")
@@ -94,9 +85,8 @@ def test_a_real_user_message_still_replays_as_a_user_message():
 
 def test_a_slash_command_replays_as_the_one_message_it_was_live():
     """Live, a user command is ONE message: the command plus its result. It is RECORDED as an
-    injection plus an observation, and the replay used to emit two differently-worded
-    messages — a prefix that cannot match the leg that wrote it.
-    """
+    injection plus an observation, and replayed as two messages the prefix could not match the
+    leg that wrote it."""
     from rsched.engine.loop.feeds import command_message
 
     obs = {"kind": "user_command", "error": "no such util"}

@@ -1,4 +1,4 @@
-"""An obligation says WHO its next move is on, and the owed-work sweep routes it (2026-11-19)."""
+"""An obligation says WHO its next move is on, and the owed-work sweep routes it."""
 
 from __future__ import annotations
 

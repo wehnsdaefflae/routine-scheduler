@@ -1,4 +1,6 @@
-"""F677: a release landing mid-run must not take an in-flight run's finish gate with it."""
+"""A release landing mid-run must not take an in-flight run's finish gate with it: the gate is pinned
+at run start, a policy object of the old build is answered from config, and the mismatch is named."""
+
 
 import sys
 from types import ModuleType
@@ -15,7 +17,7 @@ TS = "20261012-073400"
 
 
 class PolicyFromTheOldBuild:
-    """What those three runs were holding: the policy object as the PREVIOUS build left it."""
+    """The policy object as the PREVIOUS build left it."""
 
     tasks_on = True
     jobs = "on"
@@ -41,11 +43,11 @@ class _Loop:
 # ---- the gate keeps WORKING under the mismatch -------------------------------------------
 
 def test_a_policy_held_from_the_old_build_does_not_crash_the_jobs_gate(make_routine):
-    """The jobs gate read `ctx.grants.jobs_on` off the held object and raised — at the finish
-    turn, inside the gate, where it cost three runs their judging."""
+    """The jobs gate read `ctx.grants.jobs_on` off the held object, at the finish turn, where a
+    raise would cost the run its judging."""
     _d, ctx = _held_policy_run(make_routine, "skewon")
 
-    assert ctx.grants.tasks_on is True          # the stand-in answers the name 0.415.x knew
+    assert ctx.grants.tasks_on is True          # the stand-in answers the old name
     assert ledger.enabled(ctx) is True          # answered from config, not from the stale object
 
 
@@ -59,7 +61,7 @@ def test_the_jobs_gate_still_reads_off_when_the_routine_keeps_no_jobs(make_routi
 
 def test_the_jobs_gate_still_holds_a_run_to_its_due_jobs_under_the_mismatch(make_routine):
     """The gate must really RUN, not merely not-crash: a job due this run and not checkpointed
-    still sets the finish aside, which is exactly what the three runs of 2026-10-12 lost."""
+    still sets the finish aside."""
     d, ctx = _held_policy_run(make_routine, "skewdue")
     jobs.save(d, {"version": 1, "deleted": [], "jobs": [
         {"id": "alpha", "title": "Alpha project", "brief": "steward alpha", "state": "active"}],
@@ -124,7 +126,7 @@ def test_an_ordinary_attribute_error_is_not_dressed_up_as_a_release():
 # ---- the finish path is PINNED at run start ----------------------------------------------
 
 def test_the_pinned_gate_is_used_even_when_a_new_build_lands_mid_run(monkeypatch):
-    """The 2026-10-12 mechanism: `from . import gate` resolves at the FINISH turn, so a
+    """Resolved at the FINISH turn, `from . import gate` reads the disk, so a
     release that landed since boot is what the run's held objects meet. Pinned at run start, the
     finish uses the gate this process booted with.
     """
@@ -167,11 +169,8 @@ def test_a_real_run_pins_the_finish_path_before_its_first_turn(make_routine, scr
 
 def test_the_health_event_names_the_mismatch_not_just_the_exception(make_routine, scripted,
                                                                     monkeypatch):
-    """`finish_gate_failed` already existed and already carried the exception. What a reader
-    could not act on was WHY: the three rows of 2026-10-12 said only
-    `AttributeError: 'GrantPolicy' object has no attribute 'jobs_on'`, which reads as an engine
-    bug rather than as a release that landed under a running run.
-    """
+    """`AttributeError: 'GrantPolicy' object has no attribute 'jobs_on'` alone reads as an engine
+    bug rather than as a release that landed under a running run."""
     held = PolicyFromTheOldBuild()
 
     def exploding_on_a_held_object(loop, action, ctx):

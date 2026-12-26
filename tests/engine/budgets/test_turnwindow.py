@@ -1,6 +1,11 @@
-"""`max_turns` bounds a resume WINDOW, not a run — and status.json now says so (D155)."""
+"""`max_turns` bounds a resume WINDOW, not a run: status.json and the runs table say which window a
+turn count belongs to, and the cap across windows is derived from the window's unless set."""
 
 from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
 
 from rsched.config.base import DEFAULT_BUDGETS
 from rsched.engine.budgets.ledger import (
@@ -11,105 +16,65 @@ from rsched.engine.budgets.ledger import (
 )
 from rsched.engine.budgets.turnwindow import status_budgets
 from rsched.readmodels.run_view.rows import run_row
+from rsched.runs.conversations import CONVERSATION_BUDGETS
 
 
-class _Row:
-    """A registry.RunInfo as the read surfaces see it (only the fields a row needs)."""
-
-    def __init__(self, *, turn: int, base_turn: int, max_turns: int) -> None:
-        self.run_id, self.ts, self.state, self.summary = "r:20260923-043003", "20260923-043003", \
-            "finished", "ok"
-        self.usage, self.elapsed_s = {"in": 1, "out": 2}, 60
-        self.turn, self.base_turn, self.max_turns = turn, base_turn, max_turns
+def _row(*, turn: int, base_turn: int, max_turns: int) -> dict:
+    """The runs-table row of a run with these counters."""
+    ts = "20260923-043003"
+    return run_row(SimpleNamespace(run_id=f"r:{ts}", ts=ts, state="finished", summary="ok",
+                                   usage={"in": 1, "out": 2}, elapsed_s=60, turn=turn,
+                                   base_turn=base_turn, max_turns=max_turns))
 
 
-def _block(**kw):
-    args = {"turn": 348, "base_turn": 327, "max_turns": 200, "max_total_turns": 600,
-            "turns_left": 179, "wall_left_min": None, "spent": None}
-    args.update(kw)
-    return status_budgets(**args)
-
-
-def test_status_budgets_reconciles_the_freelance_radar_pair():
-    """freelance-radar 20260923-043003: turn 348, turns_left 179, max_turns 200. The block
-    must now carry WHY — the window was re-based at turn 327, so 21 of its 200 are spent."""
-    b = _block()
-    assert b["turns_left"] == 179                 # unchanged: the window's own remainder
-    assert b["total_turns"] == 348                # the cumulative count status.json's `turn` is
-    assert b["base_turn"] == 327                  # what a resume re-based the budget at
-    assert b["window_turns"] == 21                # 348 - 327: turns spent in THIS window
-    assert b["max_turns"] == 200                  # the window's ceiling, no config lookup needed
-    assert b["max_total_turns"] == 600            # the run-spanning cap, beside the window's
-    # the pair can no longer disagree: used + left == the window's ceiling
+@pytest.mark.parametrize(("turn", "base_turn", "left", "window"),
+                         [(348, 327, 179, 21), (42, 0, 158, 42)])
+def test_the_budget_block_reconciles_a_windows_turns_with_its_ceiling(turn, base_turn, left,
+                                                                      window):
+    """A resumed run at turn 348 with 179 of 200 left contradicts itself unless the block also
+    says where its window began."""
+    b = status_budgets(turn=turn, base_turn=base_turn, max_turns=200, max_total_turns=600,
+                       turns_left=left, wall_left_min=None, spent=None)
+    assert (b["total_turns"], b["base_turn"], b["window_turns"], b["turns_left"]) == (
+        turn, base_turn, window, left)
+    assert (b["max_turns"], b["max_total_turns"]) == (200, 600)
     assert b["window_turns"] + b["turns_left"] == b["max_turns"]
 
 
-def test_a_run_that_never_resumed_reads_exactly_as_before():
-    b = _block(turn=42, base_turn=0, turns_left=158)
-    assert b["base_turn"] == 0 and b["window_turns"] == 42 and b["total_turns"] == 42
-    # and the row carries no window, so no surface prints a parenthetical for it
-    assert run_row(_Row(turn=42, base_turn=0, max_turns=200))["window"] is None
+@pytest.mark.parametrize(("turn", "base_turn", "max_turns", "window"), [
+    pytest.param(348, 169, 200, {"base_turn": 169, "turns": 179, "max_turns": 200},
+                 id="resumed"),
+    pytest.param(42, 0, 200, None, id="never-resumed"),
+    pytest.param(12, 0, 0, None, id="no-ceiling-recorded"),
+])
+def test_a_runs_row_names_its_window_only_when_there_is_one_to_name(turn, base_turn, max_turns,
+                                                                    window):
+    row = _row(turn=turn, base_turn=base_turn, max_turns=max_turns)
+    assert row["turn"] == turn and row["window"] == window
 
 
-def test_run_row_names_the_window_a_resumed_runs_turn_count_belongs_to():
-    row = run_row(_Row(turn=348, base_turn=169, max_turns=200))
-    assert row["turn"] == 348                     # the cumulative count the table has always shown
-    assert row["window"] == {"base_turn": 169, "turns": 179, "max_turns": 200}
-
-
-def test_run_row_has_no_window_for_a_run_predating_the_field():
-    """An old status.json carries no max_turns in its budget block: the row says nothing
-    rather than inventing a window of 0."""
-    assert run_row(_Row(turn=12, base_turn=0, max_turns=0))["window"] is None
-
-
-def test_max_total_turns_defaults_to_three_windows():
-    """Half B: the run-spanning cap is DERIVED from max_turns instead of being unlimited, so
-    an unattended resume chain cannot run forever."""
-    assert DEFAULT_BUDGETS["max_total_turns"] == DERIVE
+@pytest.mark.parametrize(("window", "configured", "cap"), [
+    (200, DERIVE, 600), (400, DERIVE, 1200),
+    (200, 500, 500), (200, 50, 50),
+    (200, -1, -1),          # deliberately unlimited, still honoured
+    (-1, DERIVE, -1),       # three times unlimited is unlimited, never -3
+])
+def test_the_run_spanning_cap_is_three_windows_unless_it_is_set(window, configured, cap):
     assert TOTAL_TURN_MULTIPLE == 3
-    b = Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": 200})
-    assert b.max_total_turns == 600
-    assert total_turn_cap(400, DERIVE) == 1200
+    assert total_turn_cap(window, configured) == cap
+    assert Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": window,
+                                "max_total_turns": configured}).max_total_turns == cap
 
 
-def test_an_explicit_total_cap_wins_including_a_deliberate_unlimited():
-    assert total_turn_cap(200, 500) == 500
-    assert total_turn_cap(200, -1) == -1          # -1 = deliberately unlimited, still honoured
-    assert Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": 200,
-                                "max_total_turns": -1}).max_total_turns == -1
-    assert Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": 200,
-                                "max_total_turns": 50}).max_total_turns == 50
-
-
-def test_an_unlimited_window_derives_no_total_cap():
-    """max_turns = -1 lifts the window ceiling; 3 x unlimited is not a number, so the
-    run-spanning cap stays unlimited rather than becoming -3."""
-    assert total_turn_cap(-1, DERIVE) == -1
-    from rsched.runs.conversations import CONVERSATION_BUDGETS
-
-    # a conversation has NO ceilings by default (operator, 2026-10-08) — half B must not
-    # quietly give every conversation a 3-reply life
+def test_a_routine_derives_the_cap_by_default_and_a_conversation_has_none():
+    """An unattended resume chain is bounded without anyone setting it; a conversation's replies
+    are not."""
+    assert DEFAULT_BUDGETS["max_total_turns"] == DERIVE
     assert Budgets.from_config(CONVERSATION_BUDGETS).max_total_turns == -1
 
 
 def test_a_resume_chain_stops_at_the_derived_cap_with_a_fresh_window():
-    """The bound half B exists for: the window is fresh (5 turns of 200) yet the run has
-    spent its derived 600 across windows, so it stops — and says which cap stopped it."""
     led = Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": 200}).ledger()
     assert led.spent({"turns": 5, "total_turns": 599}) is None
-    v = led.spent({"turns": 5, "total_turns": 600})
-    assert v is not None and v["resource"] == "total_turns" and v["limit"] == 600
-
-
-def test_the_total_cap_refusal_says_which_cap_and_that_it_is_run_spanning():
-    """A run told only "turn budget exhausted" cannot tell the two caps apart — the same
-    illegibility half A fixes. The message names the key AND that it spans resume windows."""
-    led = Budgets.from_config({**DEFAULT_BUDGETS, "max_turns": 200}).ledger()
-    msg = led.spent({"turns": 5, "total_turns": 600})["message"]
-    assert "max_total_turns" in msg
-    assert "resume window" in msg                 # it is the run-spanning cap...
-    assert "max_turns" in msg                     # ...named against the per-window one
-    warn = dict(led.warnings({"turns": 5, "total_turns": 510}))
-    assert "max_total_turns" in warn["total_turns@0.85"]
-    assert "resume window" in warn["total_turns@0.85"]
+    spent = led.spent({"turns": 5, "total_turns": 600})
+    assert spent["resource"] == "total_turns" and spent["limit"] == 600

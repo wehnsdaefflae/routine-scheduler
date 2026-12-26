@@ -32,7 +32,7 @@ from tree_index import SRC, Parsed, over
 RECORDERS: dict[tuple[str, str], str] = {
     ("_Transcript", "events"):
         "the stub's own recording list — the real Transcript.event() appends to a file, and "
-        "these tests read the recording back instead (tests/engine/oversight/test_ladder_trigger.py:27, "
+        "these tests read the recording back instead (tests/engine/oversight/test_rung.py, "
         "tests/engine/asks/test_grant_secrets.py:151)",
     ("_Ctx", "booked"):
         "the stub's own recording list — the real RunContext.add_usage() folds into `usage` "

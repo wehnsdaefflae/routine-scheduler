@@ -77,10 +77,7 @@ def test_owed_work_past_a_week_reaches_the_operator(tmp_path, make_routine):
     make_routine(slug="scheduler-builder")
     ledger.file_report(home, routine="radar", run_id="radar:1",
                         title="Nobody owns deploying the kit")
-    # AGE IT IN BOTH STORES. Since D152 step 9 the report read comes from the hook stream
-    # (`messages/reports/ledger.py`) and `reports.jsonl` is its projection, so back-dating the ledger
-    # alone leaves the row today's age everywhere the watch looks. The ledger is back-dated too
-    # because this test's later assertions read that file directly.
+    # aged in BOTH stores: the watch reads the hook stream, and the assertions below its projection
     ledger_file = ledger.reports_path(home)
     stream = hookstore.hooks_path(home)
     rows = [json.loads(x) for x in ledger_file.read_text().splitlines()]
@@ -113,9 +110,8 @@ def test_owed_work_past_a_week_reaches_the_operator(tmp_path, make_routine):
 
 
 def test_the_daily_check_also_checks_decision_proofs(tmp_path, make_routine):
-    """D220: an answered decision whose authorized work never landed is owed work of exactly
-    this watch's kind, so the proof sweep runs here — and a proof nobody checks is the promise
-    this decision exists to replace."""
+    """An answered decision whose authorized work never landed is owed work of exactly
+    this watch's kind, so the proof sweep runs here."""
     from rsched.messages import proofs
 
     server = seeded_server(tmp_path)
@@ -139,8 +135,8 @@ def test_the_daily_check_also_checks_decision_proofs(tmp_path, make_routine):
 
 def test_what_is_owed_is_committed_with_the_run_and_never_restamped(make_routine, scripted):
     """The file is saved before the run-end autocommit, so the repo is clean after the run that
-    left a goal owed, and a run that changes nothing owed does not rewrite it — a fresh stamp
-    alone was a dirty working tree after every run of every routine."""
+    left a goal owed, and a run that changes nothing owed does not rewrite it: a fresh stamp
+    alone would leave a dirty working tree after every run."""
     from rsched.git import libgit
 
     d = make_routine(slug="owing")

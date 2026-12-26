@@ -140,7 +140,7 @@ def test_a_default_model_with_no_effort_of_its_own_runs_at_the_providers_default
 
 # ---- the loader reports, never crashes ---------------------------------------------------
 # (the two SWAP LAYERS that SPEND the saving — the second half of the operator's proof — are
-# pinned in tests/engine/models/test_tool_call_default_swaps.py)
+# pinned in tests/engine/models/test_role_swap.py)
 
 
 def test_a_default_off_the_catalog_is_a_problem_line_not_a_crash(tmp_path):

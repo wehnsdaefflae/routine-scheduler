@@ -9,10 +9,14 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-from assist_builders import TS, _hold_rule, _rule, _write_root
+import pytest
+
+from assist_builders import TS, assist_rule, grant_write_root, hold_rule
 from helpers import seed_local_reminders, server_for, set_capabilities, transcript_events
+from prompt_loops import REF, loop_with_prompt
 from rsched.endpoints.base import EndpointError
 from rsched.engine.assists.state import AssistState
+from rsched.engine.finish import opentabs
 from rsched.engine.loop import guardscope, hold
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.reminders.layer import ReminderState
@@ -62,13 +66,24 @@ def test_a_hold_confirmed_before_a_resume_is_not_held_again(make_routine, script
     assert stats["fires"] == 1 and stats["didnt"] == 1
 
 
-def test_an_observation_assist_does_not_fire_again_after_a_resume(make_routine, scripted):
-    """The second failure of the same call fired fix-the-cause's line; the leg died; the
-    resumed leg fails the same way twice more — the line was said, once, for this run."""
+def _repeated_failure_rule(make_routine):
+    """A routine holding a rule that speaks up on the SECOND failure of one call."""
     d = make_routine(slug="scope")
     server = server_for(d)
-    _rule(server, "fix-the-cause", "observation", "repeated-failure", "change route now")
-    _hold_rule(d, ["fix-the-cause"])
+    assist_rule(server, "fix-the-cause", "observation", "repeated-failure", "change route now")
+    hold_rule(d, ["fix-the-cause"])
+    return d, server
+
+
+def _fires(d) -> int:
+    state = assist_stats.state_path(d)
+    return json.loads(state.read_text())["fix-the-cause/m"]["fires"] if state.is_file() else 0
+
+
+def test_an_observation_assist_does_not_fire_again_after_a_resume(make_routine, scripted):
+    """The line was said on the second failure of a call; after a restart the same call fails
+    twice more and the line is not repeated."""
+    d, server = _repeated_failure_rule(make_routine)
     scripted([util("nonexistent-util"), util("nonexistent-util"), _down()])
     assert run_routine(d, server, run_ts=TS)[0] == "failed"
     second = [e for e in transcript_events(d / "runs" / TS) if e["type"] == "observation"][1]
@@ -77,8 +92,24 @@ def test_an_observation_assist_does_not_fire_again_after_a_resume(make_routine, 
     scripted([util("nonexistent-util"), util("nonexistent-util"), write_file("state/a.txt"),
               finish()])
     status, _run_dir = run_routine(d, server, run_ts=TS, resume_from=TS)
-    assert status == "ok"
-    assert json.loads(assist_stats.state_path(d).read_text())["fix-the-cause/m"]["fires"] == 1
+    assert status == "ok" and _fires(d) == 1
+
+
+@pytest.mark.parametrize(("call", "fires"), [("nonexistent-util", 1), ("another-missing", 0)])
+def test_a_calls_failures_are_counted_across_a_resume(make_routine, scripted, call, fires):
+    """One failure per leg is two failures of one call in one run. The tally stays per CALL: a
+    different call failing after the restart is on its first."""
+    d, server = _repeated_failure_rule(make_routine)
+    scripted([util("nonexistent-util"), _down()])
+    assert run_routine(d, server, run_ts=TS)[0] == "failed"
+    assert _fires(d) == 0
+    scripted([util(call), write_file("state/a.txt"), finish()])
+    status, run_dir = run_routine(d, server, run_ts=TS, resume_from=TS)
+    assert status == "ok" and _fires(d) == fires
+    fired = [e["payload"]["kind"] for e in transcript_events(run_dir)
+             if e["type"] == "observation" and "fix-the-cause/m" in (
+                 e["payload"].get("assists") or [])]
+    assert fired == ["util"] * fires
 
 
 def test_a_boundary_assist_does_not_fire_again_after_a_resume(make_routine, scripted):
@@ -88,8 +119,8 @@ def test_a_boundary_assist_does_not_fire_again_after_a_resume(make_routine, scri
 
     d = make_routine(slug="scope")
     server = server_for(d)
-    _rule(server, "fix-the-cause", "boundary", "user-corrected", "name the intention")
-    _hold_rule(d, ["fix-the-cause"])
+    assist_rule(server, "fix-the-cause", "boundary", "user-corrected", "name the intention")
+    hold_rule(d, ["fix-the-cause"])
 
     def correcting(path: str):
         def act():
@@ -113,8 +144,8 @@ def test_the_assist_finish_deferral_does_not_recur_after_a_resume(make_routine, 
     and the next finish does not buy the rule a second negotiation."""
     d = make_routine(slug="scope")
     server = server_for(d)
-    _rule(server, "visual-check", "pre-finish", "rendered-output-unseen", "look at it")
-    _hold_rule(d, ["visual-check"])
+    assist_rule(server, "visual-check", "pre-finish", "rendered-output-unseen", "look at it")
+    hold_rule(d, ["visual-check"])
     scripted([write_file("artifacts/report.html"), finish(), _down()])
     assert run_routine(d, server, run_ts=TS)[0] == "failed"
 
@@ -160,8 +191,8 @@ def test_a_repo_found_clean_stays_an_undo_point_across_a_resume(make_routine, sc
     was held: the false positive the clean-tree check exists to remove, one leg later."""
     d = make_routine(slug="scope")
     server = server_for(d)
-    _rule(server, "git-checkpoint", "pre-action", "uncheckpointed-repo-write", "commit first")
-    _hold_rule(d, ["git-checkpoint"])
+    assist_rule(server, "git-checkpoint", "pre-action", "uncheckpointed-repo-write", "commit first")
+    hold_rule(d, ["git-checkpoint"])
     repo = tmp_path / "project"
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t"]
@@ -169,7 +200,7 @@ def test_a_repo_found_clean_stays_an_undo_point_across_a_resume(make_routine, sc
     (repo / "README").write_text("r", encoding="utf-8")
     subprocess.run([*git, "add", "README"], check=True)
     subprocess.run([*git, "commit", "-qm", "init"], check=True)
-    _write_root(d, repo)
+    grant_write_root(d, repo)
     scripted([write_file(str(repo / "a.py"), content="a"), _down()])
     assert run_routine(d, server, run_ts=TS)[0] == "failed"
     first = next(e for e in transcript_events(d / "runs" / TS) if e["type"] == "observation")
@@ -260,6 +291,19 @@ def test_the_scope_is_the_run_for_a_routine_and_the_reply_for_a_conversation(tmp
     assert guardscope.in_scope(conversation, commands) == []
 
 
+#: What the loop records when it lifts the provider's grammar for the rest of a run.
+SCHEMA_OFF = {"type": "error", "turn": 7, "payload": {
+    "where": "schema", "attempt": 0,
+    "message": "provider response-format disabled for the rest of the run: repeat-streak "
+               "shedding rescued it twice — the grammar is suppressing fields for this model"}}
+
+
+def _bare_loop(tmp_path, *, conversation: bool) -> SimpleNamespace:
+    """What a rebuild reads of a loop whose `configure` has just built every ledger empty."""
+    return SimpleNamespace(ctx=_ctx(tmp_path, conversation=conversation), _schema_off=False,
+                           reminders=ReminderState(), assists=AssistState())
+
+
 def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
     events = [
         _act(1, write_file("state/x.txt")),
@@ -280,9 +324,14 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
              message="m"),
         _act(5, finish()),
         _obs(5, kind="finish", rejected=True, claims_unsupported=["d1", "g2"], message="m"),
+        _obs(6, kind="finish", rejected=True, recipe_verdict=True, message="m"),
+        _obs(7, kind="finish", rejected=True, **{opentabs.KEY: ["research"]}, message="m"),
+        {"type": "user_injection", "payload": {"text": "… window …", "source": "engine",
+                                               "substitution_floor": 64_000}},
+        _obs(8, kind="util", exit=0, ingested={"util": "mail", "sources": ["mail"], "turn": 8}),
+        SCHEMA_OFF,
     ]
-    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=False),
-                           reminders=ReminderState(), assists=AssistState())
+    loop = _bare_loop(tmp_path, conversation=False)
     guardscope.rebuild(loop, events)
     spent = hold.reminder_key("rem-1", "write_file path=state/x.txt")   # until that one runs
     assert loop.holds == {("reminder", spent), ("rule", "write_file path=/p/repo/a.py")}
@@ -293,13 +342,50 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
     assert loop._challenged == {"d1", "g2"}
     assert loop._evict_warned is True
     assert loop.reminders.owed == {"rem-1": 1}
+    assert loop._recipe_asked is True and loop._tabs_asked is True
+    assert loop._substitution_floor == 64_000
+    assert loop.ingested == {"util": "mail", "sources": ["mail"], "turn": 8}
+    assert loop._schema_off is True
     # the next reply of a conversation reads none of it
-    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=True),
-                           reminders=ReminderState(), assists=AssistState())
+    loop = _bare_loop(tmp_path, conversation=True)
     guardscope.rebuild(loop, [*events, _fin(authored=True)])
     assert (loop.holds, loop.assists.fired, loop._challenged, loop.reminders.owed) == (
         set(), set(), set(), {})
     assert loop.assists.finish_deferred is False and loop._evict_warned is False
+    assert (loop._recipe_asked, loop._tabs_asked, loop._schema_off) == (False, False, False)
+    assert loop._substitution_floor == 0 and loop.ingested is None
+
+
+@pytest.mark.parametrize(("events", "off"), [
+    ([], False),
+    ([{"type": "error", "payload": {"where": "schema", "attempt": 1,
+                                    "message": "invalid JSON in the reply"}}], False),
+    ([SCHEMA_OFF], True),
+])
+def test_only_the_decision_to_lift_the_grammar_for_good_is_carried(events, off):
+    assert guardscope.schema_off_from(events) is off
+
+
+def _pair(turn: int, action: dict, **obs) -> list[dict]:
+    return [_act(turn, action), _obs(turn, **obs)]
+
+
+@pytest.mark.parametrize(("events", "tally"), [
+    pytest.param([*_pair(1, util("nope"), kind="util", exit=2, error="no such util"),
+                  *_pair(2, util("nope"), kind="util", exit=2, error="no such util"),
+                  *_pair(3, util("fine"), kind="util", exit=0),
+                  *_pair(4, util("other"), kind="util", exit=2, error="no such util")],
+                 {"util:nope": 2, "util:other": 1}, id="one-count-per-call"),
+    pytest.param(_pair(3, util("nope"), kind="reminder_hold", reminders=[{"id": "rem-1"}]), {},
+                 id="a-held-action-never-ran"),
+    pytest.param([_obs(9, kind="util", exit=2, error="boom")], {},
+                 id="an-observation-with-no-action"),
+])
+def test_the_failure_tally_is_rebuilt_as_the_live_loop_counts_it(events, tally):
+    """The live loop's own key and its own gate: a hold counted here, or a call guessed for an
+    observation a killed leg left alone, would make a resumed run answer for failures it never
+    had."""
+    assert guardscope.failures_from(None, events) == tally
 
 
 def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
@@ -338,12 +424,11 @@ def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
 def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
     """The resumed leg's window is replayed in full and evicted again — the warning that the
     middle is about to go was given, once, and the resumed boot knows it."""
-    from prompt_loops import REF, _loop_with_prompt
     from rsched.engine.loop.boot import boot
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.prompt.window import compact_if_needed, note_prompt_size
 
-    first = _loop_with_prompt(make_routine)
+    first = loop_with_prompt(make_routine)
     first._schema_off = True
     note_prompt_size(first, REF, {"in": 100_000, "cached_in": 50_000, "cache_write": 10_000})
     compact_if_needed(first, None, REF)

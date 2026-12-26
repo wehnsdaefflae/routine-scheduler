@@ -1,21 +1,19 @@
-"""D259 item 1: the ENGINE records what a run produced, and the model never declares it. The
-collector's own rules are pinned here — what each of its three passes finds, that a util's or a
-script's write counts because the pass is an mtime reading rather than a transcript one, that a
-file written outside the routine's own folder is KEPT and marked, that the engine's own records
-under the run dir are not product, and that the footer and the `status.json` key are the one
-reading the close-out took. The last two tests here are the whole close-out through a real run;
-the run page's links are pinned in tests/ui/run/test_deliverables_card.py.
-"""
+"""What a run PRODUCED, recorded by the engine and never declared by the model: three passes over the
+routine's deliverable dirs, the run dir and the recorded file actions, one list that the result's
+footer and `status.json` both read. The run page's links are tests/ui/run/test_deliverables_card.py."""
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from helpers import run_context, server_for
 from rsched.core.paths import read_json
 from rsched.engine.finish import deliverables
 from rsched.engine.loop import status_snapshot
+from rsched.engine.loop.runtime import run_routine
+from scripted_endpoint import NULL_VERDICT, finish, util, write_file
 
 TS = "20260101-000000"
 #: Comfortably after TS, so a file stamped with it is one this run produced.
@@ -32,8 +30,6 @@ def _ctx(make_routine, **fields):
 def _file(path: Path, text: str = "x", *, mtime: float = AFTER) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    import os
-
     os.utime(path, (mtime, mtime))
     return path
 
@@ -90,8 +86,8 @@ def test_a_file_that_predates_the_run_is_not_this_runs_output(make_routine):
 
 def test_a_childs_hand_back_is_marked_as_one(make_routine):
     """A child hands work back by its `artifacts/` being copied into the parent's under
-    `from-<noun>-<key>` (engine/children/child.py), so the parent's own first pass already finds it and
-    it needs no pass of its own — but it says WHERE it came from."""
+    `from-<noun>-<key>` (engine/children/child.py), so the parent's own first pass already finds it
+    and it needs no pass of its own — but it says WHERE it came from."""
     ctx = _ctx(make_routine)
     _file(ctx.routine.dir / "artifacts" / "from-sub-1" / "handed.md")
     _transcript(ctx.run_dir)
@@ -157,7 +153,7 @@ def test_a_path_that_no_longer_exists_is_not_listed(make_routine):
     assert deliverables.collect(ctx) == []
 
 
-def test_a_subrun_collects_nothing_of_its_own(make_routine):
+def test_a_child_run_collects_nothing_of_its_own(make_routine):
     """A child reports through its parent's transcript and its files reach the parent as a
     hand-back, so the collection belongs to the root run alone."""
     ctx = _ctx(make_routine, depth=1)
@@ -216,12 +212,8 @@ def test_a_real_runs_close_out_records_what_it_wrote_in_both_surfaces(make_routi
     `result.md`'s footer AND in `status.json`, from the one collection the close-out took. The
     model's own summary is untouched above the footer — the engine appends to what the run
     said rather than replacing it."""
-    from rsched.engine.loop.runtime import run_routine
-    from scripted_endpoint import finish
-    from scripted_endpoint import write_file as write_action
-
     d = make_routine(slug="dlvrun")
-    scripted([write_action("artifacts/report.md", content="hello"),
+    scripted([write_file("artifacts/report.md", content="hello"),
               finish("ok", "wrote the report")])
 
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
@@ -239,21 +231,16 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     """The other half of the absent-key convention, through the same path: a run that produced
     no file leaves `result.md` exactly as the model wrote it and `status.json` without the
     key — so the record's presence always means something was produced."""
-    from rsched.engine.loop.runtime import run_routine
-    from scripted_endpoint import finish
-    from scripted_endpoint import util as util_action
-
     d = make_routine(slug="dlvnone")
     # a turn that writes nothing, then the finish: the engine takes one turn before an
     # authored ending, so a one-reply script runs the endpoint out of replies
-    scripted([util_action("nope"), finish("ok", "nothing was due")])
+    scripted([util("nope"), finish("ok", "nothing was due")])
 
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
 
     assert status == "ok"
     # the model's summary and NOTHING appended by the deliverables footer — the one extra line
-    # is the recipe verdict every routine finish owes, which rides the summary itself (D200)
-    from scripted_endpoint import NULL_VERDICT
+    # is the recipe verdict every routine finish owes, which rides the summary itself
     written = (run_dir / "result.md").read_text(encoding="utf-8")
     assert written == f"nothing was due\n{NULL_VERDICT}\n"
     assert "deliverables" not in read_json(run_dir / "status.json")

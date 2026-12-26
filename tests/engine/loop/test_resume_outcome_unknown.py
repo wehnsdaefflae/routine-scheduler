@@ -1,10 +1,12 @@
-"""D278: a resumed leg is TOLD when its last action's outcome is unknown."""
+"""A leg that died between an action and its observation leaves an outcome nobody knows; the leg
+that takes over is told so, once, and the note grounds nothing."""
 
 from __future__ import annotations
 
 import pytest
 
 from helpers import server_for, transcript_events
+from rsched.engine.actions import route
 from rsched.engine.finish.donothing import grounding_from
 from rsched.engine.loop.history import replay_messages, seen_paths
 from rsched.engine.loop.runtime import run_routine
@@ -43,10 +45,8 @@ def _checks_then_finishes() -> list[dict]:
 
 def _interrupted(d, server, scripted, monkeypatch, action: dict):
     """Leg one: `action` lands, the process dies before its observation is written."""
-    import rsched.engine.actions.route as route_mod
-
     scripted([action, finish()])
-    monkeypatch.setattr(route_mod, "dispatch_action", _die)
+    monkeypatch.setattr(route, "dispatch_action", _die)
     with pytest.raises(KeyboardInterrupt):
         run_routine(d, server, run_ts=TS)
     monkeypatch.undo()
@@ -59,8 +59,8 @@ def _interrupted(d, server, scripted, monkeypatch, action: dict):
 
 def test_a_resumed_leg_is_told_its_last_action_may_already_have_happened(
         make_routine, scripted, monkeypatch):
-    """The whole order in one test: the leg died between the two events, and the leg that
-    takes over reads that the outcome is UNKNOWN — not an action with no result at all."""
+    """It reads that the outcome is UNKNOWN, where an action with no result at all would look like
+    one that did nothing."""
     d = make_routine(slug="unknown")
     server = server_for(d)
     _interrupted(d, server, scripted, monkeypatch, util("web-request", ["--post"]))
@@ -75,26 +75,14 @@ def test_a_resumed_leg_is_told_its_last_action_may_already_have_happened(
     assert "may or may not have taken effect" in told
     assert "check its effect" in told
     assert "util" in told                       # it names WHICH action is in doubt
-
-
-def test_the_observation_is_a_real_transcript_event_on_the_dead_action_s_turn(
-        make_routine, scripted, monkeypatch):
-    """Written as a transcript event, not an engine note: the prompt stays append-only and a
-    later resume replays it verbatim instead of re-authoring it."""
-    d = make_routine(slug="unknown")
-    server = server_for(d)
-    _interrupted(d, server, scripted, monkeypatch, write_file("state/x.txt"))
-
-    scripted(_checks_then_finishes())
-    _status, run_dir = run_routine(d, server, run_ts=TS, resume_from=TS)
+    # an event on the dead action's own turn, so a later resume replays it instead of
+    # writing it afresh
     events = transcript_events(run_dir)
     action = next(e for e in events if e["type"] == "assistant_action")
-    unknown = _unknowns(run_dir)[0]
+    [unknown] = _unknowns(run_dir)
     assert unknown["turn"] == action["turn"]
-    assert events.index(unknown) == events.index(action) + 1   # it ANSWERS that action
-    # replayed verbatim from the record — the same words a second leg would read
-    replayed = _user_text(replay_messages(events)[0])
-    assert "may or may not have taken effect" in replayed
+    assert events.index(unknown) == events.index(action) + 1
+    assert "may or may not have taken effect" in _user_text(replay_messages(events)[0])
 
 
 def test_a_second_resume_does_not_add_a_second_observation(

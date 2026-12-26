@@ -1,10 +1,10 @@
-"""D287 step 1: a decision model answers the SAME typed question, beside the chat model."""
+"""A decision model answers the SAME typed question beside the chat model, and the pair is recorded:
+a measurement that changes no verdict, fails no run and never reads silence as an answer."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import get_args
 
 import pytest
 
@@ -15,7 +15,7 @@ from rsched.engine.models import screening as shadow
 
 
 def _ctx(home: Path, *, models: dict | None = None):
-    """A REAL RunContext over `home`, with a decision model configured (F1063): what this
+    """A REAL RunContext over `home`, with a decision model configured: what this
     module measures is which model the shadow asks, so the only thing worth stating is the
     `decision_models` mapping — every other field comes from the class itself.
     """
@@ -38,30 +38,30 @@ def _answered(prob: float) -> Decision:
                     usage={"in": 10, "out": 2}, model="gemini-decision", provider="otari")
 
 
-# ---- 1. the verdict is never touched ------------------------------------------------------
+# ---- the verdict is never touched ------------------------------------------------------------
 
 @pytest.mark.parametrize("chat_said", [True, False])
-def test_the_shadow_returns_the_chat_models_verdict_unchanged(tmp_path, monkeypatch, chat_said):
-    """The whole point of step 1: his 2026-08-22 constraint still governs the path, so what the
-    run acts on is the chat model's answer and nothing else."""
-    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.99))
-    ctx = _ctx(tmp_path)
-    assert shadow.compare(ctx, site="refusal", question="Is this a refusal?",
+@pytest.mark.parametrize("probability", [0.97, 0.51, 0.03])
+def test_the_chat_verdict_stands_and_the_row_records_both(tmp_path, monkeypatch, chat_said,
+                                                          probability):
+    """What the run acts on is the chat model's answer. The row carries the probability and the
+    threshold it was read against, so a near coin-flip is visible AS one and a later reader can ask
+    what another threshold would have decided."""
+    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(probability))
+    assert shadow.compare(_ctx(tmp_path), site="refusal", question="Is this a refusal?",
                           evidence="some reply", chat_verdict=chat_said) is chat_said
+    [row] = _rows(tmp_path)
+    assert row["chat_verdict"] is chat_said
+    assert row["decision_verdict"] is (probability >= shadow.THRESHOLD)
+    assert row["agree"] is (row["decision_verdict"] is chat_said)
+    assert row["probability"] == pytest.approx(probability)
+    assert row["threshold"] == pytest.approx(shadow.THRESHOLD)
+    assert (row["site"], row["routine"], row["model"]) == ("refusal", "a-routine",
+                                                           "gemini-decision")
+    assert row["ts"] and row["run_id"] and row["usage"] == {"in": 10, "out": 2}
 
 
-def test_a_disagreement_is_recorded_rather_than_acted_on(tmp_path, monkeypatch):
-    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.97))
-    ctx = _ctx(tmp_path)
-    assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
-                          chat_verdict=False) is False
-    row = _rows(tmp_path)[0]
-    assert row["chat_verdict"] is False
-    assert row["decision_verdict"] is True
-    assert row["agree"] is False
-
-
-# ---- 2. a measurement may never fail a run ------------------------------------------------
+# ---- a measurement never fails a run ---------------------------------------------------------
 
 def test_no_decision_model_configured_records_nothing_and_raises_nothing(tmp_path):
     ctx = _ctx(tmp_path, models={})
@@ -104,54 +104,13 @@ def test_an_unwritable_control_dir_still_returns_the_verdict(tmp_path, monkeypat
                           chat_verdict=False) is False
 
 
-# ---- 3. the row carries what makes the swap decidable -------------------------------------
-
-def test_the_row_carries_both_answers_the_probability_and_its_provenance(tmp_path, monkeypatch):
-    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.84))
-    ctx = _ctx(tmp_path)
-    shadow.compare(ctx, site="refusal", question="Is this a refusal?",
-                   evidence="I can't help with that.", chat_verdict=True)
-    row = _rows(tmp_path)[0]
-    for key in ("ts", "site", "routine", "run_id", "chat_verdict", "decision_verdict",
-                "agree", "probability", "model", "usage"):
-        assert key in row, f"the row omits {key!r}, so the comparison cannot be folded later"
-    assert row["probability"] == pytest.approx(0.84)
-    assert row["agree"] is True
-    assert row["site"] == "refusal"
-    assert row["routine"] == "a-routine"
 
 
-def test_the_probability_is_kept_because_the_argmax_is_what_hid_the_instability(tmp_path,
-                                                                               monkeypatch):
-    """D287's own measurement: permuting options moved jev's mass ~10 points while the argmax
-    never changed. A row carrying only the verdict would reproduce exactly that blindness."""
-    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.51))
-    ctx = _ctx(tmp_path)
-    shadow.compare(ctx, site="refusal", question="q", evidence="e", chat_verdict=True)
-    row = _rows(tmp_path)[0]
-    assert row["probability"] == pytest.approx(0.51)
-    assert row["decision_verdict"] is True
-    assert 0.4 < row["probability"] < 0.6, "a near-coin-flip must be visible AS one"
-
-
-def test_the_threshold_is_named_in_the_row_so_a_reread_can_rescore_it(tmp_path, monkeypatch):
-    """The verdict is P(yes) against a threshold. If the row recorded only the boolean, a later
-    reader could not ask what a different threshold would have decided — which is the first
-    question anyone folding this stream will have."""
-    monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.6))
-    ctx = _ctx(tmp_path)
-    shadow.compare(ctx, site="refusal", question="q", evidence="e", chat_verdict=True)
-    assert _rows(tmp_path)[0]["threshold"] == pytest.approx(shadow.THRESHOLD)
-
-
-# ---- 4. the evidence goes through the one helper that works on this instance --------------
+# ---- the evidence is announced as text ------------------------------------------------------
 
 def test_structured_evidence_is_announced_as_text_before_it_is_sent(tmp_path, monkeypatch):
-    """F888's lesson, pinned at the one new site that could repeat it: a dict was refused by
-    `otari-decisions` five times (HTTP 400), and the byte-exact announced string was answered
-    by all three of this instance's models. 0.535.2 announced it in the `openai` adapter — dead
-    code here — and the live path stayed broken for nine days under a green pin.
-    """
+    """A protocol that takes text refuses a dict outright, so structured evidence is rendered before
+    it is handed over, whichever adapter carries it."""
     seen: dict = {}
 
     def _spy(_ctx, question, evidence, **_k):
@@ -169,7 +128,7 @@ def test_structured_evidence_is_announced_as_text_before_it_is_sent(tmp_path, mo
     assert "the digest was published" in seen["evidence"]
 
 
-# ---- the batch form: the shape the cascade will actually ship in -------------------------
+# ---- the batch form: many claims, one call -------------------------
 
 def _batch(*probs: float | None) -> Decision:
     return Decision(answers=[DecisionAnswer(name=f"c{i}", type="yes_no",
@@ -179,8 +138,8 @@ def _batch(*probs: float | None) -> Decision:
 
 
 def test_every_claim_is_screened_in_one_call_and_recorded_separately(tmp_path, monkeypatch):
-    """One evidence, many questions is what these models are fastest at — and it is the shape
-    the cascade his answer asks for would use, so the measurement must be taken in it."""
+    """One evidence, many questions is what these models are fastest at, and the shape the claim
+    screen uses."""
     calls: list[int] = []
 
     def _spy(_ctx, questions, _evidence):
@@ -204,8 +163,7 @@ def test_every_claim_is_screened_in_one_call_and_recorded_separately(tmp_path, m
 
 def test_the_batchs_usage_is_booked_once_not_once_per_claim(tmp_path, monkeypatch):
     """A fold that sums `usage` over the rows must read the call's real cost. Repeating it per
-    claim would report a batch of ten claims as ten calls — and cost is the number this whole
-    decision turns on."""
+    claim would report a batch of ten claims as ten calls."""
     monkeypatch.setattr(shadow, "_ask_many", lambda *a, **k: _batch(0.9, 0.2))
     ctx = _ctx(tmp_path)
     shadow.compare_claims(ctx, question="q", evidence="e",
@@ -264,27 +222,3 @@ def test_a_finish_with_one_claim_is_booked_as_the_verifier_like_any_other(tmp_pa
     assert purposes == ["shadow · verify claims"] * 2
 
 
-# ---- both sites are wired, or the measurement measures nothing ---------------------------
-
-def test_the_finish_verifier_site_is_wired_to_the_shadow():
-    import inspect
-
-    from rsched.engine.finish import claim_screen, verifier
-
-    assert "claim_screen.record" in inspect.getsource(verifier.refuted)
-    assert "compare_claims" in inspect.getsource(claim_screen.record)
-
-
-def test_both_named_sites_are_the_ones_the_decision_authorizes():
-    """`refusal · classify reply` (34 calls/month) and `finish · verify claims` (184 calls,
-    24.5 s, $11.15) are the two sites the operator's answer names. A third would be scope the
-    decision does not carry."""
-    assert set(get_args(shadow.Site)) == {"refusal", "finish"}
-
-
-def test_the_stream_is_the_durable_instance_wide_one():
-    """Not the run dir: the question is whether the two models agree over hundreds of calls,
-    and run dirs fall to retention (`runs/usage_stream.py` says the same of its own
-    stream)."""
-    assert shadow.SHADOW_FILE.endswith(".jsonl")
-    assert "/" not in shadow.SHADOW_FILE, "the file lives in .control/, named by the writer"

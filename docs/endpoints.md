@@ -154,7 +154,7 @@ normally.
 - **`context_tokens`** is compared with an estimate of the prompt. The run corrects the estimate from the
   prompt size the provider reports (`engine/prompt/window.py`).
 - **`note`** is advice. `list_models` shows it to a run as `when_to_use`, and nothing in the engine decides
-  anything by it (`tests/engine/models/test_model_when_to_use.py`).
+  anything by it (`tests/policy/test_model_note_is_advice.py`).
 
 The Models panel marks a model whose output cap is still the engine's default, is implausibly low or
 exceeds its window, and one whose hand-set window disagrees with the provider's figure.

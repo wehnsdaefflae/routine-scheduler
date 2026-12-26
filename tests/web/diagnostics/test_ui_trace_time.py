@@ -15,6 +15,9 @@ from servers import authed_client, make_test_server
 def client(tmp_path, make_routine):
     make_routine(slug="apir")
     with authed_client(make_test_server(tmp_path)) as c:
+        # A request over the threshold is given a `slow` row of its own in the same trace, so on a
+        # loaded box these tests would count a row they never sent.
+        c.app.state.slow_request_s = float("inf")
         yield c, tmp_path
 
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.797.0] — 2026-12-26
+
+### Changed
+
+- **The engine's tests are filed by behaviour and proven by breaking the code.** The tests of
+  the turn loop, the finish path, budgets and goals, of what the orchestrator is shown (prompt,
+  observations, models, memory, oversight, compaction) and of rules, hooks and reminders are
+  regrouped one contract per file; the loop's single 3,200-line file is split by phase of a run.
+  Every test that was merged or removed has a ledger row naming the test that holds its
+  behaviour now and the change to the code that turns it red. Nothing in `src/` changed.
+- **Contracts that had no test have one.** Among them: the composed prompt is appended to and
+  never rewritten between turns; a resumed leg writes its own ledger entry; the pause gate holds
+  a turn; an event outside the transcript's closed set is refused where it is emitted
+  (`tests/policy/test_event_vocabulary.py`); a model's note is advice, never an instruction
+  (`tests/policy/test_model_note_is_advice.py`).
+- **A slow request can no longer fail the console's trace-time test.** A request over two seconds
+  wrote its own `slow` row into the trace the test counts; the test now lifts that threshold.
+
+### Fixed
+
+- Three citations of test files in `docs/conversations.md`, `docs/endpoints.md` and
+  `docs/testing.md` name the files as they are now.
+
 ## [0.796.0] — 2026-12-26
 
 ### Fixed

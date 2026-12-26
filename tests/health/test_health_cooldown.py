@@ -105,7 +105,7 @@ def test_an_unstamped_row_does_not_date_the_window(tmp_path):
 
 def _flagged_routine(make_routine, slug="trender"):
     """A routine whose usage stream already shows the regression the trend flag fires on —
-    the fixture test_loop.py uses for the run-end cost flag."""
+    the fixture tests/engine/loop/test_run_end_records.py uses for the run-end cost flag."""
     d = make_routine(slug=slug)
     stream = d.parent / ".control" / "workflow-usage.jsonl"
     stream.parent.mkdir(parents=True, exist_ok=True)

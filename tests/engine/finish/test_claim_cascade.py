@@ -1,18 +1,25 @@
-"""The cascade where it acts (D302): a screened routine whose claims all clear the threshold
-skips the prose judge, every other case reaches it, and the stream still records the pair —
-flagged so a skipped judge is never read as an unanswered one.
-"""
+"""The claim screen that may answer IN PLACE of the prose judge. A routine the operator named, whose
+measured agreement is unanimous over enough pairs, skips the judge when every claim clears the
+threshold; every other finish reaches it, and the stream records which happened."""
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
+
+import pytest
 
 from ctx_builders import make_ctx
 from helpers import server_config
+from rsched.endpoints.decisions import Decision, DecisionAnswer
 from rsched.engine.finish import claim_screen, verifier
+from rsched.engine.models import screening
 
-SCREENED = "folder-reorg"            # in the operator's six
-EXCLUDED = "global-utils-review"     # in his three
+#: The six routines the operator named, and the three he named as keeping the judge.
+SCREENED = {"folder-reorg", "rules-review", "feeld-webui-maintainer", "moltbook-heartbeat",
+            "config-optimizer", "fau"}
+KEPT = {"tv-show-tracker-seedbox-manager", "global-utils-review", "freelance-hunter"}
+HIGH = claim_screen.THRESHOLD + 0.01
 
 
 class _Completion:
@@ -22,7 +29,7 @@ class _Completion:
         self.text = ""
 
 
-def _loop(tmp_path, slug, parsed=None):
+def _loop(tmp_path, slug, parsed=None, **ctx):
     """A loop stub that COUNTS prose-judge calls — the thing the cascade is meant to avoid."""
     calls: list[dict] = []
 
@@ -31,9 +38,9 @@ def _loop(tmp_path, slug, parsed=None):
             calls.append({"messages": messages, **kw})
             return _Completion(parsed if parsed is not None else {"verdicts": []})
 
-    # A REAL RunContext (F1063); only the registry is a double, because counting the judge's
+    # A REAL RunContext; only the registry is a double, because counting the judge's
     # calls is the whole measurement.
-    ctx = make_ctx(tmp_path, slug=slug, routine_dir=tmp_path,
+    ctx = make_ctx(tmp_path, slug=slug, routine_dir=tmp_path, **ctx,
                    registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
                        _Endpoint(), SimpleNamespace(model="m", effort="", temperature=0.0,
                                                     max_tokens=1000))))
@@ -49,115 +56,82 @@ def _screen(monkeypatch, probabilities):
     """Stub the typed screen and capture what the shadow was handed."""
     recorded: list[dict] = []
     monkeypatch.setattr(claim_screen, "ask", lambda *a, **k: dict(probabilities))
-    monkeypatch.setattr(claim_screen, "record",
-                        lambda *a, **k: recorded.append(dict(k)))
+    monkeypatch.setattr(claim_screen, "record", lambda *a, **k: recorded.append(dict(k)))
     return recorded
 
 
-def test_a_screened_routine_whose_claims_all_clear_the_bar_skips_the_prose_judge(tmp_path,
-                                                                                 monkeypatch):
-    high = claim_screen.THRESHOLD + 0.01
-    recorded = _screen(monkeypatch, {"d1": high, "d2": 0.99})
-    loop = _loop(tmp_path, SCREENED)
+# ---- who may be screened ---------------------------------------------------------------------
 
+def test_exactly_the_routines_he_named_are_screened():
+    """His answer is the authority on WHO; every other routine, those created since included, keeps
+    the judge."""
+    assert set(claim_screen.MEASURED) == SCREENED
+    assert all(claim_screen.screened(slug) for slug in SCREENED)
+    assert not any(claim_screen.screened(slug)
+                   for slug in (*KEPT, "deficit-coach", "a-routine-created-tomorrow"))
+
+
+@pytest.mark.parametrize(("agree", "total"), [(3, 3), (25, 26)],
+                         ids=["too-few-pairs", "short-of-unanimous"])
+def test_an_entry_is_checked_against_its_own_figures(monkeypatch, agree, total):
+    """A listed routine whose figures stop saying 100% over enough claims stops being screened
+    without anyone remembering to delete the line."""
+    monkeypatch.setitem(claim_screen.MEASURED, "folder-reorg", (agree, total))
+    assert not claim_screen.screened("folder-reorg")
+
+
+def test_the_threshold_is_the_measured_safe_floor():
+    """The judge refuted claims the screen scored up to 0.942; none from 0.95 up. The stream's own
+    recording threshold passes most of them."""
+    assert claim_screen.THRESHOLD >= 0.95 > screening.THRESHOLD
+
+
+# ---- when the judge is skipped ---------------------------------------------------------------
+
+@pytest.mark.parametrize(("slug", "probabilities", "skipped"), [
+    pytest.param("folder-reorg", {"d1": HIGH, "d2": 0.99}, True, id="every-claim-clears"),
+    pytest.param("folder-reorg", {"d1": HIGH, "d2": 0.4}, False, id="one-below"),
+    pytest.param("folder-reorg", {"d1": HIGH, "d2": None}, False, id="one-unanswered"),
+    pytest.param("folder-reorg", {}, False, id="no-answer-at-all"),
+    pytest.param("global-utils-review", {"d1": 1.0, "d2": 1.0}, False, id="a-kept-routine"),
+    pytest.param("deficit-coach", {"d1": 1.0, "d2": 1.0}, False, id="an-unnamed-routine"),
+])
+def test_the_judge_is_skipped_only_for_a_screened_finish_that_clears_whole(
+        tmp_path, monkeypatch, slug, probabilities, skipped):
+    """The judge is ONE call over all the claims, so a partial skip saves nothing and loses its
+    view of the rest; a screen that could not answer is never quieter than the judge."""
+    recorded = _screen(monkeypatch, probabilities)
+    loop = _loop(tmp_path, slug)
     assert verifier.refuted(loop, _claims("a", "b"), "summary") == []
-
-    assert loop.calls == [], "the prose judge was called for a finish the screen answered for"
-    assert recorded and recorded[0]["judge_skipped"] is True
-
-
-def test_one_claim_below_the_bar_sends_the_whole_finish_to_the_judge(tmp_path, monkeypatch):
-    """The judge is one call over all the claims, so a partial skip saves nothing and loses
-    its view of the rest."""
-    high = claim_screen.THRESHOLD + 0.01
-    recorded = _screen(monkeypatch, {"d1": high, "d2": 0.4})
-    loop = _loop(tmp_path, SCREENED)
-
-    verifier.refuted(loop, _claims("a", "b"), "summary")
-
-    assert len(loop.calls) == 1
-    assert recorded and recorded[0]["judge_skipped"] is False
+    assert len(loop.calls) == (0 if skipped else 1)
+    [row] = recorded
+    assert row["judge_skipped"] is skipped
+    assert (row["screen"] or {}) == probabilities
 
 
-def test_an_excluded_routine_reaches_the_judge_however_confident_the_screen_is(tmp_path,
-                                                                               monkeypatch):
-    _screen(monkeypatch, {"d1": 1.0})
-    loop = _loop(tmp_path, EXCLUDED)
+# ---- what the stream keeps -------------------------------------------------------------------
 
-    verifier.refuted(loop, _claims("a"), "summary")
+@pytest.mark.parametrize(("slug", "chat"), [("folder-reorg", None), ("deficit-coach", True)],
+                         ids=["judge-skipped", "judge-asked"])
+def test_both_paths_reach_the_stream_from_one_question(tmp_path, monkeypatch, slug, chat):
+    """Through the REAL shadow. The table was measured from answers to one wording, so what it acts
+    on has to answer the same; and a skipped judge reads apart from one that said nothing."""
+    asked: list[str] = []
 
-    assert len(loop.calls) == 1
+    def decision(_ctx, questions, _evidence, **_kw):
+        asked.extend(q.question for q in questions)
+        return Decision(answers=[DecisionAnswer(name="c0", type="yes_no", probabilities={},
+                                                probability=HIGH)],
+                        usage={"in": 10, "out": 2}, model="gemini-decision", provider="otari")
 
-
-def test_a_routine_the_table_does_not_name_reaches_the_judge(tmp_path, monkeypatch):
-    _screen(monkeypatch, {"d1": 1.0})
-    loop = _loop(tmp_path, "deficit-coach")
-
-    verifier.refuted(loop, _claims("a"), "summary")
-
-    assert len(loop.calls) == 1
-
-
-def test_a_screen_that_could_not_answer_reaches_the_judge(tmp_path, monkeypatch):
-    """No decision model, a provider error, a malformed answer: the cascade is never quieter
-    than the judge it replaces."""
-    _screen(monkeypatch, {})
-    loop = _loop(tmp_path, SCREENED)
-
-    verifier.refuted(loop, _claims("a"), "summary")
-
-    assert len(loop.calls) == 1
-
-
-def test_the_skipped_finish_still_reaches_the_stream_so_the_table_stays_revisable(tmp_path,
-                                                                                  monkeypatch):
-    """The table is only revisable while the stream it was measured from keeps growing, and a
-    skipped judge must be distinguishable from a judge that answered nothing."""
-    high = claim_screen.THRESHOLD + 0.01
-    recorded = _screen(monkeypatch, {"d1": high})
-    loop = _loop(tmp_path, SCREENED)
-
-    verifier.refuted(loop, _claims("a"), "summary")
-
-    assert recorded[0]["screen"] == {"d1": high}
-    assert recorded[0]["judge_skipped"] is True
-
-
-def test_the_recorded_row_says_the_judge_was_skipped(tmp_path, monkeypatch):
-    """Through the REAL shadow, not a stub: a row where the cascade answered must be
-    distinguishable from one where the judge answered nothing, or every later agreement
-    figure silently includes claims nothing was compared against."""
-    import json
-
-    from rsched.endpoints.decisions import Decision, DecisionAnswer
-    from rsched.engine.models import screening as shadow
-
-    high = claim_screen.THRESHOLD + 0.01
-    answered = Decision(
-        answers=[DecisionAnswer(name="c0", type="yes_no",
-                                probabilities={"yes": high, "no": 1 - high}, probability=high)],
-        usage={"in": 10, "out": 2}, model="gemini-decision", provider="otari")
-    monkeypatch.setattr(shadow, "_ask_many", lambda *a, **k: answered)
-    ctx = make_ctx(tmp_path, slug=SCREENED, server=server_config(
+    monkeypatch.setattr(screening, "_ask_many", decision)
+    loop = _loop(tmp_path, slug, server=server_config(
         routines_home=tmp_path, decision_model="gemini-decision", decision_media_model="",
         decision_models={"gemini-decision": object()}))
-
-    shadow.compare_claims(ctx, question="q", evidence="e",
-                          claims=[{"id": "d1", "text": "x"}], chat_supported={},
-                          screen={"d1": high}, judge_skipped=True)
-
-    rows = [json.loads(line) for line
-            in (tmp_path / ".control" / shadow.SHADOW_FILE).read_text().splitlines() if line]
-    assert rows[0]["judge_skipped"] is True
-    assert rows[0]["chat_verdict"] is None, "no judge ran, so there is no chat verdict"
-    assert rows[0]["probability"] == high, "the screen's own answer is what was recorded"
-
-
-def test_the_screen_and_the_shadow_ask_the_very_same_question(tmp_path):
-    """The table was measured from probabilities answered to one wording; acting on
-    probabilities answered to another would compare two different quantities."""
-    import inspect
-
-    src = inspect.getsource(claim_screen)
-    assert src.count("question=QUESTION") == 2, (
-        "the screen and the shadow must both use claim_screen.QUESTION")
+    verifier.refuted(loop, _claims("the page is live"), "summary")
+    [question] = asked
+    assert question.startswith(claim_screen.QUESTION) and "the page is live" in question
+    [row] = [json.loads(line) for line in
+             (tmp_path / ".control" / screening.SHADOW_FILE).read_text().splitlines()]
+    assert row["probability"] == HIGH
+    assert (row["chat_verdict"], bool(row.get("judge_skipped"))) == (chat, chat is None)

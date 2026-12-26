@@ -62,7 +62,7 @@ def test_a_browser_item_is_grouped_only_when_the_browser_is_shared(monkeypatch, 
 
 
 def test_an_item_outside_the_browser_directory_is_left_unmarked():
-    assert _marked(UI.parent / "engine" / "loop" / "test_loop.py") == {}
+    assert _marked(UI.parent / "engine" / "loop" / "test_finish_turn.py") == {}
 
 
 @pytest.mark.parametrize("failure", [

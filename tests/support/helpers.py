@@ -141,10 +141,12 @@ def prompt_text(ep) -> str:
 
 
 def reminder(rid: str = "rem-1", regex: str = "^util:danger", desc: str = "it deletes the target",
-             scope: str = "local", reach: str = "", **stats: int) -> Reminder:
+             scope: str = "local", reach: str = "", kind: str = "action", owner: str = "",
+             **stats: int) -> Reminder:
     """A consequence reminder as a store holds one. A curated (`global`) one reaches every
-    routine unless `reach` says otherwise; `stats` override its four-way tally."""
-    return Reminder(id=rid, regex=regex, description=desc, scope=scope,
+    routine unless `reach` says otherwise; `kind` is what it watches, `owner` the routine that
+    set it on another; `stats` override its four-way tally."""
+    return Reminder(id=rid, regex=regex, description=desc, scope=scope, kind=kind, owner=owner,
                     created_run="r:1", stats={**reminder_store.blank_stats(), **stats},
                     reach=reach or ("universal" if scope == "global" else ""))
 

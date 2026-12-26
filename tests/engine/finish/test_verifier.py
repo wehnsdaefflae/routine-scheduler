@@ -13,10 +13,8 @@ from rsched.engine.finish import verifier
 
 
 def _completion(parsed, text=""):
-    """The REAL Completion. A hand-rolled stand-in drifted from the dataclass the moment it
-    grew a member (`is_empty`, F921) and the drift read as a defect in the code under test.
-    `parsed` is deliberately fed junk by some cases — a dataclass enforces no types, so the
-    shapes the judge must survive are still reachable."""
+    """The REAL Completion, so a member it grows is there too. `parsed` is deliberately fed junk by
+    some cases: a dataclass enforces no types, and the judge must survive those shapes."""
     return Completion(text=text, parsed=parsed, usage={"in": 10, "out": 5})
 
 
@@ -31,7 +29,7 @@ def _loop(tmp_path, parsed=None, *, raises=None, text=""):
                 raise raises
             return _completion(parsed, text)
 
-    # A REAL RunContext (F1063); only the registry is a double, because what the judge was
+    # A REAL RunContext; only the registry is a double, because what the judge was
     # handed is the measurement.
     ctx = make_ctx(tmp_path, routine_dir=tmp_path,
                    registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
@@ -109,13 +107,12 @@ def test_the_judge_never_sees_the_system_prompt(tmp_path):
     assert "I ran the checksum and it matched" in sent      # the conversation IS the evidence
 
 
-# ---- the stage signal is a HINT, never a verdict (F620) ----------------------------------------
+# ---- the stage signal is a HINT, never a verdict ----------------------------------------
 
 def test_an_unentered_stage_becomes_a_note_for_the_judge_not_an_objection(tmp_path):
-    """It used to be a verdict of its own, raised with no model asked — and the blamed line was
-    then excluded from the judge that would have looked at what the run did. Stage entry is
-    measured from module re-reads and phase-cursor writes, so it was wrong for every run that
-    already knew its procedure (F620/R2228)."""
+    """Stage entry is measured from module re-reads and phase-cursor writes, so it is wrong for
+    every run that already knows its procedure; it may point the judge at a line, never decide
+    one."""
     claims = [{"id": "d1", "text": "sources read", "stage": "gather"},
               {"id": "d2", "text": "published", "stage": "publish"},
               {"id": "d3", "text": "ledger written", "stage": ""}]
@@ -127,8 +124,8 @@ def test_an_unentered_stage_becomes_a_note_for_the_judge_not_an_objection(tmp_pa
 
 
 def test_a_claim_whose_stage_was_never_entered_is_still_put_to_the_judge(tmp_path):
-    """The point of F620: the line with the weak signal against it is exactly the line whose
-    evidence must be read, not the one excluded from the reading."""
+    """The line with the weak signal against it is exactly the one whose
+    evidence must be read."""
     loop = _loop(tmp_path, {"verdicts": []})
     claims = [{"id": "d1", "text": "the page is published", "stage": "publish"}]
     assert verifier.refuted(loop, verifier.hinted(claims, set()), "done") == []
@@ -150,7 +147,7 @@ def test_a_claim_without_a_hint_carries_no_note(tmp_path):
 def test_the_judge_reads_the_run_s_action_record(tmp_path):
     """The transcript tail is the last TAIL_CHARS of the message list, so on a long run the
     actions that produced an early outcome are no longer in it. `turn_records` survives
-    compaction and is the only surface that still shows them (F620)."""
+    compaction and is the only surface that still shows them."""
     loop = _loop(tmp_path, {"verdicts": []})
     loop.turn_records = [
         {"turn": 7, "kind": "util", "brief": "rutorrent-rpc erase Dark.Matter.S02E06",

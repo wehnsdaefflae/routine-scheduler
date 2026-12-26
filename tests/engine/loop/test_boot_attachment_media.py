@@ -1,22 +1,13 @@
-"""A run fired from the routine page with a file picked beside its brief must have that file in
-its OPENING context, not turns later: the paths ride the MESSAGES section (the `[attached files]`
-block the web layer appends to the message text) and the natively-viewable ones ride the kickoff
-as media, so the first action can act on the file or needs none at all. The engine half is
-boot.attach_first_message_media, which serves both doors — the conversation's pending-media file
-and the boot-drained inbox messages' own rels — through the one converter
-mediaops.media_from_paths, exactly as the mid-run twin feeds.inject_user_message does. The
-upstream half is the routine page itself: Run now carries a brief only, so the files picked beside
-it are filed through the multipart messages endpoint BEFORE the run is fired, or they never reach
-disk in time — that half is proven in the browser, in tests/ui/conversations/test_attachment_picker.py, which
-reads the order of the two POSTs off the wire; what is left here is a one-line import guard. No
-network."""
+"""A file attached to the message that starts a run is in its OPENING context: its path is named
+among the messages, and what the model can be shown rides the kickoff as media, so the first
+action can act on it."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
+from loop_endpoints import FakeEndpoint, FakeRegistry, fake_loop
 from rsched.config import ModelRef
 from rsched.endpoints import media_types
 from rsched.engine.loop.boot import boot
@@ -26,7 +17,7 @@ from rsched.runs.conversations import attachment_note
 STATIC = Path(__file__).resolve().parents[3] / "static"
 
 
-class _SeeingEndpoint(_FakeEndpoint):
+class _SeeingEndpoint(FakeEndpoint):
     """An endpoint that can be shown an image, which is what makes auto-attach possible."""
 
     def supports_media(self, mime, *, multimodal, audio=False, video=False):
@@ -34,7 +25,7 @@ class _SeeingEndpoint(_FakeEndpoint):
                                                audio=audio, video=video)
 
 
-class _SeeingRegistry(_FakeRegistry):
+class _SeeingRegistry(FakeRegistry):
     """Serves a MULTIMODAL main model — `natively_viewable` answers None for any other."""
 
     def for_model(self, kind, models, efforts):
@@ -46,7 +37,7 @@ class _SeeingRegistry(_FakeRegistry):
 def _booted(make_routine, *, rels, text="look at this"):
     """A freshly booted loop whose inbox held one message carrying `rels`, filed the way the
     web layer files it: the attachment block in the text, the rels on the record."""
-    loop = _loop(make_routine, _SeeingRegistry(_SeeingEndpoint([])), slug="shot")
+    loop = fake_loop(make_routine, _SeeingRegistry(_SeeingEndpoint([])), slug="shot")
     routine_dir = loop.ctx.routine.dir
     for rel in rels:
         (routine_dir / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -79,8 +70,7 @@ def test_a_fired_runs_opening_context_names_the_attached_file(make_routine):
 
 
 def test_a_natively_viewable_attachment_is_shown_on_the_kickoff(make_routine):
-    """The image itself rides the kickoff, so the first action need not be a view_image at all —
-    the defect F1038 records cost a 45-minute run five turns discovering the file."""
+    """The image itself rides the kickoff, so the first action need not be a view_image."""
     rel = "attachments/20261210-091009-screenshot.png"
     loop = _booted(make_routine, rels=[rel])
     media = _kickoff(loop).get("media") or []
@@ -104,10 +94,9 @@ def test_a_message_with_no_attachment_leaves_the_kickoff_clean(make_routine):
 
 
 def test_run_now_imports_the_uploader_it_calls():
-    """A cheap import guard, nothing more: run-now uploads the picked files through `apiUpload`,
-    and a missing import throws before any request is made — which the browser test that owns
-    this claim (tests/ui/conversations/test_attachment_picker.py, where the ORDER of the two POSTs is read off
-    the wire) would then report as a silent absence rather than a broken page."""
+    """Run now uploads the picked files before it fires, and a missing import would throw before any
+    request is made. The order of the two requests is held in the browser, by
+    tests/ui/conversations/test_attachment_picker.py; this is the fast suite's half."""
     src = (STATIC / "views" / "routine" / "page.js").read_text(encoding="utf-8")
     imports = src[:src.index("export async function render")]
     assert re.search(r"^import \{[^}]*\bapiUpload\b[^}]*\} from \"/static/data/api\.js\";", imports,

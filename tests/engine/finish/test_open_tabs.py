@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from helpers import run_context, server_config
 from rsched.engine.assists.state import AssistState
-from rsched.engine.finish import gate, opentabs, rungs
+from rsched.engine.finish import gate, opentabs
 from rsched.engine.reminders.layer import ReminderState
 from scripted_endpoint import NULL_VERDICT
 
@@ -139,18 +139,3 @@ def test_a_resumed_leg_does_not_ask_again(make_routine, tmp_path):
     opentabs.rebuild(loop, [{"type": "observation",
                              "payload": {"kind": "finish", opentabs.KEY: ["research"]}}])
     assert loop._tabs_asked is True
-
-
-def test_the_rung_is_declared_in_the_ladder():
-    """The console and `measures/frictions.py` read the deferral key off this declaration, so a
-    rung deferring under a key the ladder does not carry is counted as another rung.
-    """
-    assert opentabs.KEY in rungs.RUNG_KEYS
-    rung = rungs.RUNG_BY_KEY[opentabs.KEY]
-    assert rung.top_level_only is True
-    assert rungs.eligible(_loop_stub(), SimpleNamespace(depth=0), opentabs.KEY) is True
-    assert rungs.eligible(_loop_stub(), SimpleNamespace(depth=1), opentabs.KEY) is False
-
-
-def _loop_stub():
-    return SimpleNamespace(_finish_reserved=False, revise_leg=False)

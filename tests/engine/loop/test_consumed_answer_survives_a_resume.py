@@ -1,11 +1,6 @@
-"""An answer the person wrote reaches EVERY leg of the run it answered, not only the one that
-consumed its file. A deferred answer has one door into the prompt: boot consumes
-`inbox/answer-<qid>.json`, records the `answer` event, and the digest it composes that leg
-renders the words. A later leg recomposes that digest with the file already gone, and
-`history.replay_messages` keeps `answer` events out of the prompt — so the words were in the
-transcript and in no prompt, which a run cannot tell from an answer that never came: it acts on
-the go-ahead alone and does the thing the answer told it not to do, in the person's name.
-"""
+"""An answer the person wrote reaches EVERY leg of the run it answered. Boot consumes its file and
+the digest of that leg renders the words; a later leg recomposes the digest with the file gone, so
+it reads them back from the transcript instead of acting on a go-ahead without its condition."""
 
 from __future__ import annotations
 

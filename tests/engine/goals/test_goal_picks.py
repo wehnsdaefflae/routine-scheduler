@@ -1,4 +1,6 @@
-"""F731 — a numbered answer to a question's own numbered picks grounds a goal."""
+"""A numbered answer to a question's own numbered picks grounds a goal, in the WORDS of the choice
+picked; a number that could mean two things grounds nothing."""
+
 
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ from rsched.engine.goals import goalops
 
 TS = "20261024-130004"
 
-# The measured question, trimmed to its shape: prose, a fenced snippet whose code starts with a
+# Prose, a fenced snippet whose code starts with a
 # digit (so the choice parser cannot take it for a pick), then the numbered choices.
 QUESTION = """**No, your netplan change was right — and it worked. It just wasn't the last gate.**
 
@@ -35,7 +37,7 @@ OPTIONS = ["keep waiting and nudging", "try a 720p WEB-DL fallback", "drop the e
 
 def _loop(make_routine, slug: str, *, answer: str, options: list[str] | None = None,
           question: str = QUESTION, deferred: bool = True) -> SimpleNamespace:
-    """A run whose transcript holds one answered question, in either shape the engine writes:"""
+    """A run whose transcript holds one answered question, in either shape the engine writes."""
     d = make_routine(slug=slug)
     ctx = run_context(d, TS)
     if deferred:
@@ -55,8 +57,7 @@ def _set(loop: SimpleNamespace, quote: str, text: str = "the wrapper runs under 
 
 
 def test_a_numbered_answer_to_the_questions_own_picks_grounds_a_goal(make_routine):
-    """The reported defect, in the shape it was measured: `"answer": "1."`, options empty, the
-    choices numbered in the question's prose."""
+    """The question carried no options; its choices are numbered in the prose."""
     loop = _loop(make_routine, "gp-prose", answer="1.")
     obs = _set(loop, "1.")
     assert not obs.get("rejected"), obs.get("reason")
@@ -67,8 +68,7 @@ def test_a_numbered_answer_to_the_questions_own_picks_grounds_a_goal(make_routin
 
 
 def test_a_number_resolves_against_the_options_the_question_carried(make_routine):
-    """The finding's own fix direction: when the answered question carried `options`, the
-    resolved option text is what grounds the goal."""
+    """The option's text is what grounds the goal."""
     loop = _loop(make_routine, "gp-options", answer="2", options=OPTIONS,
                  question=OPTION_QUESTION, deferred=False)
     obs = _set(loop, "2", text="a 720p WEB-DL of S02E02 is downloaded")
@@ -118,7 +118,7 @@ def test_a_number_the_prose_uses_for_two_different_things_resolves_to_nothing(ma
 ])
 def test_a_quote_that_matches_no_words_and_no_choice_he_picked_is_still_refused(make_routine,
                                                                                slug, quote):
-    """The grounding rule does not weaken: this is the refusal that must survive the fix."""
+    """Resolving picks does not weaken the grounding rule."""
     loop = _loop(make_routine, slug, answer="1.")
     obs = _set(loop, quote)
     assert obs.get("rejected"), obs

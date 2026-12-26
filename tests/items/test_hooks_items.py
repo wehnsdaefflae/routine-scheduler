@@ -81,7 +81,7 @@ def test_the_round_trip_survives_the_on_disk_shape(item_id):
 
 
 def test_an_item_hook_declares_itself_in_the_source_vocabulary():
-    assert SOURCE in SOURCES, "a row whose source is unknown is refused by test_hooks_store"
+    assert SOURCE in SOURCES, "a row whose source is unknown fails tests/hooks/test_record.py"
 
 
 @pytest.mark.parametrize(("owner", "expected"), [

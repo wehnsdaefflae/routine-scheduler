@@ -1,4 +1,5 @@
-"""An aborted run NAMES the actor that stopped it (F751)."""
+"""An aborted run NAMES the actor that stopped it: a person, its parent run, a signal, or nobody
+that left a record."""
 
 from __future__ import annotations
 
@@ -10,11 +11,13 @@ import pytest
 
 from helpers import health_events, server_for
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.children import manager
 from rsched.engine.loop import control
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs import abortmark
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, spawn
+from scripted_run import PARENT
 
 TS = "20261023-120000"
 
@@ -27,10 +30,6 @@ def _no_stale_signal():
     abortmark.forget()
     yield
     abortmark.forget()
-
-
-def _server(routine_dir):
-    return server_for(routine_dir)
 
 
 # -- the vocabulary and its sentences ------------------------------------------------------
@@ -54,8 +53,8 @@ def test_each_actor_has_its_own_sentence_and_cause(actor, reason, expected, caus
 
 def test_an_unrecorded_abort_says_so_instead_of_guessing():
     """The honest residue: no door wrote, no handler caught, no parent killed. It must read as
-    "nobody established this", never as the likelier story — that is the misattribution F480
-    exists to end, and `unknown` only discriminates while it keeps meaning exactly this.
+    "nobody established this", never as the likelier story: `unknown` only discriminates while
+    it keeps meaning exactly this.
     """
     mark = abortmark.Abort("unknown", "")
     assert mark.sentence == "Run aborted by an unrecorded signal (no actor left a record)."
@@ -102,13 +101,13 @@ def test_the_parents_kill_outranks_a_mark_and_the_process_flag(tmp_path):
         "parent", "the parent run killed this child-task")
 
 
-def test_a_bare_event_still_names_the_parent(tmp_path):
-    """A plain `threading.Event` (a hand-built loop, a test) carries no reason — the actor is
-    still knowable from the fact that only a parent holds that event.
-    """
+def test_a_stop_without_a_reason_still_names_the_parent(tmp_path):
+    """Only a parent holds a child's event, so a set one names the actor without a word from it.
+    No door stamped a time, so no wait is claimed."""
     event = threading.Event()
     event.set()
-    assert abortmark.resolve(tmp_path, event).actor == "parent"
+    mark = abortmark.resolve(tmp_path, event)
+    assert (mark.actor, mark.unseen_s) == ("parent", None)
 
 
 def test_the_first_reason_set_on_an_event_wins():
@@ -157,19 +156,17 @@ def test_a_door_that_wrote_a_mark_outranks_the_signal_it_sent(tmp_path, monkeypa
 def test_the_finish_names_the_actor_the_door_recorded(make_routine, scripted):
     """End to end: a door marks the run, the abort lands, and the finish text, the finish
     payload and result.md all name the user — no disjunction anywhere."""
-    import rsched.engine.loop.control as control_mod
-
     d = make_routine(slug="actor-user")
     run_dir = d / "runs" / TS
     run_dir.mkdir(parents=True)
     abortmark.write(run_dir, actor="user", reason="aborted from the run page", pid=os.getpid())
 
     def act_then_abort():
-        control_mod._ABORT["flag"] = True
+        control._ABORT["flag"] = True
         return finish(summary="never reached")
 
     scripted([act_then_abort])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
     assert status == "aborted"
     events, _ = read_events(run_dir / "transcript.jsonl")
     payload = events[-1]["payload"]
@@ -186,18 +183,15 @@ def test_the_finish_names_the_actor_the_door_recorded(make_routine, scripted):
 
 
 def test_an_abort_nobody_recorded_finishes_honestly(make_routine, scripted):
-    """No breadcrumb, no handler, no parent: the turn-0 specimen's own case. It says that
-    plainly, keeps the `aborted` status, and files `unknown` rather than naming a suspect.
-    """
-    import rsched.engine.loop.control as control_mod
-
+    """No breadcrumb, no handler, no parent. The run says that plainly, keeps the `aborted` status,
+    and files `unknown` rather than naming a suspect."""
     def abort_before_the_first_turn():
-        control_mod._ABORT["flag"] = True
+        control._ABORT["flag"] = True
         return finish(summary="never reached")
 
     d = make_routine(slug="actor-none")
     scripted([abort_before_the_first_turn])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
     assert status == "aborted"
     events, _ = read_events(run_dir / "transcript.jsonl")
     payload = events[-1]["payload"]
@@ -216,7 +210,7 @@ def test_a_signalled_abort_names_the_signal(make_routine, scripted):
     d = make_routine(slug="actor-signal")
     scripted([lambda: (control.signalled("signal", "SIGTERM to the engine process"),
                        finish(summary="never reached"))[1]])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
     assert status == "aborted"
     events, _ = read_events(run_dir / "transcript.jsonl")
     payload = events[-1]["payload"]
@@ -228,9 +222,8 @@ def test_a_killed_child_names_its_parent(make_routine, scripted, monkeypatch):
     """The actor that is knowable in-process: the parent's `kill` sets the child's own event
     with the reason on it, and the child's close-out reads it from there.
     """
-    from rsched.engine.children import manager
-
-    monkeypatch.setattr(manager, "KILL_JOIN_S", 4.0)
+    # the child is blocked until the parent finishes, so the kill's join always runs out
+    monkeypatch.setattr(manager, "KILL_JOIN_S", 0.3)
     released = threading.Event()
 
     def sleepy():
@@ -243,14 +236,17 @@ def test_a_killed_child_names_its_parent(make_routine, scripted, monkeypatch):
 
     d = make_routine(slug="actor-parent")
     scripted([
-        ("(no previous runs)", spawn("CHILD-K: sleep.", label="slow")),
+        (PARENT, spawn("CHILD-K: sleep.", label="slow")),
         ("CHILD-K", sleepy),
-        ("(no previous runs)", {"say": "Killing it.", "kind": "kill", "n": 1}),
-        ("(no previous runs)", release_and_finish),
+        (PARENT, {"say": "Killing it.", "kind": "kill", "n": 1}),
+        (PARENT, release_and_finish),
     ])
-    status, run_dir = run_routine(d, _server(d), run_ts=TS)
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
     assert status == "ok"
     events, _ = read_events(run_dir / "transcript.jsonl")
+    killed = next(e["payload"] for e in events if e["type"] == "observation"
+                  and e["payload"]["kind"] == "kill")
+    assert killed.get("killed") or killed.get("already_finished")
     end = next(e for e in events if e["type"] == "child_end")
     assert end["payload"]["status"] == "aborted"
     child, _ = read_events(run_dir / "sub" / "1" / "transcript.jsonl")
@@ -300,7 +296,7 @@ async def test_the_web_door_marks_the_run_before_signalling(tmp_path):
     class _Runner:
         server = SimpleNamespace()   # no homes set → active_runs.home_of reads "routines"
 
-        async def abort(self, run_id: str, home: str) -> bool:   # D247: by run id, per home
+        async def abort(self, run_id: str, home: str) -> bool:
             order.append(f"abort:{run_id}@{home}")
             order.append("marked" if (run_dir / abortmark.MARK_FILE).exists() else "unmarked")
             return True

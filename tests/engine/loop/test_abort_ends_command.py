@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -23,6 +24,7 @@ from rsched.runs.transcript import Transcript, read_events
 from rsched.sandbox import sandbox
 from rsched.utils import library
 from scripted_endpoint import finish
+from util_call_ctx import call_server
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
 TS = "20261001-120000"
@@ -68,10 +70,8 @@ def test_a_run_already_stopping_starts_nothing(tmp_path):
 
 
 def test_an_exception_out_of_the_wait_ends_the_group_before_it_propagates(tmp_path):
-    """A KeyboardInterrupt where no handler maps SIGINT to the abort flag left the group with
-    no deadline, exactly as the abort did. `libgit.git` already ended its group on any
-    BaseException; the jailed runner now does too.
-    """
+    """A KeyboardInterrupt where no handler maps SIGINT to the abort flag must not leave the group
+    running with no deadline."""
     member = tmp_path / "member"
 
     def interrupted() -> bool:
@@ -148,7 +148,7 @@ def _server(routine_dir: Path) -> ServerConfig:
 
 
 def test_an_abort_ends_the_shell_command_in_flight(make_routine, scripted):
-    """The defect end to end, minus the daemon: the abort arrives while the turn's command is
+    """End to end: the abort arrives while the turn's command is
     running. The run finishes `aborted` with its own close-out — the observation recorded, a
     resumed run able to read why the call has no result — and nothing it started is left.
     """
@@ -224,10 +224,7 @@ time.sleep(60)
 
 
 def _util_ctx(home: Path, ticks: list):
-    from types import SimpleNamespace
-
-    from util_call_ctx import _server
-    return SimpleNamespace(server=_server(home),
+    return SimpleNamespace(server=call_server(home),
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),

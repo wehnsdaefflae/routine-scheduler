@@ -1,9 +1,9 @@
-"""How long an abort went UNSEEN, recorded (F597)."""
+"""How long an abort went UNSEEN: the time between the door that asked for it and the engine that
+acted, a number on the finish and the health row, and absent where no door left a stamp."""
 
 from __future__ import annotations
 
 import os
-import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -27,9 +27,7 @@ def _mark(run_dir, *, ts: str, actor: str = "user", pid: int | None = None) -> N
 
 
 def test_the_interval_between_the_door_and_the_engine_is_measured(tmp_path):
-    """The whole point of the item: a door that signalled 42 seconds ago is a 42-second
-    unseen interval, available as a number.
-    """
+    """A door that signalled 42 seconds ago is a 42-second unseen interval."""
     when = datetime.now(UTC) - timedelta(seconds=42)
     _mark(tmp_path, ts=when.isoformat(timespec="seconds"))
     mark = abortmark.resolve(tmp_path)
@@ -86,7 +84,7 @@ def test_a_clock_that_went_backwards_is_not_a_negative_interval(tmp_path):
 
 def test_a_foreign_pid_still_yields_no_interval(tmp_path):
     """A resume reuses the run directory, so a mark naming another pid is not about this leg.
-    It is ignored for the ACTOR already (F751); the interval must not leak past that check
+    It is ignored for the ACTOR already; the interval must not leak past that check
     either, or a stale mark would file a measurement about a previous leg.
     """
     _mark(tmp_path, ts=datetime.now(UTC).isoformat(timespec="seconds"), pid=os.getpid() + 99999)
@@ -106,10 +104,8 @@ def test_the_written_mark_round_trips_through_resolve(tmp_path):
 
 
 def test_the_interval_rides_the_finish_payload_and_the_health_row(tmp_path, monkeypatch):
-    """The field has to reach the surfaces an investigation reads: the finish event (beside
-    F751's `actor`/`cause`) and the health row. A number computed and not filed is the defect
-    this item is about, one layer up.
-    """
+    """The field reaches the surfaces an investigation reads: the finish event, beside `actor`
+    and `cause`, and the health row."""
     from rsched.engine.finish import closeout
 
     when = datetime.now(UTC) - timedelta(seconds=37)
@@ -130,20 +126,8 @@ def test_the_interval_rides_the_finish_payload_and_the_health_row(tmp_path, monk
 
 
 def test_the_sentence_is_unchanged_by_the_measurement(tmp_path):
-    """F751's finish text is pinned elsewhere and must stay exactly what it was: who stopped
-    the run is a name, and how long it took to land is a number. Mixing them would make one
-    test's subject two.
-    """
+    """Who stopped the run is a name and how long it took to land is a number; the sentence
+    carries only the first."""
     _mark(tmp_path, ts=(datetime.now(UTC) - timedelta(seconds=99)).isoformat(timespec="seconds"))
     assert abortmark.resolve(tmp_path).sentence == (
         "Run aborted by the user — cancelled from the console.")
-
-
-def test_a_threading_event_without_a_reason_is_still_a_parent_abort(tmp_path):
-    """The existing fallback (a set event with no reason) keeps working and gains no
-    interval — guarding the ordering inside `resolve`, which the new field must not disturb.
-    """
-    ev = threading.Event()
-    ev.set()
-    mark = abortmark.resolve(tmp_path, ev)
-    assert mark.actor == "parent" and mark.unseen_s is None

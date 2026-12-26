@@ -33,7 +33,7 @@ def test_every_event_the_ladder_writes_is_in_the_vocabulary():
 
 
 def test_the_real_transcript_accepts_each_ladder_record(tmp_path):
-    """Against the real class — the fake in test_ladder_trigger.py accepts anything."""
+    """Against the real class — the fake in ladder_fakes.py accepts anything."""
     t = Transcript(tmp_path / "transcript.jsonl")
     t.event("oversight_dispatch", {"rung": 1, "reason": "interval", "turn": 20,
                                    "since_turn": 1, "oversight_turns": 11})

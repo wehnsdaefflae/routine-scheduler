@@ -1,4 +1,6 @@
-"""Completed task and edit windows retain what the engine actually measured."""
+"""What a finished budget window leaves in status.json: the task's window survives the edit leg that
+follows it, and a run still under way claims none."""
+
 from helpers import server_for
 from rsched.core.paths import read_json
 from rsched.engine.loop.history import prior_legs
@@ -40,7 +42,7 @@ def test_task_budget_stop_survives_an_edit_leg(make_routine, scripted):
     assert [e["payload"]["budget_window"] for e in events if e["type"] == "finish"] == [task, edit]
 
 
-def test_old_and_interrupted_status_never_become_completed_window_evidence():
+def test_a_run_that_never_closed_its_window_reports_none_finished():
     old = {"budgets": {"base_turn": 0, "window_turns": 4, "max_turns": 10}}
     interrupted = {"state": "aborted", "budgets": {**old["budgets"], "wall_clock_left_s": 35}}
     for status in (old, interrupted):

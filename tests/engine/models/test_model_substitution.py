@@ -1,20 +1,23 @@
-"""F539 — a fallback that steps DOWN in context window is a SUBSTITUTION the run can see."""
+"""A fallback that steps DOWN in context window is announced to the run: the CAPABILITIES section it
+was composed with states the bound model's window, and a run cannot correct a figure it is not
+given. The note is durable, given once per window, and seeds itself on a resume (F539)."""
+
+from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.config import EndpointConfig, ModelConfig, ModelRef, ServerConfig
-from rsched.endpoints import EndpointRegistry, InstrumentedEndpoint
+from failover_builders import catalog_server, wire_endpoints
+from rsched.config import ModelRef
 from rsched.endpoints.base import EndpointError
 from rsched.engine.loop.runtime import run_routine
-from scripted_endpoint import ScriptedEndpoint, finish, write_file
+from rsched.engine.models import substitution
+from scripted_endpoint import finish, write_file
 
 TS = "20260717-081500"
 
 
 def _loop(rungs=1, configured="epA/m-a"):
-    """The three things the announcer touches: the ctx counters, the transcript, and the
-    message list `enginenote`/`turndebris` append to. Deliberately NOT a RunContext — the
-    announcer must stay narrow enough to work on exactly these."""
+    """The three things the announcer touches: the counters, the transcript, the message list."""
     events: list[dict] = []
     ctx = SimpleNamespace(
         failover_rungs=rungs, configured_model=configured,
@@ -33,49 +36,28 @@ def _notes(loop):
             if str(m.get("content") or "").startswith("ENGINE NOTE:")]
 
 
-# ---- the announcer -------------------------------------------------------------------------
-
 def test_a_downward_step_is_announced_with_both_windows():
-    from rsched.engine.models import substitution
-
+    """Both windows as numbers and both models by name, beside the section the note corrects — and as
+    a recorded engine note, never the turn's debris, which is dropped with the turn."""
     loop, events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 32_768)]
     substitution.announce(loop, chain, chain[0][1], chain[1][1],
                           EndpointError("epA is down: HTTP 503 auth_unavailable"))
 
     notes = _notes(loop)
-    assert len(notes) == 1, (
-        "a substitution that steps DOWN in context window never reached the running model: "
-        "every record of it went to readers after the fact (the transcript event, the fleet "
-        "health event, the usage row)")
+    assert len(notes) == 1
     said = str(notes[0]["content"])
-    assert "32,768" in said and "200,000" in said, (
-        "the note must carry BOTH windows as numbers — a run cannot correct a figure it is not "
-        "given, and the figure it holds (the boot-time CAPABILITIES line) is the wrong one")
-    assert "epB/m-b" in said and "epA/m-a" in said, (
-        "the note must name the model now serving AND the bound model it replaced, in the "
-        "<endpoint>/<model> form the engine uses everywhere else")
-    assert "CAPABILITIES" in said, (
-        "the note has to name the prompt section it corrects; otherwise the run holds two "
-        "contradictory window figures with nothing to say which one is current")
+    assert "32,768" in said and "200,000" in said
+    assert "epB/m-b" in said and "epA/m-a" in said
+    assert "CAPABILITIES" in said
 
-    # DURABLE, not the turn's debris — that is the half D146-B's notice could not be
-    assert notes[0] not in loop._turn_debris, (
-        "appended as debris, the note is dropped the moment this turn's action is accepted — "
-        "and the run is back to planning against a window it does not have")
+    assert notes[0] not in loop._turn_debris
     recorded = [e for e in events if e["type"] == "user_injection"]
-    assert recorded and recorded[0]["source"] == "engine", (
-        "it must go through the one engine-note seam, so a resumed leg replays it as an ENGINE "
-        "NOTE and not as a phantom user message (engine/loop/enginenote.py)")
+    assert recorded and recorded[0]["source"] == "engine"
 
 
 def test_a_sideways_or_upward_step_says_nothing_about_the_window():
-    """The note is the correction of a FALSE figure. A rung with the same window (or a larger
-    one) falsifies nothing, and a note per switch regardless would be the layer talking about
-    itself — the reason `_warn_before_eviction` is once-per-run and this is per DOWNWARD step.
-    """
-    from rsched.engine.models import substitution
-
+    """Nothing the run was told became false. The switch itself is still said, as the turn's debris."""
     loop, _events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 200_000),
              _member("epC", "m-c", 400_000)]
@@ -83,36 +65,25 @@ def test_a_sideways_or_upward_step_says_nothing_about_the_window():
     substitution.announce(loop, chain, chain[1][1], chain[2][1], EndpointError("402"))
 
     assert not _notes(loop), "neither rung shrank the window; there is nothing to correct"
-    # …while D146-B's notice is still appended for EVERY switch, as the turn's debris
     assert sum(1 for m in loop.messages
                if "MODEL FAILOVER" in str(m.get("content") or "")) == 2
 
 
 def test_the_step_is_measured_against_the_bound_model_not_the_previous_rung():
-    """`weightloss:20260923-220004` stepped down TWICE. Measuring each step against the rung
-    that just failed hides a descent that is only visible against the model the operator bound
-    and the CAPABILITIES line was composed from: 200k → 200k → 32k has no shrinking STEP, and a
-    run served from the third rung is nevertheless 168k short of what it was told."""
-    from rsched.engine.models import substitution
-
+    """200k, 200k, 32k: the last step falls from a model the run was never told of. What counts is
+    the figure it was given."""
     loop, _events = _loop(rungs=2)
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 200_000),
              _member("epC", "m-c", 32_768)]
     substitution.announce(loop, chain, chain[1][1], chain[2][1], EndpointError("402"))
 
     notes = _notes(loop)
-    assert len(notes) == 1 and "200,000" in str(notes[0]["content"]), (
-        "the comparison must be against the BOUND model's window — the figure the run was "
-        "actually given — not against the rung that happened to fail last")
+    assert len(notes) == 1 and "200,000" in str(notes[0]["content"])
 
 
 def test_the_correction_is_given_once_per_window_and_survives_a_resume():
-    """A run holds ONE wrong figure, so it needs ONE correction per window it has been
-    corrected down to — a note per switch regardless would be the layer talking about itself
-    (`window._warn_before_eviction` is once-per-run for the same reason).
-    """
-    from rsched.engine.models import substitution
-
+    """One wrong figure needs one correction. The floor rides the note's record, so a resumed leg
+    does not repeat what its replayed prompt carries, and a further step down is still news."""
     loop, events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 100_000),
              _member("epC", "m-c", 100_000)]
@@ -121,9 +92,7 @@ def test_the_correction_is_given_once_per_window_and_survives_a_resume():
     assert len(_notes(loop)) == 1, "the second rung costs the run no window it was not told"
 
     recorded = [e for e in events if e["type"] == "user_injection"]
-    assert recorded[0]["substitution_floor"] == 100_000, (
-        "the floor must ride the note's RECORD — a resumed leg rebuilds its guards from the "
-        "transcript and never from a side file the transcript could contradict")
+    assert recorded[0]["substitution_floor"] == 100_000
 
     # a resumed leg: the guards start empty, then are seeded from the events in scope
     resumed, _ = _loop()
@@ -131,8 +100,7 @@ def test_the_correction_is_given_once_per_window_and_survives_a_resume():
                                    for p in [{"text": "…", "source": "engine",
                                               "substitution_floor": 100_000}]])
     substitution.announce(resumed, chain, chain[1][1], chain[2][1], EndpointError("402"))
-    assert not _notes(resumed), (
-        "the resumed leg repeated a correction its replayed prompt already carries")
+    assert not _notes(resumed)
     # …and a further step DOWN is still announced, because that one is new information
     smaller = (*chain, _member("epD", "m-d", 32_768))
     substitution.announce(resumed, list(smaller), smaller[2][1], smaller[3][1],
@@ -140,53 +108,14 @@ def test_the_correction_is_given_once_per_window_and_survives_a_resume():
     assert len(_notes(resumed)) == 1 and "32,768" in str(_notes(resumed)[0]["content"])
 
 
-# ---- end to end: it is still there the turn after ------------------------------------------
-
-def _server(routines_home) -> ServerConfig:
-    """A two-rung chain whose rungs differ in WINDOW and in nothing else."""
-    s = ServerConfig(
-        endpoints={"epA": EndpointConfig(kind="openai", base_url="http://127.0.0.1:1/v1"),
-                   "epB": EndpointConfig(kind="openai", base_url="http://127.0.0.1:2/v1")},
-        models={"prime": ModelConfig(endpoint="epA", model="m-a", context_tokens=200_000,
-                                     fallbacks=["backup"]),
-                "backup": ModelConfig(endpoint="epB", model="m-b", context_tokens=100_000)},
-        system_model="prime")
-    for name, ep in s.endpoints.items():
-        ep.name = name
-    for name, mc in s.models.items():
-        mc.name = name
-    s.routines_home = routines_home
-    s.libraries_home = routines_home.parent / "test-library"
-    return s
-
-
-def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
-    """run_routine over the REAL registry chain/pick logic, each configured endpoint served by
-    its own ScriptedEndpoint (the transport is the only fake)."""
-    import rsched.engine.loop.loop as loop_mod
-    import rsched.engine.loop.runtime as runtime_mod
-
-    monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
-    eps = {}
-    for name, replies in replies_by_endpoint.items():
-        eps[name] = ScriptedEndpoint(replies)
-        eps[name].name = name       # cooldown marks key on the CONFIG endpoint name
-
-    class ChainRegistry(EndpointRegistry):
-        def get(self, name):
-            return InstrumentedEndpoint(eps[name])
-
-    monkeypatch.setattr(runtime_mod, "EndpointRegistry", lambda s: ChainRegistry(server))
-    return eps
-
-
 def test_the_smaller_window_is_still_in_the_prompt_the_turn_after(make_routine, monkeypatch):
-    """The whole finding in one run: the primary dies, a HALF-SIZED fallback serves the rest of
-    the run, and the question is what the run can still see about that on its SECOND turn.
-    """
+    """End to end: the primary dies, a half-sized fallback serves the rest, and its SECOND turn still
+    reads the note while the failover notice is gone."""
     d = make_routine("substitution-window")
-    server = _server(d.parent)
-    eps = _wire(monkeypatch, server, {
+    server = catalog_server(d.parent)
+    server.models["prime"].context_tokens = 200_000
+    server.models["backup"].context_tokens = 100_000
+    eps = wire_endpoints(monkeypatch, server, {
         "epA": [EndpointError("epA is down: HTTP 503 auth_unavailable")],
         "epB": [write_file("state/probe.txt", say="grounding work"),
                 finish(summary="served by the backup model")]})
@@ -195,17 +124,12 @@ def test_the_smaller_window_is_still_in_the_prompt_the_turn_after(make_routine, 
     assert len(eps["epB"].calls) == 2, "the backup served the inherited turn and the next one"
 
     later = eps["epB"].calls[1]["messages"]
-    assert not [m for m in later if "MODEL FAILOVER" in str(m.get("content") or "")], (
-        "D146-B's notice is the turn's debris and is dropped once the turn's action is "
-        "accepted — which is what makes a durable note necessary rather than redundant")
+    assert not [m for m in later if "MODEL FAILOVER" in str(m.get("content") or "")]
 
     window_notes = [str(m.get("content") or "") for m in later
                     if str(m.get("content") or "").startswith("ENGINE NOTE:")
                     and "CONTEXT WINDOW" in str(m.get("content") or "")]
-    assert len(window_notes) == 1, (
-        "nothing in the prompt tells this run its window is now 100,000 rather than the "
-        "200,000 its CAPABILITIES section states — the substitution is visible only in the "
-        "health stream and the usage row (llmsectest-weekday:20260922-060001)")
+    assert len(window_notes) == 1
     said = window_notes[0]
     assert "100,000" in said and "200,000" in said
     assert "epB/m-b" in said and "epA/m-a" in said

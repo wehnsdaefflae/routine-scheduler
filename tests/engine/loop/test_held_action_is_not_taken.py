@@ -1,9 +1,9 @@
-"""A HELD or REFUSED action is not one the run TOOK — D243 (review item E4.3)."""
+"""A HELD action is not one the run took: a finish may not claim it, and an earlier leg's executed
+action still backs a later leg's claim."""
 
 from __future__ import annotations
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched.engine.loop.loop import EngineLoop
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
@@ -12,7 +12,7 @@ TS = "20260906-090000"
 
 
 def report(title: str, detail: str, target: str = "self-audit") -> dict:
-    """A `report` action as the model emits one (conftest has no helper for this kind)."""
+    """A `report` action as the model emits one."""
     return {"say": "Raising it.", "kind": "report", "title": title, "detail": detail,
             "target": target}
 
@@ -29,10 +29,8 @@ def _run(make_routine, scripted, replies, *, local=(), **caps):
 
 
 def test_a_summary_claiming_a_held_report_is_rejected(make_routine, scripted):
-    """THE DEFECT. The run emits a `report` that a reminder holds — so nothing is filed — and
-    then finishes `ok` claiming it. The claim guard must reject that finish; before the fix the
-    held action was in `turn_records`, so `report` read as taken and the claim sailed through.
-    """
+    """The run emits a `report` that a reminder holds, so nothing is filed, and then finishes `ok`
+    claiming it. What was merely emitted backs nothing."""
     caution = "a report to that routine is read by nobody until Monday"
     _d, ep, status, events = _run(
         make_routine, scripted,
@@ -55,9 +53,7 @@ def test_a_summary_claiming_a_held_report_is_rejected(make_routine, scripted):
 
 
 def test_an_executed_report_still_backs_its_claim(make_routine, scripted):
-    """The other half of the contract, which must NOT change: a report that really ran backs a
-    summary that says so. Without this the fix could pass by rejecting everything.
-    """
+    """The other half, without which the guard could pass by rejecting everything."""
     _d, _ep, status, events = _run(
         make_routine, scripted,
         [report(title="the outage", detail="the key gap", target="self-audit"),
@@ -90,12 +86,3 @@ def test_a_resumed_leg_rebuilds_the_kinds_behind_its_count(make_routine, scripte
                 and e["payload"].get("kind") == "finish" and e["payload"].get("rejected")]
     assert rejected == [], "a resumed leg rejected a claim its first leg's report backs"
     assert status2 == "ok"
-
-
-def test_the_two_attributes_their_layers_set_are_declared_on_the_loop():
-    """`assist.configure` sets `assists` and `reminders/layer.configure` sets
-    `reminders`; neither was in the class's annotations, so the contract the other
-    attributes keep did not cover them.
-    """
-    for name in ("assists", "reminders"):
-        assert name in EngineLoop.__annotations__, f"{name} is set by a layer but undeclared"

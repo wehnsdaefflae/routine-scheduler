@@ -7,13 +7,18 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
+import yaml
+
 from ctx_builders import make_ctx
 from helpers import server_for
 from rsched import __version__
 from rsched.config import load_routine
-from rsched.engine.finish import runrecord
+from rsched.config.routine import RoutineConfig
+from rsched.engine.finish import runrecord, verifier
 from rsched.engine.loop.history import prior_counters
 from rsched.engine.loop.runtime import run_routine
+from rsched.messages.inbox import file_message
 from scripted_endpoint import finish, write_file
 
 TS = "20261008-140000"
@@ -34,9 +39,6 @@ def _records(d) -> list[dict]:
 
 
 def test_a_run_records_what_made_it_and_how_it_went(make_routine, scripted, monkeypatch):
-    from rsched.engine.finish import verifier
-    from rsched.messages.inbox import file_message
-
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     d = make_routine(slug="recorded", workflow_md=DONE_WHEN_MD)
 
@@ -59,8 +61,6 @@ def test_a_run_records_what_made_it_and_how_it_went(make_routine, scripted, monk
 
 
 def test_the_config_hash_moves_with_behaviour_and_not_with_identity(make_routine):
-    import yaml
-
     d = make_routine(slug="hashed")
     cfg, _ = load_routine(d)
     before = runrecord.config_hash(cfg)
@@ -74,10 +74,7 @@ def test_the_config_hash_moves_with_behaviour_and_not_with_identity(make_routine
 
 
 def test_when_a_routine_runs_is_not_how_it_behaves(make_routine):
-    """0.398.0 excluded `schedule` and `retention` — YAML keys, not the field names the dump
-    carries (`cron`, `tz`, `keep_runs`) — so a cron edit read as a behaviour change."""
-    import yaml
-
+    """Excluded by the names the dump carries (`cron`, `tz`, `keep_runs`), not by the YAML keys."""
     d = make_routine(slug="clocked")
     before = runrecord.config_hash(load_routine(d)[0])
     raw = yaml.safe_load((d / "routine.yaml").read_text())
@@ -89,8 +86,6 @@ def test_when_a_routine_runs_is_not_how_it_behaves(make_routine):
 
 def test_every_config_field_is_decided():
     """A field in neither set would be silently left out of the hash; in both, contradictory."""
-    from rsched.config.routine import RoutineConfig
-
     fields = set(RoutineConfig.model_fields)
     assert fields == runrecord.BEHAVIOUR | runrecord.NOT_BEHAVIOUR, (
         f"undecided: {sorted(fields - runrecord.BEHAVIOUR - runrecord.NOT_BEHAVIOUR)}")
@@ -107,14 +102,8 @@ def test_a_rule_revision_moves_only_that_rules_hash(tmp_path):
 
 
 def test_a_missing_rules_home_raises_instead_of_hashing_every_rule_empty(tmp_path):
-    """S4. `rule_hashes` used to take `Path | None` and fall back to `Path(rules_home or "")`,
-    which read `./<slug>.md`, failed, and returned "" for EVERY held rule — and "" is exactly
-    what `measures/changes/keys.py` reads as "this rule was revised", so the one state the
-    default handled wrote a believable WRONG record on the Changes page instead of failing. The
-    home is now a required `Path`: absent it, the call raises where the wiring broke, and ""
-    keeps its one real meaning, a rule file that is missing."""
-    import pytest
-
+    """"" is what the change readers take for "this rule was revised", so a home that was never
+    wired must raise where the wiring broke instead of recording every held rule as revised."""
     (tmp_path / "there.md").write_text("# rule: there — text\n", encoding="utf-8")
     hashes = runrecord.rule_hashes(tmp_path, ["there", "absent"])
     assert hashes["there"] and hashes["absent"] == ""      # "" means THIS rule is missing
@@ -124,14 +113,8 @@ def test_a_missing_rules_home_raises_instead_of_hashing_every_rule_empty(tmp_pat
 
 
 def test_the_fingerprint_reads_the_context_it_is_typed_to_have(tmp_path):
-    """S4's other half: `deliberation` and `server.rules_home` are DECLARED fields on
-    `RunContext`, so the `getattr` defaults that guarded them could only hide a wiring bug. A
-    context missing either now raises at the fingerprint instead of recording a plausible
+    """A context missing a declared field raises at the fingerprint instead of recording a plausible
     wrong one."""
-    import pytest
-
-    from rsched.config.routine import RoutineConfig
-
     (tmp_path / "held.md").write_text("# rule: held — text\n", encoding="utf-8")
     # the REAL config, never a double: `config_hash` is typed to RoutineConfig and calls
     # `model_dump`, and tests/policy/test_double_conformance.py forbids a stand-in that fakes it.
@@ -159,7 +142,7 @@ def test_the_quality_counters_survive_a_resume():
 def test_quality_reads_only_done_when_and_goal_lines(tmp_path):
     (tmp_path / "transcript.jsonl").write_text(
         '{"type": "error", "payload": {"where": "schema"}}\n', encoding="utf-8")
-    # A REAL context (F1063), with the counters this readout folds set as the fields they are;
+    # A REAL context, with the counters this readout folds set as the fields they are;
     # the three derived readings stay callables, since what they return IS the subject here.
     ctx = make_ctx(tmp_path, prompt_chars={"harness": 30, "workflow": 5},
         accounting=["d1 met: x", "b1 unmet: y", "g1 distance: far", "d2 not due: none"],

@@ -20,39 +20,9 @@ def _act(kind: str, **fields) -> dict:
     return {"say": "x", "kind": kind, **fields}
 
 
-def test_an_action_taken_by_rule_is_its_own_bucket():
-    """D331, the operator's answer to R3992: the finish, the outcome script and a read of the
-    run's own stage module are a FIXED cost no recipe revision can remove, so they are `by_rule`
-    and not `process`. Counting them as removable gave the share a floor that ROSE as a routine
-    got shorter — library-sync, median 10.5 turns, flagged at 30% where those two alone are a
-    fifth of the run before any work happens.
-    """
-    assert classify(_act("finish", status="ok"), None, ROOT) == overhead.BY_RULE
-    assert classify(_act("script", name="outcome"), {"exit": 0}, ROOT) == overhead.BY_RULE
-    assert classify(_act("read_file", path="stages/build.md"), None, ROOT) == overhead.BY_RULE
-    assert classify(_act("read_file", path="main.md"), None, ROOT) == overhead.BY_RULE
-
-
-def test_by_rule_does_not_swallow_the_discretionary_bookkeeping_beside_it():
-    """The exclusion has to be narrow or the metric stops measuring anything. A plan read, a
-    memory write and a ledger edit are the run's OWN choices about its records — exactly what
-    the event asks the reader to look at — so they stay `process`, and another script stays the
-    task's.
-    """
-    assert classify(_act("read_file", path="state/plan.md"), None, ROOT) == PROCESS
-    assert classify(_act("memory_write", name="n"), None, ROOT) == PROCESS
-    assert classify(_act("edit_file", path=f"{ROOT}/LEDGER.md"), None, ROOT) == PROCESS
-    assert classify(_act("script", name="queue"), {"exit": 0}, ROOT) == TASK
-    # a FAILED outcome call is friction, which outranks every bucket: the run paid for it
-    assert classify(_act("script", name="outcome"), {"exit": 1}, ROOT) == FRICTION
-
-
 def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
-    """The whole shape of D331 in one assertion. Keeping `by_rule` in the TOTAL is what lets the
-    share still read the run's length; keeping it out of the numerator is what stops it charging
-    the run for actions it could not have skipped. Dropping the actions instead would have made
-    a 4-action run of nothing but rule-work read 0.0 over a denominator of 0.
-    """
+    """In the TOTAL the share still reads the run's length; out of the numerator it does not charge
+    the run for actions it could not have skipped (D331)."""
     events = [{"type": "header", "run_id": "r:20261208-140001"},
               {"type": "assistant_action", "payload": _act("finish", status="ok")},
               {"type": "observation", "payload": {"exit": 0}},
@@ -73,13 +43,14 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     (_act("read_rule", slug="web-research"), PROCESS),
     (_act("goal", verb="set"), PROCESS),
     (_act("job", verb="checkpoint"), PROCESS),
-    # its recipe — the routine's own, and a JOB's inside its workspace. A read of its OWN
-    # stages/main.md is `by_rule` since D331: the recipe ORDERS that read, so no revision of it
-    # could remove the action, and charging it gave the share a floor that rose as a routine
-    # got shorter. A job's stage module stays PROCESS — that workspace is the run's own work.
+    # its recipe: a read of its OWN is by rule, since the recipe ORDERS it and no revision could
+    # remove it; a JOB's inside its workspace is the run's own bookkeeping
+    (_act("read_file", path="main.md"), overhead.BY_RULE),
+    (_act("read_file", path="stages/build.md"), overhead.BY_RULE),
     (_act("read_file", paths=["stages/orient.md", "main.md"]), overhead.BY_RULE),
     (_act("read_file", path="tasks/ards/stages/send.md"), PROCESS),
     (_act("edit_file", path=f"{ROOT}/LEDGER.md"), PROCESS),
+    (_act("read_file", path="state/plan.md"), PROCESS),
     (_act("write_file", path="state/phase.json"), PROCESS),
     (_act("read_file", path="state/backlog.md"), PROCESS),
     (_act("write_file", path="state/mail-log.jsonl"), PROCESS),
@@ -99,8 +70,9 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     (_act("read_file", path="state/run.log"), PROCESS),
     (_act("read_file", path="/srv/project/src/app.py"), TASK),
     # calls, conservatively
-    # D331: by_rule, not process — no recipe revision can remove the outcome call
     (_act("script", name="outcome", args=["--json"]), overhead.BY_RULE),
+    (_act("script", name="outcome"), overhead.BY_RULE),
+    (_act("script", name="queue"), TASK),
     (_act("script", name="project_run", args=["bin/ledger.py", "set", "asks", "x=1"]), PROCESS),
     (_act("script", name="build", args=["state/page.json"]), TASK),
     (_act("util", name="code-search", args=["^##", "state/backlog.md"]), PROCESS),
@@ -113,7 +85,7 @@ def test_by_rule_is_counted_in_the_denominator_and_not_in_the_numerator():
     # a report or a question may BE the product: never process by default
     (_act("report", title="t"), TASK),
     (_act("ask_user", question="q"), TASK),
-    (_act("finish", status="ok"), overhead.BY_RULE),        # D331: required of every run
+    (_act("finish", status="ok"), overhead.BY_RULE),
 ])
 def test_each_landed_action_lands_in_one_bucket(action, bucket):
     assert classify(action, {"kind": action["kind"]}, ROOT) == bucket
@@ -155,9 +127,7 @@ def _events() -> list[dict]:
 
 def test_a_run_counts_schema_rejections_and_unexecuted_chain_elements_as_friction():
     got = overhead.from_events(_events(), ROOT)
-    # D331: the fixture's stage read and its finish are `by_rule` — COUNTED (the denominator is
-    # still 7) and not CHARGED, so the share is 2/7 where it was 4/7. The two friction actions
-    # are what is left in the numerator, which is the point: friction is never by rule.
+    # the stage read and the finish are by rule: counted in the seven, charged to nobody
     assert got == {"task": 3, "process": 0, "friction": 2, "by_rule": 2,
                    "process_share": round(2 / 7, 3)}
 
@@ -179,6 +149,24 @@ def test_the_current_runs_children_work_is_its_task():
         "task": 3, "process": 1, "friction": 0, "by_rule": 0, "process_share": 0.25}
     assert classify(_act("read_file", path="runs/20261117-102422/sub/6/x.txt"), None, ROOT) \
         == PROCESS                                          # no run named: its history
+
+
+INNER = 'grep -n "Leftovers" state/shows.json'
+FETCH = "python3 scripts/fetch_episodes.py --feed https://example.invalid/rss"
+
+
+@pytest.mark.parametrize(("command", "bucket"), [
+    (INNER, PROCESS), (f"cd {ROOT} && {INNER}", PROCESS), (f"cd {ROOT}/ && {INNER}", PROCESS),
+    (f"cd {ROOT} && {FETCH}", TASK),
+    ("wc -l state/plan.md", PROCESS),
+    (f"grep -rn Leftovers {ROOT} state/plan.md", PROCESS),     # the own dir named decides nothing
+    # elsewhere `state/plan.md` is THAT directory's file: the prefix is the base of the token
+    ("cd /tmp/work && wc -l state/plan.md", TASK),
+    ("cd /home/mark/routines/folder-reorg && cat state/plan.md", TASK),
+])
+def test_where_a_command_runs_is_the_base_of_its_paths_and_not_one_of_them(command, bucket):
+    """`cd <own dir> && x` does what `x` does, so shell style alone must not move a run's share."""
+    assert classify(_act("shell", command=command), {"exit": 0}, ROOT) == bucket
 
 
 def test_a_run_with_no_landed_action_is_unknown_not_zero(tmp_path):
