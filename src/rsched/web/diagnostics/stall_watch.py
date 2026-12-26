@@ -14,7 +14,7 @@ import itertools
 import logging
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -54,13 +54,15 @@ class SlowWatch:
     def __init__(self, app: FastAPI, *, cooldown_s: float = SAMPLE_COOLDOWN_S,
                  tick_s: float = TICK_S, keep: int = stall_snapshot.SAMPLE_KEEP,
                  idle_ticks: int = IDLE_TICKS,
-                 escalate_s: Sequence[float] = ESCALATE_S) -> None:
+                 escalate_s: Sequence[float] = ESCALATE_S,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.app = app
         self.cooldown_s = cooldown_s
         self.tick_s = tick_s
         self.keep = keep
         self.idle_ticks = idle_ticks
         self.escalate_s = tuple(escalate_s)
+        self._clock = clock     # what a wait is measured on; the thread's own pause is real time
         self._lock = threading.Lock()
         self._live: dict[int, InFlight] = {}
         self._ids = itertools.count(1)
@@ -75,16 +77,17 @@ class SlowWatch:
     def arm(self, method: str, path: str) -> int:
         """Register a request as in flight; returns the token `disarm` takes."""
         with self._lock:
-            token = next(self._ids)
-            self._live[token] = InFlight(method, path, time.monotonic())
-            if self._thread is None or not self._thread.is_alive():
+            if self._thread is None:
                 # Here, on the event loop: anyio resolves its limiter from the running loop, so
                 # the watcher's own thread could not.
                 with contextlib.suppress(Exception):   # request path: fail open
                     threadreport.capture_limiter(self.app.state)
-                self._thread = threading.Thread(target=self._watch, name="rsched-slow-watch",
-                                                daemon=True)
-                self._thread.start()
+                thread = threading.Thread(target=self._watch, name="rsched-slow-watch",
+                                          daemon=True)
+                thread.start()
+                self._thread = thread   # only a thread that started is one to count on
+            token = next(self._ids)
+            self._live[token] = InFlight(method, path, self._clock())
             return token
 
     def disarm(self, token: int) -> str:
@@ -97,7 +100,7 @@ class SlowWatch:
 
     def _watch(self) -> None:
         idle = 0
-        while idle < self.idle_ticks:
+        while not (idle >= self.idle_ticks and self._retired()):
             time.sleep(self.tick_s)
             try:
                 idle = 0 if self._tick() else idle + 1
@@ -105,9 +108,19 @@ class SlowWatch:
                 log.warning("slow self-sample tick failed", exc_info=True)
                 idle += 1
 
+    def _retired(self) -> bool:
+        """Give the watch up, unless a request arrived since the last look. Decided under the lock
+        `arm` starts a watcher under, so no request ever counts on a thread that is leaving.
+        """
+        with self._lock:
+            if self._live:
+                return False
+            self._thread = None
+            return True
+
     def _tick(self) -> bool:
         """One look. Returns whether anything was in flight (a quiet tick retires the thread)."""
-        now = time.monotonic()
+        now = self._clock()
         thresholds = (self._floor(), *self.escalate_s)
         with self._lock:
             live = list(self._live.values())

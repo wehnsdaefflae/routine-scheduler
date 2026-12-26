@@ -5,7 +5,7 @@
 import { api } from "/static/data/api.js";
 import { act, el } from "/static/lib/util.js";
 import { answerForm } from "/static/components/decisions/answer-form.js";
-import { configProposal } from "/static/components/decisions/config-proposal.js";
+import { proposalHint, proposalSlot } from "/static/components/decisions/config-proposal.js";
 import { loadQuestions } from "/static/data/questions-store.js";
 
 /** The receipt for an answered closing ask: what you said, and an editor to change it. A revision
@@ -46,22 +46,24 @@ function receipt(qid, text) {
 /** Put the config change `ask`'s live row still offers above its form. Once per ask: painted anew,
  *  a change applied here would stand there as still to be approved. */
 function offerChange(ask) {
-  const { row, change, band: offered } = ask;
-  if (offered) return;
-  ask.band = configProposal(row, {
-    host: change, clearWarn: () => {},
+  const { row, change } = ask;
+  if (change.firstChild) return;
+  const proposal = proposalSlot(row, {
+    afterwards: "it stays offered",
     // applying it IS the answer to an open ask, so its form gives way to the receipt
     onApplied: () => { if (!row.answered) reconcile(new Map([[row.qid, ask]])); },
   });
-  if (ask.band) change.replaceChildren(ask.band, ask.hint);
+  if (proposal) change.append(proposal);
 }
 
-/** Say whether the offered change can still be taken first. The row's own `answered` follows, since
- *  it decides whether applying files an answer or corrects the one there is. */
+/** The ask is answered. The row's own `answered` follows, since it decides whether applying files an
+ *  answer or corrects the one there is, and the hint beside an offered change says so. */
 function settled(ask) {
-  if (ask.row) ask.row.answered = true;
-  ask.hint.textContent = "the proposed config change was NOT applied — answering never applies it; "
-    + "approve it here while it is still offered";
+  ask.answered = true;       // the live row may be read later, and be older than the answer
+  if (!ask.row) return;
+  ask.row.answered = true;
+  const hint = ask.change.querySelector("[data-proposal-hint]");
+  if (hint) hint.textContent = proposalHint(ask.row);
 }
 
 /** Bring each ask up to its live row: the finish payload is written once, so an ask answered since
@@ -75,7 +77,8 @@ function reconcile(asks) {
     for (const [qid, ask] of asks) {
       const row = rows.get(qid);
       if (!row) continue;
-      ask.row ||= { ...row };       // the band's own copy: what is settled here is not the store's
+      // the band's own copy: what is settled here is not the store's
+      ask.row ||= { ...row, answered: Boolean(row.answered || ask.answered) };
       if (row.answered) {
         settled(ask);
         ask.slot.replaceChildren(row.answer ? receipt(qid, row.answer)
@@ -103,8 +106,7 @@ export function closingAsks(asks) {
   const live = new Map();   // qid -> { slot: its form, then its receipt; change: what it proposes }
   for (const { qid, question, options, default: fallback } of rows) {
     const slot = el("div", {}), change = el("div", {});
-    const ask = { slot, change, hint: el("div", { class: "small faint mt" },
-      "answering never applies it — take the change here first; afterwards it stays offered") };
+    const ask = { slot, change };
     slot.append(answerForm({ qid, question, options: options || [], default: fallback || "" }, {
       toastText: () => "answer sent — it reaches the next run",
       onSuccess: (text) => { settled(ask); slot.replaceChildren(receipt(qid, text)); },

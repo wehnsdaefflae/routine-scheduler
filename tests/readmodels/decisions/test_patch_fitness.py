@@ -1,6 +1,7 @@
 """A proposed config change that the apply would refuse is said on its card, never offered as a button:
 judged when the page is read, by the check the filing makes."""
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from rsched.messages import patchreceipt
 from rsched.readmodels.decisions import prospects, window
 from rsched.settings.config_bridge import standing_problem
 from rsched.settings.config_values import machine_value, model_value
+from rsched.web.live import streams
 from servers import authed_client, make_test_server
 
 UNFIT = prospects.PATCH_UNFIT
@@ -54,8 +56,8 @@ def test_a_conversation_body_is_judged_by_the_conversation_model():
 
 def test_an_unknown_machine_is_refused_and_the_catalog_named():
     """With what the catalog holds."""
-    why = machine_value(CATALOG, {"machines": ["feeld-host"]})
-    assert "'feeld-host'" in why and "box" in why
+    why = machine_value(CATALOG, {"machines": ["gone-host"]})
+    assert "'gone-host'" in why and "box" in why
     assert machine_value(CATALOG, {"machines": ["box"]}) == ""
 
 
@@ -100,3 +102,26 @@ def test_a_settled_change_for_a_deleted_routine_says_the_target_is_gone(client):
     assert row[prospects.TARGET_GONE] is True
     assert UNFIT not in row
     assert {prospects.TARGET_GONE, UNFIT} <= window.SETTLED_FIELDS
+
+
+def test_the_question_a_live_run_waits_on_carries_the_stamps_of_its_card(client):
+    """The run's own page offers the change too, from its detail read and from every state event."""
+    c, tmp = client
+    asked = {"qid": "q-live", "question": "Raise it?", "mode": "blocking",
+             "config_patch": {"budgets": {"max_turns": 90}}, "config_target": "deleted-routine"}
+    run = tmp / "routines" / "alpha" / "runs" / "20261001-000000"
+    atomic_write_json(run / "status.json", {"run_id": "alpha:20261001-000000",
+                                            "state": "waiting_user", "turn": 1, "question": asked})
+    (run / "transcript.jsonl").write_text("", encoding="utf-8")
+    detail = c.get("/api/runs/alpha:20261001-000000").json()
+    assert detail["question"] == {**asked, prospects.TARGET_GONE: True}
+
+    async def first_state() -> dict:
+        tail = streams.traced_run_stream(run, 0, c.app.state.server)
+        try:
+            return (await anext(tail))["data"]
+        finally:
+            await tail.aclose()
+
+    assert asyncio.run(first_state())["question"] == detail["question"]
+    assert prospects.fitness(c.app.state.server, None) is None

@@ -166,7 +166,7 @@ def test_a_distance_does_not_retire_and_is_kept_for_the_next_run(make_routine, s
     d = make_routine(slug="notyet")
     server = scripted_server(d)
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
-    finishline.save(d, {"outcomes": [{"text": "Mark signs it off", "judge": "you"}]}, now=NOW)
+    finishline.save(d, {"outcomes": [{"text": "Alex signs it off", "judge": "you"}]}, now=NOW)
     scripted([probe(), {**finish(summary="Drafted."),
                         "accounting": ["g1 distance: the budget table is still open"]}])
     status, _run_dir = run_routine(d, server, run_ts=TS)

@@ -9,7 +9,7 @@ from rsched.engine.finish import verifier
 from rsched.setup.routine import names_a_measure
 
 CFG = OutcomeConfig.model_validate({
-    "principal": "Mark",
+    "principal": "Alex",
     "measures": [{"id": "syncs_pushed", "kind": "count", "better": "higher",
                   "label": "mirror syncs pushed"},
                  {"id": "days_since_push", "kind": "level", "better": "lower",

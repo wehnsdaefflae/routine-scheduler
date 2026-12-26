@@ -68,7 +68,7 @@ def test_a_row_is_marked_and_says_what_only_the_operator_can_do(tmp_path):
     filtered: a block that a run will clear stands beside it unmarked."""
     server = tmp_server(tmp_path, create=False)
     write_health(server.routines_home, [_row("backup_stale"),
-                                        _row("commit_failed", "freelance-hunter")])
+                                        _row("commit_failed", "freelance-radar")])
     payload = annotate(blocked_fleet(server))
     rows = {row["event"]: row for row in payload["rows"]}
     assert (rows["backup_stale"]["operator"], rows["commit_failed"]["operator"]) == (True, False)

@@ -50,6 +50,7 @@ REPLACEMENTS = {
     "cache_gap": "cache_gap",
     "classify": "classify_action",
     "effective_kinds": "allowed_actions",
+    "effective_settings": "effective_settings",
     "fold_legs": "fold_legs",
     "judge": "judge_change",
     "kind_bullets": "kind_prose",

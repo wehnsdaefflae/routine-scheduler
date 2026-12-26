@@ -42,20 +42,14 @@ def _app(tmp_path, *, slow_request_s: float) -> FastAPI:
     return app
 
 
-class Clock(SteppedClock):
-    """The whole of `time` that a watch reads; the names it gives its files are the real ones."""
-
-    strftime = staticmethod(time.strftime)
-
-
 @pytest.fixture
 def held(tmp_path, monkeypatch):
     """(watch, clock): the production thresholds and cooldown, and a thread that never looks, so
-    the test decides when each look is taken."""
-    clock = Clock()
-    monkeypatch.setattr(stall_watch, "time", clock)
+    the test decides when each look is taken. The clock is this watch's alone: the watcher of an app
+    an earlier test left behind is still looking, on the real one."""
+    clock = SteppedClock()
     monkeypatch.setattr(SlowWatch, "_watch", lambda self: None)
-    return SlowWatch(_app(tmp_path, slow_request_s=2.0)), clock
+    return SlowWatch(_app(tmp_path, slow_request_s=2.0), clock=clock.monotonic), clock
 
 
 # ---- when a reading is owed ---------------------------------------------------------------
@@ -307,6 +301,30 @@ def test_the_watcher_reads_a_live_stall_off_the_loop_and_retires(tmp_path):
     watch.disarm(token)
     thread.join(20.0)
     assert thread not in threading.enumerate()
+
+
+def test_a_request_arriving_as_the_watcher_leaves_is_still_watched(tmp_path, monkeypatch):
+    """Between its last quiet look and its end the thread is alive but looks no more, so a request
+    counting on it would never be read."""
+    watch = SlowWatch(_app(tmp_path, slow_request_s=0.0), tick_s=0.005, idle_ticks=2)
+    looks, late = [], []
+    look = SlowWatch._tick
+
+    def last_look(self) -> bool:
+        busy = look(self)
+        looks.append(busy)
+        if looks == [False, False]:
+            late.append(watch.arm("GET", "/api/late"))
+        return busy
+
+    monkeypatch.setattr(SlowWatch, "_tick", last_look)
+    watch.disarm(watch.arm("GET", "/api/early"))
+    _until(lambda: _samples(watch))
+    assert _bodies(watch)[0]["trigger"]["path"] == "/api/late"
+    thread = watch._thread
+    watch.disarm(late[0])
+    thread.join(20.0)
+    assert watch._thread is None and not thread.is_alive()
 
 
 def test_a_slow_request_row_points_at_the_snapshot_taken_while_it_ran(tmp_path):

@@ -52,8 +52,8 @@ def test_one_note_per_file_and_name_not_per_mention(notes):
 
 @pytest.mark.parametrize("body", [
     "ls -1 ~/routines/*/scripts/census.py          # who has one",
-    "ls -1 /home/mark/routines/*/scripts/census.py",
-    "birthday-admin/scripts/census.py is already taken.",
+    "ls -1 /home/operator/routines/*/scripts/census.py",
+    "birthday-planner/scripts/census.py is already taken.",
     "Read ../other/scripts/census.py for the shape.",
     "See routines/grants-radar/scripts/census.py.",
 ])

@@ -162,7 +162,7 @@ def test_manage_lane_schedules_a_lane(tmp_path):
     ctx = _ctx(server, home="conversations_home")
 
     obs = manage_lane.handle_manage_lane(
-        ctx, {"kind": "manage_lane", "verb": "create", "name": "FAU",
+        ctx, {"kind": "manage_lane", "verb": "create", "name": "EDU",
               "members": ["weight-coach"], "cron": "0 10 * * *"})
     lane_id = obs["lane"]["id"]
     assert obs["lane"]["cron"] == "0 10 * * *" and obs["lane"]["tz"]
@@ -172,7 +172,7 @@ def test_manage_lane_schedules_a_lane(tmp_path):
         ctx, {"kind": "manage_lane", "verb": "update", "target": lane_id, "cron": "30 9 * * 1"})
     assert obs["lane"]["cron"] == "30 9 * * 1"
     obs = manage_lane.handle_manage_lane(
-        ctx, {"kind": "manage_lane", "verb": "update", "target": lane_id, "name": "FAU jobs"})
+        ctx, {"kind": "manage_lane", "verb": "update", "target": lane_id, "name": "EDU jobs"})
     assert obs["lane"]["cron"] == "30 9 * * 1"
 
     # empty string clears it (members fire on their own crons again), tz cleared with it
@@ -234,15 +234,15 @@ def test_manage_lane_list_names_its_members(tmp_path):
     count says only how big it is."""
     from rsched.engine.observations import routines
 
-    server = _server(tmp_path, members=("weight-coach", "tv-tracker"))
+    server = _server(tmp_path, members=("weight-coach", "feed-tracker"))
     ctx = _ctx(server, home="conversations_home")
     manage_lane.handle_manage_lane(
         ctx, {"kind": "manage_lane", "verb": "create", "name": "Professional · Daily",
-              "members": ["weight-coach", "tv-tracker"], "cron": "0 6 * * *"})
+              "members": ["weight-coach", "feed-tracker"], "cron": "0 6 * * *"})
     obs = manage_lane.handle_manage_lane(ctx, {"kind": "manage_lane", "verb": "list"})
     line = routines.manage_lane(obs)
     assert "'Professional · Daily'" in line
-    assert "weight-coach → tv-tracker" in line     # fire order, not a count
+    assert "weight-coach → feed-tracker" in line     # fire order, not a count
     assert "cron '0 6 * * *'" in line
 
 

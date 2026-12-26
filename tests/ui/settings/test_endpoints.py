@@ -67,7 +67,7 @@ def test_settings_endpoints_crud(ui, ui_page):
     # Fallbacks are PICKED from the catalog, so a self-referencing chain is now unreachable
     # through the UI rather than merely refused after a round trip: llama's own picker lists the
     # other catalog model but never llama itself (ordering/removal flows live in
-    # tests/ui/settings/test_model_fallbacks.py; the server-side refusal stays pinned in
+    # tests/ui/settings/test_catalog_models.py; the server-side refusal stays pinned in
     # tests/config/test_server_config.py).
     model_card = ui_page.locator(".panel",
                                  has=ui_page.locator("strong", has_text="llama")).last

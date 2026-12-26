@@ -113,6 +113,6 @@ def _contract_if_unenforced(loop, serving: Serving) -> None:
     neither the wire nor the prompt states it, and fit the prompt again around it. The uncensored
     model is the likeliest to need it: its endpoint often refuses a response format.
     """
-    if schemaindex.turn_needs_the_contract(loop, serving.endpoint):
+    if schemaindex.turn_needs_the_contract(loop, serving.endpoint, serving.ref.context_tokens):
         schemaindex.send_the_contract(loop, loop.action_schema)
         compact_if_needed(loop, serving.endpoint, serving.ref)

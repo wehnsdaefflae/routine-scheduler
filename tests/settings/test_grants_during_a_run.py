@@ -31,7 +31,7 @@ def test_a_granted_folder_is_in_the_next_jail(ctx, tmp_path):
 
 def test_a_granted_machine_is_in_the_next_calls_environment(ctx):
     assert _machine_env(ctx, "remote") == {}
-    ctx.granted_now.add("machine:omen")
+    ctx.granted_now.add("machine:lanbox")
     assert {"RSCHED_MACHINES", "RSCHED_MACHINE_KEYS"} <= set(_machine_env(ctx, "remote"))
 
 

@@ -31,7 +31,7 @@ def test_the_attempt_bound_outlives_the_longest_healthy_attempt():
         f"the bound ({backup_state.ATTEMPT_BOUND_HOURS}h) is not longer than the longest "
         f"attempt that COMPLETED ({LONGEST_HEALTHY_ATTEMPT_HOURS}h), so a healthy night reads "
         "as a failed one — raise both the bound and the unit's TimeoutStartSec, and mind that "
-        "the off-box tier starts at 01:01 while tag-fs feeds from the same share at 07:15")
+        "the off-box tier starts at 01:01 while another service reads the same share from 07:15")
 
 
 def test_the_failure_unit_exists_and_the_backup_unit_starts_it():

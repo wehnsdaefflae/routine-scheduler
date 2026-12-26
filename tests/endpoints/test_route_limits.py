@@ -34,7 +34,7 @@ ROUTES = {
         "mimo-v2.6-pro": "openrouter:xiaomi/mimo-v2.6-pro",
         "qwen3-vl-8b-instruct": "local-qwen:qwen3-vl-8b-instruct",
     },
-    "routing": {"policies": {"tagfs-chat": {"select": [{"default": "chatgpt:gpt-5.6-luna"}]}}},
+    "routing": {"policies": {"house-chat": {"select": [{"default": "chatgpt:gpt-5.6-luna"}]}}},
 }
 PLANS = {"cliproxy": ["claude", "antigravity"], "chatgpt": ["codex-plus"]}
 CLIPROXY = {
@@ -119,7 +119,7 @@ def test_a_name_resolves_to_its_route(name, provider, upstream, catalog):
     assert (route.provider, route.upstream, route.catalog) == (provider, upstream, catalog)
 
 
-@pytest.mark.parametrize("name", ["tagfs-chat", "never-heard-of-it", "nowhere:some-model"])
+@pytest.mark.parametrize("name", ["house-chat", "never-heard-of-it", "nowhere:some-model"])
 def test_a_name_with_no_single_route_resolves_to_nothing(name):
     """A routing POLICY may serve several models in turn; an unknown name or provider, none."""
     assert routes.resolve(_gw(), ROUTES, name) is None

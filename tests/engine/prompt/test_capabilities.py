@@ -118,11 +118,11 @@ def test_the_decision_models_a_run_reaches_are_named(make_routine, tmp_path, mod
     ctx.routine.models = models
     assert "Decision models" not in capabilities_digest(ctx)
     ctx.server.decision_endpoints = {
-        "predator": DecisionEndpointConfig(name="predator", protocol="systemone",
-                                           base_url="http://box:8790/v1"),
+        "lanbox": DecisionEndpointConfig(name="lanbox", protocol="systemone",
+                                         base_url="http://box:8790/v1"),
         "jev": DecisionEndpointConfig(name="jev", protocol="systemone")}
     ctx.server.decision_models = {
-        "vl8b": DecisionModelConfig(name="vl8b", endpoint="predator", model="qwen3-vl",
+        "vl8b": DecisionModelConfig(name="vl8b", endpoint="lanbox", model="qwen3-vl",
                                     multimodal=True),
         "jev": DecisionModelConfig(name="jev", endpoint="jev", model="jev-latest")}
     ctx.server.decision_model, ctx.server.decision_media_model = "jev", "vl8b"

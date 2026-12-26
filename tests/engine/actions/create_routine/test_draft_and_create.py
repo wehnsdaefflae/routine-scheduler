@@ -55,7 +55,7 @@ def test_create_routine_queues_outside_a_root_conversation(tmp_path):
     assert obs["queued"] and not obs.get("created") and not obs.get("rejected")
     assert "Do NOT re-issue" in obs["next"]
 
-    # a within-reply CHILD is still refused outright — a sub-workflow must not create routines
+    # a within-reply CHILD is still refused outright — a child run must not create routines
     # as a side effect, and a proposal from one traces to nothing the user reasoned about
     child = handler.handle_create_routine(
         creation_ctx(server, home="conversations_home", depth=1), action)

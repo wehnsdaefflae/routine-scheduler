@@ -9,13 +9,6 @@ import pytest
 
 from helpers import util_src, write_util
 from rsched.setup.library_impact import holders, impact, impact_lines
-from surface_builders import SurfaceRig
-
-
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    return SurfaceRig(tmp_path, monkeypatch)
-
 
 # ---- who depends on it, and who may call it --------------------------------------------------
 

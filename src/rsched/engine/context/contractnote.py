@@ -27,6 +27,13 @@ def stated(messages: list[dict]) -> bool:
     return any(is_whole(m) for m in messages)
 
 
+def cut(messages: list[dict]) -> bool:
+    """Is a cut copy all the prompt holds? The clamp cuts this note last, so nothing else was left
+    to give way: the window it was fitted to cannot hold the whole contract.
+    """
+    return not stated(messages) and any(is_contract(m) for m in messages)
+
+
 def keep_last(messages: list[dict]) -> None:
     """Take out every copy but the last. A replay reads each statement the transcript holds, while
     the live prompt never held two.

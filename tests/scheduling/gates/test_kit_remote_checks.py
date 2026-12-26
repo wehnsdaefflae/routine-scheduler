@@ -170,34 +170,34 @@ def test_a_mailbox_too_full_to_read_whole_is_work():
 def test_a_folded_or_encoded_header_is_matched_as_the_reader_sees_it():
     """A Subject folded onto a second line, or sent as an encoded word as an umlaut is, is the same
     Subject."""
-    check = {"subject_any": ["ARDS"], "from_any": ["jürgen"]}
-    folded = "From: A <a@x.example>\r\nSubject: Re: the long thread about\r\n the ARDS report\r\n"
+    check = {"subject_any": ["ACME"], "from_any": ["jürgen"]}
+    folded = "From: A <a@x.example>\r\nSubject: Re: the long thread about\r\n the ACME report\r\n"
     assert _matches(folded, check, [], [])
-    word = base64.b64encode("Übersicht ARDS".encode()).decode()
+    word = base64.b64encode("Übersicht ACME".encode()).decode()
     assert _matches(f"From: B <b@x.example>\r\nSubject: =?utf-8?b?{word}?=\r\n", check, [], [])
     named = "From: =?utf-8?q?J=C3=BCrgen_M=C3=BCller?= <j@x.example>\r\nSubject: hi\r\n"
     assert _matches(named, check, [], [])
-    moved = 'From: "A Very Long Display Name Indeed"\r\n <d@fau.de>\r\nSubject: ARDS\r\n'
-    assert _matches(moved, {}, ["d@fau.de"], [])
-    assert not _matches(moved, {"subject_any": ["ARDS"], "from_domains_not": ["fau.de"]}, [], [])
+    moved = 'From: "A Very Long Display Name Indeed"\r\n <d@uni.example>\r\nSubject: ACME\r\n'
+    assert _matches(moved, {}, ["d@uni.example"], [])
+    assert not _matches(moved, {"subject_any": ["ACME"], "from_domains_not": ["uni.example"]}, [], [])
 
 
 def test_a_mail_watch_list_counts_any_of_its_entries():
     """A reply from a new address that names the project is still work: the positive filters are
     one watch list, and only the excluded domains take a message away."""
-    check = {"from_any": ["bertermann"], "subject_any": ["ARDS"],
-             "from_domains_not": ["fau.de"]}
+    check = {"from_any": ["lindqvist"], "subject_any": ["ACME"],
+             "from_domains_not": ["uni.example"]}
 
     def hdr(sender, subject):
         return f"From: {sender}\r\nSubject: {subject}\r\n"
 
-    assert _matches(hdr("David Bertermann <d@geo.example>", "hello"), check, [], [])
-    assert _matches(hdr("Someone New <x@new.example>", "Re: ARDS Abschluss"), check, [], [])
+    assert _matches(hdr("David Lindqvist <d@geo.example>", "hello"), check, [], [])
+    assert _matches(hdr("Someone New <x@new.example>", "Re: ACME Abschluss"), check, [], [])
     assert not _matches(hdr("Someone <x@new.example>", "hello"), check, [], [])
-    assert not _matches(hdr("Bertermann <b@fau.de>", "ARDS"), check, [], [])   # excluded
+    assert not _matches(hdr("Lindqvist <b@uni.example>", "ACME"), check, [], [])   # excluded
     assert _matches(hdr("Anyone <a@b.example>", "x"), {}, [], [])      # no list: every one
-    assert not _matches(hdr("Circular <c@rrze.fau.de>", "x"),
-                        {"from_domains_not": ["fau.de"]}, [], [])
+    assert not _matches(hdr("Circular <c@it.uni.example>", "x"),
+                        {"from_domains_not": ["uni.example"]}, [], [])
 
 
 def test_a_special_use_folder_is_found_whatever_the_server_calls_it():

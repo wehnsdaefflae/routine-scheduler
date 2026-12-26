@@ -15,13 +15,13 @@ def _cfg(tmp_path) -> dict:
 
 def _seed(c) -> None:
     assert c.post("/api/settings/decision-endpoints", json={
-        "name": "predator", "protocol": "systemone", "base_url": "http://box:8790/v1",
+        "name": "lanbox", "protocol": "systemone", "base_url": "http://box:8790/v1",
         "api_key": "tok"}).json()["problems"] == []
     assert c.post("/api/settings/decision-endpoints", json={
         "name": "or-jev", "protocol": "systemone", "base_url": "https://openrouter.ai/api/v1",
         "key_var": "OPENROUTER_API_KEY"}).json()["ok"]
     assert c.post("/api/settings/decision-models", json={
-        "name": "vl8b", "endpoint": "predator", "model": "qwen3-vl-8b-instruct",
+        "name": "vl8b", "endpoint": "lanbox", "model": "qwen3-vl-8b-instruct",
         "multimodal": True}).json()["ok"]
     assert c.post("/api/settings/decision-models", json={
         "name": "jev", "endpoint": "or-jev", "model": "typesafe/jev-1.13"}).json()["ok"]
@@ -33,7 +33,7 @@ def test_the_catalog_round_trips(api_client):
     assert c.put("/api/settings/decision-defaults", json={
         "decision_model": "jev", "decision_media_model": "vl8b"}).json()["problems"] == []
     cfg = _cfg(tmp_path)
-    assert cfg["decision_endpoints"]["predator"] == {
+    assert cfg["decision_endpoints"]["lanbox"] == {
         "protocol": "systemone", "base_url": "http://box:8790/v1", "api_key": "tok",
         "timeout_s": 300}
     assert cfg["decision_models"]["jev"] == {"endpoint": "or-jev", "model": "typesafe/jev-1.13"}
@@ -41,8 +41,8 @@ def test_the_catalog_round_trips(api_client):
     assert view["protocols"] == ["systemone"]
     assert (view["decision_model"], view["decision_media_model"]) == ("jev", "vl8b")
     eps = {e["name"]: e for e in view["endpoints"]}
-    assert eps["predator"]["key_source"]["source"] == "inline"
-    assert "api_key" not in eps["predator"]                      # never the value
+    assert eps["lanbox"]["key_source"]["source"] == "inline"
+    assert "api_key" not in eps["lanbox"]                      # never the value
     assert eps["or-jev"]["images_default"] is False      # systemone carries them; Jev reads none
     assert eps["or-jev"]["default_base_url"] == "https://api.typesafe.ai/v1"
     models = {m["name"]: m for m in view["models"]}
@@ -53,9 +53,9 @@ def test_the_catalog_round_trips(api_client):
 def test_a_blank_key_keeps_the_saved_one(api_client):
     c, tmp_path = api_client
     _seed(c)
-    c.put("/api/settings/decision-endpoints/predator", json={
-        "name": "predator", "protocol": "systemone", "base_url": "http://box:9000/v1"})
-    ep = _cfg(tmp_path)["decision_endpoints"]["predator"]
+    c.put("/api/settings/decision-endpoints/lanbox", json={
+        "name": "lanbox", "protocol": "systemone", "base_url": "http://box:9000/v1"})
+    ep = _cfg(tmp_path)["decision_endpoints"]["lanbox"]
     assert (ep["api_key"], ep["base_url"]) == ("tok", "http://box:9000/v1")
 
 
@@ -86,7 +86,7 @@ def test_guards_keep_the_catalog_loadable(api_client):
     assert c.delete("/api/settings/decision-models/y").json()["ok"]
     assert c.delete("/api/settings/decision-endpoints/or-jev").json()["ok"]
     assert [e["name"] for e in c.get("/api/settings/decisions").json()["endpoints"]] == [
-        "predator"]
+        "lanbox"]
 
 
 def test_the_probe_asks_one_obvious_question(api_client, monkeypatch):
@@ -121,10 +121,10 @@ def test_a_failed_probe_says_why(api_client, monkeypatch):
 
 # --- a routine's own decision roles ---------------------------------------------------------------
 _CATALOG = {
-    "decision_endpoints": {"predator": {"protocol": "systemone",
-                                        "base_url": "http://box:8790/v1"},
+    "decision_endpoints": {"lanbox": {"protocol": "systemone",
+                                      "base_url": "http://box:8790/v1"},
                            "or-jev": {"protocol": "systemone"}},
-    "decision_models": {"vl8b": {"endpoint": "predator", "model": "qwen3-vl", "multimodal": True},
+    "decision_models": {"vl8b": {"endpoint": "lanbox", "model": "qwen3-vl", "multimodal": True},
                         "jev": {"endpoint": "or-jev", "model": "typesafe/jev-1.13"}},
     "decision_model": "jev", "decision_media_model": "vl8b"}
 

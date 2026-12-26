@@ -46,8 +46,8 @@ def _request(loop, serving: Serving, schema: dict | None, *, attempt: int) -> An
     call, because the retry loop may have shed the schema or switched the endpoint since the turn
     began.
     """
-    schemaindex.request_contract(loop, serving.endpoint, schema)
     ref = serving.ref
+    schemaindex.request_contract(loop, serving.endpoint, schema, window=ref.context_tokens)
     return serving.endpoint.complete(
         loop.messages, model=ref.model, schema=schema, effort=ref.effort,
         temperature=ref.temperature, max_tokens=ref.max_tokens,

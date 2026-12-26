@@ -1,7 +1,7 @@
 // The pinned panel of the question a run is blocked on, on the run page and in a conversation.
 
 import { answerForm } from "/static/components/decisions/answer-form.js";
-import { proposalSlot } from "/static/components/decisions/config-proposal.js";
+import { canApply, proposalSlot } from "/static/components/decisions/config-proposal.js";
 import { md } from "/static/lib/md.js";
 import { el, when } from "/static/lib/util.js";
 
@@ -38,7 +38,8 @@ export function questionPanel(box, q, { onAnswered } = {}) {
     md(q.question || "", "md prose"),
     q.expires ? el("div", { class: "faint small" },
       "the run continues without you ", when(q.expires, { mode: "rel" }),
-      proposal ? " — the proposed change stays unapplied unless you take it" : "",
+      proposal ? ` — the proposed change stays unapplied${canApply(q) ? " unless you take it" : ""}`
+        : "",
       " — also answerable on the Decisions page") : null,
     proposal,
     form.node));

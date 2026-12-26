@@ -12,7 +12,7 @@ from scripted_endpoint import NULL_VERDICT
 
 TS = "20261022-100000"
 
-#: The exact shape the birthday-admin run produced, shortened: a summary that closed itself
+#: The shape a model produces, shortened: a summary that closed itself
 #: with its own tag name and swallowed the parameter written after it.
 SWALLOWED_SUMMARY = (
     "Outcome: bookings_confirmed 1, vendor_replies 14. Another quiet data week.</summary>\n"
@@ -98,8 +98,8 @@ def test_an_unknown_parameter_name_is_left_alone():
 
 
 def test_a_run_whose_finish_swallowed_its_accounting_still_lands_it(make_routine, scripted):
-    """The whole point: the turn the birthday-admin run could not get through now lands on
-    its first attempt, with the accounting the model actually wrote."""
+    """The whole point: a turn that no retry got through lands on its
+    first attempt, with the accounting the model actually wrote."""
     d = make_routine(slug="salvr")
     scripted([
         # a finish is the SECOND action: the engine refuses a top-level finish(ok) before

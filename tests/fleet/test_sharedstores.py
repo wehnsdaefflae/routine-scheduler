@@ -38,18 +38,18 @@ def _routine(server, slug: str, *roots) -> None:
 
 @pytest.fixture
 def team(server):
-    """Three routines sharing FAU, one sharing only LABS, one sharing nothing, and a meta
+    """Three routines sharing EDU, one sharing only LABS, one sharing nothing, and a meta
     routine whose root is the whole routines home — it covers every store and shares none."""
     home = sharedstores.stores_home(server.routines_home)
-    fau, labs = home / "grp-fau", home / "grp-labs"
-    for store in (fau, labs):
+    edu, labs = home / "grp-edu", home / "grp-labs"
+    for store in (edu, labs):
         store.mkdir(parents=True)
     for slug in ("ingest", "steward", "sender"):
-        _routine(server, slug, fau)
+        _routine(server, slug, edu)
     _routine(server, "stranger", labs)
     _routine(server, "loner")
     _routine(server, "improver", server.routines_home)
-    return SimpleNamespace(fau=fau, labs=labs)
+    return SimpleNamespace(edu=edu, labs=labs)
 
 
 def note(store, *, sender: str, to: str, text: str) -> None:
@@ -74,34 +74,34 @@ def _roots(server, slug: str) -> list:
 
 def test_a_store_is_a_write_root_directly_under_the_stores_home(server, team):
     assert sharedstores.stores_of(server.routines_home, _roots(server, "steward")) == [
-        team.fau.resolve()]
+        team.edu.resolve()]
     # a root ABOVE the stores covers every one of them and shares none
     assert sharedstores.stores_of(server.routines_home, _roots(server, "improver")) == []
     # and a directory inside a store is not a store either
-    assert sharedstores.stores_of(server.routines_home, [team.fau / "sub"]) == []
+    assert sharedstores.stores_of(server.routines_home, [team.edu / "sub"]) == []
 
 
 def test_sharers_are_read_back_out_of_the_routines_own_files(server, team):
-    assert sharedstores.sharers(server.routines_home, team.fau) == [
+    assert sharedstores.sharers(server.routines_home, team.edu) == [
         "ingest", "sender", "steward"]
     assert sharedstores.sharers(server.routines_home, team.labs) == ["stranger"]
     # a symlink to the store names the same directory
-    link = server.routines_home.parent / "fau-link"
-    link.symlink_to(team.fau)
+    link = server.routines_home.parent / "edu-link"
+    link.symlink_to(team.edu)
     _routine(server, "linked", link)
-    assert "linked" in sharedstores.sharers(server.routines_home, team.fau)
+    assert "linked" in sharedstores.sharers(server.routines_home, team.edu)
 
 
 def test_an_unreadable_routine_file_is_a_non_sharer_not_an_exception(server, team):
     (server.routines_home / "sender" / "routine.yaml").write_text("{not: yaml: [", "utf-8")
-    assert sharedstores.sharers(server.routines_home, team.fau) == ["ingest", "steward"]
+    assert sharedstores.sharers(server.routines_home, team.edu) == ["ingest", "steward"]
 
 
 # ---- the notes channel ----------------------------------------------------------------------
 
 
 def test_a_note_reaches_a_sharer_and_is_gone_once_read(server, team):
-    note(team.fau, sender="ingest", to="steward", text="staged 4 new items in ingest-inbox.md")
+    note(team.edu, sender="ingest", to="steward", text="staged 4 new items in ingest-inbox.md")
     got = sharedstores.drain(server.routines_home, "steward", _roots(server, "steward"))
     assert len(got) == 1
     assert got[0]["from"] == "ingest" and "staged 4 new items" in got[0]["text"]
@@ -110,31 +110,31 @@ def test_a_note_reaches_a_sharer_and_is_gone_once_read(server, team):
 
 
 def test_a_routine_reads_notes_only_from_the_stores_it_shares(server, team):
-    note(team.fau, sender="ingest", to="stranger", text="hi")
+    note(team.edu, sender="ingest", to="stranger", text="hi")
     assert sharedstores.drain(server.routines_home, "stranger", _roots(server, "stranger")) == []
     # the meta routine COULD read the store — it just does not share it
-    note(team.fau, sender="ingest", to="improver", text="hi")
+    note(team.edu, sender="ingest", to="improver", text="hi")
     assert sharedstores.drain(server.routines_home, "improver", _roots(server, "improver")) == []
 
 
 def test_an_oversized_note_is_capped_on_the_way_in(server, team):
     """The cap runs on the READ, because the read is the only half the engine owns — a
     routine writes the file itself with nothing validating it, straight into a prompt."""
-    note(team.fau, sender="ingest", to="steward", text="x" * (sharedstores.TEXT_CAP + 500))
+    note(team.edu, sender="ingest", to="steward", text="x" * (sharedstores.TEXT_CAP + 500))
     got = sharedstores.drain(server.routines_home, "steward", _roots(server, "steward"))
     assert len(got[0]["text"]) == sharedstores.TEXT_CAP
 
 
 def test_a_note_is_not_a_report_and_leaves_no_trace_to_close(server, team):
-    note(team.fau, sender="ingest", to="steward", text="x")
+    note(team.edu, sender="ingest", to="steward", text="x")
     sharedstores.drain(server.routines_home, "steward", _roots(server, "steward"))
     assert not (server.routines_home / ".control" / "reports.jsonl").exists()
     assert not (server.routines_home / "steward" / "inbox").exists()
 
 
 def test_a_corrupt_note_file_is_skipped_not_fatal(server, team):
-    note(team.fau, sender="ingest", to="steward", text="good")
-    d = sharedstores.notes_dir(team.fau, "steward")
+    note(team.edu, sender="ingest", to="steward", text="good")
+    d = sharedstores.notes_dir(team.edu, "steward")
     (d / "note-broken.json").write_text("{not json", encoding="utf-8")
     got = sharedstores.drain(server.routines_home, "steward", _roots(server, "steward"))
     assert [n["text"] for n in got] == ["good"]
@@ -145,13 +145,13 @@ def test_leaving_a_store_cuts_the_channel_both_ways(server, team):
     """Sharing is read live from the routine's own file — a routine that drops the root stops
     being told the store exists and stops being reached through it. The note already written
     stays in the store, unreachable: leaving is not a delivery."""
-    note(team.fau, sender="ingest", to="sender", text="for you")
+    note(team.edu, sender="ingest", to="sender", text="for you")
     _routine(server, "sender")                             # rewritten with no roots
     assert sharedstores.contract_section(server.routines_home, "sender",
                                          _roots(server, "sender")) == ""
     assert sharedstores.drain(server.routines_home, "sender", _roots(server, "sender")) == []
-    assert sharedstores.sharers(server.routines_home, team.fau) == ["ingest", "steward"]
-    assert (team.fau / "notes" / "sender").is_dir()
+    assert sharedstores.sharers(server.routines_home, team.edu) == ["ingest", "steward"]
+    assert (team.edu / "notes" / "sender").is_dir()
 
 
 # ---- what the run reads ---------------------------------------------------------------------
@@ -160,8 +160,8 @@ def test_leaving_a_store_cuts_the_channel_both_ways(server, team):
 def test_digest_section_renders_the_drained_notes(server, team):
     roots = _roots(server, "steward")
     assert sharedstores.digest_section([]) == ""
-    note(team.fau, sender="ingest", to="steward", text="alpha")
-    note(team.fau, sender="sender", to="steward", text="beta")
+    note(team.edu, sender="ingest", to="steward", text="alpha")
+    note(team.edu, sender="sender", to="steward", text="beta")
     text = sharedstores.digest_section(sharedstores.drain(server.routines_home, "steward", roots))
     assert "NOTES FROM ROUTINES YOU SHARE A STORE WITH" in text
     assert "from ingest" in text and "alpha" in text
@@ -174,7 +174,7 @@ def test_digest_caps_a_backlog_and_says_it_dropped_the_oldest(server, team):
     """A nudge, not a mailbox: past the cap the run is handed the NEWEST notes and told how
     many older ones went — silence about the drop would read as 'that was everything'."""
     for i in range(sharedstores.MAX_NOTES_SHOWN + 3):
-        note(team.fau, sender="ingest", to="steward", text=f"note {i:02d}")
+        note(team.edu, sender="ingest", to="steward", text=f"note {i:02d}")
     roots = _roots(server, "steward")
     text = sharedstores.digest_section(sharedstores.drain(server.routines_home, "steward", roots))
     assert text.count("- from ingest") == sharedstores.MAX_NOTES_SHOWN
@@ -184,12 +184,12 @@ def test_digest_caps_a_backlog_and_says_it_dropped_the_oldest(server, team):
 
 
 def test_contract_names_each_store_and_the_other_routines_sharing_it(server, team):
-    _routine(server, "steward", team.fau, team.labs)
+    _routine(server, "steward", team.edu, team.labs)
     text = sharedstores.contract_section(server.routines_home, "steward",
                                          _roots(server, "steward"))
-    fau_row = next(line for line in text.splitlines() if str(team.fau.resolve()) in line)
+    edu_row = next(line for line in text.splitlines() if str(team.edu.resolve()) in line)
     labs_row = next(line for line in text.splitlines() if str(team.labs.resolve()) in line)
-    assert "ingest" in fau_row and "sender" in fau_row and "steward" not in fau_row
+    assert "ingest" in edu_row and "sender" in edu_row and "steward" not in edu_row
     assert "stranger" in labs_row
     assert "note-<anything>.json" in text and "report" in text
     # a routine sharing no store is told nothing — there is nobody to leave a note for
@@ -202,17 +202,17 @@ def test_contract_names_each_store_and_the_other_routines_sharing_it(server, tea
 
 def test_note_refusal_judges_only_note_paths(server, team):
     home = server.routines_home
-    assert sharedstores.note_refusal(home, team.fau / "notes" / "steward" / "note-1.json") is None
-    assert sharedstores.note_refusal(home, team.fau / "ingest-inbox.md") is None
+    assert sharedstores.note_refusal(home, team.edu / "notes" / "steward" / "note-1.json") is None
+    assert sharedstores.note_refusal(home, team.edu / "ingest-inbox.md") is None
     assert sharedstores.note_refusal(home, server.routines_home / "steward" / "x.md") is None
-    refusal = sharedstores.note_refusal(home, team.fau / "notes" / "stranger" / "note-1.json")
+    refusal = sharedstores.note_refusal(home, team.edu / "notes" / "stranger" / "note-1.json")
     assert refusal is not None
     assert "'stranger' does not share the store" in refusal
     assert "ingest, sender, steward" in refusal
     assert "`report` with target 'stranger'" in refusal
     # the mailbox directory itself is a note path too — creating it for a stranger is the
     # first half of the same mistake
-    assert sharedstores.note_refusal(home, team.fau / "notes" / "stranger") is not None
+    assert sharedstores.note_refusal(home, team.edu / "notes" / "stranger") is not None
 
 
 def _ctx(server, slug: str) -> RunContext:
@@ -225,40 +225,40 @@ def test_the_write_gate_refuses_a_note_nobody_would_read(server, team):
     sat there unread while their writer believed them delivered. The write is refused; the
     refusal names the channel that does reach the addressee."""
     ctx = _ctx(server, "ingest")
-    stray = str(team.fau / "notes" / "stranger" / "note-1.json")
+    stray = str(team.edu / "notes" / "stranger" / "note-1.json")
     obs = do_write_file({"kind": "write_file", "path": stray,
                          "content": {"from": "ingest", "text": "hi"}}, ctx)
     assert "does not share the store" in obs.get("error", "")
-    assert not (team.fau / "notes" / "stranger").exists()
+    assert not (team.edu / "notes" / "stranger").exists()
     assert "does not share the store" in do_mkdir(
-        {"kind": "mkdir", "path": str(team.fau / "notes" / "stranger"), "parents": True},
+        {"kind": "mkdir", "path": str(team.edu / "notes" / "stranger"), "parents": True},
         ctx).get("error", "")
     # a note for a routine that DOES share the store lands
     ok = do_write_file({"kind": "write_file",
-                        "path": str(team.fau / "notes" / "steward" / "note-1.json"),
+                        "path": str(team.edu / "notes" / "steward" / "note-1.json"),
                         "content": {"from": "ingest", "text": "staged"}}, ctx)
     assert "error" not in ok
-    assert (team.fau / "notes" / "steward" / "note-1.json").is_file()
+    assert (team.edu / "notes" / "steward" / "note-1.json").is_file()
 
 
 def test_the_write_gate_judges_the_destination_never_the_removal(server, team):
     """Moving a note INTO a stranger's mailbox is the same mistake; clearing a note already
     stranded there is the repair — delete and a move's source are never refused for it."""
-    note(team.fau, sender="ingest", to="stranger", text="stranded")
-    stranded = sharedstores.notes_dir(team.fau, "stranger") / "note-20260902-120000-000000.json"
+    note(team.edu, sender="ingest", to="stranger", text="stranded")
+    stranded = sharedstores.notes_dir(team.edu, "stranger") / "note-20260902-120000-000000.json"
     ctx = _ctx(server, "ingest")
     ctx.seen_paths.add(str(stranded.resolve()))
     moved = do_move({"kind": "move", "src": str(stranded),
-                     "dst": str(team.fau / "notes" / "steward" / "note-rescued.json")}, ctx)
+                     "dst": str(team.edu / "notes" / "steward" / "note-rescued.json")}, ctx)
     assert "error" not in moved
-    assert (team.fau / "notes" / "steward" / "note-rescued.json").is_file()
+    assert (team.edu / "notes" / "steward" / "note-rescued.json").is_file()
     back = do_move({"kind": "move",
-                    "src": str(team.fau / "notes" / "steward" / "note-rescued.json"),
-                    "dst": str(team.fau / "notes" / "loner" / "note-1.json")}, ctx)
+                    "src": str(team.edu / "notes" / "steward" / "note-rescued.json"),
+                    "dst": str(team.edu / "notes" / "loner" / "note-1.json")}, ctx)
     assert "dst: 'loner' does not share the store" in back.get("error", "")
     # an in-place edit is a write too; a stranded note can always be deleted
-    note(team.fau, sender="ingest", to="loner", text="old")
-    target = sharedstores.notes_dir(team.fau, "loner") / "note-20260902-120000-000000.json"
+    note(team.edu, sender="ingest", to="loner", text="old")
+    target = sharedstores.notes_dir(team.edu, "loner") / "note-20260902-120000-000000.json"
     ctx.seen_paths.add(str(target.resolve()))
     assert "does not share the store" in do_edit_file(
         {"kind": "edit_file", "path": str(target), "anchor": "old", "replacement": "new"},
@@ -272,11 +272,11 @@ def test_a_run_is_handed_its_notes_once_at_boot(server, team, scripted):
     from rsched.engine.loop.runtime import run_routine
     from scripted_endpoint import finish
 
-    note(team.fau, sender="ingest", to="steward", text="staged the batch for you")
+    note(team.edu, sender="ingest", to="steward", text="staged the batch for you")
     look = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}
     ep = scripted([look, finish(summary="read it"), look, finish(summary="nothing new")])
     run_routine(server.routines_home / "steward", server, run_ts="20260902-120000")
     assert "staged the batch for you" in ep.calls[0]["messages"][0]["content"]
-    assert list(sharedstores.notes_dir(team.fau, "steward").glob("note-*.json")) == []
+    assert list(sharedstores.notes_dir(team.edu, "steward").glob("note-*.json")) == []
     run_routine(server.routines_home / "steward", server, run_ts="20260902-130000")
     assert "staged the batch for you" not in ep.calls[2]["messages"][0]["content"]

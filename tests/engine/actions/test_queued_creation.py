@@ -41,11 +41,11 @@ def sched_ctx(server, make_routine):
 
 def test_scheduled_run_queues_a_routine_instead_of_being_refused(server, sched_ctx):
     obs = _create(sched_ctx, {
-        "target": "fau-comms-steward", "name": "FAU comms steward",
+        "target": "edu-comms-steward", "name": "EDU comms steward",
         "prompt": "Watch the comms inbox and stage replies.", "workflow": "general-task"})
     assert obs["queued"] is True and not obs.get("rejected")
     # nothing was created — the whole point
-    assert not (server.routines_home / "fau-comms-steward").exists()
+    assert not (server.routines_home / "edu-comms-steward").exists()
     recs = pending.load_all(server.routines_home)
     assert len(recs) == 1
     assert recs[0]["kind"] == "create_routine" and recs[0]["routine"] == "routine-improver"
@@ -57,7 +57,7 @@ def test_scheduled_run_queues_a_routine_instead_of_being_refused(server, sched_c
 def test_one_standing_proposal_per_ask_however_often_a_run_repeats_it(server, sched_ctx):
     """A proposal outlives the run that made it, so a scheduled routine proposing again on its next
     fire is the normal case, and the user should come back to one card."""
-    ask = {"target": "fau-comms-steward", "name": "FAU comms steward",
+    ask = {"target": "edu-comms-steward", "name": "EDU comms steward",
            "prompt": "Watch the comms inbox and stage replies.", "workflow": "general-task"}
     first = _create(sched_ctx, ask)
     # the next run words it differently — it is still the same routine being asked for
@@ -68,10 +68,10 @@ def test_one_standing_proposal_per_ask_however_often_a_run_repeats_it(server, sc
     rec = pending.load_all(server.routines_home)[0]
     assert rec["fields"]["instruction"].startswith("Watch the comms inbox")
     # a DIFFERENT ask is a different card
-    _create(sched_ctx, {**ask, "target": "fau-mail-steward"})
+    _create(sched_ctx, {**ask, "target": "edu-mail-steward"})
     assert len(pending.load_all(server.routines_home)) == 2
     # a lane proposal dedupes on its verb and target, not on the whole payload
-    lane = {"verb": "create", "name": "FAU comms", "members": ["routine-improver"]}
+    lane = {"verb": "create", "name": "EDU comms", "members": ["routine-improver"]}
     handle_manage_lane(sched_ctx, lane)
     handle_manage_lane(sched_ctx, {**lane, "members": ["routine-improver", "self-audit"]})
     assert len([r for r in pending.load_all(server.routines_home)
@@ -85,7 +85,7 @@ def test_scheduled_run_queues_a_lane_change_but_still_reads_the_store(server, sc
     assert listed["verb"] == "list" and "lanes" in listed and not listed.get("queued")
 
     obs = handle_manage_lane(sched_ctx, {
-        "verb": "create", "name": "FAU comms", "members": ["routine-improver"]})
+        "verb": "create", "name": "EDU comms", "members": ["routine-improver"]})
     assert obs["queued"] is True
     rec = pending.load_all(server.routines_home)[0]
     assert rec["kind"] == "manage_lane" and rec["fields"]["verb"] == "create"
@@ -126,13 +126,13 @@ def client(server):
 
 
 def test_materialize_creates_the_routine_and_tells_the_proposer(server, sched_ctx, client):
-    _create(sched_ctx, {"target": "fau-comms-steward", "name": "FAU comms steward",
+    _create(sched_ctx, {"target": "edu-comms-steward", "name": "EDU comms steward",
                         "prompt": "Watch the inbox.", "workflow": "general-task"})
     pid = client.get("/api/pending-creations").json()[0]["id"]
 
     r = client.post(f"/api/pending-creations/{pid}/materialize")
-    assert r.status_code == 200 and r.json()["slug"] == "fau-comms-steward"
-    made = server.routines_home / "fau-comms-steward"
+    assert r.status_code == 200 and r.json()["slug"] == "edu-comms-steward"
+    made = server.routines_home / "edu-comms-steward"
     assert (made / "routine.yaml").is_file() and (made / "main.md").is_file()
     # the proposal is consumed, and the proposing routine learns the outcome the ordinary way
     assert client.get("/api/pending-creations").json() == []
@@ -144,13 +144,13 @@ def test_materialize_creates_the_routine_and_tells_the_proposer(server, sched_ct
 def test_materialize_a_lane_uses_the_same_store_the_page_writes(server, sched_ctx, client):
     from rsched.fleet import lanes
 
-    handle_manage_lane(sched_ctx, {"verb": "create", "name": "FAU comms",
+    handle_manage_lane(sched_ctx, {"verb": "create", "name": "EDU comms",
                                    "members": ["routine-improver"]})
     pid = client.get("/api/pending-creations").json()[0]["id"]
     r = client.post(f"/api/pending-creations/{pid}/materialize")
     assert r.status_code == 200
     made = lanes.list_lanes(server.routines_home)
-    assert len(made) == 1 and made[0]["name"] == "FAU comms"
+    assert len(made) == 1 and made[0]["name"] == "EDU comms"
     assert lanes.member_slugs(made[0]) == ["routine-improver"]
 
 
@@ -260,11 +260,11 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
                        members=[{"slug": "routine-improver"}])
 
     created = _create(sched_ctx, {
-        "target": "fau-comms-steward", "name": "FAU comms steward",
+        "target": "edu-comms-steward", "name": "EDU comms steward",
         "prompt": "Watch the comms inbox.", "workflow": "general-task"})
     line = create_routine(created)
     assert "QUEUED" in line and "NOTHING CHANGED" in line
-    assert "fau-comms-steward" in line and "general-task" in line
+    assert "edu-comms-steward" in line and "general-task" in line
     assert "created routine" not in line
 
     for action, must_contain in (

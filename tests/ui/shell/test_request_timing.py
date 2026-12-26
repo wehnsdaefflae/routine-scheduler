@@ -65,6 +65,21 @@ def test_a_slow_request_leaves_a_row_that_says_whose_wait_it_was(ui, ui_page, op
     assert ("backgrounded (wall clock, not server time)" in row["detail"]) is marked, row
 
 
+def test_an_error_toast_leaves_a_row_and_an_ordinary_one_none(ui, ui_page):
+    """What the reader was told went wrong is evidence once the toast is gone; a receipt is not."""
+    ui_page.clock.install()
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar", state="attached")
+    ui_page.evaluate("""async () => {
+        const { toast, toastError } = await import('/static/lib/util.js');
+        toast('saved it');
+        toastError(new Error('the disk is full')); }""")
+    elapse(ui_page, FLUSH_MS)
+    row = _row(ui, ui_page, "error", "toast")
+    assert row["detail"] == "the disk is full"
+    assert [r["detail"] for r in _rows(ui, "error") if r["target"] == "toast"] == [row["detail"]]
+
+
 def test_a_navigation_leaves_a_row_naming_the_page_it_drew(ui, ui_page):
     """Only the first page of a session has a browser load; every later one is timed until its
     content stands still."""

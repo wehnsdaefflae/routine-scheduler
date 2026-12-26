@@ -82,7 +82,7 @@ def test_a_product_ledger_is_not_the_runs_ledger():
 def test_the_outcome_contract_line_is_the_task_by_definition():
     """The engine generates it (`outcome_contract.done_when_line`) and the setup surface BLOCKS
     without it, so its mention of the summary is never a contract defect."""
-    cfg = OutcomeConfig.model_validate({"principal": "Mark", "measures": [
+    cfg = OutcomeConfig.model_validate({"principal": "Alex", "measures": [
         {"id": "syncs_pushed", "kind": "count", "better": "higher", "label": "syncs pushed"}]})
     line = outcome_contract.done_when_line(cfg)
     assert taskcontract.process_only(line) is None

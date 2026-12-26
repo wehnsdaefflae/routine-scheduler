@@ -15,7 +15,7 @@ from rsched.measures import overhead
 from rsched.measures.overhead import FRICTION, PROCESS, TASK, classify
 from rsched.measures.overhead_reading import BY_RULE
 
-ROOT = "/home/mark/routines/r"
+ROOT = "/home/operator/routines/r"
 
 
 def _act(kind: str, **fields) -> dict:
@@ -50,7 +50,7 @@ def test_a_step_taken_by_rule_is_counted_in_the_total_and_not_charged():
     (_act("read_file", path="main.md"), BY_RULE),
     (_act("read_file", path="stages/build.md"), BY_RULE),
     (_act("read_file", paths=["stages/orient.md", "main.md"]), BY_RULE),
-    (_act("read_file", path="tasks/ards/stages/send.md"), PROCESS),
+    (_act("read_file", path="tasks/acme/stages/send.md"), PROCESS),
     (_act("edit_file", path=f"{ROOT}/LEDGER.md"), PROCESS),
     (_act("read_file", path="state/plan.md"), PROCESS),
     (_act("write_file", path="state/phase.json"), PROCESS),
@@ -170,7 +170,7 @@ FETCH = "python3 scripts/fetch_episodes.py --feed https://example.invalid/rss"
     (f"grep -rn Leftovers {ROOT} state/plan.md", PROCESS),     # the own dir named decides nothing
     # elsewhere `state/plan.md` is THAT directory's file: the prefix is the base of the token
     ("cd /tmp/work && wc -l state/plan.md", TASK),
-    ("cd /home/mark/routines/folder-reorg && cat state/plan.md", TASK),
+    ("cd /home/operator/routines/folder-tidy && cat state/plan.md", TASK),
 ])
 def test_where_a_command_runs_is_the_base_of_its_paths_and_not_one_of_them(command, bucket):
     """`cd <own dir> && x` does what `x` does, so shell style alone must not move a run's share."""

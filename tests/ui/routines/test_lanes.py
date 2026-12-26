@@ -172,7 +172,7 @@ def test_moving_a_routine_between_lanes_leaves_its_config_alone(ui, ui_page):
     """
     path = ui.routines / "uir" / "routine.yaml"
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
-    cfg.update({"fs_read_roots": ["/srv/fau"], "rules": []})
+    cfg.update({"fs_read_roots": ["/srv/edu"], "rules": []})
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     nightly = lanes.create(ui.routines, name="Nightly", members=[{"slug": "uir"}])
     weekly = lanes.create(ui.routines, name="Weekly", members=[])

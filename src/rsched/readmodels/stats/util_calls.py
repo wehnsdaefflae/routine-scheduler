@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
-from collections.abc import Sequence
 from pathlib import Path
 
 from rsched.config import ServerConfig
@@ -118,11 +117,7 @@ def _scan_transcript(path: Path) -> dict:
     if hit is not None and hit[0] == fp:
         return hit[1]
     agg: dict[str, dict] = {}
-    # any JSON value a line holds, `read_events`' annotation aside: skip the line, not the file
-    events: Sequence[object] = read_events(path)[0]
-    for ev in events:
-        if not isinstance(ev, dict):
-            continue
+    for ev in read_events(path)[0]:
         payload = ev.get("payload")
         if (ev.get("type") != "observation" or not isinstance(payload, dict)
                 or payload.get("kind") != "util"):

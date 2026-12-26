@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 
 from ui_helpers import until, visible_toast
 
-# a 1x1 transparent PNG, byte-for-byte (the same bytes tests/ui/transcript/test_view_image_thumbnail.py
+# a 1x1 transparent PNG, byte-for-byte (the same bytes tests/ui/transcript/test_viewed_images.py
 # decodes — a real image, so a thumbnail that loads can be told from one that does not)
 PNG_HEX = ("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
            "0000000d4944415478da63f8ffff3f0300050001a5f645400000000049454e44ae426082")

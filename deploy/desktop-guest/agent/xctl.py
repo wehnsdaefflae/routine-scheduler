@@ -33,7 +33,7 @@ class InputError(ValueError):
 
 
 def run(argv: list[str], *, stdin: str | None = None, timeout: float = RUN_TIMEOUT_S) -> str:
-    """Run one X tool and return its stdout; a failure raises with its stderr."""
+    """Run one X tool and return its stdout; a failure raises RuntimeError with its stderr."""
     done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
                           check=False)
     if done.returncode != 0:
@@ -79,12 +79,13 @@ def click_argv(x: object, y: object, *, button: str = "left", count: int = 1,
 
 
 def move_argv(x: object, y: object) -> list[str]:
+    """Move the pointer to (x, y) and wait until it is there."""
     return ["xdotool", "mousemove", "--sync", *_point(x, y)]
 
 
 def drag_argvs(x1: object, y1: object, x2: object, y2: object, *, button: str = "left",
                mods: list[str] | None = None) -> list[list[str]]:
-    """A drag as separate steps (the caller sleeps between them): press, travel, release."""
+    """A drag as separate steps (`run_steps` pauses between them): press, travel, release."""
     if button not in BUTTONS:
         raise InputError(f"button must be one of {', '.join(BUTTONS)}")
     (ax, ay), (bx, by) = _point(x1, y1), _point(x2, y2)
@@ -115,6 +116,7 @@ def scroll_argv(x: object, y: object, *, dy: int = 0, dx: int = 0) -> list[str]:
 
 
 def type_argv(text: str) -> list[str]:
+    """Type `text` as keystrokes; `--` keeps a leading dash from reading as an option."""
     if not isinstance(text, str) or not text:
         raise InputError("type needs non-empty text")
     return ["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text]
@@ -133,12 +135,14 @@ def key_argv(chords: list[str], *, op: str = "key") -> list[str]:
 
 
 def button_argv(op: str, *, button: str = "left") -> list[str]:
+    """Press or release a button where the pointer is, for a drag the caller steers itself."""
     if op not in ("mousedown", "mouseup") or button not in BUTTONS:
         raise InputError("mousedown/mouseup with a left/middle/right button")
     return ["xdotool", op, BUTTONS[button]]
 
 
 def run_steps(steps: list[list[str]], *, pause: float = 0.02) -> None:
+    """Run the steps of one gesture in order, giving the application time to see each."""
     for argv in steps:
         run(argv)
         time.sleep(pause)
@@ -162,8 +166,8 @@ def parse_xwininfo(text: str) -> tuple[int, int, int, int]:
     """The CLIENT area's absolute (x, y, w, h) from `xwininfo -id`.
 
     Not `wmctrl -G` or `xdotool getwindowgeometry`: under a reparenting window manager both add
-    the decoration offset twice (a window drawn at 5,56 reports 10,85), and every coordinate the
-    agent derived from them would miss by the height of a title bar.
+    the decoration offset twice, so every coordinate derived from them would miss by the height of
+    a title bar.
     """
     found = {}
     for line in text.splitlines():
@@ -215,6 +219,7 @@ def windows() -> list[dict]:
 
 
 def active_window() -> dict | None:
+    """The focused window's row from `windows`, or None when none has the focus."""
     return next((w for w in windows() if w["active"]), None)
 
 
@@ -269,13 +274,16 @@ def clipboard_get() -> str:
 
 
 def clipboard_set(text: str) -> None:
-    # xclip forks to serve the selection and keeps it until something else owns it; -loops 0
-    # would be "forever" too, but detaching is what lets this call return.
+    # xclip forks to serve the selection until something else owns it; its parent exits, which is
+    # what lets this call return.
     subprocess.Popen(["xclip", "-selection", "clipboard", "-i"], stdin=subprocess.PIPE,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True).communicate(text.encode(), timeout=5)
 
 
+# ---- the screen ----------------------------------------------------------------------------
+
 def screen_size() -> tuple[int, int]:
+    """(width, height) of the display in pixels."""
     out = run(["xdotool", "getdisplaygeometry"]).split()
     return int(out[0]), int(out[1])

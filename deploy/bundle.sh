@@ -60,5 +60,5 @@ fi
 
 echo
 echo "⚠  contains secrets (tokens, the Secrets store, linked sessions) — transfer over scp only, do NOT commit."
-echo "   next:  scp \"${OUT}\" <user>@192.168.0.128:~/"
+echo "   next:  scp \"${OUT}\" <user>@<server>:~/"
 echo "          then follow deploy/DOCKER.md on the server."

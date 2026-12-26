@@ -1,5 +1,5 @@
 {
- "version": "1.0",
+ "version": "1.1",
  "names": {
   "ACTION_KINDS": "tuple",
   "API_VERSION": "str",
@@ -37,6 +37,11 @@
   "OVERHEAD_THRESHOLD": "float",
   "PROCESS": "str",
   "ROUTINE_MODEL_ROLES": "tuple",
+  "Reservations": [
+   "utils",
+   "verbs",
+   "actions"
+  ],
   "ResolvedModel": [
    "name",
    "endpoint",
@@ -143,12 +148,14 @@
   "allowed_actions": "(server: 'ServerConfig', routine: 'RoutineConfig') -> 'tuple[str, ...]'",
   "cache_gap": "(server: 'ServerConfig') -> 'dict'",
   "classify_action": "(action: 'dict', observation: 'dict | None', routine_dir: 'Path | str', run_ts: 'str' = '') -> 'str'",
+  "effective_settings": "(routine: 'RoutineConfig') -> 'dict[str, str]'",
   "fold_legs": "(records: 'list[dict]') -> 'list[dict]'",
   "judge_change": "(before: 'list[dict]', after: 'list[dict]') -> 'dict'",
   "kind_prose": "(kind: 'str') -> 'str'",
   "load_routine": "(routine_dir: 'Path') -> 'tuple[RoutineConfig | None, list[str]]'",
   "load_server_config": "(path: 'Path | None' = None) -> 'tuple[ServerConfig, list[str]]'",
   "load_tuning": "(routine_dir: 'Path') -> 'tuple[dict, list[str]]'",
+  "reservations": "(server: 'ServerConfig') -> 'Reservations'",
   "resolve_model": "(server: 'ServerConfig', name: 'str', effort: 'str | None' = None) -> 'ResolvedModel'",
   "resolve_role": "(server: 'ServerConfig', routine: 'RoutineConfig', role: 'str') -> 'list[ResolvedModel]'",
   "role_default_model": "(server: 'object', role: 'str') -> 'tuple[str, str]'",

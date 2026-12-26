@@ -18,7 +18,7 @@ from rsched.engine.goals import obligations
 #: existing browser test rather than invented, so a card that renders here renders in production.
 CARDS = {
     "creation": ("create_routine", {
-        "slug": "fau-comms-steward", "name": "FAU comms steward",
+        "slug": "edu-comms-steward", "name": "EDU comms steward",
         "instruction": "Watch the comms inbox and stage replies for review.",
         "workflow": "general-task", "produces": PRODUCES}, ".card", "create it"),
     "drift": ("library-drift", {

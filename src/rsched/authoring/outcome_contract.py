@@ -3,7 +3,7 @@
 `create_routine` carries `produces`: what the person said the routine exists to produce, in
 their words. One line names who the results are for, and one line per measure the number:
 
-    principal: Mark
+    principal: Alex
     interviews · count · higher — interviews or calls booked with a client
 
 Every route that creates a routine requires it, and the person's confirmation of the draft is

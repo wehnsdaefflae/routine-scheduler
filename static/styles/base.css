@@ -86,7 +86,6 @@ h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: v
 .brand-mark { width: 20px; height: 20px; color: var(--signal); flex: 0 0 auto; }
 .brand-name { font-weight: 680; font-size: var(--t-l); }
 .brand .lamp { margin-left: auto; }   /* the daemon lamp: release, build and zone on hover */
-.rail-foot:empty { display: none; }   /* the section index's anchor; nothing of its own */
 .nav-zone.dev .nav-group { position: absolute; width: 1px; height: 1px; overflow: hidden;
   padding: 0; margin: -1px; clip-path: inset(50%); white-space: nowrap; }   /* screen readers only */
 
@@ -113,13 +112,6 @@ h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: v
 .nav-zone.dev {
   margin-top: var(--s4); padding-top: var(--s3);
   border-top: 1px solid var(--rule);
-}
-
-/* `margin-top: auto` keeps the foot at the bottom on a page without a section index, which is what
-   takes the slack otherwise. */
-.rail-foot {
-  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
-  padding: var(--s3) var(--s2) 0; border-top: 1px solid var(--rule); margin-top: auto;
 }
 
 .lamp {
@@ -232,7 +224,6 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   .topbar nav a svg { width: 18px; height: 18px; }
   .topbar nav a .badge { position: absolute; margin: -14px 0 0 14px; font-size: 9px; padding: 0 4px; }
   .topbar nav a { position: relative; }
-  .rail-foot { flex-direction: column; gap: var(--s2); padding-top: var(--s2); }
   /* the column shrinks to its icons, so the rule reaches past them on both sides */
   .nav-zone.dev { margin: var(--s3) -14px 0; padding: var(--s1) 0; }
   .nav-zone.dev .nav-group { display: none; }
@@ -246,7 +237,7 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
     border-right: none; border-top: 1px solid var(--rule); overflow: visible;
     padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
-  .brand, .rail-foot { display: none; }
+  .brand { display: none; }
   .topbar nav { flex-direction: row; justify-content: space-around; width: 100%; }
   .topbar nav a { flex: 1; padding: var(--s2) 0; }
   .topbar nav a.active { background: none; box-shadow: none; color: var(--signal); }

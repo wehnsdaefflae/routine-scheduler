@@ -175,7 +175,8 @@ The section has two forms:
 The `uncensored` chain is not asked, because it is usually served without a schema and would
 otherwise put every routine on the full form. When a turn is about to be served without a grammar and
 the prompt holds only the index, the full projection is appended. It is stated again only when compaction
-has taken it, and the window clamp cuts it after every other message:
+has taken it, and the window clamp cuts it after every other message. In a window that cannot hold it
+whole the cut copy stays, and is not stated again until a model with a larger window serves:
 
 ```text
 ENGINE NOTE: this turn is served without the structured-output grammar, so the action contract is stated here in full instead of as the field index in your prompt. It is the same contract either way — the schema your reply must match:
@@ -1543,7 +1544,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "config_patch": {
    "type": "object",
-   "description": "ask_user: OPTIONAL — a proposed CONFIG change the user can one-click apply from the Decisions page: {\"budgets\": {\"max_turns\": 100}} or {\"schedule\": {\"friendly\": {\"frequency\": \"hourly\", \"minute\": 0}}} — the PATCH /routines body, for a schedule / budget / model / permission / fs-roots change the run cannot make itself. For ANOTHER routine: {\"routine\": \"suedlink-wlf\", \"budgets\": {\"max_turns\": 120}} — the apply patches that routine, not you, and an uninstalled slug is refused this turn. For the INSTANCE: {\"server\": {\"decision_model\": \"jev\"}} — its own field list; the catalogs and auth fields are not."
+   "description": "ask_user: OPTIONAL — a proposed CONFIG change the user can one-click apply from the Decisions page: {\"budgets\": {\"max_turns\": 100}} or {\"schedule\": {\"friendly\": {\"frequency\": \"hourly\", \"minute\": 0}}} — the PATCH /routines body, for a schedule / budget / model / permission / fs-roots change the run cannot make itself. For ANOTHER routine: {\"routine\": \"grants-radar\", \"budgets\": {\"max_turns\": 120}} — the apply patches that routine, not you, and an uninstalled slug is refused this turn. For the INSTANCE: {\"server\": {\"decision_model\": \"jev\"}} — its own field list; the catalogs and auth fields are not."
   },
   "blocks_work": {
    "type": "boolean",

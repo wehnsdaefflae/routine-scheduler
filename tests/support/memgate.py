@@ -17,8 +17,9 @@ CGROUP = Path("/sys/fs/cgroup")
 #: MB each selection must find free before it starts: the WHOLE cgroup's measured hold while it ran
 #: (`held_peak_bytes` in `.gate-evidence/memory-peaks.jsonl`: anon + swap, never page cache),
 #: rounded up to the next 256 MB on the MB figure. `browser` is measured in ANOTHER cgroup, the
-#: `uitest` container's, and read against that one (`READERS_FOR`).
-NEED_MB = {"fast": 3584, "browser": 2560, "serial": 2816}
+#: `uitest` container's, and read against that one (`READERS_FOR`). `fast` is `fast_need_mb` at the
+#: four workers its prose names.
+NEED_MB = {"fast": 3840, "browser": 2560, "serial": 2816}
 
 #: The fast charge is DERIVED from the worker count: a bare controller plus this much per worker.
 #: Calibrate on `held` figures of stages that RAN TO COMPLETION — one killed part-way understates

@@ -36,14 +36,14 @@ def test_a_routine_follows_the_pick_or_the_neutral_pattern(
 # ---- what the model is told ------------------------------------------------------------------
 
 def _told(server, *settings: str) -> str:
-    return recommend._prompt(server, "feeld", {}, None, "maintain the web UI", list(settings))
+    return recommend._prompt(server, "storefront", {}, None, "maintain the web UI", list(settings))
 
 
 def test_the_model_is_told_the_form_of_a_grant(server):
     """A setup line naming a secret reads like a bucket to fill, which the accept refuses."""
     text = _told(server, "grants")
-    assert "secret:FAU_USER" in text and "NEVER a plural bucket" in text
-    assert '{"secrets": ["FAU_USER"]} is refused' in text
+    assert "secret:EDU_USER" in text and "NEVER a plural bucket" in text
+    assert '{"secrets": ["EDU_USER"]} is refused' in text
 
 
 def test_the_model_is_told_what_each_permission_changes(server):
@@ -62,7 +62,7 @@ def test_the_model_is_told_what_each_permission_changes(server):
     assert "WITHOUT: observes and navigates the device" in text
     assert "RESERVES android:act" in text and "STANDING pre-approval" in text
     assert "its WITHOUT line does not already allow" in text
-    assert f"own directory is {server.routines_home / 'feeld'}" in text
+    assert f"own directory is {server.routines_home / 'storefront'}" in text
     assert "ABSOLUTE paths" in text
 
 
@@ -81,19 +81,19 @@ def test_the_routines_own_directory_is_never_proposed(server, monkeypatch):
     """Every run writes there already, and the relative spelling would be refused with the whole
     draft. Dropped before the value is judged, it leaves the real folder beside it."""
     reply = {"changes": [
-        {"field": "fs_write_roots", "value_json": json.dumps(["work", "/srv/feeld"]),
+        {"field": "fs_write_roots", "value_json": json.dumps(["work", "/srv/storefront"]),
          "reason": "r"},
         {"field": "fs_read_roots", "value_json": json.dumps(["state"]), "reason": "r"}]}
     monkeypatch.setattr(recommend, "ask_json", lambda *_a, **_k: (reply, ""))
     assert recommend.recommend(
-        server, slug="feeld", saved={"fs_read_roots": [], "fs_write_roots": []}, pattern=None,
-        context="maintain the web UI") == {"fs_write_roots": {"value": ["/srv/feeld"],
+        server, slug="storefront", saved={"fs_read_roots": [], "fs_write_roots": []}, pattern=None,
+        context="maintain the web UI") == {"fs_write_roots": {"value": ["/srv/storefront"],
                                                               "reason": "r"}}
 
 
 def test_an_own_folder_is_told_by_where_it_is_and_kept_if_already_held(tmp_path):
-    own = tmp_path / "feeld"
+    own = tmp_path / "storefront"
     assert recommend.without_own_dir(
-        ["work", f"{own}/state", str(own), "/srv/feeld", "../x"], own, []) == [
-            "/srv/feeld", "../x"]
+        ["work", f"{own}/state", str(own), "/srv/storefront", "../x"], own, []) == [
+            "/srv/storefront", "../x"]
     assert recommend.without_own_dir([str(own)], own, [str(own)]) == [str(own)]

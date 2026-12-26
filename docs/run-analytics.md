@@ -505,23 +505,13 @@ into another.
 The bar is calibrated and must not be moved without re-running the calibration. It is the middle of
 the gap between two groups of routines whose runs were classified by hand:
 
-```
-    judged bookkeeping-dominated (hand task %)   median   |  judged healthy (hand task %)  median
-    library-sync (25)                             0.583   |  voice-model-trainer (66)       0.263
-    token-lab (49)                                0.467   |  funscript-trainer (65)         0.255
-    rules-review (43)                             0.411   |  global-utils-review (65)       0.232
-    moltbook-heartbeat (48)                       0.409   |  deficit-coach (77)             0.216
-    vodafone-outage-claims (43)                   0.396   |  scheduler-improvement-res (61) 0.204
-    predatory-publisher-tarpit (38)               0.380   |  scheduler-builder (68)         0.160
-    llmsectest-weekday (42)                       0.350   |  folder-reorg (80)              0.155
-    config-optimizer (48)                         0.344   |  routine-improver (71)          0.136
-    uncensored-model-radar (43)                   0.335   |
-    fau (42)                                      0.308   |  borderline (not scored):
-    tv-show-tracker-seedbox-manager (39)          0.277   |  doppelcheck 0.267, freelance 0.263,
-    self-audit (45)                               0.206   |  grant-hunter 0.244, website 0.223
-```
+| judged by hand | routines | task share by hand | median reading |
+|---|---|---|---|
+| dominated by bookkeeping | 12 | 25–49 % | eleven from 0.277 to 0.583, one at 0.206 |
+| healthy | 8 | 61–80 % | 0.136 to 0.263 |
+| borderline, not scored | 4 | | 0.223 to 0.267 |
 
-The one miss, self-audit, shows the method's limit: bookkeeping kept in a file named for its subject,
+The one miss, `self-audit`, shows the method's limit: bookkeeping kept in a file named for its subject,
 or worked through the routine's own scripts, is invisible to it. The outcome series is the
 complement, since a routine whose outcome stays flat while its runs finish `ok` shows there.
 

@@ -343,7 +343,7 @@ not leave the machine: give it a local endpoint, and its utils follow.
 endpoints:
   local:
     kind: openai
-    base_url: http://192.168.0.201:8790/v1      # no key_var: this server wants none
+    base_url: http://192.0.2.10:8790/v1      # no key_var: this server wants none
 ```
 
 ## Provider recipes

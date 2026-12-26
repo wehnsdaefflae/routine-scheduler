@@ -34,12 +34,12 @@ def _stub_tree(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         'echo PASSED\n', encoding="utf-8")
     caller.chmod(0o755)
     for name, body in (
-            ("hostname", '#!/bin/sh\necho "${STUB_HOSTNAME:-ubuntuserver}"\n'),
+            ("hostname", '#!/bin/sh\necho "${STUB_HOSTNAME:-homeserver}"\n'),
             # `docker` also RECORDS that it was called, so a test can prove the filesystem
             # refusal happens before any daemon is contacted.
             ("docker", ('#!/bin/sh\ntouch "$STUB_DOCKER_CALLED"\n'
                         '[ -n "${STUB_DOCKER_FAIL:-}" ] && exit 1\n'
-                        'echo "${STUB_DAEMON:-ubuntuserver}"\n')),
+                        'echo "${STUB_DAEMON:-homeserver}"\n')),
             ("findmnt", '#!/bin/sh\necho "${STUB_FSTYPE:-ext4}"\n')):
         p = bin_dir / name
         p.write_text(body, encoding="utf-8")
@@ -58,19 +58,19 @@ def _run(caller: Path, env: dict[str, str], arg: str = "off", **stubs: str):
 def test_a_daemon_on_another_host_is_refused(tmp_path):
     """The reproduction case: Docker Desktop on the laptop, the server's checkout on the mount."""
     caller, env = _stub_tree(tmp_path)
-    res = _run(caller, env, STUB_DAEMON="docker-desktop", STUB_HOSTNAME="omen-laptop")
+    res = _run(caller, env, STUB_DAEMON="docker-desktop", STUB_HOSTNAME="work-laptop")
     assert res.returncode == 4
     assert "PASSED" not in res.stdout
     # The refusal names BOTH sides and the way out — "wrong host" alone is not an instruction.
     assert "docker-desktop" in res.stderr
-    assert "omen-laptop" in res.stderr
+    assert "work-laptop" in res.stderr
     assert "Run the command on 'docker-desktop'" in res.stderr
 
 
 def test_the_same_host_passes(tmp_path):
     """The control: the guard must not stand between the operator and his own server."""
     caller, env = _stub_tree(tmp_path)
-    res = _run(caller, env, STUB_DAEMON="ubuntuserver", STUB_HOSTNAME="ubuntuserver")
+    res = _run(caller, env, STUB_DAEMON="homeserver", STUB_HOSTNAME="homeserver")
     assert res.returncode == 0
     assert "PASSED" in res.stdout
 

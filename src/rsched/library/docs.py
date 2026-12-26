@@ -64,7 +64,8 @@ def _record(path: Path) -> dict:
             "tags": meta.get("tags") or [],
             "requires": requires,
             "assists": [{"id": a.id, "moment": a.moment, "payload": a.payload,
-                         "predicate": a.predicate, "line": a.line} for a in assists]}
+                         "predicate": a.predicate, "line": a.line,
+                         **({"perform": a.perform} if a.perform else {})} for a in assists]}
 
 
 def _paths(home: Path) -> list[Path]:

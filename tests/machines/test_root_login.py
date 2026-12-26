@@ -15,7 +15,7 @@ from rsched.machines import privilege as mp
 from rsched.sandbox import sandbox
 
 
-def _mac(user="mark", **kw) -> MachineConfig:
+def _mac(user="alex", **kw) -> MachineConfig:
     return MachineConfig(name="box", host="10.0.0.9", user=user, key_var="K", **kw)
 
 
@@ -31,7 +31,7 @@ def _server(tmp_path, mac: MachineConfig | None = None):
 
 @pytest.mark.parametrize(("stdout", "expect"), [
     ("uid=0\ngroups=root\n", (True, "logs in as uid 0 (root)")),
-    ("uid=1000\ngroups=mark adm sudo docker\n", (True, "member of docker, sudo")),
+    ("uid=1000\ngroups=alex adm sudo docker\n", (True, "member of docker, sudo")),
     ("uid=1001\ngroups=agent video render\n", (False, None)),
     ("", None),
     ("Permission denied\n", None),
@@ -68,7 +68,7 @@ def test_the_probe_records_what_the_box_said(tmp_path, monkeypatch):
 
     def run_util(home, name, args, **kw):
         calls.append(args)
-        return 0, json.dumps({"exit": 0, "stdout": "uid=1000\ngroups=mark sudo\n"}), ""
+        return 0, json.dumps({"exit": 0, "stdout": "uid=1000\ngroups=alex sudo\n"}), ""
 
     monkeypatch.setattr(utils_run, "run_util", run_util)
     server = _server(tmp_path)

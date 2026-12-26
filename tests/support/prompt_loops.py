@@ -43,7 +43,3 @@ def prompt_ctx(make_routine, tmp_path, slug: str = "composed") -> RunContext:
     library that is EMPTY until the test puts something in it."""
     return run_context(make_routine(slug=slug), "20260708-070000",
                        server=server_config(libraries_home=tmp_path / "libraries"))
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_loop_with_prompt = loop_with_prompt

@@ -11,9 +11,11 @@ from rsched.daemon.background.detached import DetachedManager
 from rsched.scheduling import pause
 from tree_index import ROOT, SRC, Parsed, over
 
-#: Methods that start a run, or arm the chain that will.
+#: What starts a run, or arms the chain that will. A CALL of one counts whatever object it is made
+#: on, so a start through a new receiver is found; one of a starter's own object counts also when it
+#: is handed on without being called.
 STARTERS = frozenset({"fire", "resume", "resume_terminal", "arm"})
-OWNERS = ("runner", "lane_runs", "self")
+OWNERS = ("runner", "lane_runs")
 
 TICK = "tests/daemon/test_paused_ticks.py::"
 MISSED = "tests/daemon/test_missed_fires.py::"
@@ -45,22 +47,25 @@ LISTED = {
     "daemon/runner_reap.py::retry_sigkilled":
         ("SIGKILL retry", LEGS + "test_a_kernel_killed_run_is_retried_in_place_exactly_once"),
 }
-#: Starts that are not the daemon's own: the runner's one call of itself, and a run arming a lane
-#: a person asked for.
-ON_REQUEST = {"daemon/runner.py::resume_terminal", "engine/actions/manage_lane.py::handle_manage_lane"}
+#: Starts that are not the daemon's own: the runner's one call of itself, a run arming a lane a
+#: person asked for, and one booking the one-shot that `schedule_once.py::_fire` makes or skips.
+ON_REQUEST = {"daemon/runner.py::resume_terminal", "engine/actions/manage_lane.py::handle_manage_lane",
+              "engine/actions/outbound.py::handle_schedule_run"}
 
 
 @over(SRC)
 def _starts(parsed: Parsed) -> set[str]:
-    """`module::function` of each call that starts a run."""
+    """`module::function` of each place that names a starter."""
     found: set[str] = set()
 
     def visit(node: ast.AST, function: str) -> None:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             function = function or node.name             # the outermost: a leg is a closure
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr in STARTERS
-                and ast.unparse(node.func.value).endswith(OWNERS)):
+        starter = node.func if isinstance(node, ast.Call) else node
+        if ((isinstance(starter, ast.Attribute) and starter.attr in STARTERS
+                and (starter is not node or ast.unparse(starter.value).endswith(OWNERS)))
+                or (isinstance(node, ast.ImportFrom) and (node.module or "").endswith(OWNERS)
+                and any(alias.name in STARTERS for alias in node.names))):
             found.add(f"{parsed.rel.removeprefix('src/rsched/')}::{function}")
         for child in ast.iter_child_nodes(node):
             visit(child, function)
@@ -69,11 +74,29 @@ def _starts(parsed: Parsed) -> set[str]:
     return found
 
 
+@over(SRC)
+def _launches(parsed: Parsed) -> set[str]:
+    """`function: callee` of each use of the runner's launch chain."""
+    return {f"{function.name}: {node.attr}" for function in parsed.nodes
+            if isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef)
+            for node in ast.walk(function) if isinstance(node, ast.Attribute)
+            and node.attr in ("_launch", "_spawn_supervisor", "_supervise")}
+
+
 def test_every_start_outside_the_web_routes_is_listed():
     """A route is a person's click; whatever else starts a run is the scheduler's own doing."""
     starts = {start for found in _starts().values() for start in found
               if not start.startswith("web/")}
     assert starts == LISTED.keys() | ON_REQUEST
+
+
+def test_every_engine_process_comes_from_a_starter():
+    """The starters are the whole list only while nothing else launches: past them there is one
+    launch, which alone reaches the supervisor of a process."""
+    launches = {(path.relative_to(SRC).as_posix(), call) for path, calls in _launches().items() for call in calls}
+    assert launches == {("daemon/runner.py", step) for step in (
+        "fire: _launch", "resume: _launch", "_launch: _spawn_supervisor",
+        "_spawn_supervisor: _supervise")}
 
 
 def test_each_listed_start_is_named_by_the_pause_and_held_by_a_test():

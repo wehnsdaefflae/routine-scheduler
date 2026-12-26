@@ -80,7 +80,7 @@ def test_a_hand_written_file_with_a_bad_date_or_no_ids_still_reads(tmp_path):
 
 @pytest.mark.parametrize(("line", "expected"), [
     ("run: the PDF is submitted", ("run", "the PDF is submitted", "")),
-    ("you: Mark is happy with it", ("you", "Mark is happy with it", "")),
+    ("you: Alex is happy with it", ("you", "Alex is happy with it", "")),
     ("2026-10-15: the call closes", ("date", "the call closes", "2026-10-15")),
     ("whatever the person said", ("you", "whatever the person said", "")),
 ])

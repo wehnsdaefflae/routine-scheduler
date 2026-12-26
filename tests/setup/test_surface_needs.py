@@ -10,12 +10,6 @@ import pytest
 from rsched.permissions import declarations
 from rsched.setup.remedies import surface_lines
 from rsched.setup.surface import BLOCKS, INTERRUPTS, NOTE
-from surface_builders import SurfaceRig
-
-
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    return SurfaceRig(tmp_path, monkeypatch)
 
 
 def test_a_routine_with_nothing_left_to_do_is_ready_and_says_nothing(rig):

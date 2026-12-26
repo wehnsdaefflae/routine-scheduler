@@ -61,6 +61,7 @@ def test_the_fast_charge_rises_with_the_workers_and_never_falls_below_serial():
     assert charges[0] >= memgate.need_mb("serial")
     assert memgate.NEED_MB["fast"] >= browsersource.FAST_WORKERS * 600
     assert memgate.NEED_MB["serial"] < memgate.NEED_MB["fast"]
+    assert memgate.NEED_MB["fast"] == memgate.fast_need_mb(browsersource.FAST_WORKERS)
 
 
 @pytest.mark.parametrize(("dist", "numprocesses", "markexpr", "selection"), [
@@ -152,7 +153,7 @@ def test_a_session_starts_at_its_charge_once_every_reading_covers_it(wait, selec
 
 
 @pytest.mark.parametrize(("selection", "workers", "host", "cgroup", "hold", "bound", "said"), [
-    ("fast", 0, 500, None, 1264, 1764, ["host memory still has only 500 MB", "3584 MB"]),
+    ("fast", 0, 500, None, 1264, 1764, ["host memory still has only 500 MB", "3840 MB"]),
     ("fast", 3, 9000, 500, 0, 500, ["this container's cgroup still has only 500 MB",
                                     "at 3 xdist workers", "wants 3072 MB"]),
     ("serial", 0, 9000, 500, 0, 500, ["no xdist workers", "2816 MB"]),

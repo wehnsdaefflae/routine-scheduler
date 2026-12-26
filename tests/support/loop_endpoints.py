@@ -87,10 +87,3 @@ def fake_loop(make_routine, registry, slug="ref") -> EngineLoop:
 def refusal_events(loop):
     events, _ = read_events(loop.ctx.run_dir / "transcript.jsonl")
     return [e for e in events if e["type"] == "refusal"]
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_FakeEndpoint = FakeEndpoint
-_FakeRegistry = FakeRegistry
-_loop = fake_loop
-_refusal_events = refusal_events

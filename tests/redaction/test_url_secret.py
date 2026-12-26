@@ -20,7 +20,12 @@ from rsched.redaction.urlsecret import passwords, without_userinfo
     ("amqp://u:p@ss@mq", "amqp://mq", ["p@ss"]),
     ("postgres://u:a/b#c@db/app", "postgres://db/app", ["a/b#c"]),
     ("http://a:one@x,http://b:two@y", "http://x,http://y", ["one", "two"]),
-    ("socks5h://me@proxy", "socks5h://proxy", ["me"])])
+    ("socks5h://me@proxy", "socks5h://proxy", ["me"]),
+    ("nats://a-token@mq", "nats://mq", ["a-token"]),
+    ("postgres://postgres@db/app", "postgres://db/app", []),
+    ("postgresql+psycopg://reporting@db", "postgresql+psycopg://db", []),
+    ("git+ssh://deployer@host/a", "git+ssh://host/a", []),
+    ("git+https://ghp_token@github.com/a", "git+https://github.com/a", ["ghp_token"])])
 def test_a_urls_credential_is_found_and_removed(value, bare, found):
     assert without_userinfo(value) == bare
     assert passwords(value) == found
@@ -38,6 +43,12 @@ def test_a_password_printed_without_its_url_is_redacted():
     out = read_capped(io.StringIO("login as u with hunter22 at db\n"), 10_000,
                       secrets={"DATABASE_URL": "postgres://u:hunter22@db/app"})
     assert out == "login as u with [secret DATABASE_URL redacted] at db\n"
+
+
+def test_a_user_name_with_no_password_stays_an_ordinary_word():
+    out = read_capped(io.StringIO("the postgres server is up\n"), 10_000,
+                      secrets={"DATABASE_URL": "postgres://postgres@db/app"})
+    assert out == "the postgres server is up\n"
 
 
 def test_an_encoded_copy_of_a_value_is_not_recognised():

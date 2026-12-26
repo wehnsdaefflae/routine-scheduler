@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from ui_helpers import RUN_MENU, held_requests, open_menu, until
 
 
-def test_run_view_supervise_button_asks_a_live_run_for_a_rung(ui, ui_page):
+def test_supervise_asks_the_live_run_itself(ui, ui_page):
     """A routine runs once at a time, so supervising a run in flight is a request ON that run,
     honoured at its next turn boundary: the live page offers it, an ended one does not (F750)."""
     ui.seed_run("uis", "20260716-080000", "running")

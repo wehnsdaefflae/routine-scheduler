@@ -68,9 +68,3 @@ def approve_draft(ctx, obs, action=None):
 ACTION = {"kind": "create_routine", "target": "arxiv-reading-list",
           "name": "Arxiv reading list", "prompt": "collect new AI papers and keep a list",
           "workflow": "general-task", "produces": PRODUCES}
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_server = creation_server
-_ctx = creation_ctx
-_approve = approve_draft

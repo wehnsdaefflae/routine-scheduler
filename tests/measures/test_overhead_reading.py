@@ -137,7 +137,7 @@ _DISCRETIONARY = [{"say": "x", "kind": "memory_read", "name": "sources"},
                   {"say": "x", "kind": "read_rule", "name": "web-research"},
                   {"say": "x", "kind": "edit_file", "path": "state/LEDGER.md"}]
 
-_ROUTINE_DIR = "/home/mark/routines/r"
+_ROUTINE_DIR = "/home/operator/routines/r"
 
 
 def _measure(process: list[dict], total: int) -> dict:

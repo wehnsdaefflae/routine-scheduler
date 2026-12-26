@@ -14,13 +14,6 @@ from rsched.runs import finishline
 from rsched.setup.remedies import surface_lines
 from rsched.setup.routine import is_conversation, phase_nodes, script_nodes
 from rsched.setup.surface import NOTE
-from surface_builders import SurfaceRig
-
-
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    return SurfaceRig(tmp_path, monkeypatch)
-
 
 # ---- when it runs ----------------------------------------------------------------------------
 

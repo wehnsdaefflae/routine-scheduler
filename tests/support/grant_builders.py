@@ -52,7 +52,3 @@ requires:
 # permission: signal messaging
 body
 """
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_lib = permission_library

@@ -16,7 +16,7 @@ from ui_helpers import held_requests, round_trip, until
 
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"
 KEY_MADE = {"generated": True, "key_var": "BOX_SSH_KEY"}
-ADMIN = "admin account, e.g. mark"
+ADMIN = "admin account, e.g. alex"
 
 
 @pytest.fixture
@@ -72,18 +72,18 @@ def test_a_password_sets_a_machine_up(ui, ui_page, network, account_step):
     reachable, logins = network
     reachable.append(True)
     dialog = account_step()
-    _key_step(dialog, "account", "mark")
+    _key_step(dialog, "account", "alex")
     dialog.get_by_placeholder("password").fill("pw")
     dialog.locator("[data-wiz-next]").click()
     expect(dialog).to_contain_text("Step 4 of 4")
-    expect(dialog).to_contain_text("Connected as mark@box.lan")
-    assert logins == [("mark", "pw", {"sudo": False})]
+    expect(dialog).to_contain_text("Connected as alex@box.lan")
+    assert logins == [("alex", "pw", {"sudo": False})]
     stored = saved_file(ui)["machines"]["box"]
     assert (stored["user"], stored["key_var"], stored["host_key"]) == (
-        "mark", "BOX_SSH_KEY", HOST_KEY)
+        "alex", "BOX_SSH_KEY", HOST_KEY)
     assert "OPENSSH PRIVATE KEY" in secrets.load_secrets()["BOX_SSH_KEY"]
     dialog.locator("[data-wiz-next]").click()
-    expect(ui_page.locator('[data-mach="box"]')).to_contain_text("mark@box.lan")
+    expect(ui_page.locator('[data-mach="box"]')).to_contain_text("alex@box.lan")
 
 
 def test_a_pasted_command_is_noticed_when_its_key_lands(ui_page, network, account_step):

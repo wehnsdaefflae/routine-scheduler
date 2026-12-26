@@ -78,7 +78,7 @@ def canon(action: dict) -> str:
                                       `util:code-search` alone cannot tell `map` from a search
         script:store stage --note x   the routine's own script, the same way and for the same
                                       reason: `script name=store` cannot tell `stage` from `drop`
-        job:checkpoint nanogeofeld   a job turn by its verb and the job it acts on
+        job:checkpoint fieldsurvey   a job turn by its verb and the job it acts on
         shell: rm -rf build/          the command IS the action; a `command=` label adds nothing
         read_file paths=a.md,b.md     `read_file` and `view_image` carry a LIST (`paths`), not
                                       the singular field

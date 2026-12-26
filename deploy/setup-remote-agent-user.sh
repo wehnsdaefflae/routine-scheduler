@@ -21,10 +21,10 @@
 # sshd with `sshd -t` before reloading (taking its own block back out on failure).
 #
 # USAGE (run as root):
-#   AGENT_PUBKEY='ssh-ed25519 AAAA...' AGENT_COOWNER=mark \
+#   AGENT_PUBKEY='ssh-ed25519 AAAA...' AGENT_COOWNER=alex \
 #     sudo -E bash setup-remote-agent-user.sh
 # or drop the public key in a file `agent.pub` beside this script and just:
-#   AGENT_COOWNER=mark sudo -E bash setup-remote-agent-user.sh
+#   AGENT_COOWNER=alex sudo -E bash setup-remote-agent-user.sh
 # Optional end-to-end SSH loopback test (pass the matching PRIVATE key):
 #   ... bash setup-remote-agent-user.sh /path/to/agent_ed25519
 #

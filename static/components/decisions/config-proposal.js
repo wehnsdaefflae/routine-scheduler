@@ -93,16 +93,34 @@ async function recordApplied(q) {
   markAnswered(q.qid, text);   // or a read begun before this POST repaints the card as open
 }
 
+/** Whether the band of `q` has a control that can apply its change. */
+export const canApply = (q) => Boolean(destination(q).url);
+
+/** What stands beside the change `q` proposes: how answering and applying relate, and what is still
+ *  open. Where nothing can apply it, no hint sends the reader to a control that is not there.
+ *  `afterwards` says where the change of an open question can still be taken once it is answered. */
+export function proposalHint(q, afterwards = "") {
+  if (q.answered) {
+    return "the proposed config change was NOT applied" + (canApply(q)
+      ? " — answering never applies it; approve it here while it is still offered"
+      : ", and nothing here can apply it");
+  }
+  return canApply(q)
+    ? `answering never applies it — take the change here first; afterwards ${afterwards}`
+    : "nothing can apply this change — your answer is only words to the run";
+}
+
 /** The proposal of `q` in a slot of its own, over the form that answers it, or null when there is
  *  nothing to approve. It stands ABOVE the form because answering never applies a patch, and an
- *  answer clears the form away. `clearWarn` and `onApplied` are configProposal's. */
-export function proposalSlot(q, { clearWarn, onApplied } = {}) {
+ *  answer clears the form away. `clearWarn` and `onApplied` are configProposal's, `afterwards` is
+ *  proposalHint's. */
+export function proposalSlot(q, { clearWarn, onApplied,
+                                  afterwards = "the proposal waits on the Decisions page" } = {}) {
   const slot = el("div", {});
   const band = configProposal(q, { host: slot, clearWarn, onApplied });
   if (!band) return null;
-  slot.append(band, el("div", { class: "small faint mt" },
-    "answering never applies it — take the change here first; afterwards the proposal "
-    + "waits on the Decisions page"));
+  slot.append(band, el("div", { class: "small faint mt", "data-proposal-hint": "" },
+    proposalHint(q, afterwards)));
   return slot;
 }
 

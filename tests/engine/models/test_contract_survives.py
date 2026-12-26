@@ -13,6 +13,8 @@ from rsched.engine.actions.kindsurface import schema_for_kinds
 from rsched.engine.context.compaction import estimate_input_tokens
 from rsched.engine.loop import enginenote, history
 from rsched.engine.models import serving
+from rsched.engine.prompt import schemaindex
+from rsched.runs.transcript import read_events
 
 
 class _Plain(FakeRegistry):
@@ -105,11 +107,37 @@ def test_a_resume_replays_only_the_last_of_several_statements(make_routine):
         enginenote.message("carry on"), enginenote.message(note)]
 
 
+def _statements(loop) -> int:
+    """How many times the transcript says the contract was stated."""
+    events, _ = read_events(loop.ctx.run_dir / "transcript.jsonl")
+    return sum(str(e["payload"].get("text", "")).startswith("this turn is served without")
+               for e in events if e["type"] == "user_injection")
+
+
 def test_a_window_too_small_for_the_contract_keeps_one_cut_copy(make_routine, cost):
-    """It goes last, and a cut copy is replaced and never joined by another."""
+    """It goes last, and the cut copy stays as it is: stated again it would be cut again, with a
+    transcript record and a rewritten prompt every turn. A larger window gets it whole."""
     loop = _loop(make_routine, cost + cost // 2 + 1_100)
+    opening = enginenote.message("this turn is served without")
     for _ in range(4):
         serving.serve_turn_head(loop)
+        schemaindex.request_contract(loop, loop.ctx.registry.main_ep, None,
+                                     window=loop.ctx.registry.window)
         _turn(loop, "short")
-    opening = enginenote.message("this turn is served without")
-    assert sum(m["content"].startswith(opening) for m in loop.messages) == 1
+        assert sum(m["content"].startswith(opening) for m in loop.messages) == 1
+        assert _readable(loop) == 0
+        assert _statements(loop) == 1
+    loop.ctx.registry.window = 1_000_000
+    serving.serve_turn_head(loop)
+    assert _readable(loop) == 1 and _statements(loop) == 2
+
+
+def test_a_contract_cut_for_a_small_window_is_stated_again_in_the_large_one(make_routine, cost):
+    """A fallback with a small window serves one turn between two of a model that can hold it."""
+    small, large = cost + cost // 2 + 1_100, 1_000_000
+    loop = _loop(make_routine, large)
+    for window, whole in ((large, 1), (small, 0), (large, 1)):
+        loop.ctx.registry.window = window
+        serving.serve_turn_head(loop)
+        assert _readable(loop) == whole
+        _turn(loop, "short")

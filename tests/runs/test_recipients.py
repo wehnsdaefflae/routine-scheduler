@@ -46,14 +46,14 @@ def merged(server):
     shares old's store, `cousin` two of its tags, `far` one; `retired-peer` would rank high by
     every measure but reads nothing itself.
     """
-    store = sharedstores.stores_home(server.routines_home) / "grp-fau"
+    store = sharedstores.stores_home(server.routines_home) / "grp-edu"
     store.mkdir(parents=True)
-    _routine(server, "old", enabled=False, tags=("fau", "grant"), roots=(store,))
-    _routine(server, "umbrella", tags=("fau",), roots=(store,))
+    _routine(server, "old", enabled=False, tags=("edu", "grant"), roots=(store,))
+    _routine(server, "umbrella", tags=("edu",), roots=(store,))
     _routine(server, "peer", roots=(store,))
-    _routine(server, "cousin", tags=("fau", "grant"))
+    _routine(server, "cousin", tags=("edu", "grant"))
     _routine(server, "far", tags=("grant",))
-    _routine(server, "retired-peer", enabled=False, tags=("fau", "grant"), roots=(store,))
+    _routine(server, "retired-peer", enabled=False, tags=("edu", "grant"), roots=(store,))
     _routine(server, "unrelated")
     _carry(server, "umbrella", "old-work", "old")
     return store
@@ -68,8 +68,8 @@ def test_the_routine_carrying_the_work_comes_first_and_names_the_job(server, mer
     first = got[0]
     assert first.job == "old-work"
     assert "carries 'old' as its job 'old-work'" in first.why
-    assert got[1].why == "shares the store grp-fau"
-    assert got[2].why == "shares the tags fau, grant"
+    assert got[1].why == "shares the store grp-edu"
+    assert got[2].why == "shares the tags edu, grant"
     assert got[3].why == "shares the tag grant"
 
 
@@ -83,11 +83,11 @@ def test_the_sender_and_the_unrelated_are_never_offered(server, merged):
 
 def test_lane_mates_rank_above_store_and_tag_sharers(server, merged):
     _routine(server, "next-in-line")
-    lanes.create(server.routines_home, name="FAU",
+    lanes.create(server.routines_home, name="EDU",
                  members=[{"slug": "old"}, {"slug": "next-in-line"}])
     got = recipients.suggest(server, server.routines_home, "old")
     assert [s.slug for s in got][:2] == ["umbrella", "next-in-line"]
-    assert "fires beside it in the lane 'FAU'" in got[1].why
+    assert "fires beside it in the lane 'EDU'" in got[1].why
 
 
 def test_a_routine_whose_config_cannot_be_read_still_reads(server):
@@ -103,10 +103,10 @@ def test_a_routine_whose_config_cannot_be_read_still_reads(server):
 def test_the_suggestions_read_as_one_sentence():
     text = recipients.render([{"slug": "umbrella", "why": "carries 'old' as its job 'old-work'",
                                "job": "old-work"},
-                              {"slug": "peer", "why": "shares the store grp-fau"}])
+                              {"slug": "peer", "why": "shares the store grp-edu"}])
     assert text.startswith("Routines that would read it: 'umbrella'")
     assert "address 'umbrella' and name the job 'old-work' in the title" in text
-    assert "'peer' (shares the store grp-fau)" in text
+    assert "'peer' (shares the store grp-edu)" in text
     assert recipients.render([]).startswith("No routine that would read it")
 
 
@@ -126,7 +126,7 @@ def test_a_note_to_a_switched_off_sharer_is_refused_with_the_sharers_that_read(s
     path = sharedstores.notes_dir(merged, "old") / "note-1.json"
     refusal = recipients.note_refusal(server, path)
     assert refusal is not None
-    assert "'old' shares the store grp-fau but is disabled" in refusal
+    assert "'old' shares the store grp-edu but is disabled" in refusal
     assert "'umbrella'" in refusal and "'peer'" in refusal
     assert "'cousin'" not in refusal
     assert "name the job 'old-work' in the note" in refusal

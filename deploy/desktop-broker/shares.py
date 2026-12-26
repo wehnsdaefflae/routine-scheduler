@@ -22,10 +22,15 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from vms import VM, agent_call
+from vms import VM, agent_call, log_line
 
+#: A share's name; deploy/desktop-guest/desktop-mount.sh holds the guest's side to this shape.
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
+#: A virtio-fs device has this many bytes for its tag (linux/virtio_fs.h).
+TAG_MAX = 36
+TAG_PREFIX = "fs-"
 SOCKET_WAIT_S = 10
+#: How many entries of a folder are looked through for a routine root.
 SCAN_LIMIT = 500
 
 
@@ -35,6 +40,8 @@ class ShareError(ValueError):
 
 @dataclass
 class Share:
+    """One folder mounted into one desktop, with the file server behind it."""
+
     name: str
     tag: str
     path: Path
@@ -42,22 +49,25 @@ class Share:
     proc: subprocess.Popen
 
     def describe(self) -> dict:
+        """What a caller is told of the share."""
         return {"name": self.name, "path": str(self.path), "rw": self.rw,
                 "guest_path": f"/home/mark/mnt/{self.name}"}
 
 
 def mount_name(path: Path, wanted: str | None, taken: set[str]) -> str:
     """The folder's name under ~/mnt: the one asked for, else its basename, made safe and made
-    unique among this VM's shares.
+    unique among this VM's shares, short enough for its device tag.
     """
     base = (wanted or path.name or "share").lower()
     base = re.sub(r"[^a-z0-9._-]+", "-", base).strip("-.") or "share"
-    base = base[:40]
+    longest = TAG_MAX - len(TAG_PREFIX)
+    base = base[:longest]
     if not NAME.fullmatch(base):
         base = "share"
     name, n = base, 2
     while name in taken:
-        name, n = f"{base}-{n}", n + 1
+        suffix = f"-{n}"
+        name, n = base[:longest - len(suffix)] + suffix, n + 1
     return name
 
 
@@ -82,6 +92,7 @@ def holds_routine_root(path: Path, homes: list[Path]) -> bool:
 
 
 def check_shareable(path: Path, rw: bool, shareable: list[Path], homes: list[Path]) -> None:
+    """This module's own two refusals; whether the caller may touch `path` is `proof`'s."""
     if not path.is_dir():
         raise ShareError(f"{path} is not a folder the desktop host can see")
     if not any(path == root.resolve() or path.is_relative_to(root.resolve())
@@ -95,6 +106,7 @@ def check_shareable(path: Path, rw: bool, shareable: list[Path], homes: list[Pat
 
 
 def mount(vm: VM, path: Path, *, rw: bool, wanted: str | None) -> Share:
+    """Serve, attach and mount one folder. A step that fails undoes the ones before it."""
     for share in vm.shares.values():
         if share.path == path:
             if share.rw == rw:
@@ -102,16 +114,20 @@ def mount(vm: VM, path: Path, *, rw: bool, wanted: str | None) -> Share:
             raise ShareError(f"{path} is already shared as ~/mnt/{share.name} "
                              f"({'read-write' if share.rw else 'read-only'}); unmount it first")
     name = mount_name(path, wanted, set(vm.shares))
-    tag = f"fs-{name}"[:48]
+    # Checked here because a boot may lie between the caller's proof and this line, and the file
+    # server is under no jail: a link put in the folder's place would open what the run may not.
+    if path.resolve() != path:
+        raise ShareError(f"{path} was replaced after the request was checked")
+    tag = TAG_PREFIX + name
     sock = vm.dir / f"{tag}.sock"
     sock.unlink(missing_ok=True)
     argv = ["/usr/libexec/virtiofsd", "--shared-dir", str(path), "--socket-path", str(sock),
             "--sandbox", "none", "--cache", "auto", "--announce-submounts"]
     if not rw:
         argv.append("--readonly")
-    log = (vm.dir / f"{tag}.log").open("ab")
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                            start_new_session=True)
+    with (vm.dir / f"{tag}.log").open("ab") as log:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                start_new_session=True)
     share = Share(name=name, tag=tag, path=path, rw=rw, proc=proc)
     try:
         deadline = time.monotonic() + SOCKET_WAIT_S
@@ -134,6 +150,7 @@ def mount(vm: VM, path: Path, *, rw: bool, wanted: str | None) -> Share:
 
 
 def unmount(vm: VM, name: str) -> Share:
+    """End one share. Its device and server go even when the guest could not unmount it."""
     share = vm.shares.get(name)
     if share is None:
         raise ShareError(f"no share named {name!r} (shares: {', '.join(vm.shares) or 'none'})")
@@ -146,9 +163,13 @@ def unmount(vm: VM, name: str) -> Share:
 
 
 def _end(vm: VM, share: Share) -> None:
+    """Unplug the device from a VM that still runs, then stop the file server behind it."""
     if vm.alive():
-        subprocess.run(["ch-remote", "--api-socket", str(vm.api), "remove-device", share.tag],
-                       capture_output=True, timeout=30, check=False)
+        try:
+            subprocess.run(["ch-remote", "--api-socket", str(vm.api), "remove-device", share.tag],
+                           capture_output=True, timeout=30, check=False)
+        except subprocess.TimeoutExpired:
+            log_line(f"{vm.name}: the VMM does not answer; ending share {share.name} without it")
     if share.proc.poll() is None:
         share.proc.terminate()
         try:

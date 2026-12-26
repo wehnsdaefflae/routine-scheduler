@@ -18,8 +18,8 @@ from rsched.settings.config_fields import validate_connections, validate_roots
 REFUSED = [
     ("budgets", {"max_turns": 60, "max_minutes": 900}, "max_wall_clock_min"),
     # a util, where a sign-in provider belongs
-    ("connections", {"fau-mail": {"scopes": ["read"]}}, "fau-mail"),
-    ("connections", {"fau-mail": "mark"}, "fau-mail"),
+    ("connections", {"edu-mail": {"scopes": ["read"]}}, "edu-mail"),
+    ("connections", {"edu-mail": "alex"}, "edu-mail"),
     ("connections", {"google": {"scopes": ["read"]}}, "account label"),
     ("efforts", {"main": "turbo"}, "efforts"),
     ("efforts", {"no_such_role": "low"}, "no_such_role"),
@@ -31,9 +31,9 @@ REFUSED = [
     ("fs_read_roots", ["~/notes", "~/.credentials"], "credential store"),
     ("fs_read_roots", ["~/.ssh"], "credential store"),
     # a plural bucket of names, where an entity id belongs
-    ("grants", {"secrets": ["FAU_USER"]}, "is not an entity id"),
-    ("grants", {"FAU_USER": True}, "is not an entity id"),
-    ("grants", {"secret:FAU_USER": "yes"}, "grants"),
+    ("grants", {"secrets": ["EDU_USER"]}, "is not an entity id"),
+    ("grants", {"EDU_USER": True}, "is not an entity id"),
+    ("grants", {"secret:EDU_USER": "yes"}, "grants"),
     ("grants", {"util:mail": True}, "grants"),
     # another setting's vocabulary
     ("capabilities", {"actions": ["shell"], "jobs": "all"}, "must be off or on"),
@@ -76,10 +76,10 @@ def test_what_the_accept_would_refuse_is_stored_by_no_writer(tmp_path, key, valu
                       "remind_confirm": "always", "config_confirm": "always", "runs": "last",
                       "reminders": "local", "jobs": "on"}),
     ("capabilities", {}), ("capabilities", None), ("capabilities", {"jobs": "off"}),
-    ("connections", {"google": "mark@gmail.com"}), ("connections", {}),
+    ("connections", {"google": "user@example.org"}), ("connections", {}),
     ("efforts", {"main": "low"}), ("keep_runs", 30), ("deliberation", "standard"),
-    ("fs_write_roots", ["~/git-repos/feeld", "/srv/data/"]), ("fs_read_roots", []),
-    ("grants", {"secret:FAU_USER": True}), ("grants", {"util:mail": False}), ("grants", {}),
+    ("fs_write_roots", ["~/git-repos/storefront", "/srv/data/"]), ("fs_read_roots", []),
+    ("grants", {"secret:EDU_USER": True}), ("grants", {"util:mail": False}), ("grants", {}),
     ("ladder_turn_interval", 40), ("ladder", {"enabled": True}), ("ladder", {"rung_height": 2}),
     # the engine derives it: the one spelling below the floor
     ("oversight_turns", 0),
@@ -139,9 +139,9 @@ def test_filing_and_accepting_refuse_in_the_same_words(tmp_path):
 def test_a_refused_connection_names_its_field_and_the_way_out():
     """Naming the provider alone leaves the user guessing which of nine changes to take back."""
     with pytest.raises(HTTPException) as refused:
-        validate_connections({"fau-mail": {"scopes": ["read"]}})
+        validate_connections({"edu-mail": {"scopes": ["read"]}})
     detail = str(refused.value.detail)
-    assert detail.startswith("connections:") and "fau-mail" in detail and "revert" in detail
+    assert detail.startswith("connections:") and "edu-mail" in detail and "revert" in detail
 
 
 def test_a_stored_draft_loses_only_the_changes_the_accept_would_refuse(tmp_path):
@@ -150,7 +150,7 @@ def test_a_stored_draft_loses_only_the_changes_the_accept_would_refuse(tmp_path)
     path = tmp_path / drafts.DIR / "alpha.json"
     atomic_write_json(path, {
         "created": "t", "source": "creation", "message": "check", "pattern": None, "changes": {
-            "grants": {"value": {"secrets": ["FAU_USER"]}, "reason": "x"},
+            "grants": {"value": {"secrets": ["EDU_USER"]}, "reason": "x"},
             "efforts": {"value": {"main": "turbo"}, "reason": "x"},
             "schedule": {"value": {"friendly": {"frequency": "weekly", "time": "18:00",
                                                 "weekdays": [1]}}, "reason": "mondays"},

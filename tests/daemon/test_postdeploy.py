@@ -42,7 +42,7 @@ def _status(**over) -> dict:
 def test_a_daemon_serving_an_older_version_than_the_checkout_is_the_deploy_that_never_landed():
     """The commonest silent failure: `docker compose up -d` compares the config, finds no drift
     because the source is bind-mounted, and starts nothing."""
-    check = build_skew(_status(version="0.443.0"), "0.444.0", "/home/mark/git-repos/rsched")
+    check = build_skew(_status(version="0.443.0"), "0.444.0", "/home/operator/git-repos/rsched")
 
     assert check.verdict == FAIL
     assert "0.443.0" in check.detail and "0.444.0" in check.detail   # both numbers, not a verdict
@@ -146,8 +146,8 @@ def test_a_host_with_no_backup_root_mounted_reaches_the_absence_finding(tmp_path
 def test_a_root_owned_file_inside_a_correctly_owned_home_is_named_with_its_uid():
     """The backup reads every home as the host user, so one unreadable file costs the snapshot of
     the whole home, every night."""
-    stats = [PathStat("/home/mark/routines", exists=True, uid=1000),
-             PathStat("/home/mark/.config/routine-scheduler/cliproxy/auth.json",
+    stats = [PathStat("/home/operator/routines", exists=True, uid=1000),
+             PathStat("/home/operator/.config/routine-scheduler/cliproxy/auth.json",
                       exists=True, uid=0)]
 
     check = state_path_ownership(stats, 1000)
@@ -159,16 +159,16 @@ def test_a_root_owned_file_inside_a_correctly_owned_home_is_named_with_its_uid()
 
 def test_a_home_that_does_not_exist_yet_is_a_note_and_not_a_failure():
     """State that appears only once a feature is used is a fresh install, not a broken one."""
-    check = state_path_ownership([PathStat("/home/mark/routines", exists=True, uid=1000),
-                                 PathStat("/home/mark/background", exists=False)], 1000)
+    check = state_path_ownership([PathStat("/home/operator/routines", exists=True, uid=1000),
+                                 PathStat("/home/operator/background", exists=False)], 1000)
 
     assert check.verdict == NOTE
-    assert "/home/mark/background" in check.detail
+    assert "/home/operator/background" in check.detail
 
 
 def test_a_clean_but_bounded_walk_reports_that_it_was_bounded():
     """Stopped at its file cap, a walk that said PASS would vouch for what it never looked at."""
-    clean = [PathStat("/home/mark/routines", exists=True, uid=1000)]
+    clean = [PathStat("/home/operator/routines", exists=True, uid=1000)]
 
     assert state_path_ownership(clean, 1000).verdict == PASS
     bounded = state_path_ownership(clean, 1000, truncated=True)
@@ -199,7 +199,7 @@ def test_the_instance_that_answered_is_printed_with_the_provenance_of_its_addres
 
 
 def test_nothing_answering_fails_and_disclaims_every_verdict_below_it():
-    check = served_identity("http://192.168.0.128:8321", None, "--url")
+    check = served_identity("http://192.0.2.10:8321", None, "--url")
 
     assert check.verdict == FAIL
     assert "nothing below is a verdict" in check.detail
@@ -290,9 +290,9 @@ def test_a_clean_session_says_there_is_nothing_to_act_on():
 def test_a_whole_session_renders_exactly_this_block():
     """Byte for byte, because this output is the product: the verdict leads, so a column scans."""
     checks = [served_identity("http://127.0.0.1:8321", _status(), "config bind/port"),
-              build_skew(_status(version="0.443.0"), "0.444.0", "/home/mark/git-repos/rsched"),
+              build_skew(_status(version="0.443.0"), "0.444.0", "/home/operator/git-repos/rsched"),
               backup_freshness("ok", "last complete snapshot 2026-10-23T01:12:00+00:00"),
-              state_path_ownership([PathStat("/home/mark/routines", exists=True, uid=1000)], 1000)]
+              state_path_ownership([PathStat("/home/operator/routines", exists=True, uid=1000)], 1000)]
 
     block = "\n".join([*(c.line() for c in checks), summary_line(checks)])
 
@@ -300,7 +300,7 @@ def test_a_whole_session_renders_exactly_this_block():
         "PASS  served-identity       http://127.0.0.1:8321 (config bind/port) — rsched 0.444.0, "
         "build ca142b06 2026-10-23, tz Europe/Berlin, 0 run(s) active\n"
         "FAIL  build-skew            the daemon serves 0.443.0 and the checkout at "
-        "/home/mark/git-repos/rsched is 0.444.0 — the deploy did NOT relaunch the process (or it "
+        "/home/operator/git-repos/rsched is 0.444.0 — the deploy did NOT relaunch the process (or it "
         "relaunched from another tree). `docker compose up -d` never reloads bind-mounted code\n"
         "PASS  backup-freshness      last complete snapshot 2026-10-23T01:12:00+00:00\n"
         "PASS  state-path-ownership  all 1 state path(s) are owned by uid 1000, the uid the "

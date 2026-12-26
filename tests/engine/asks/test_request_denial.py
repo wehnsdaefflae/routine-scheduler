@@ -113,7 +113,7 @@ def test_request_denial_checks_secret_connection_machine_registries(tmp_path, mo
     from rsched.connections import store as oauth_store
     from rsched.secrets import store as secrets_mod
 
-    lp = request_loop(tmp_path, machines={"omen": object()})
+    lp = request_loop(tmp_path, machines={"lanbox": object()})
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     assert request_denial(lp, request_action("secret:FOO_KEY")) == []
     assert "not provisioned" in request_denial(lp, request_action("secret:MISSING_KEY"))[0]
@@ -132,9 +132,9 @@ def test_request_denial_checks_secret_connection_machine_registries(tmp_path, mo
     assert request_denial(lp, request_action("connection:google")) == []
 
     assert "no machine 'ghost'" in request_denial(lp, request_action("machine:ghost"))[0]
-    assert request_denial(lp, request_action("machine:omen")) == []
-    lp.ctx.routine.machines = ["omen"]
-    assert "already bound" in request_denial(lp, request_action("machine:omen"))[0]
+    assert request_denial(lp, request_action("machine:lanbox")) == []
+    lp.ctx.routine.machines = ["lanbox"]
+    assert "already bound" in request_denial(lp, request_action("machine:lanbox"))[0]
 
 
 def test_request_ids_canonicalize_fs_paths(monkeypatch, tmp_path):

@@ -21,6 +21,7 @@ from fastapi import WebSocket
 from rsched.config import ServerConfig
 from rsched.core.paths import read_json
 from rsched.daemon.events import EventBus
+from rsched.readmodels.decisions import prospects
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.runs.transcript import read_events
 from rsched.web.diagnostics.trace_store import record_server_trace
@@ -85,9 +86,11 @@ async def run_stream(run_dir: Path, start_offset: int = 0) -> Stream:
 
 
 async def traced_run_stream(run_dir: Path, start_offset: int, server: ServerConfig) -> Stream:
-    """`run_stream`, leaving one `stream-close` row in the UI trace with why it closed: `end`,
-    `cancelled` or `closed` when the transport went away under it, `error` when it failed. The
-    client traces only how a drop looked from the browser; this row tells whose fault it was.
+    """`run_stream` as the console reads it: a pending question says whether the change it proposes
+    can be applied (`prospects.fitness`, as in the run's detail read), and the end leaves one
+    `stream-close` row in the UI trace with why it closed: `end`, `cancelled` or `closed` when the
+    transport went away under it, `error` when it failed. The client traces only how a drop looked
+    from the browser; this row tells whose fault it was.
     """
     started = time.monotonic()
     carried = 0
@@ -96,6 +99,9 @@ async def traced_run_stream(run_dir: Path, start_offset: int, server: ServerConf
         async for ev in run_stream(run_dir, start_offset):
             if ev["event"] == "transcript":
                 carried += 1
+            elif ev["event"] == "state" and ev["data"]["question"]:
+                ev["data"]["question"] = await asyncio.to_thread(
+                    prospects.fitness, server, ev["data"]["question"])
             yield ev
     except asyncio.CancelledError:
         cause = "cancelled"

@@ -6,20 +6,17 @@ here until somebody decides its row.
 
 from __future__ import annotations
 
-import importlib
 import math
 import pkgutil
 
 import pytest
-from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 import rsched.web
+from route_tables import ROUTINE_TOKEN, ask_routes, defined_routes, route_rows
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, make_test_server
-
-ROUTINE_TOKEN = "routine-tok"
 
 #: What a run's token may read, what only the operator may read, what only the operator may do,
 #: what anybody may load, and the sockets, which take a ticket or a pass instead of a bearer.
@@ -168,26 +165,6 @@ ROUTES: dict[str, dict[str, str]] = {
 }
 
 
-def rows(*kinds: str, package: str = "") -> list[tuple[str, str]]:
-    """The (method, path) rows of these kinds, of one package or of all."""
-    return [(method, path) for name, table in ROUTES.items() if package in ("", name)
-            for kind in kinds for method, path in
-            (line.split() for line in table.get(kind, "").splitlines() if line.strip())]
-
-
-def defined(package: str) -> set[tuple[str, str]]:
-    """Every (method, path) a module of `package` defines, mounted or not, without its prefix."""
-    root = importlib.import_module(f"rsched.web.{package}")
-    names = [f"{root.__name__}.{m.name}" for m in pkgutil.iter_modules(root.__path__)]
-    return {(method, route.path)
-            for name in names
-            for router in vars(importlib.import_module(name)).values()
-            if isinstance(router, APIRouter)
-            for route in router.routes
-            if getattr(getattr(route, "endpoint", None), "__module__", "") == name
-            for method in getattr(route, "methods", ["WS"])}
-
-
 @pytest.fixture
 def app(tmp_path):
     """An app with no screen configured, so that no row reaches a machine beyond this process."""
@@ -195,18 +172,6 @@ def app(tmp_path):
                        with_scheduler=False)
     built.state.slow_request_s = math.inf        # a stall snapshot is a file no caller wrote
     return built
-
-
-def ask(client, *kinds: str, token: str = "") -> dict:
-    """{row: response} of every row of these kinds, each `{param}` filled with `ghost`, a name
-    nothing has. A body is sent only where the method takes one, and it is empty."""
-    out = {}
-    for method, path in rows(*kinds):
-        url = "/".join("ghost" if part.startswith("{") else part for part in path.split("/"))
-        out[f"{method} {path}"] = client.request(
-            method, url, json=None if method in ("GET", "DELETE") else {},
-            headers={"Authorization": f"Bearer {token}"} if token else {})
-    return out
 
 
 def test_every_package_of_the_web_layer_has_a_table():
@@ -217,9 +182,10 @@ def test_every_package_of_the_web_layer_has_a_table():
 @pytest.mark.parametrize("package", ROUTES)
 def test_every_route_has_a_row(package):
     """A new route is a decision about who may call it: it is red here until its row says so."""
-    table = rows(READ, SEALED_READ, WRITE, OPEN, SOCKET, package=package)
+    table = route_rows(ROUTES, READ, SEALED_READ, WRITE, OPEN, SOCKET, package=package)
     assert len(table) == len(set(table))
-    assert {(method, path.removeprefix("/api")) for method, path in table} == defined(package)
+    assert {(method, path.removeprefix("/api"))
+            for method, path in table} == defined_routes(package)
 
 
 def test_every_row_is_mounted(app):
@@ -234,7 +200,7 @@ def test_every_row_is_mounted(app):
     documented = {(method.upper(), path) for path, item in app.openapi()["paths"].items()
                   for method in item}
     served = documented | set(walk(app.routes))
-    assert set(rows(READ, SEALED_READ, WRITE, OPEN)) - served == set()
+    assert set(route_rows(ROUTES, READ, SEALED_READ, WRITE, OPEN)) - served == set()
 
 
 def test_each_credential_reaches_exactly_its_rows(app, tmp_path):
@@ -249,16 +215,17 @@ def test_each_credential_reaches_exactly_its_rows(app, tmp_path):
 
     with TestClient(app, raise_server_exceptions=False) as client:
         before = files()
-        bare = ask(client, READ, SEALED_READ, WRITE)
+        bare = ask_routes(client, route_rows(ROUTES, READ, SEALED_READ, WRITE))
         assert {row: r.status_code for row, r in bare.items() if r.status_code != 401} == {}
-        sealed = ask(client, SEALED_READ, WRITE, token=ROUTINE_TOKEN)
+        sealed = ask_routes(client, route_rows(ROUTES, SEALED_READ, WRITE), token=ROUTINE_TOKEN)
         assert {row: r.status_code for row, r in sealed.items() if r.status_code != 403} == {}
         assert {row for row, r in sealed.items() if 'error="insufficient_scope"'
                 not in r.headers.get("www-authenticate", "")} == set()
         assert files() == before
-        readable = ask(client, READ, token=ROUTINE_TOKEN)
-        operator = ask(client, READ, SEALED_READ, WRITE, token=TEST_TOKEN)
-        anybody = ask(client, OPEN)
+        readable = ask_routes(client, route_rows(ROUTES, READ), token=ROUTINE_TOKEN)
+        operator = ask_routes(client, route_rows(ROUTES, READ, SEALED_READ, WRITE),
+                              token=TEST_TOKEN)
+        anybody = ask_routes(client, route_rows(ROUTES, OPEN))
     for answers in (readable, operator, anybody):
         assert {row: r.status_code for row, r in answers.items()
                 if r.status_code in (401, 403)} == {}

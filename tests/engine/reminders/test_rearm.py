@@ -73,3 +73,17 @@ def test_a_resumed_leg_replays_the_re_arm_an_action_that_ran_made():
     assert not hold.held_before(loop, "reminder", KEY), "the re-emit ran, so it is re-armed"
     hold.rebuild(loop, [action, ran, action, held])
     assert hold.held_before(loop, "reminder", KEY)
+
+
+def test_a_users_command_after_a_hold_is_not_the_held_action_having_run():
+    """Live, a slash command re-arms nothing; the resumed leg must not hold the re-emit twice."""
+    held = {"type": "observation", "payload": {"kind": "reminder_hold", "action": "x",
+                                               "reminders": [{"id": "rem-1"}]}}
+    action = {"type": "assistant_action", "payload": {"kind": "x"}}
+    command = {"type": "observation", "payload": {"kind": "read_file", "user_command": True}}
+    loop = SimpleNamespace()
+    hold.rebuild(loop, [action, held, command])
+    assert hold.held_before(loop, "reminder", KEY)
+    ran = {"type": "observation", "payload": {"kind": "x"}}
+    hold.rebuild(loop, [action, held, command, action, command, ran])
+    assert not hold.held_before(loop, "reminder", KEY), "the re-emit itself still re-arms"

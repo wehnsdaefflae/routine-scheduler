@@ -117,9 +117,9 @@ REVIEW_SUBJECT = """The concrete miss: `yt-fetch` was deleted despite its reuse 
 subject exactly. The right verdict was `gu video-extract fetch URL`, one entry either way.
 """
 SYNC_SUBJECT = """Publish this instance's library repository.
-1. Export: `gu rsched export /home/mark/.local/share/routine-scheduler-libraries --json`.
-2. Sync: `gu git sync /home/mark/.local/share/routine-scheduler-libraries --json`.
-   Inspect: `gu git inspect /home/mark/.local/share/routine-scheduler-libraries --json`.
+1. Export: `gu rsched export /home/operator/.local/share/routine-scheduler-libraries --json`.
+2. Sync: `gu git sync /home/operator/.local/share/routine-scheduler-libraries --json`.
+   Inspect: `gu git inspect /home/operator/.local/share/routine-scheduler-libraries --json`.
 
 A BULK prune — dozens of files, or a whole routine's directory — is a finding: look with
   `gu git inspect` before syncing.
@@ -146,10 +146,10 @@ def test_library_subject_names_are_accepted_without_a_routine_allowlist(tmp_path
     ("Review the catalog entry `gu mail list` to read the inbox.", "mail"),
     ('Audit the library util `util name=["translate"] args=["text"]`.', "translate"),
     ("The correct verdict was `gu mail send`.", "mail"),
-    ("Run `gu git sync /home/mark/project --json`.", "git"),
-    ("Run `gu rsched export /home/mark/backup --json`.", "rsched"),
-    ("Run `gu git sync /home/mark/.local/share/routine-scheduler-libraries-copy`.", "git"),
-    ("Run `gu git sync /home/mark/.local/share/routine-scheduler-libraries/project`.", "git"),
+    ("Run `gu git sync /home/operator/project --json`.", "git"),
+    ("Run `gu rsched export /home/operator/backup --json`.", "rsched"),
+    ("Run `gu git sync /home/operator/.local/share/routine-scheduler-libraries-copy`.", "git"),
+    ("Run `gu git sync /home/operator/.local/share/routine-scheduler-libraries/project`.", "git"),
     ("The library needs `gu doc render` and `gu lint`.", "doc"),
 ])
 def test_tooling_prose_is_not_a_blanket_exemption(body, tool):
@@ -164,7 +164,7 @@ def test_tooling_prose_is_not_a_blanket_exemption(body, tool):
 @pytest.mark.parametrize(("subject", "implementation", "tool"), [
     ("Review the catalog entry `gu mail`.", "Read the inbox with `gu mail list`.", "mail"),
     (REVIEW_SUBJECT, "Fetch today's clip with `gu video-extract fetch URL`.", "video-extract"),
-    (SYNC_SUBJECT, "Run `gu git sync /home/mark/project`.", "git"),
+    (SYNC_SUBJECT, "Run `gu git sync /home/operator/project`.", "git"),
     (SYNC_SUBJECT, "Export the other project with `gu rsched export /tmp/backup`.", "rsched"),
     (SYNC_SUBJECT, "Read the inbox with `gu mail list`.", "mail"),
     (SYNC_SUBJECT, "For the other project, look with `gu git inspect`.", "git"),

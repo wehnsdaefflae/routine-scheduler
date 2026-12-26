@@ -52,7 +52,9 @@ export function createThread(main, railHost, { slug, rows, onListChanged }) {
       }
       return;
     }
-    if (isNewest()) build(detail);
+    // the router detaches a view that is left before it can dispose it, and a thread built then would
+    // begin a dozen reads and a live tail for nobody
+    if (isNewest() && main.isConnected) build(detail);
   }
 
   /** Render the thread from its detail read. Each part's stop is registered as the part is made, so a

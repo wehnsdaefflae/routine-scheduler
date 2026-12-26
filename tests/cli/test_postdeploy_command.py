@@ -92,10 +92,10 @@ def test_an_instance_that_never_answered_exits_one_and_still_records_the_session
     monkeypatch.setattr(postdeploy_probe, "read_status", lambda url, token: (None, "unreachable"))
     _backup(monkeypatch)
 
-    assert _postdeploy("--url", "http://192.168.0.128:8321") == 1
+    assert _postdeploy("--url", "http://192.0.2.10:8321") == 1
 
     out, err = capsys.readouterr()
-    assert "http://192.168.0.128:8321" in out and "--url" in out
+    assert "http://192.0.2.10:8321" in out and "--url" in out
     assert "before you walk away" in err
     assert _rows(cli_server)[0]["exit"] == 1
 

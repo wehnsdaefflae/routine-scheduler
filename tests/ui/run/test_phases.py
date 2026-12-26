@@ -68,7 +68,7 @@ def test_phase_graph_marks_skipped_phases(ui, ui_page):
     expect(skipped.locator(".pg-stats")).to_have_text("skipped")
 
 
-def test_run_view_plan_strip(ui, ui_page):
+def test_the_runs_plan_is_in_view(ui, ui_page):
     """The run's working plan is always in view, drawn as markdown from the file the engine gives
     the prompt, so where the run is in its own plan is seen at a glance (D54)."""
     ui.seed_run("uir", "20260731-090000", "running")
@@ -85,7 +85,7 @@ def test_run_view_plan_strip(ui, ui_page):
     expect(strip.locator(".plan-body strong")).to_contain_text("build the plan strip")
 
 
-def test_run_view_plan_strip_hidden_without_plan(ui, ui_page):
+def test_a_run_without_a_plan_shows_no_strip(ui, ui_page):
     """A run that keeps no plan (a scheduled routine whose spine is its recipe) shows no
     strip — it takes no space rather than rendering an empty box."""
     ui.seed_run("uir", "20260731-093000", "running")

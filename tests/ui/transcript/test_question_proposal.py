@@ -4,6 +4,8 @@ a run's transcript holds the same proposal and apply control as the Decisions pa
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -73,6 +75,31 @@ def test_an_answer_in_words_takes_the_control_away_and_applies_nothing(ui, ui_pa
     expect(row).to_contain_text("✅ answered: Not yet.")
     expect(row.get_by_role("button", name=APPLY)).to_have_count(0)
     assert _turns(ui) != 120
+
+
+@pytest.mark.parametrize("surface", ["chat", "run"])
+def test_a_reply_in_a_dialog_leaves_the_question_open_and_the_answer_settles_it(ui, ui_page,
+                                                                                 surface):
+    """An ask-back is a reply to the question and not its answer, so the form stays for the one that
+    comes; the answer, wherever it was given, takes the form away."""
+    home, _row = _asked(ui, ui_page, surface)
+    path = home / "runs" / RUN_TS / "transcript.jsonl"
+    asked = path.read_text(encoding="utf-8")
+    dialog = {"type": "answer", "turn": 1, "payload": {
+        "qid": QID, "source": "web", "text": "Which digest?", "intermediate": True}}
+    path.write_text(asked + json.dumps(dialog) + "\n", encoding="utf-8")
+    ui_page.reload()
+    root = ui_page.locator("#view")
+    expect(root.locator(".ev.answer")).to_contain_text("Which digest?")
+    expect(root.locator("[data-answer-form] textarea")).to_be_visible()
+
+    final = {"type": "answer", "turn": 1, "payload": {
+        "qid": QID, "source": "web", "text": "The weekly one."}}
+    path.write_text(asked + "".join(json.dumps(e) + "\n" for e in (dialog, final)),
+                    encoding="utf-8")
+    ui_page.reload()
+    expect(root.locator(".ev.answer")).to_have_count(2)
+    expect(root.locator("[data-answer-form] textarea")).to_have_count(0)
 
 
 @pytest.mark.parametrize("other_change", [False, True], ids=["no-change", "anothers-change"])

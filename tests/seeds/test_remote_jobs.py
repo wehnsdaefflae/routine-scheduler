@@ -270,8 +270,8 @@ def test_one_routines_three_jobs_do_not_starve_anothers_one(box):
     script.write_text(box.remote.QUEUE_SCRIPT, encoding="utf-8")
     now = datetime.now(UTC)
     # no process group here: pruning an expired ticket signals the one it records
-    for holder, job, ago, life in (("funscript", "f1", 40, 3600), ("funscript", "f2", 30, 3600),
-                                   ("funscript", "f3", 20, 3600), ("voice", "v1", 10, 3600),
+    for holder, job, ago, life in (("captions", "f1", 40, 3600), ("captions", "f2", 30, 3600),
+                                   ("captions", "f3", 20, 3600), ("voice", "v1", 10, 3600),
                                    ("stale", "z9", 7200, 60)):
         stamp = (now - timedelta(seconds=ago)).isoformat()
         (queue / "tickets" / box.remote.ticket_name(holder, job, stamp)).write_text(

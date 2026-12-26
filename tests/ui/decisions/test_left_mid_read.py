@@ -88,3 +88,32 @@ def test_a_view_left_during_its_first_read_neither_draws_nor_listens(ui, ui_page
     redrawn = ui_page.evaluate("window.__redrawn")
     assert redrawn == [], f"the {name} view still paints: {redrawn}"
     assert asked == [], f"the {name} view still acts after it was left: {asked}"
+
+
+def test_a_conversation_left_during_its_detail_read_is_never_built(ui, ui_page):
+    """Built after the reader has gone, it would begin every read of its rail and a live tail, and
+    paint their answers into a page nobody can see."""
+    slug, _home = start_conversation(ui, ui_page, "Plan the trip.")
+    ui_page.goto(f"{ui.url}/#/help")
+    ui_page.wait_for_selector("#view h1")
+    with held_requests(ui_page, re.compile(f"/api/conversations/{slug}$")) as held:
+        ui_page.evaluate("(slug) => { location.hash = `#/conversations/${slug}`; }", slug)
+        until(lambda: held, what="the conversation's detail read", page=ui_page)
+        begun = watch_requests(ui_page, re.compile(rf"/api/(conversations/{slug}/|runs/{slug}:)"))
+        ui_page.evaluate("() => { location.hash = '#/help'; }")
+        expect(ui_page.locator("#view h1")).to_have_text("Help")
+    round_trip(ui_page)
+    assert begun == []
+
+
+def test_a_run_that_ends_while_a_conversation_page_mounts_is_in_its_list(ui, ui_page):
+    """The list was read before the thread, so an event in between concerns a list that is already
+    old, and nothing else would read it again before the next interval."""
+    slug, _home = start_conversation(ui, ui_page, "Plan the trip.")
+    ui_page.goto(f"{ui.url}/#/help")
+    ui_page.wait_for_selector("#view h1")
+    with held_requests(ui_page, re.compile(f"/api/conversations/{slug}$")) as held:
+        ui_page.evaluate("(slug) => { location.hash = `#/conversations/${slug}`; }", slug)
+        until(lambda: held, what="the conversation's detail read", page=ui_page)
+        with ui_page.expect_request(re.compile("/api/conversations$"), timeout=5_000):
+            bus_event(ui_page, "run_finished", run_id=f"{slug}:{RUN_TS}", state="finished")

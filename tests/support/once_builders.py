@@ -16,7 +16,3 @@ def once_routine(server, slug="oneshot", *, enabled=True):
         "schedule": {"cron": "", "tz": "Europe/Berlin"},
     }), encoding="utf-8")
     return d
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_routine = once_routine

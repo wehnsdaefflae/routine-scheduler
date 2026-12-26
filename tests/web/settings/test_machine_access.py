@@ -8,7 +8,7 @@ import pytest
 from rsched.machines import access
 from rsched.secrets import store as secrets
 
-BOX = {"name": "box", "host": "10.0.0.9", "user": "mark",
+BOX = {"name": "box", "host": "10.0.0.9", "user": "alex",
        "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"}
 
 
@@ -37,7 +37,7 @@ def test_the_install_command_needs_a_key_first(client):
     assert client.get(url).status_code == 409
     pub = client.post("/api/settings/machines/box/key").json()["public_key"]
     r = client.get(url, params={"mode": "account"}).json()
-    assert pub.split()[1] in r["command"] and r["run_as"] == "as mark"
+    assert pub.split()[1] in r["command"] and r["run_as"] == "as alex"
     assert client.get(url, params={"mode": "agent", "coowner": "$(id)"}).status_code == 400
     assert client.get(url, params={"mode": "nope"}).status_code == 400
 
@@ -55,5 +55,5 @@ def test_install_logs_in_as_the_account_the_mode_needs(client, monkeypatch):
     assert client.post(url, json={"mode": "agent", "password": "pw", "login_user": ""}).status_code == 400
     assert client.post(url, json={"mode": "agent", "password": "pw", "login_user": "admin"}).status_code == 200
     (u1, s1, c1), (u2, s2, c2) = seen
-    assert (u1, s1) == ("mark", False) and "authorized_keys" in c1
-    assert (u2, s2) == ("admin", True) and c2.startswith("sudo -S -p '' env AGENT_USER=mark ")
+    assert (u1, s1) == ("alex", False) and "authorized_keys" in c1
+    assert (u2, s2) == ("admin", True) and c2.startswith("sudo -S -p '' env AGENT_USER=alex ")

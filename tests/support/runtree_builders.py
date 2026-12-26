@@ -45,9 +45,3 @@ def tree_sub(n: int, label: str, ctx, *, done: bool = False):
     if done:
         ev.set()
     return SimpleNamespace(n=n, label=label, ctx=ctx, done=ev)
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_child_ctx = child_ctx
-_loop = tree_loop
-_sub = tree_sub

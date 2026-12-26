@@ -223,8 +223,8 @@ def _capabilities_problem(value: object) -> None:
 
 def _grants_problem(value: object) -> None:
     """The accept's own judgement of the grant-decision rows (`entities.normalize_grants`): a
-    row is an ENTITY ID → bool (`secret:FAU_USER: true`), never a plural bucket of bare names
-    (`{"secrets": ["FAU_USER"]}`), which the patch model takes as "a dict".
+    row is an ENTITY ID → bool (`secret:EDU_USER: true`), never a plural bucket of bare names
+    (`{"secrets": ["EDU_USER"]}`), which the patch model takes as "a dict".
     """
     _, found = normalize_grants(value or {})
     if found:

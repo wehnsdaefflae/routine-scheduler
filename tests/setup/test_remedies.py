@@ -15,12 +15,7 @@ from rsched.engine.loop import boot
 from rsched.setup import remedies
 from rsched.setup.remedies import REMEDIES, surface_lines
 from rsched.setup.surface import BLOCKS, BOOT_SEVERITIES, INTERRUPTS, NOTE
-from surface_builders import SurfaceRig, library_doc
-
-
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    return SurfaceRig(tmp_path, monkeypatch)
+from surface_builders import library_doc
 
 
 def test_the_gaps_are_said_worst_first(rig):

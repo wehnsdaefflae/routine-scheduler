@@ -30,7 +30,7 @@ def library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> N
 
 def scripted_server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfig:
     """The server of a scripted run: hermetic, its library a sibling of the routines home holding
-    only what a test puts there — a sub-workflow falls back to the builtin body, a util the test
+    only what a test puts there — a child run falls back to the builtin body, a util the test
     did not write is "missing". The routine may read and write memory and, unless
     `util_authoring` is None, write and revise utils under that `confirm` setting; "never"
     means no approval is waited for."""
@@ -61,9 +61,3 @@ def run_scripted(make_routine, scripted, replies, *, slug="testr", ts=TS, **rout
     status, run_dir = run_routine(d, scripted_server(d), run_ts=ts)
     events, _ = read_events(run_dir / "transcript.jsonl")
     return d, ep, status, run_dir, events
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_library_permission = library_permission
-_server = scripted_server
-_run = run_scripted

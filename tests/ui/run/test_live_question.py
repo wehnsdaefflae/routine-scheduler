@@ -13,7 +13,7 @@ from ui_helpers import (
 )
 
 
-def test_run_view_question_form(ui, ui_page):
+def test_a_live_question_is_answered_on_the_runs_page(ui, ui_page):
     """A live run's question is answered on its page: the note says where it goes when time runs
     out, asking back sends an intermediate reply, and an option's click submits it."""
     ui.seed_run("uir", "20260715-100000", "waiting_user",

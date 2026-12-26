@@ -14,7 +14,7 @@ from ui_helpers import (
 )
 
 
-def test_run_view_message_modes(ui, ui_page):
+def test_the_input_injects_into_a_live_run_and_continues_an_ended_one(ui, ui_page):
     """One input whose purpose the run's state decides: it injects into a live run and continues an
     ended one."""
     ui.seed_run("uir", "20260715-110000", "running")
@@ -65,7 +65,7 @@ def test_run_view_message_modes(ui, ui_page):
                for m in inbox.glob("msg-*.json"))
 
 
-def test_run_view_composer_draft_persists_and_clears_on_send(ui, ui_page):
+def test_a_draft_survives_a_reload_and_goes_when_it_is_sent(ui, ui_page):
     """A draft survives a reload of the page and goes when it is sent (F215)."""
     ui.seed_run("uir", "20260729-140000", "running")
     ui_page.goto(f"{ui.url}/#/run/uir:20260729-140000")
@@ -84,7 +84,7 @@ def test_run_view_composer_draft_persists_and_clears_on_send(ui, ui_page):
     expect(composer).to_have_value("")
 
 
-def test_run_view_recipe_edit_checkbox(ui, ui_page):
+def test_only_an_ended_run_offers_a_continuation_that_may_edit_the_recipe(ui, ui_page):
     """Beside an ended run's input a box, off by default, lets the continuation edit the recipe,
     and the placeholder says so; a live run has none (D37)."""
     ui.seed_run("uir", "20260723-090000", "running")
@@ -104,7 +104,7 @@ def test_run_view_recipe_edit_checkbox(ui, ui_page):
         'textarea[placeholder="message… (continues this run)"]')).to_be_visible()
 
 
-def test_run_view_deliberation_relevel(ui, ui_page):
+def test_the_deliberation_slider_relevels_a_live_run(ui, ui_page):
     """The run view's ⚙ deliberation control re-levels a LIVE run: one arrow key on the
     slider posts to /runs/{id}/deliberation and the signal lands in control.json
     (run-scoped, applied by the engine at the next turn boundary)."""

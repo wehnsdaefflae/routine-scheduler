@@ -390,7 +390,7 @@ def test_a_start_drops_the_view_of_a_deleted_repository_and_no_other(tmp_path):
     for repo in (gone, kept):
         libgit.set_origin(repo, f"https://example.invalid/{repo.name}.git")
     dropped = ownview.open_view(gone).path
-    marker = dropped.parent / "repositories-adopted"
+    marker = dropped.parent / "a-file-that-is-no-view"
     marker.write_text("", encoding="utf-8")
     shutil.rmtree(gone)
     ownview.prune()

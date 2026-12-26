@@ -112,7 +112,7 @@ def test_a_pattern_holding_what_the_accept_would_refuse_is_refused_at_the_click(
     """One edited by hand, or stored before the check: refused on the accept, it would cost every
     other change."""
     (pattern_files.home(library) / "odd.yaml").write_text(yaml.safe_dump(
-        {**DOC, "settings": {"connections": {"fau-mail": {"scopes": ["read"]}},
+        {**DOC, "settings": {"connections": {"edu-mail": {"scopes": ["read"]}},
                              "keep_runs": 12}}), encoding="utf-8")
     answer = client.post(f"{SETTINGS}/follow", json={"pattern": "odd"})
     assert answer.status_code == 422 and "connections" in answer.text

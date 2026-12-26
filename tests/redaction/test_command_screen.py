@@ -16,7 +16,7 @@ from rsched.redaction.marker import REDACT_MIN_CHARS, redaction
 from rsched.secrets import store as secrets
 
 #: A stored credential, and the name it is stored under. The name matters: the marker names it.
-PASSWORD_NAME = "FAU_PASSWORD"
+PASSWORD_NAME = "EDU_PASSWORD"
 PASSWORD = "synthetic-pw-4f81ba23"
 #: A credential the instance does NOT store — the limit this seam cannot close.
 FOREIGN = "typed-by-hand-9c2e7f55"

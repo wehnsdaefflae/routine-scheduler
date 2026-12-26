@@ -40,8 +40,3 @@ def docread_ctx(tmp_path):
                            write_roots=list,
                            server=SimpleNamespace(routines_home=tmp_path / "routines",
                                                   libraries_home=tmp_path / "libraries"))
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_pdf = text_pdf
-_ctx = docread_ctx

@@ -39,7 +39,7 @@ and a layer nobody switches on never learns anything.
 The dial governs **authoring**. At `local` a run writes its own reminders and obeys every curated one
 that reaches it. A curated reminder declares its reach: `universal` applies to every routine whose
 action matches, `listed` only to routines whose `shared_reminders` name it. `global` also writes the
-curated store, with each write approved, and belongs to the curator (`rules-review`).
+curated store, with each write approved, and belongs to the routine that curates the library.
 
 - The `global` grant also retires a row in another routine's store (`remind` with `op: dead` and a
   `target`). The row keeps its tally, stops firing, and says who retired it, when and why
@@ -357,7 +357,8 @@ since a check that cannot run must never read as one that failed; the filing obs
 The verdicts that ride an answer (the patch receipt, the decline, the proof) are composed in one order for
 every delivery path (`verdict_lines`, `rsched/messages/questions.py`).
 
-**An access request** (`request: "<class>:<name>"`) is settled as allow or deny, now or forever:
+**An access request** (`request: "<class>:<name>"`) is settled as allow or deny, now or forever, and most
+classes also as allow once:
 
 - A `util:` request is widened where the record is written, to include each secret that util declares and
   nobody has decided yet (`engine/asks/exposure.py`), so one decision makes the util usable.
@@ -367,6 +368,10 @@ every delivery path (`verdict_lines`, `rsched/messages/questions.py`).
 - Both signs of a stored grant, a deny and an allowed secret, can be read and cleared from the subject's
   own page, for routines and conversations alike (`web/conversations/grants.py`). Clearing returns the
   entity to undecided.
+
+**A once-grant ends with its first use.** What the sandbox opens to every command (a folder, other runs, the
+recipe) also ends with the next util, script or `shell` command, whether or not that used it: the engine
+cannot see inside a command (`engine/asks/grantoverlay.py`).
 
 The grant model is in docs/rules-permissions.md.
 
@@ -694,8 +699,15 @@ test, by the engine, or stands because of a failure it prevents.
   every run may write: a module planted there would run outside the jail. `-P` in `engine_cmd` keeps the
   directory off the import path, and `engine_env` keeps relative `PYTHONPATH` entries from naming it.
   Never use `PYTHONSAFEPATH` for this: scripts would inherit it and lose the modules beside them.
+
 - **No jail may write a file the scheduler executes** (`sandbox/owncode.py`): its Python, packages, source
-  and uv cache. Jailed uv calls use `~/.cache/rsched-uv`; in the image the packages have an owner of their own.
+  and uv cache. Jailed uv calls use `~/.cache/rsched-uv`; in the image the packages have an owner of their
+  own, `rsched-venv`. `rsched postdeploy` reports what is left open as `scheduler-code`
+  (docs/sandboxing.md).
+
+- **Every module that starts a process is listed** in `tests/policy/test_one_jail_seam.py` with what it
+  starts. A routine's code starts through `process.run_jailed` alone: a second launcher would have neither
+  the process group, nor the bounded capture, nor the redaction.
 
 - **Under memory pressure the kernel takes a run, never the daemon** (`rsched/core/oomrank.py`). The daemon
   is the container's main process, so killing it ends the container and orphans every live run.
@@ -1012,7 +1024,7 @@ test, by the engine, or stands because of a failure it prevents.
   under the cap.
 
 - **A package imports only from packages below it.** `LAYERS` (`tests/policy/test_layers.py`) names the
-  order, `core` first and `cli` last. The imports that still point upward are listed in
+  order, `core` first and `api` last. The imports that still point upward are listed in
   `tests/policy/layers_known.json`, which only shrinks. Without an order, any two packages can come to need
   each other, and neither can then be read or tested alone.
 
@@ -1089,7 +1101,8 @@ test, by the engine, or stands because of a failure it prevents.
 
 ### Tests
 
-- **Tests accompany every module in the same commit.** `ScriptedEndpoint`
+- **Tests accompany every module in the same commit, and each is proven**: break the behaviour it names in the
+  source and it goes red (docs/testing.md). `ScriptedEndpoint`
   (`tests/support/scripted_endpoint.py`) replays canned actions and is the main engine harness. Anything
   that touches the network hides behind `RSCHED_LIVE_TESTS=1`.
 
@@ -1248,4 +1261,4 @@ An image whose service mounts the host's `/etc/localtime` has a regular file the
 symlink: Docker mounts through a symlink, onto the zone database's own `UTC` entry
 (`tests/deploy/test_container_local_time.py`; the `zone-database` check sees a container it happened to).
 
-**The library repository has no settings surface.** The `library-sync` routine manages it.
+**The library repository has no settings surface.** A routine of the instance keeps it in step with its remote.

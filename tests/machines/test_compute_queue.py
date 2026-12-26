@@ -35,7 +35,7 @@ def test_an_empty_queue_has_no_positions():
 # ---- the mirror --------------------------------------------------------------------------------
 
 def test_the_mirror_round_trips(tmp_path):
-    mq.save(tmp_path, "gpu-box", [_t("funscript", "f1", "1", state="running")])
+    mq.save(tmp_path, "gpu-box", [_t("captions", "f1", "1", state="running")])
     doc = mq.load(tmp_path, "gpu-box")
     assert doc["machine"] == "gpu-box" and doc["stale"] is False
     assert [t["job"] for t in doc["tickets"]] == ["f1"]
@@ -61,15 +61,15 @@ def test_an_old_mirror_goes_stale(tmp_path):
 
 def test_a_free_machine_says_so(tmp_path):
     mq.save(tmp_path, "gpu-box", [])
-    assert "COMPUTE FREE" in mq.capability_note(tmp_path, "gpu-box", "funscript")
+    assert "COMPUTE FREE" in mq.capability_note(tmp_path, "gpu-box", "captions")
 
 
 def test_a_queued_machine_names_the_run_own_position(tmp_path):
     # saved in the box's order, which is what the mirror always holds
     mq.save(tmp_path, "gpu-box", [
         _t("voice", "v1", "1", state="running"),
-        _t("funscript", "f1", "2"), _t("funscript", "f2", "3")])
-    note = mq.capability_note(tmp_path, "gpu-box", "funscript")
+        _t("captions", "f1", "2"), _t("captions", "f2", "3")])
+    note = mq.capability_note(tmp_path, "gpu-box", "captions")
     assert "COMPUTE QUEUED" in note
     assert "3 job(s) queued" in note
     assert "voice is running now" in note
@@ -80,7 +80,7 @@ def test_a_queued_machine_names_the_run_own_position(tmp_path):
 
 def test_an_unreachable_machine_reads_as_unknown_never_as_free(tmp_path):
     mq.save(tmp_path, "gpu-box", [], error="ssh: connect: no route to host")
-    note = mq.capability_note(tmp_path, "gpu-box", "funscript")
+    note = mq.capability_note(tmp_path, "gpu-box", "captions")
     assert "COMPUTE QUEUE UNKNOWN" in note and "no route to host" in note
     assert "FREE" not in note
 
@@ -94,7 +94,7 @@ def test_a_mirror_without_a_readable_queue_is_unknown_never_free(tmp_path):
                 {"machine": "gpu-box", "fetched": fresh, "error": "", "tickets": {"j": 1}}):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(doc), encoding="utf-8")
-        note = mq.capability_note(tmp_path, "gpu-box", "funscript")
+        note = mq.capability_note(tmp_path, "gpu-box", "captions")
         assert "COMPUTE QUEUE UNKNOWN" in note and "FREE" not in note
 
 
@@ -105,11 +105,11 @@ def test_a_naive_fetched_stamp_is_stale_not_a_crash(tmp_path):
     path.write_text(json.dumps({"machine": "gpu-box", "fetched": "2026-09-30T10:00:00",
                                 "tickets": [], "error": ""}), encoding="utf-8")
     assert mq.load(tmp_path, "gpu-box")["stale"] is True
-    assert "COMPUTE QUEUE UNKNOWN" in mq.capability_note(tmp_path, "gpu-box", "funscript")
+    assert "COMPUTE QUEUE UNKNOWN" in mq.capability_note(tmp_path, "gpu-box", "captions")
 
 
 def test_a_stale_mirror_also_reads_as_unknown(tmp_path):
-    note = mq.capability_note(tmp_path, "never-seen", "funscript")
+    note = mq.capability_note(tmp_path, "never-seen", "captions")
     assert "COMPUTE QUEUE UNKNOWN" in note and "FREE" not in note
 
 
@@ -143,7 +143,7 @@ def test_a_util_that_cannot_answer_records_why(tmp_path, monkeypatch):
     out = mq.refresh(server)
     assert out["gpu-box"]["tickets"] == []
     assert "unknown command" in out["gpu-box"]["error"]
-    assert "UNKNOWN" in mq.capability_note(tmp_path, "gpu-box", "funscript")
+    assert "UNKNOWN" in mq.capability_note(tmp_path, "gpu-box", "captions")
 
 
 def test_refresh_hands_the_util_the_shapes_the_resolver_defines(tmp_path, monkeypatch):

@@ -274,11 +274,11 @@ def test_long_output_keeps_its_head_and_its_tail(remote):
 
 def test_the_queue_is_reported_in_the_order_the_box_gave(remote, monkeypatch):
     """The box orders over the whole ROUND, the turns already spent included, and only it knows
-    those. funscript's f1 has just run, so voice's v1 is next; re-sorting the waiting tickets
-    alone would put funscript back in front."""
+    those. captions' f1 has just run, so voice's v1 is next; re-sorting the waiting tickets
+    alone would put captions back in front."""
     box = [{"holder": "voice", "job": "v1", "submitted": "2026-09-05T10:00:03+00:00", "pgid": 9},
-           {"holder": "funscript", "job": "f2", "submitted": "2026-09-05T10:00:01+00:00"},
-           {"holder": "funscript", "job": "f3", "submitted": "2026-09-05T10:00:02+00:00"}]
+           {"holder": "captions", "job": "f2", "submitted": "2026-09-05T10:00:01+00:00"},
+           {"holder": "captions", "job": "f3", "submitted": "2026-09-05T10:00:02+00:00"}]
     _answers(monkeypatch, remote, json.dumps(box))
     machine = remote.Machine(name="gpu", exclusive=True)
     shown = remote.cmd_queue(machine, "")

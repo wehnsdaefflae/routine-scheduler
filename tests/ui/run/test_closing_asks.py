@@ -209,11 +209,11 @@ def test_a_revision_the_server_refuses_is_said_and_keeps_the_editor(ui, ui_page)
 # ---- the config change an ask proposes: the finish payload does not carry it, the live row does
 
 
-def _asks_for_turns(ui, page, *, answered: str = ""):
+def _asks_for_turns(ui, page, *, answered: str = "", **record):
     """The banner's ask whose live record proposes 600 turns; `answered` is what was said to it
-    before the page opened."""
+    before the page opened, `record` is merged into the filed question."""
     ui.seed_question("uir", QID, "Raise the turn budget to 600?",
-                     extra={"config_patch": {"budgets": {"max_turns": 600}}})
+                     extra={"config_patch": {"budgets": {"max_turns": 600}}, **record})
     if answered:
         answer_waiting(ui, QID, answered, config_patch_applied=False)
     _finished_run_with(ui, "uir", TS, {"closing_asks": [
@@ -241,6 +241,16 @@ def test_a_proposed_change_is_applied_from_the_banner(ui, ui_page):
     assert _turns(ui) == 600
     filed = read_json(ui.routine_dir("uir") / "inbox" / f"answer-{QID}.json")
     assert filed["config_patch_applied"] is True, filed
+
+
+def test_a_change_whose_target_is_gone_is_never_said_to_be_on_offer(ui, ui_page):
+    ask = _asks_for_turns(ui, ui_page, config_target="long-gone")
+    expect(ask).to_contain_text("nothing can apply this change")
+    expect(ask.get_by_role("button", name="approve & apply")).to_have_count(0)
+    ask.locator(".answer-input").fill("Ok")
+    ask.get_by_role("button", name="answer", exact=True).click()
+    expect(ask).to_contain_text("NOT applied, and nothing here can apply it")
+    expect(ask).not_to_contain_text("approve it here")
 
 
 @pytest.mark.parametrize("before_opening", [True, False], ids=["on an earlier visit", "just now"])

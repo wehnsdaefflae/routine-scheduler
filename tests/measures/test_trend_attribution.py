@@ -184,7 +184,7 @@ def test_one_host_condition_files_one_row_for_the_whole_fleet(tmp_path):
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
     att = _attribute(degrading=3, steady=1)
-    for slug in ("llmsectest-weekday", "library-sync", "folder-reorg"):
+    for slug in ("weekday-sweep", "library-sync", "folder-tidy"):
         routine, detail, fields = event_payload(slug, _trend_verdict(), att)
         log_health_event(home, "cost_trend_degraded", routine=routine,
                          run_id=f"{slug}:20260928-000003", detail=detail, **fields)
@@ -192,7 +192,7 @@ def test_one_host_condition_files_one_row_for_the_whole_fleet(tmp_path):
             (home / ".control" / "health-events.jsonl").read_text().splitlines()]
     assert len(rows) == 1, f"one host condition, {len(rows)} findings"
     assert rows[0]["routine"] == "" and rows[0]["scope"] == "host"
-    assert rows[0]["detected_on"] == "llmsectest-weekday"
+    assert rows[0]["detected_on"] == "weekday-sweep"
 
 
 def test_two_routines_own_regressions_file_two_rows(tmp_path):

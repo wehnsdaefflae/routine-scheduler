@@ -23,6 +23,10 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from PIL.Image import Image as Picture
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 #: Mark colours, cycled: saturated and mutually distinct on both light and dark UI.
@@ -61,11 +65,6 @@ def grid_lines(start: int, end: int, step: int) -> list[int]:
     return list(range(first, end, step))
 
 
-def to_screen(px: float, offset: int, factor: float) -> int:
-    """A pixel on an enlarged crop, back to the screen coordinate it shows."""
-    return round(offset + px / factor)
-
-
 def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
@@ -92,7 +91,7 @@ def label_box(rect: tuple[int, int, int, int], text_w: int, text_h: int,
 
 # ---- pixels --------------------------------------------------------------------------------
 
-def capture(display: str):
+def capture(display: str) -> Picture:
     """The whole screen as a Pillow image (XCB grab; `scrot` when Pillow was built without
     XCB).
     """
@@ -111,7 +110,7 @@ def capture(display: str):
             Path(path).unlink()
 
 
-def _font(size: int):
+def _font(size: int) -> Any:
     from PIL import ImageFont
     try:
         return ImageFont.truetype(FONT, size)
@@ -119,7 +118,7 @@ def _font(size: int):
         return ImageFont.load_default()
 
 
-def draw_marks(img, elements: list[dict]) -> None:
+def draw_marks(img: Picture, elements: list[dict]) -> None:
     """Box and number every element (dicts with n, x, y, w, h) on the image in place."""
     from PIL import ImageDraw
     draw = ImageDraw.Draw(img)
@@ -138,7 +137,8 @@ def draw_marks(img, elements: list[dict]) -> None:
         draw.text((tx + 2 - left, ty + 2 - top), text, fill=(255, 255, 255), font=font)
 
 
-def draw_grid(img, step: int, *, offset: tuple[int, int] = (0, 0), factor: float = 1.0) -> None:
+def draw_grid(img: Picture, step: int, *, offset: tuple[int, int] = (0, 0),
+              factor: float = 1.0) -> None:
     """Labelled lines every `step` SCREEN pixels. On a zoom, `offset` is the crop's top-left
     and `factor` its enlargement, so the labels still read in screen coordinates.
     """
@@ -158,7 +158,8 @@ def draw_grid(img, step: int, *, offset: tuple[int, int] = (0, 0), factor: float
             draw.text((1, py + 1), str(sy), fill=(255, 0, 160, 255), font=font)
 
 
-def draw_crosshair(img, px: int, py: int) -> None:
+def draw_crosshair(img: Picture, px: int, py: int) -> None:
+    """A cross around image pixel (px, py), its centre left open so the target stays visible."""
     from PIL import ImageDraw
     draw = ImageDraw.Draw(img)
     for colour, width in (((255, 255, 255), 3), ((0, 0, 0), 1)):
@@ -168,7 +169,8 @@ def draw_crosshair(img, px: int, py: int) -> None:
         draw.line((px, py + 4, px, py + 14), fill=colour, width=width)
 
 
-def zoom(img, x: int, y: int, radius: int, factor: int):
+def zoom(img: Picture, x: int, y: int, radius: int,
+         factor: int) -> tuple[Picture, tuple[int, int, int, int]]:
     """(enlarged crop, its box) around (x, y), gridded in screen coordinates, crosshair on."""
     from PIL import Image
     factor = max(1, min(int(factor), ZOOM_MAX_FACTOR))
@@ -180,7 +182,8 @@ def zoom(img, x: int, y: int, radius: int, factor: int):
     return big, box
 
 
-def png_b64(img, scale: float = 1.0) -> str:
+def png_b64(img: Picture, scale: float = 1.0) -> str:
+    """The image as base64 PNG, resized by `scale` first when it is not 1."""
     from PIL import Image
     if scale and scale != 1.0:
         img = img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))),

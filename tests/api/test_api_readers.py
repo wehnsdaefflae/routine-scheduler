@@ -13,6 +13,8 @@ from rsched import api
 from rsched.config import EndpointConfig, ModelConfig, RoutineConfig
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.catalog import limits
+from rsched.permissions.capabilities import SETTING_DEFAULTS
+from rsched.permissions.grantpolicy import load_policy
 from rsched.runs.usage_stream import log_workflow_usage, stream_path
 
 TS = "20261201-070000"
@@ -138,6 +140,47 @@ def test_the_allowed_actions_follow_the_routines_own_capabilities(tmp_path, serv
     assert "finish" in without
     assert "util" in api.kind_prose("util")
     assert api.kind_prose("script") == ""
+
+
+def _reserve(server, slug: str, requires: str):
+    doc = server.permissions_home / f"{slug}.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(f"---\ntags: [fixture]\nrequires: {requires}\n---\n# {slug}\n", encoding="utf-8")
+    return doc
+
+
+def test_what_the_library_reserves_names_the_document_behind_each(server):
+    """The same documents the engine refuses a call by, so a revised document shows as a change of
+    authority though no routine.yaml moved."""
+    assert api.reservations(server) == api.Reservations(utils={}, verbs={}, actions={})
+    _reserve(server, "letters", "{utils: ['chat:send', mail]}")
+    _reserve(server, "post", "{utils: [mail], actions: [shell]}")
+    assert api.reservations(server) == api.Reservations(
+        utils={"mail": ("letters", "post")}, verbs={"chat": {"send": ("letters",)}},
+        actions={"shell": ("post",)})
+
+
+@pytest.mark.parametrize("sealed", ["the document", "the folder"])
+def test_a_document_that_cannot_be_read_is_not_one_that_reserves_nothing(server, sealed):
+    doc = _reserve(server, "letters", "{utils: [mail]}")
+    target = doc if sealed == "the document" else doc.parent
+    target.chmod(0)
+    try:
+        with pytest.raises(PermissionError, match="read root"):
+            api.reservations(server)
+    finally:
+        target.chmod(0o700)
+
+
+def test_a_setting_left_out_has_the_value_the_engine_enforces(tmp_path, server):
+    held = {"actions": ["shell"], "reminders": "local", "confirm": "sometimes"}
+    got = api.effective_settings(_routine(tmp_path, capabilities=held))
+    assert (got["reminders"], got["confirm"], got["runs"], got["jobs"]) == (
+        "local", "always", "last", "off")
+    policy = load_policy(server.permissions_home, [], held)
+    assert (policy.reminders, policy.confirm, policy.run_history, policy.jobs) == (
+        got["reminders"], got["confirm"], got["runs"], got["jobs"])
+    assert set(got) == set(SETTING_DEFAULTS)
 
 
 def test_a_change_is_judged_from_the_usage_records():

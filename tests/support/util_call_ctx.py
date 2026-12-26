@@ -33,8 +33,3 @@ def call_ctx(home, grants=None):
                            granted_now=frozenset(), grant_args={},
                            count_util=lambda *a, **k: None,
                            note_compression=lambda metrics: None, aborted=lambda: False)
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_server = call_server
-_ctx = call_ctx

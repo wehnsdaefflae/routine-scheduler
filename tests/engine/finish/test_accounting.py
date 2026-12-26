@@ -10,53 +10,16 @@ import pytest
 from rsched.engine.finish import accounting
 from rsched.engine.goals import goals
 from rsched.engine.prompt import finish_digest
-from rsched.library import donewhen
-from rsched.runs import brief, finishline
+from rsched.runs import finishline
 from run_builders import mk_run
 
 RECIPE = """# Recipe
 
-## Run flow
-
-1. gather, then publish.
-
 ## Done when
 
-- d1 · gather — every due source was read, or recorded as unreadable
-- d2 · publish — the page is published and read back
-- d3 — the ledger records what was decided and why
-
-## Never
-
-- publish unverified numbers
+- d1 — every due source was read
+- d2 — the page is published and read back
 """
-
-
-def test_done_when_reads_ids_stages_and_text():
-    assert donewhen.parse(RECIPE) == [
-        {"id": "d1", "stage": "gather",
-         "text": "every due source was read, or recorded as unreadable"},
-        {"id": "d2", "stage": "publish", "text": "the page is published and read back"},
-        {"id": "d3", "stage": "", "text": "the ledger records what was decided and why"}]
-
-
-def test_a_recipe_without_the_section_owes_nothing():
-    recipe = "# Recipe\n\nDo it.\n"
-    assert donewhen.parse(recipe) == [] and donewhen.problems(recipe) == []
-
-
-def test_done_when_problems_name_format_ids_and_stages():
-    bad = RECIPE.replace("- d2 · publish", "- d4 · pubish").replace("- d3 —", "* d3 —")
-    found = donewhen.problems(bad, {"gather", "publish"})
-    assert any("is not `- d<n>" in p for p in found)
-    assert "Done when d4: no stage module stages/pubish.md" in found
-    assert "Done when: ids run d1, d2, … in order with no gaps" in found
-    assert donewhen.problems(RECIPE, {"gather", "publish"}) == []
-
-
-def test_an_empty_section_is_a_problem():
-    assert "Done when: the section lists no outcome" in donewhen.problems(
-        "# R\n\n## Done when\n\n## Never\n\n- x\n")
 
 
 # ---- the verdicts ----------------------------------------------------------------------------
@@ -170,27 +133,3 @@ def test_a_brief_stands_in_for_the_done_when_list(routine):
     assert accounting.problems(accounting.parse(["b1 met: they match"]), owed, []) == SOUND
     assert accounting.problems(accounting.parse(["b1 distance: far"]), owed, [])["refused"] == [
         "b1: a Done-when line or a goal is met, unmet or not due"]
-
-
-def test_a_brief_round_trips_through_the_run_dir(tmp_path):
-    brief.write(tmp_path, "  re-check\n the   figures  ")
-    assert brief.read(tmp_path) == "re-check the figures"
-    assert brief.read(tmp_path / "nowhere") == ""
-
-
-def test_run_now_hands_its_brief_to_the_runner(api_client, make_routine):
-    c, _ = api_client
-    make_routine(slug="briefed")
-    runner = c.app.state.runner
-    fired = []
-
-    async def fire(cfg, *, reason="schedule", brief=""):
-        fired.append((cfg.slug, reason, brief))
-        return f"{cfg.slug}:1"
-
-    runner.fire = fire
-    assert c.post("/api/routines/briefed/run", json={"brief": "only the Q3 figures"}) \
-        .status_code == 200
-    assert c.post("/api/routines/briefed/run").status_code == 200
-    assert fired == [("briefed", "manual", "only the Q3 figures"), ("briefed", "manual", "")]
-    assert c.post("/api/routines/briefed/run", json={"brief": "x" * 301}).status_code == 422

@@ -373,7 +373,7 @@ ACTION_SCHEMA: dict = {
                            "the PATCH /routines body, for a schedule / budget / model / "
                            "permission / fs-roots change the run cannot make itself. For ANOTHER "
                            "routine: "
-                           '{"routine": "suedlink-wlf", "budgets": {"max_turns": 120}} — the '
+                           '{"routine": "grants-radar", "budgets": {"max_turns": 120}} — the '
                            "apply patches that routine, not you, and an uninstalled slug is "
                            'refused this turn. For the INSTANCE: {"server": {"decision_model": '
                            '"jev"}} — its own field list; the catalogs and auth fields are not.',

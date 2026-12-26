@@ -41,12 +41,12 @@ def _full_run(ui, state: str) -> None:
     with (run / "transcript.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(claim) + "\n")
     configure(ui, capabilities={"actions": [], "utils": [], "jobs": "on"})
-    due = [{"id": name, "why": ["due"]} for name in ("ards", "doc")]
+    due = [{"id": name, "why": ["due"]} for name in ("acme", "doc")]
     jobs.save(ui.routine_dir("uir"), {
         "version": 1, "deleted": [],
-        "run": {"run_id": RUN, "open": "ards", "due": due, "done": {}},
+        "run": {"run_id": RUN, "open": "acme", "due": due, "done": {}},
         "jobs": [{"id": name, "title": name, "state": "active", "brief": f"the {name} job",
-                  "workspace": f"jobs/{name}"} for name in ("ards", "doc")]})
+                  "workspace": f"jobs/{name}"} for name in ("acme", "doc")]})
     (ui.routine_dir("uir") / "scripts" / "tidy_up.py").write_text(
         '"""tidy-up — delete the temp files."""\n', encoding="utf-8")
 

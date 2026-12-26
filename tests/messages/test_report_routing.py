@@ -113,18 +113,18 @@ def test_a_routine_done_for_good_is_told_apart_from_a_paused_one(fleet):
 def test_the_refusal_names_the_routine_that_took_the_work_over(fleet):
     """The usual reason a routine is off is that its work moved. The one carrying it as a job comes
     first, with the job to name; the sender, which shares the tag, may not report to itself."""
-    fleet.add("nanogeofeld", OFF + "tags: [fau]\n")
-    fleet.add(TRIAGE, "slug: self-audit\ntags: [fau]\n")
-    job = jobs.new_job("nanogeofeld", "NanoGeoFeld", "", by="operator")
-    jobs.save(fleet.add("fau", "slug: fau\ntags: [fau]\n"),
-              {**jobs.empty(), "jobs": [{**job, "origin": "nanogeofeld"}]})
-    obs = fleet.report(TRIAGE, target="nanogeofeld")
-    assert obs["suggestions"][0] == {"slug": "fau", "job": "nanogeofeld",
-                                     "why": "carries 'nanogeofeld' as its job 'nanogeofeld'"}
+    fleet.add("fieldsurvey", OFF + "tags: [edu]\n")
+    fleet.add(TRIAGE, "slug: self-audit\ntags: [edu]\n")
+    job = jobs.new_job("fieldsurvey", "FieldSurvey", "", by="operator")
+    jobs.save(fleet.add("edu", "slug: edu\ntags: [edu]\n"),
+              {**jobs.empty(), "jobs": [{**job, "origin": "fieldsurvey"}]})
+    obs = fleet.report(TRIAGE, target="fieldsurvey")
+    assert obs["suggestions"][0] == {"slug": "edu", "job": "fieldsurvey",
+                                     "why": "carries 'fieldsurvey' as its job 'fieldsurvey'"}
     assert TRIAGE not in [s["slug"] for s in obs["suggestions"]]
     text = format_observation(obs)
-    assert "Routines that would read it: 'fau'" in text
-    assert "name the job 'nanogeofeld' in the title" in text
+    assert "Routines that would read it: 'edu'" in text
+    assert "name the job 'fieldsurvey' in the title" in text
 
 
 @pytest.mark.parametrize("config", ["slug: fine\n", ": : not yaml : :\n"])

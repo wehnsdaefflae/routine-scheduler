@@ -83,9 +83,3 @@ def library_doc(server: SimpleNamespace, kind: str, slug: str, **front: object) 
     text = f"---\n{head}---\n# {kind.removesuffix('s')}: {slug} — t\n\nbody\n"
     (server.libraries_home / kind / f"{slug}.md").write_text(text, encoding="utf-8")
     return text
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_server = surface_server
-_cfg = surface_cfg
-_by_id = row_by_id

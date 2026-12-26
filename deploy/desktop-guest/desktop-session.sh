@@ -2,19 +2,16 @@
 # The X session the agent drives: Xvnc (an X server that IS a VNC server — no GPU, no display
 # device, no window on any host) and XFCE inside one D-Bus session, with the control agent in
 # that same session so it reaches the accessibility bus. Run by desktop.service as the desktop
-# user; when anything here exits, systemd starts the whole session again.
+# user; when the session ends, systemd starts the whole of it again.
 set -euo pipefail
 
 GEOMETRY="${DESKTOP_GEOMETRY:-1280x800}"
 export DISPLAY=:1
 
-# HEADLESS (F649, the operator's order of 2026-10-16): when nobody is watching, the session
-# needs no VNC server at all — Xvfb gives the same X11 display, the same XFCE and the same
-# accessibility bus with no screen to connect to and no RFB port open. The broker puts
-# `rsched.headless=1` on the kernel command line for a routine configured that way and
-# desktop-boot.sh leaves it in /etc/desktop-headless; everything downstream of $DISPLAY is
-# identical, which is why `gu desktop shot` keeps working (screen.py grabs from the display,
-# not from the VNC stream).
+# HEADLESS: when nobody is watching, the session needs no VNC server — Xvfb gives the same X11
+# display, the same XFCE and the same accessibility bus with no RFB port open. The broker asks for
+# it on the kernel command line and desktop-boot leaves the marker tested here. Everything
+# downstream of $DISPLAY is identical: screenshots are grabbed from the display, not from VNC.
 if [ -e /etc/desktop-headless ]; then
     Xvfb :1 -screen 0 "${GEOMETRY}x24" -nolisten tcp &
 else

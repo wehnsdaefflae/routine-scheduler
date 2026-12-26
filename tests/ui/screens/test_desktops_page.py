@@ -11,8 +11,8 @@ from ui_helpers import confirm_modal, desktop, elapse, round_trip, run_desktops,
 
 ALPHA = "a" * 32
 BETA = "b" * 32
-DATA = {"name": "data", "path": "/home/mark/data", "rw": False,
-        "guest_path": "/home/mark/mnt/data"}
+DATA = {"name": "data", "path": "/home/operator/data", "rw": False,
+        "guest_path": "/home/operator/mnt/data"}
 FLEET = re.compile(r"/api/desktops$")
 POLL_MS = 5000           # how often the console reads the fleet
 
@@ -58,7 +58,7 @@ def test_each_running_desktop_is_a_card_with_its_own_interactive_screen(ui, ui_p
 
     uir = ui_page.locator('.desktop-card[data-desktop="routines--uir"]')
     expect(uir.get_by_role("link", name="uir")).to_have_attribute("href", "#/routine/uir")
-    expect(uir).to_contain_text("data (read-only) → /home/mark/mnt/data")
+    expect(uir).to_contain_text("data (read-only) → /home/operator/mnt/data")
     expect(uir.locator(".chip")).to_have_text("running")
     src = uir.locator("iframe.desktop-screen").get_attribute("src")
     assert src.startswith("/desktop-view/vnc.html?"), src

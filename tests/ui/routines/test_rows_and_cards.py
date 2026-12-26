@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from ui_helpers import bus_event, open_menu, round_trip
 
 
-def test_dashboard_heartbeat_strip(ui, ui_page):
+def test_the_heartbeat_strip_shows_how_each_recent_run_ended(ui, ui_page):
     """The heartbeat strip answers 'is this routine RELIABLE, not just green today': one
     bar per recent run on the card AND the list view, outcome-bucketed (partial comes from
     status.json `outcome` — state alone reads finished), newest at the right edge, click
@@ -49,7 +49,7 @@ def test_dashboard_heartbeat_strip(ui, ui_page):
     expect(row.locator("svg.heartbeat")).to_be_visible()
 
 
-def test_dashboard_running_marker_in_both_views(ui, ui_page):
+def test_a_running_routine_is_marked_in_the_cards_and_in_the_table(ui, ui_page):
     """A routine with a run in flight is marked as running in the card view AND in the table, where
     it would otherwise look idle."""
     ui.seed_run("uir", "20260714-070000", "running")
@@ -64,7 +64,7 @@ def test_dashboard_running_marker_in_both_views(ui, ui_page):
     expect(ui_page.locator("table.list tbody tr.live", has_text="Test uir")).to_be_visible()
 
 
-def test_dashboard_shows_lane_membership(ui, ui_page):
+def test_a_lane_is_a_chip_that_opens_its_editor(ui, ui_page):
     """A lane is found from the page its members are on: a chip on the card and on the table's row,
     whose click opens the lane's editor in place."""
     from rsched.fleet import lanes
@@ -93,7 +93,7 @@ def test_dashboard_shows_lane_membership(ui, ui_page):
     expect(row.locator("button.lane-chip", has_text="Maintenance")).to_be_visible()
 
 
-def test_dashboard_list_default_lane_rows_and_inline_pause(ui, ui_page):
+def test_the_page_opens_on_a_table_whose_rows_unfold_and_pause(ui, ui_page):
     """The page opens on the table; a lane is one row that unfolds to its members, and each row
     pauses or resumes its routine without a trip to its settings."""
     from rsched.fleet import lanes
@@ -139,7 +139,7 @@ def test_dashboard_list_default_lane_rows_and_inline_pause(ui, ui_page):
            .get_by_role("button", name="⏸")).to_be_visible()
 
 
-def test_dashboard_lane_managed_schedule_shown(ui, ui_page):
+def test_a_lane_members_row_shows_the_lanes_schedule(ui, ui_page):
     """The daemon suppresses the cron of a routine in a scheduled lane, so its row shows the lane's
     schedule and never its own (R313)."""
     from rsched.fleet import lanes
@@ -163,7 +163,7 @@ def test_dashboard_lane_managed_schedule_shown(ui, ui_page):
     expect(cell).not_to_contain_text("11:00")              # the vestigial cron is gone
 
 
-def test_dashboard_live_refresh_preserves_search_focus(ui, ui_page):
+def test_a_redraw_leaves_the_search_box_its_text_and_focus(ui, ui_page):
     """While a routine runs, the page redraws several times a minute: the search box keeps its text
     and the focus through it (F229)."""
     ui.seed_run("uir", "20260729-070000", "finished", summary="ok")

@@ -72,10 +72,9 @@ def test_an_opened_group_is_still_open_after_a_reload(ui, ui_page):
 
 
 def test_a_setup_fix_link_unfolds_the_group_it_points_into(ui, ui_page):
-    """The one journey the folds could have broken. The setup check sits above the hero and its
-    rows end in the act that settles them; the act's control lives in a settings group, which is
-    folded by default. The jump opens every <details> on the way — without that the link would
-    scroll to a heading with nothing under it."""
+    """The setup check's rows end in the act that settles them, and the act's control lives in a
+    settings group that is folded by default. The jump opens every <details> on the way — without
+    that the link would scroll to a heading with nothing under it."""
     d = ui.server_cfg.libraries_home / "utils" / "sig"
     d.mkdir(parents=True, exist_ok=True)
     (d / "main.py").write_text(

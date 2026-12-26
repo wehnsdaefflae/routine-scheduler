@@ -18,7 +18,7 @@ def _record(fire_at=None, **over):
         fire_at = datetime.now(UTC) + timedelta(hours=3)
     rec = {"id": "so-abc12345",
            "fire_at": fire_at if isinstance(fire_at, str) else fire_at.isoformat(),
-           "reason": "re-check the funder page", "requested_by": "freelance-hunter:20260714",
+           "reason": "re-check the funder page", "requested_by": "freelance-radar:20260714",
            "created": "2026-07-14T07:00:00+02:00"}
     rec.update(over)
     return rec
@@ -28,7 +28,7 @@ def test_an_armed_one_shot_is_a_schedule_hook():
     assert "schedule" in TRIGGERS
     rec = _record()
 
-    hook = scheduleproj.hook_of_request(rec, "freelance-hunter")
+    hook = scheduleproj.hook_of_request(rec, "freelance-radar")
 
     assert hook.trigger["kind"] == "schedule"
     assert hook.trigger["at"] == rec["fire_at"]
@@ -39,9 +39,9 @@ def test_an_armed_one_shot_is_a_schedule_hook():
 def test_the_addressee_is_the_routine_that_will_run_not_the_one_that_armed_it():
     """One routine may arm another; read the other way it looks like a message back to the armer."""
     hook = scheduleproj.hook_of_request(
-        _record(requested_by="scheduler-builder:20261109"), "do-my-taxes")
+        _record(requested_by="scheduler-builder:20261109"), "tax-return")
 
-    assert hook.addressee == "routine:do-my-taxes"
+    assert hook.addressee == "routine:tax-return"
     assert hook.payload["requested_by"] == "scheduler-builder:20261109"
     assert hook.origin["routine"] == "scheduler-builder:20261109"
 
@@ -111,7 +111,7 @@ def test_a_stream_that_cannot_be_written_never_stops_a_one_shot_being_armed(tmp_
 def test_what_is_about_to_fire_is_answerable_from_the_stream_alone(tmp_path):
     server = tmp_server(tmp_path)
     now = datetime.now(UTC)
-    for i, (slug, hours) in enumerate([("uir", 1), ("do-my-taxes", 30), ("digest", 5)]):
+    for i, (slug, hours) in enumerate([("uir", 1), ("tax-return", 30), ("digest", 5)]):
         scheduleproj.record_armed(
             server.routines_home,
             _record(fire_at=now + timedelta(hours=hours), id=f"so-{i}"), slug)

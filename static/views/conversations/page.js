@@ -28,6 +28,19 @@ export async function render(view, slug) {
   wireRunRail(artRail, "right");
 
   const list = createConversationList(listBody, { view, current: slug });
+  const onBus = (e) => {
+    if (!sideRail.isConnected) return;     // left while mounting: the teardown is still on its way
+    const ev = e.detail || {};
+    if (ev.event === "run_finished" || ev.event === "run_started") list.load();
+    // through the one owner of the notification tag, so several open tabs raise one notification
+    if (ev.event === "run_finished" && ev.routine === slug && document.hidden) {
+      notifyShow("conversation reply ready", (ev.summary || "").slice(0, 120),
+                 { tag: `rsched-reply-${slug}`, href: `#/conversations/${slug}` });
+    }
+  };
+  // before the first read: a run that starts or ends while the page mounts changes the list too
+  window.addEventListener("rsched-bus", onBus);
+
   // before the thread: its rows are how the header knows whether this one has a branch family
   await list.load();
   let thread = null;
@@ -37,16 +50,6 @@ export async function render(view, slug) {
   } else mountNewConversation(main);
 
   const listTimer = setInterval(list.load, LIST_EVERY_MS);
-  const onBus = (e) => {
-    const ev = e.detail || {};
-    if (ev.event === "run_finished" || ev.event === "run_started") list.load();
-    // through the one owner of the notification tag, so several open tabs raise one notification
-    if (ev.event === "run_finished" && ev.routine === slug && document.hidden) {
-      notifyShow("conversation reply ready", (ev.summary || "").slice(0, 120),
-                 { tag: `rsched-reply-${slug}`, href: `#/conversations/${slug}` });
-    }
-  };
-  window.addEventListener("rsched-bus", onBus);
   return () => {
     window.removeEventListener("rsched-bus", onBus);
     clearInterval(listTimer);

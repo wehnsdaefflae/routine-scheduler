@@ -72,6 +72,25 @@ def test_an_unreadable_text_action_beside_a_call_runs_neither():
     assert exc.value.problems == [UNREADABLE_BESIDE_CALL]
 
 
+@pytest.mark.parametrize("broken", [
+    '{"tool": "edit_file", "arguments": {"path": "r.py", "anchor": ',
+    '{"name": "write_file", "say": "Saving it.", "path": "r.py", "content": "x',
+    '{"tool": "Bash", "input": {"say": "Listing the folder.", "command": "ls',
+], ids=["tool-arguments", "flat", "unknown-tool"])
+def test_an_unreadable_envelope_beside_a_call_runs_neither(broken):
+    """It says `tool` where an action says `kind`, and it is the action the reply wrote first."""
+    with pytest.raises(SchemaViolation) as exc:
+        reply_actions(Completion(text=broken, parsed=READ))
+    assert exc.value.problems == [UNREADABLE_BESIDE_CALL]
+
+
+@pytest.mark.parametrize("quoted", [
+    '{"name": "report", "size": ', '{"name": "viewer", "input": {"x": ',
+    'The entry {"name": "report", "arguments": "none"} is a name in a list.'])
+def test_unreadable_data_that_only_has_a_name_is_no_action(quoted):
+    assert reply_actions(Completion(text=quoted, parsed=READ)) == [READ]
+
+
 SEARCH = {"say": "Looking the runner up.", "kind": "code-search", "args": ["runner"]}
 UNKNOWN = {"say": "Reading the photo library.", "kind": "immich", "args": ["album"]}
 

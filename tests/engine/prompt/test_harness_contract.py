@@ -165,7 +165,7 @@ def test_shared_store_notes_reach_the_prompt_and_drain_once(make_routine, tmp_pa
     ctx = prompt_ctx(make_routine, tmp_path, slug="steward")
     home = ctx.server.routines_home = tmp_path / "routines"
     assert "SHARED STORES" not in harness_contract(ctx)
-    store = stores_home(home) / "grp-fau"
+    store = stores_home(home) / "grp-edu"
     store.mkdir(parents=True)
     make_routine(slug="ingest")
     for slug in ("steward", "ingest"):

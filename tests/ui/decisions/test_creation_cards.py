@@ -14,7 +14,7 @@ from ui_helpers import confirm_modal
 
 
 def _queue(ui, *, pid="pc-20260827-030000-aaaaaa", kind="create_routine", routine="uir",
-           fields=None, summary="routine 'fau-comms-steward' from pattern 'general-task'",
+           fields=None, summary="routine 'edu-comms-steward' from pattern 'general-task'",
            run_id=None):
     """File one record in the queue the band reads; `fields` is what its kind carries."""
     atomic_write_json(ui.routines / ".control" / "pending-creations" / f"{pid}.json", {
@@ -22,7 +22,7 @@ def _queue(ui, *, pid="pc-20260827-030000-aaaaaa", kind="create_routine", routin
         "run_id": f"{routine}:20260827-030000" if run_id is None else run_id,
         "created_at": "2026-08-27T03:00:00+02:00", "summary": summary,
         "fields": fields if fields is not None else {
-            "slug": "fau-comms-steward", "name": "FAU comms steward",
+            "slug": "edu-comms-steward", "name": "EDU comms steward",
             "instruction": "Watch the comms inbox and stage replies for review.",
             "workflow": "general-task", "produces": PRODUCES}})
     return pid
@@ -41,7 +41,7 @@ def test_band_shows_the_proposal_with_what_would_be_created(ui, ui_page):
     band = ui_page.locator(".q-group-head", has_text="queued creations")
     expect(band).to_be_visible()
     expect(ui_page.locator(".card", has_text="create routine")).to_contain_text(
-        "fau-comms-steward")
+        "edu-comms-steward")
     expect(ui_page.locator(".card", has_text="create routine")).to_contain_text("proposed by uir")
     # the instruction the routine would be BORN with is what matters before approving
     ui_page.get_by_text("what would be created").click()
@@ -56,10 +56,10 @@ def test_create_it_materializes_and_clears_the_row(ui, ui_page):
     _queue(ui)
     ui_page.goto(f"{ui.url}/#/questions")
     ui_page.get_by_role("button", name="create it").click()
-    expect(ui_page.locator("#toast")).to_contain_text("fau-comms-steward")
+    expect(ui_page.locator("#toast")).to_contain_text("edu-comms-steward")
     expect(ui_page.locator(".q-group-head", has_text="queued creations")).to_be_hidden()
 
-    made = ui.routines / "fau-comms-steward"
+    made = ui.routines / "edu-comms-steward"
     assert (made / "routine.yaml").is_file() and (made / "main.md").is_file()
     # the proposing routine learns the outcome the ordinary way — a message its next run drains
     msg = next((ui.routines / "uir" / "inbox").glob("msg-pending-*.json"))
@@ -76,7 +76,7 @@ def test_discard_confirms_then_tells_the_proposer(ui, ui_page):
     dlg.get_by_role("button", name="discard").click()
 
     expect(ui_page.locator(".q-group-head", has_text="queued creations")).to_be_hidden()
-    assert not (ui.routines / "fau-comms-steward").exists()
+    assert not (ui.routines / "edu-comms-steward").exists()
     msg = next((ui.routines / "uir" / "inbox").glob("msg-pending-*.json"))
     assert "discarded" in json.loads(msg.read_text())["text"]
 
@@ -112,12 +112,12 @@ def test_the_header_badge_counts_a_standing_proposal_until_it_is_decided(ui, ui_
 
 def test_a_lane_proposal_reads_as_a_lane_change(ui, ui_page):
     """The other kind a run may propose names the change and the lane."""
-    _queue(ui, kind="manage_lane", summary="create lane 'FAU comms'",
-           fields={"verb": "create", "name": "FAU comms", "members": ["uir"]})
+    _queue(ui, kind="manage_lane", summary="create lane 'EDU comms'",
+           fields={"verb": "create", "name": "EDU comms", "members": ["uir"]})
     ui_page.goto(f"{ui.url}/#/questions")
     card = ui_page.locator(".card", has_text="lane:")
     expect(card).to_contain_text("create")
-    expect(card).to_contain_text("FAU comms")
+    expect(card).to_contain_text("EDU comms")
 
 
 def test_no_proposals_means_no_band_at_all(ui, ui_page):

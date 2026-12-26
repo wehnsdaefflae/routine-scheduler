@@ -22,14 +22,14 @@ CURATOR = "rules-review"
 #: Rows a curator had to dispose of: the store holding each, its id, pattern, tally and reason.
 #: The one that never fired has no evidence to keep and is deleted.
 ROWS = [
-    ("voice-model-trainer", "rem-20260923-023351-1", "^util:remote train ",
+    ("image-model-trainer", "rem-20260923-023351-1", "^util:remote train ",
      {"fires": 3, "could_not": 1}, "premise disproved at the source"),
-    ("funscript-trainer", "rem-20260921-024619-1", "^util:remote ",
+    ("caption-trainer", "rem-20260921-024619-1", "^util:remote ",
      {"fires": 22, "could_not": 8, "would_have": 6, "didnt": 4},
      "premise disproved at the source; 22 holds, 8 could_not"),
-    ("birthday-admin", "rem-20260913-095300-1", "^util:mail send ",
+    ("birthday-planner", "rem-20260913-095300-1", "^util:mail send ",
      {"fires": 4, "didnt": 2}, "redundant with a shared reminder"),
-    ("funscript-trainer", "rem-20261002-180000-1", "^script:nothing ",
+    ("caption-trainer", "rem-20261002-180000-1", "^script:nothing ",
      {}, "0 holds, 0 matches"),
 ]
 
@@ -163,37 +163,37 @@ def test_a_row_retired_from_outside_no_longer_holds_even_when_its_store_row_is_g
     its tally, so it is the live set that must leave it out. The holder is disabled: a row in a
     routine that never runs is retired all the same."""
     rid = "rem-20260921-024619-1"
-    holder = routine_holding(tmp_path, "funscript-trainer",
+    holder = routine_holding(tmp_path, "caption-trainer",
                              [reminder(rid, "^util:remote ", fires=22)], enabled=False)
     _run_as(make_routine, scripted, CURATOR, {
-        "op": "dead", "target": "funscript-trainer", "id": rid, "description": "disproved"},
+        "op": "dead", "target": "caption-trainer", "id": rid, "description": "disproved"},
         dial="global")
 
     last = stream_rows(holder.parent, rid)[-1]
-    assert (last.disposition, last.addressee) == ("dead", "routine:funscript-trainer")
+    assert (last.disposition, last.addressee) == ("dead", "routine:caption-trainer")
     home = tmp_path / "lib" / "reminders"
-    assert liveset.active(holder, home, "local", run_id="funscript-trainer:2") == []
+    assert liveset.active(holder, home, "local", run_id="caption-trainer:2") == []
     [shown] = liveset.read_local(holder.parent, holder)[0]
     assert (shown.id, shown.stats["fires"]) == (rid, 22)
     path = store.local_path(holder)
     raw = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**raw, "reminders": []}), encoding="utf-8")
-    assert liveset.active(holder, home, "local", run_id="funscript-trainer:3") == []
+    assert liveset.active(holder, home, "local", run_id="caption-trainer:3") == []
 
 
 def test_a_routine_without_the_curator_dial_cannot_retire_a_row(make_routine, scripted, tmp_path):
     """The refusal names whose setting it is and the request that would change it."""
-    holder = routine_holding(tmp_path, "birthday-admin", [reminder("rem-1", "^util:mail send ")])
+    holder = routine_holding(tmp_path, "birthday-planner", [reminder("rem-1", "^util:mail send ")])
     _d, shown = _run_as(make_routine, scripted, CURATOR, {
-        "op": "dead", "target": "birthday-admin", "id": "rem-1", "description": "redundant"})
+        "op": "dead", "target": "birthday-planner", "id": "rem-1", "description": "redundant"})
     assert store.read_dead(holder) == {}
     assert "curator's setting" in shown and "reminders:global" in shown
 
 
 def test_a_row_the_target_does_not_hold_is_reported(make_routine, scripted, tmp_path):
     """A mistyped id is not silence."""
-    routine_holding(tmp_path, "birthday-admin", [reminder("rem-1", "^util:x")])
+    routine_holding(tmp_path, "birthday-planner", [reminder("rem-1", "^util:x")])
     _d, shown = _run_as(make_routine, scripted, CURATOR, {
-        "op": "dead", "target": "birthday-admin", "id": "rem-nope", "description": "whatever"},
+        "op": "dead", "target": "birthday-planner", "id": "rem-nope", "description": "whatever"},
         dial="global")
     assert "does not hold" in shown

@@ -207,11 +207,8 @@ def test_a_repeat_across_turns_files_repeat_invalid_not_a_second_rejection(
 
 def test_a_repeat_with_nothing_to_quote_does_not_cite_a_field_list_it_lacks(
         make_routine, scripted):
-    """The OTHER specimen this item was raised on: `bahnbonus-seat-position` passed
-    `kind: "websearch"` at turns 64 AND 65 (verified in this instance's health stream). Its
-    rejection names `kind`, and `kind` is an enum that carries NO description in the contract —
-    so `field_help` has nothing to say and the correction holds no field list.
-    """
+    """A rejected `kind` is an enum that carries NO description in the contract, so `field_help` has
+    nothing to say and the correction must not cite a field list it does not hold."""
     ep, status, events = _run(make_routine, scripted, [
         BAD_KIND, READ,                          # turn 1: an unknown kind
         BAD_KIND, READ,                          # turn 2: the IDENTICAL rejection

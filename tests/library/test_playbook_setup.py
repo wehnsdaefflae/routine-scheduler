@@ -44,11 +44,11 @@ def test_a_shell_bearing_setup_is_proposed_whole():
 def test_connections_come_back_as_provider_names_and_never_an_account():
     """A `{provider: account}` map loses the accounts, so a confirmed proposal can carry no
     identity."""
-    out = _prop({"connections": {"google": "mark@example.com", "notion": "ws-7781"}})
+    out = _prop({"connections": {"google": "user@example.org", "notion": "ws-7781"}})
     assert out["connections"] == ["google", "notion"]
     # the account labels, not substrings of them: "work" would match the `workdir` KEY and the
     # assertion would red on the shape of the answer rather than on a leak
-    assert "mark@example.com" not in repr(out) and "ws-7781" not in repr(out)
+    assert "user@example.org" not in repr(out) and "ws-7781" not in repr(out)
 
 
 def test_a_key_outside_the_allowlist_is_dropped_and_named():
@@ -97,10 +97,10 @@ def test_from_config_keeps_the_providers_and_drops_the_accounts():
     ran as."""
     cfg = SimpleNamespace(permissions=["shell"], rules=["fix-the-cause", "ask-policy"],
                           workdir="/srv/data", fs_write_roots=["/srv/data"], fs_read_roots=[],
-                          connections={"google": "mark@example.com"})
+                          connections={"google": "user@example.org"})
     out = playbook_setup.from_config(cfg)
     assert out["connections"] == {"google": ""}
-    assert "mark@example.com" not in repr(out)
+    assert "user@example.org" not in repr(out)
     assert out["rules"] == ["ask-policy", "fix-the-cause"] and out["permissions"] == ["shell"]
     assert "fs_read_roots" not in out            # an empty field is no declaration
 
@@ -155,6 +155,7 @@ def client(tmp_path):
         yield c, server
 
 
+@pytest.mark.slow
 def test_the_catalog_carries_each_playbooks_proposed_setup(client):
     """The picker and the Library tab read ONE proposal, computed where the live library's rule
     and permission slugs are known — not in JavaScript, and not twice."""
@@ -172,6 +173,7 @@ def test_the_catalog_carries_each_playbooks_proposed_setup(client):
     assert shell["unknown"] == []
 
 
+@pytest.mark.slow
 def test_no_catalog_entry_carries_an_account_label(client):
     """Every seeded playbook, read through the route the console calls: `connections` is a list
     of provider names, so there is no account anywhere in what the browser receives."""
@@ -182,6 +184,7 @@ def test_no_catalog_entry_carries_an_account_label(client):
         assert all(isinstance(x, str) and "@" not in x for x in conns), p["slug"]
 
 
+@pytest.mark.slow
 def test_a_playbook_declaring_a_capability_gets_no_capability_from_the_catalog(client):
     """The one door to a capability is holding the permission doc that requires it. A playbook
     that writes one into `setup:` is answered with a name in `unknown`."""

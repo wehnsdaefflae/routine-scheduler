@@ -154,7 +154,8 @@ def _judge(now: datetime | None, roots: list[Path]) -> Verdict:
     return Verdict("stale", (
         f"the last COMPLETE state snapshot finished {done.when.isoformat()}, about "
         f"{days} days ago ({done.path}) — rsched-backup.service has not completed since. "
-        "Read it with `journalctl --user -u rsched-backup`"))
+        f"Every attempt and its outcome is in `.control/{ATTEMPTS_FILE}`; the unit's own log "
+        "needs a shell: `journalctl --user -u rsched-backup`"))
 
 
 def _why_unknown(roots: list[Path], refused: list[tuple[Path, str]]) -> str:

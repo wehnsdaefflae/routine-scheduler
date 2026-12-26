@@ -1,6 +1,6 @@
-// "On this page": the page's <h2> sections in the navigation rail, between the destinations and the
-// rail's foot — a click scrolls there, and the section being read is lit. Where the rail is too
-// narrow for words, base.css hides the index.
+// "On this page": the page's <h2> sections in the navigation rail, below the destinations — a click
+// scrolls there, and the section being read is lit. Where the rail is too narrow for words, base.css
+// hides the index.
 
 import { openFolds } from "/static/lib/landing.js";
 import { asButton, el } from "/static/lib/util.js";
@@ -56,8 +56,7 @@ export function mountToc(box) {
   const links = heads.map(entry);
   const nav = el("nav", { class: "side-toc", "aria-label": "on this page" },
     el("div", { class: "side-toc-cap" }, "On this page"), links);
-  const rail = document.querySelector(".topbar");
-  rail.insertBefore(nav, rail.querySelector(".rail-foot"));
+  document.querySelector(".topbar").append(nav);
 
   const sync = () => { nav.hidden = scope.hidden; };
   const paneWatch = new MutationObserver(sync);

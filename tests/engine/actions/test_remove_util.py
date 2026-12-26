@@ -120,4 +120,4 @@ def test_a_child_run_cannot_remove_a_util(tmp_path):
     obs = handle_remove_util(_loop(tmp_path, depth=1),
                              {"kind": "remove_util", "name": "sub"}, poll_s=0.0)
     assert obs.get("declined") is True
-    assert library.exists(tmp_path, "sub")            # sub-workflow can't curate
+    assert library.exists(tmp_path, "sub")            # a child run can't curate

@@ -43,7 +43,3 @@ def gate_loop(monkeypatch, *, usage, phase="", stages=(), entered=(), stage_mark
                            messages=[{"role": "user", "content": "x" * body}
                                      for _ in range(40)])
     return loop, calls
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_gate_loop = gate_loop

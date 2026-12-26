@@ -119,7 +119,6 @@ def test_zoom_grid_lines_are_round_screen_coordinates():
     step = screen.zoom_step(60)
     assert step == 20
     assert screen.grid_lines(240, 360, step) == [240, 260, 280, 300, 320, 340]
-    assert screen.to_screen(180, 240, 3) == 300
 
 
 def test_mark_tags_never_cover_one_another():

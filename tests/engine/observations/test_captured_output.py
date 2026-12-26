@@ -73,13 +73,15 @@ def test_a_short_value_is_left_alone():
     assert read_capped(io.StringIO("port 8080\n"), 1000, secrets={"PORT": "8080"}) == "port 8080\n"
 
 
-@pytest.mark.parametrize("offset", range(-len(TOKEN), 3))
-def test_a_secret_straddling_the_cap_leaves_no_prefix_in_the_preview(offset):
+@pytest.mark.parametrize("head", [1, 8, 60, 150, 200, 201, 202])
+def test_a_secret_straddling_the_cap_leaves_no_prefix_in_the_preview(head):
     """The cut never splits a value: a secret crossing the capture limit is redacted whole,
-    never kept as a head the reader can complete."""
+    never kept as a head the reader can complete. The value is long, because the envelope cuts
+    the preview again and would hide a short head by itself."""
     limit = 200
-    text = "x" * (limit + offset) + TOKEN + "y" * 500
-    result = read_capped(io.StringIO(text), limit, secrets={"GH_TOKEN": TOKEN})
+    key = "".join(f"<{n:03d}>" for n in range(80))
+    text = "x" * (limit + 1 - head) + key + "y" * 500
+    result = read_capped(io.StringIO(text), limit, secrets={"KEY": key})
     preview = json.loads(result)["preview"]
     assert result.capture_truncated
-    assert TOKEN[:4] not in preview
+    assert "<" not in preview

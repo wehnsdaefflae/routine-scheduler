@@ -5,12 +5,13 @@ The bearer-token proxy in front of it has already established that the caller ho
 DESKTOP_VM_TOKEN; every holder holds the same one, so this establishes WHICH routine is calling
 (`proof.identity` + the one-time file the util wrote into its own directory) and routes the
 request to that routine's VM, booting it first when it is not running (`vms.Fleet`). The guest's
-own operations pass through unchanged; the broker answers four of its own:
+own operations pass through unchanged; the broker answers its own:
 
   vm_status  this routine's desktop and the fleet's slots      (never boots one)
   vm_stop    power this routine's desktop off now
   mount      share a folder into it live (`shares`), proved by the caller's sandbox
-  unmount / mounts
+  unmount    end one share                                      (never boots one)
+  mounts     list this desktop's shares                         (never boots one)
 
 Two more are the OPERATOR's — the console's view of every desktop, which a routine must never
 have: `fleet` (every desktop, with the random token that opens its screen) and `fleet_stop`.
@@ -46,20 +47,24 @@ FORWARD = frozenset({"health", "shot", "zoom", "tree", "find", "input", "element
 
 
 def share_roots() -> list[Path]:
+    """The homes this container mirrors from the engine — the only folders it can share."""
     raw = os.environ.get("DESKTOP_SHARE_ROOTS", "")
     return [Path(p) for p in raw.split(":") if p.strip()]
 
 
 def identity_homes() -> list[Path]:
+    """The homes whose folders are routine roots."""
     return [HOME / label for label in proof.IDENTITY_HOMES]
 
 
 class Handler(BaseHTTPRequestHandler):
+    """POST /<operation> with a JSON body; every reply is JSON, a refusal with its reason."""
+
     fleet: vms.Fleet
     server_version = "desktop-broker/1"
 
     def log_message(self, fmt: str, *args: object) -> None:
-        pass                                         # every outcome worth keeping is logged below
+        pass                    # what is worth keeping goes through `vms.log_line`
 
     def _reply(self, status: int, payload: dict | bytes) -> None:
         body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -83,8 +88,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._reply(*self.operator(op, raw))
                 return
             workdir = self.headers.get("X-Desktop-Workdir", "")
-            name = proof.identity(workdir, HOME)
-            proof.check_file(Path(workdir).resolve(), self.headers.get("X-Desktop-Proof", ""))
+            name, directory = proof.identity(workdir, HOME)
+            proof.check_file(directory, self.headers.get("X-Desktop-Proof", ""))
             status, reply = self.route(op, name, raw)
             self._reply(status, reply)
         except proof.ProofError as exc:
@@ -100,16 +105,15 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(500, {"error": f"{type(exc).__name__}: {exc}"})
 
     def wants_headless(self) -> bool:
-        """Whether this caller asked for a desktop with NO screen (F649).
+        """Whether this caller asked for a desktop with NO screen (`X-Desktop-Headless: 1`).
 
-        `X-Desktop-Headless: 1` on any forwarded call. It only takes effect when the call
-        BOOTS the desktop — the guest's session picks its display server once, at boot — so a
-        routine that already has a watched desktop up keeps it, and `status` reports the mode
-        the running one is actually in rather than what was last asked for.
+        It takes effect only when the call BOOTS the desktop — the guest's session picks its
+        display server once — so a watched desktop that is already up stays watched.
         """
         return self.headers.get("X-Desktop-Headless", "").strip() in ("1", "true", "yes")
 
     def route(self, op: str, name: str, raw: bytes) -> tuple[int, dict | bytes]:
+        """Carry out one operation of the proved caller `name`: (HTTP status, reply)."""
         fleet = self.fleet
         if op == "vm_status":
             fleet_rows = fleet.status()
@@ -141,6 +145,7 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError(f"no such operation: /{op}")
 
     def operator(self, op: str, raw: bytes) -> tuple[int, dict]:
+        """The operator's two operations, refused to anyone without the operator's token."""
         expected = os.environ.get("DESKTOP_OPERATOR_TOKEN", "")
         given = self.headers.get("X-Desktop-Operator", "")
         if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
@@ -153,6 +158,7 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"stopped": self.fleet.stop(name, "stopped by the operator")}
 
     def mount(self, name: str, req: dict) -> dict:
+        """Share a folder with this routine's desktop, once the caller proved its access to it."""
         try:
             path = Path(str(req["path"])).resolve(strict=True)
         except (KeyError, OSError, RuntimeError):
@@ -164,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             proof.check_file(path, self.headers.get("X-Desktop-Folder-Proof", ""))
         else:
             proof.check_digest(path, str(req.get("digest", "")))
-        vm = self.fleet.ensure(name)
+        vm = self.fleet.ensure(name, headless=self.wants_headless())
         with vm.lock:
             share = shares.mount(vm, path, rw=rw, wanted=req.get("name"))
             vm.last_used = time.time()

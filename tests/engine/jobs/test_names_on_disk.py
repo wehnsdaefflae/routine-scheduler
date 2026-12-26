@@ -42,8 +42,8 @@ def test_a_store_under_another_name_is_not_read_and_not_touched(tmp_path, filena
     path = tmp_path / "state" / filename
     path.parent.mkdir()
     path.write_text(json.dumps(
-        {"version": 1, key: [{"id": "nanogeofeld", "title": "NanoGeofeld", "brief": "b",
-                              "state": "active", "workspace": "tasks/nanogeofeld"}],
+        {"version": 1, key: [{"id": "fieldsurvey", "title": "FieldSurvey", "brief": "b",
+                              "state": "active", "workspace": "tasks/fieldsurvey"}],
          "deleted": [], "run": {}}), encoding="utf-8")
     assert jobs.store_path(tmp_path).name == "jobs.json"
     assert jobs.load(tmp_path)["jobs"] == []

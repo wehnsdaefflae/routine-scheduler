@@ -16,6 +16,8 @@ The filter is pure and tested on the host; `pyatspi` is imported only inside the
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
+from typing import Any
 
 #: Roles a person clicks, types into or otherwise operates.
 INTERACTIVE = frozenset({
@@ -44,7 +46,7 @@ NEVER = frozenset({"frame", "window", "document web", "document frame", "interna
                    "root pane", "layered pane", "glass pane", "viewport", "filler",
                    "scroll pane", "desktop frame", "application"})
 #: Actions that do not make a node a target. Firefox gives EVERY node `clickAncestor` ("a click
-#: here lands on some ancestor's handler"), which once marked 220 elements on one page.
+#: here lands on some ancestor's handler"), which would mark a whole page.
 NOISE_ACTIONS = frozenset({"clickAncestor", "showContextMenu", "scroll", "customAction"})
 #: Interactive roles worth nothing without a name: a table row's empty cells, a sidebar row's
 #: decorative icon. A nameless button stays — it is often an icon a screenshot can show.
@@ -52,6 +54,7 @@ NAMELESS_DROP = frozenset({"table cell", "icon", "list item", "table column head
 #: Top-level roles that are transient over their owner: kept even when not the active window.
 TRANSIENT = frozenset({"menu", "popup menu", "window", "dialog", "alert", "tool tip",
                        "notification", "file chooser"})
+#: The two bounds of one walk; hitting either makes the listing `truncated`.
 NODE_BUDGET = 4000
 TIME_BUDGET_S = 8.0
 MAX_DEPTH = 64
@@ -59,6 +62,7 @@ NAME_MAX = 120
 
 
 def real_actions(info: dict) -> list[str]:
+    """The node's own actions, without the ones every node of a toolkit carries."""
     return [a for a in info.get("actions") or [] if a not in NOISE_ACTIONS]
 
 
@@ -127,6 +131,7 @@ def number(found: list[dict]) -> list[dict]:
 
 
 def matches(el: dict, text: str, role: str | None) -> bool:
+    """Whether `text` is in the element's name or description, any case, in that exact role."""
     if role and el["role"] != role:
         return False
     needle = text.casefold()
@@ -135,7 +140,11 @@ def matches(el: dict, text: str, role: str | None) -> bool:
 
 # ---- the walk (guest only) -----------------------------------------------------------------
 
-def _info(node, pyatspi) -> dict | None:
+# An accessible and the `pyatspi` module are typed Any: the binding is generated at run time and
+# exists only in the guest.
+
+def _info(node: Any, pyatspi: Any) -> dict | None:
+    """What `keep` and the listing need of one node; None when it cannot be read."""
     try:
         states = node.getState()
         role = node.getRoleName()
@@ -161,7 +170,8 @@ def _info(node, pyatspi) -> dict | None:
     }
 
 
-def _tops(desktop, *, scope: str, active: dict | None, pyatspi):
+def _tops(desktop: Any, *, scope: str, active: dict | None, pyatspi: Any,
+          ) -> Iterator[tuple[str, Any, dict, tuple[int, int, int, int] | None]]:
     """(app name, top-level node, its info, clip) for every window the walk should enter.
 
     `active` scope: the focused window's application, clipped to that window, plus its transient
@@ -201,9 +211,9 @@ def _tops(desktop, *, scope: str, active: dict | None, pyatspi):
 
 
 def walk(*, scope: str, active: dict | None, screen: tuple[int, int],
-         everything: bool) -> tuple[list[dict], dict, bool]:
+         everything: bool) -> tuple[list[dict], dict[int, Any], bool]:
     """(elements, {n: accessible}, truncated) for `scope` (see `_tops`)."""
-    import pyatspi
+    import pyatspi  # deferred: installed in the guest only
     deadline = time.monotonic() + TIME_BUDGET_S
     visited, truncated = 0, False
     found: list[tuple[dict, object]] = []
@@ -244,7 +254,7 @@ def walk(*, scope: str, active: dict | None, screen: tuple[int, int],
     return elements, refs, truncated
 
 
-def _derived_name(node, budget: int = 8) -> str:
+def _derived_name(node: Any, budget: int = 8) -> str:
     """A nameless control's words from its descendants — a sidebar row is a list item whose
     label is its child. Breadth-first, a few nodes at most: every look is a D-Bus call.
     """
@@ -267,7 +277,7 @@ def _derived_name(node, budget: int = 8) -> str:
     return ""
 
 
-def do_action(node, name: str | None) -> str:
+def do_action(node: Any, name: str | None) -> str:
     """Run one of the element's own AT-SPI actions (its first when unnamed); returns its name."""
     action = node.queryAction()
     names = [action.getName(i) for i in range(action.nActions)]
@@ -280,11 +290,13 @@ def do_action(node, name: str | None) -> str:
     return names[index]
 
 
-def set_text(node, text: str) -> None:
+def set_text(node: Any, text: str) -> None:
+    """Replace the whole content of an editable element."""
     node.queryEditableText().setTextContents(text)
 
 
-def read_text(node, limit: int = 20000) -> str:
+def read_text(node: Any, limit: int = 20000) -> str:
+    """The element's text, cut at `limit` characters; its name when it exposes no text."""
     try:
         t = node.queryText()
         return t.getText(0, min(t.characterCount, limit))
@@ -292,5 +304,5 @@ def read_text(node, limit: int = 20000) -> str:
         return node.name or ""
 
 
-def grab_focus(node) -> None:
+def grab_focus(node: Any) -> None:
     node.queryComponent().grabFocus()

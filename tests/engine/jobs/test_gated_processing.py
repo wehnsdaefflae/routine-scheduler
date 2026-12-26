@@ -19,7 +19,7 @@ TS = "20261007-080000"
 
 
 def _job_routine(make_routine, *, jobs_on=True, budgets=None, recipe_for=None):
-    d = make_routine(slug="fau", budgets=budgets)
+    d = make_routine(slug="edu", budgets=budgets)
     cfg = yaml.safe_load((d / "routine.yaml").read_text())
     cfg["capabilities"] = {"actions": [], "utils": [], "runs": "last",
                            "jobs": "on" if jobs_on else "off"}
@@ -104,7 +104,7 @@ def test_a_second_job_cannot_be_opened_while_one_is_open(make_routine, scripted)
     assert any("'alpha' is still open" in r for r in refusals)
     assert any("'alpha' is the open one" in r for r in refusals)
     alpha = jobs.find(jobs.load(d), "alpha")
-    assert alpha["carry"].startswith(f"deferred by fau:{TS}")   # the next run is owed it
+    assert alpha["carry"].startswith(f"deferred by edu:{TS}")   # the next run is owed it
 
 
 def test_what_a_run_never_checkpointed_is_carried_and_said(make_routine, scripted):

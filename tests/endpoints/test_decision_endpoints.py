@@ -30,14 +30,14 @@ def _server(**over) -> ServerConfig:
     s = ServerConfig(
         decision_endpoints={
             "luna": DecisionEndpointConfig(name="luna", protocol="systemone"),
-            "predator": DecisionEndpointConfig(name="predator", protocol="systemone",
-                                               base_url="http://box:8790/v1", api_key="tok"),
+            "lanbox": DecisionEndpointConfig(name="lanbox", protocol="systemone",
+                                             base_url="http://box:8790/v1", api_key="tok"),
             "jev": DecisionEndpointConfig(name="jev", protocol="systemone",
                                           base_url="https://openrouter.ai/api/v1",
                                           key_var="OPENROUTER_API_KEY")},
         decision_models={
             "jev": DecisionModelConfig(name="jev", endpoint="jev", model="typesafe/jev-1.13"),
-            "vl8b": DecisionModelConfig(name="vl8b", endpoint="predator",
+            "vl8b": DecisionModelConfig(name="vl8b", endpoint="lanbox",
                                         model="qwen3-vl-8b-instruct", multimodal=True),
             "luna-text": DecisionModelConfig(name="luna-text", endpoint="luna",
                                              model="jev-latest", multimodal=False)},
@@ -214,7 +214,7 @@ def test_a_decision_is_recorded_like_a_completion(monkeypatch):
         instrument.set_sink(None)
     assert [r["phase"] for r in records] == ["started", "finished"]
     assert records[1]["usage"] == {"in": 9, "out": 0}
-    assert (records[0]["kind"], records[0]["endpoint"]) == ("decide", "predator")
+    assert (records[0]["kind"], records[0]["endpoint"]) == ("decide", "lanbox")
 
 
 # --- the routine's own roles -------------------------------------------------------------------

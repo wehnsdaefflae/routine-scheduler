@@ -15,7 +15,7 @@ from settings_page import open_settings_section, own_connections
 from ui_helpers import round_trip, until
 
 CONSENT = "https://accounts.google.com/o/oauth2/v2/auth"
-PRIVATE = "192.168.0.128"
+PRIVATE = "192.168.1.20"
 CAVEAT = (f"The redirect target {PRIVATE} is a private address (LAN, loopback or link-local). "
           "Google refuses an authorization request whose redirect_uri is a private IP before it "
           "shows any consent screen.")

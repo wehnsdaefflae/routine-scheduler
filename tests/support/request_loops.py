@@ -73,11 +73,3 @@ def once_loop(granted, home=None, rdir=None):
                            grants=GrantPolicy(), _finish_reserved=False,
                            reminders=ReminderState(),
                            action_schema=None)
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_loop = request_loop
-_ask = request_action
-_reserve_discord = reserve_discord
-_answer_when_asked = answer_when_asked
-_once_loop = once_loop

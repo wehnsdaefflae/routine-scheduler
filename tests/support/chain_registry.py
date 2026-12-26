@@ -31,7 +31,3 @@ class ChainRegistry:
 
     def for_uncensored(self, models, efforts):
         return None
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_ChainRegistry = ChainRegistry

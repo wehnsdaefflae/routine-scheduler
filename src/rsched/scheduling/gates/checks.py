@@ -39,7 +39,7 @@ class Kind(NamedTuple):
 KINDS: dict[str, Kind] = {
     "mail": Kind(
         "mail waits in a mailbox — unread, or new since the last run that finished ok",
-        {"host": Param("str", True, "IMAP server, e.g. faumail.fau.de or imap.gmail.com"),
+        {"host": Param("str", True, "IMAP server, e.g. imap.example.org or imap.gmail.com"),
          "port": Param("int", False, "IMAP port (default 993)"),
          "mode": Param("str", False,
                        ("`unseen` (default): any unread message; `new`: any message "

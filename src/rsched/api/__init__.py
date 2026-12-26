@@ -6,7 +6,7 @@ Declare it with a `uses: rsched-api` line in the script's docstring header, then
 - vocabulary: what a silent routine.yaml means (the DEFAULT_… constants), the model roles, the
   action kinds, the health events, the overhead buckets, the change signals;
 - config (`config`): a routine's and the instance's settings as the engine reads them, which
-  models a role resolves to, which actions a routine may take;
+  models a role resolves to, which actions a routine may take, what the library reserves;
 - runs (`runs`): a run's events, what its turns went to, its failures, the usage stream, a
   routine's health, what a cold cache cost, whether a change helped;
 - records: the change contract, written by the engine's own writer.
@@ -61,10 +61,13 @@ from rsched.measures.overhead_reading import THRESHOLD as OVERHEAD_THRESHOLD
 from rsched.runs.usage_stream import fold_legs
 
 from .config import (
+    Reservations,
     ResolvedModel,
     allowed_actions,
+    effective_settings,
     kind_prose,
     load_server_config,
+    reservations,
     resolve_model,
     resolve_role,
 )
@@ -79,7 +82,7 @@ from .runs import (
     usage_runs,
 )
 
-API_VERSION = "1.0"
+API_VERSION = "1.1"
 
 #: Every config constant offered here by name, each the very object exported under it, so a script
 #: that audits them need not guess which exports are config.
@@ -142,6 +145,7 @@ __all__ = [
     "TUNING_KEYS",
     "UNCENSORED_OFF",
     "HealthEvent",
+    "Reservations",
     "ResolvedModel",
     "RoutineConfig",
     "ServerConfig",
@@ -149,12 +153,14 @@ __all__ = [
     "allowed_actions",
     "cache_gap",
     "classify_action",
+    "effective_settings",
     "fold_legs",
     "judge_change",
     "kind_prose",
     "load_routine",
     "load_server_config",
     "load_tuning",
+    "reservations",
     "resolve_model",
     "resolve_role",
     "role_default_model",

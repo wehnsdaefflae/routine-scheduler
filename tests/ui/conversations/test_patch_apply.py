@@ -46,6 +46,19 @@ def test_the_panel_applies_the_change_it_proposes(ui, ui_page):
           what="the patch applied from the chat")
 
 
+def test_a_change_nothing_can_apply_is_not_offered_and_not_recommended(ui, ui_page):
+    """Its target was deleted: the panel draws no control that could only fail, and neither the hint
+    nor the line about the run going on sends the reader to one."""
+    panel = _parked_on(ui, ui_page, config_patch={"budgets": {"max_turns": 120}},
+                       config_target="long-gone", expires="2099-01-01T00:00:00+00:00")
+    expect(panel).to_contain_text("no longer holds")
+    expect(panel).to_contain_text("nothing can apply this change")
+    expect(panel.get_by_role("button", name="approve & apply")).to_have_count(0)
+    expect(panel).to_contain_text("the proposed change stays unapplied")
+    expect(panel).not_to_contain_text("take the change here")
+    expect(panel).not_to_contain_text("unless you take it")
+
+
 def test_a_question_without_a_change_grows_no_apply_control(ui, ui_page):
     """The panel of every other blocking question offers nothing to apply."""
     panel = _parked_on(ui, ui_page)

@@ -1,5 +1,44 @@
 # Changelog
 
+## [1.0.0] — 2026-12-27
+
+### Changed
+
+- **This is 1.0.** Since 0.777.0 every source package, the console, the deploy tooling, the
+  documents and the tests were reworked to one standard: one responsibility per file, a package
+  imports only from packages below it, every surviving test proven against broken code, every
+  document checked against the code. No feature was added for it and none was dropped. From
+  here a contract that is removed, or whose meaning changes, raises the major.
+- **The files copied into the desktop and browser images were the last to be reworked, and the
+  desktop broker lost the defects listed below. An existing install rebuilds its desktop and
+  chrome images and recreates both containers**; the image-skew check does not see these files.
+- **The routine script API is 1.1**: `rsched.api` adds `reservations` (which permission document
+  reserves which util, verb and action kind) and `effective_settings` (what a setting left out
+  of a `capabilities:` block means), both read-only (`docs/authoring.md`).
+- **The tree names no instance**: routine names, hosts, addresses and home paths in tests,
+  examples and guides are invented, `deploy/DOCKER.md` uses placeholders. The compose file's own
+  bind mounts are unchanged.
+- The Library page names the action a rule performs. A proposed config change that can no
+  longer be applied says so on every surface, and a live run's panel offers no apply that could
+  only fail. The stale-backup message names the backup's own log. The one-shot migration of the
+  git hooks is removed.
+
+### Fixed
+
+- **The desktop broker could give a run another routine's desktop** when a link in its working
+  directory was flipped between two reads, and it served a shared folder that was replaced by a
+  link after its proof. Both are refused.
+- A desktop whose hypervisor ignored the power button held its slot until the container
+  restarted; a failed format left a home disk every later boot reused; two desktops booting at
+  once could fail one; a share name longer than the guest's file system accepts was handed on.
+- **A command typed after a hold was taken for the held action when the run resumed.**
+- **A conversation page left mid-read still built itself**, and the conversation list missed run
+  events that arrived while it was mounting.
+- **An unreadable action envelope beside a call was dropped silently**; it is refused and the
+  run is told. The stall watch missed a request that arrived as its watcher left.
+- A user name of eight or more characters in a database or ssh URL was redacted as a secret, and
+  a contract note cut to fit a small window was restated every turn.
+
 ## [0.800.0] — 2026-12-26
 
 ### Changed

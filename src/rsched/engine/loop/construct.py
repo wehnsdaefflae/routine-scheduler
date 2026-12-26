@@ -226,6 +226,7 @@ def _schema(loop, ctx: RunContext) -> None:
     # When the prompt carries only the field index, a turn served with no grammar is handed
     # the full contract as an ENGINE NOTE (`serving._contract_if_unenforced`).
     loop._schema_is_index = schemaindex.wire_enforces(ctx)
+    loop._contract_cut_at = 0   # the window that note was last cut to fit (`prompt/window.py`)
 
 
 def _window_state(loop, ctx: RunContext) -> None:

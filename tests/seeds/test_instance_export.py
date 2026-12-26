@@ -106,7 +106,7 @@ def test_a_copy_of_the_config_in_a_routines_state_is_withheld_and_pruned(export,
 
 
 @pytest.mark.parametrize(("name", "is_credential"), [
-    *[(n, True) for n in ("NANO_GPT_API_KEY", "OPENROUTER_UTIL_KEY", "PREDATOR_AGENT_KEY",
+    *[(n, True) for n in ("NANO_GPT_API_KEY", "OPENROUTER_UTIL_KEY", "GPU_BOX_AGENT_KEY",
                           "CLAUDE_CODE_OAUTH_TOKEN", "GOOGLE_OAUTH_CLIENT_SECRET",
                           "GMAIL_APP_PASSWORD", "NNTP_PASS", "TELEGRAM_API_HASH", "DEEPL_API",
                           "GOOGLE_APPLICATION_CREDENTIALS", "pass", "key", "app_password",
@@ -118,7 +118,7 @@ def test_a_copy_of_the_config_in_a_routines_state_is_withheld_and_pruned(export,
 def test_a_store_value_is_a_credential_when_its_name_says_so(export, name, is_credential):
     """The store keeps plain settings beside credentials; those settings sit in hundreds of
     routine files (an address in every letter a routine drafts) — matching every store value
-    would withhold a routine's whole working record. The names are this instance's own."""
+    would withhold a routine's whole working record. The names are the kind a real store holds."""
     assert bool(export.CREDENTIAL_NAME_RE.search(name)) is is_credential
 
 

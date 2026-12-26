@@ -48,7 +48,8 @@ def grounding_from(events: Iterable[dict]) -> tuple[int, set[str]]:
 
     The resume's counterpart to `record_grounding`. The KINDS half feeds the claim guard
     (`actionclaims.unbacked_action_claims`), which would otherwise reject every claim the
-    earlier leg's actions back. A `rejected` observation counts for neither.
+    earlier leg's actions back. A `rejected` observation counts for neither, and a user's slash
+    command only for the count, as live: what the user did backs no claim of the run's.
     """
     count, kinds = 0, set[str]()
     for e in events:
@@ -58,7 +59,7 @@ def grounding_from(events: Iterable[dict]) -> tuple[int, set[str]]:
         if payload.get("rejected") or not grounds_a_finish(payload):
             continue
         count += 1
-        if kind := payload.get("kind"):
+        if (kind := payload.get("kind")) and not payload.get("user_command"):
             kinds.add(kind)
     return count, kinds
 

@@ -225,7 +225,7 @@ def test_a_true_positive_lands_below_the_default_floor():
     """The right util is ranked first and the default floor still withholds it: a known property of
     the default, not a wanted one."""
     conditions = [Condition(store="utils", ident="mail", condition=(
-        "mail everything about a MAILBOX account (Gmail or FAU): list, read, attachments, "
+        "mail everything about a MAILBOX account (Gmail or EDU): list, read, attachments, "
         "draft, mark, delete/trash, filters, send. email, inbox, communication, send, smtp"))]
     hits = LexicalBackend().rank(
         "shell: python3 -c import smtplib sendmail email body shell sent email", conditions, 3)

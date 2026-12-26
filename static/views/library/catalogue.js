@@ -102,14 +102,21 @@ function docRow(kind, doc, summary, open) {
       : null));
 }
 
-/** A rule's summary, with what its assists do at run time: one can hold an action or defer a
- *  finish, which the prose alone does not say. */
+/** The action a rule has the engine perform, as a transcript names it: `util:web-read get <url>`,
+ *  `read_file path=notes.md`. */
+function performed({ kind, name, path, args = [] }) {
+  if (kind === "util" || kind === "script") return [`${kind}:${name}`, ...args].join(" ");
+  return `${kind} ${path ? `path=${path}` : `name=${name}`}`;
+}
+
+/** A rule's summary, with what its assists do at run time: one can hold an action, defer a finish or
+ *  have the engine act, which the prose alone does not say. */
 function ruleSummary(rule) {
   const assists = rule.assists || [];
   if (!assists.length) return rule.summary;
   return el("span", {}, rule.summary || "", assists.map((a) =>
     el("span", { class: "chip", style: "margin-left:6px", title: a.line },
-      `${a.moment} · ${a.payload}`)));
+      `${a.moment} · ${a.perform ? `performs ${performed(a.perform)}` : a.payload}`)));
 }
 
 function permissionSummary(doc) {

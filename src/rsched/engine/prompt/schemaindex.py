@@ -7,7 +7,7 @@ index and the wire carries the prose. Where the wire enforces nothing — an end
 `schema_mode` is `none`, a grammar shed mid-run — the full projection is stated instead: in the
 composed prompt when any member of the serving chain is unenforced, else as an appended ENGINE
 NOTE, because the composed prompt is a caching contract and cannot be rewritten; it is stated again
-once compaction has taken it.
+once compaction has taken it, unless the window is known to be too small for it.
 """
 
 from __future__ import annotations
@@ -100,17 +100,27 @@ def _index_alone(loop) -> bool:
     return getattr(loop, "_schema_is_index", False) and not contractnote.stated(loop.messages)
 
 
-def turn_needs_the_contract(loop, endpoint: object) -> bool:
+def _would_be_cut(loop, window: int) -> bool:
+    """Whether a window of `window` tokens is known to be too small for the contract: the copy in
+    the prompt was cut to fit one at least that large. Stated again it would be cut again,
+    every turn, and each statement is a transcript record and a rewritten prompt.
+    """
+    return contractnote.cut(loop.messages) and window <= getattr(loop, "_contract_cut_at", 0)
+
+
+def turn_needs_the_contract(loop, endpoint: object, window: int) -> bool:
     """Whether THIS turn is about to be served with neither the wire's schema nor the prompt's.
 
     Three ways that happens to a run whose prompt holds only the index: the uncensored takeover
     hands the turn to a chain the composer did not weigh; repeat-streak shedding has dropped the
     provider grammar for the rest of the run; the next reply alone runs schema-free. Asked at
-    the head of every turn, and False while the prompt still holds the note whole.
+    the head of every turn, and False while the prompt still holds the note whole, or holds it
+    cut because this `window` cannot hold more.
     """
-    return _index_alone(loop) and bool(getattr(loop, "_schema_off", False)
-                                       or getattr(loop, "_shed_schema_turns", 0)
-                                       or not carried_on_the_wire(endpoint))
+    unenforced = bool(getattr(loop, "_schema_off", False)
+                      or getattr(loop, "_shed_schema_turns", 0)
+                      or not carried_on_the_wire(endpoint))
+    return unenforced and _index_alone(loop) and not _would_be_cut(loop, window)
 
 
 def send_the_contract(loop, projection: dict, *, before_debris: bool = False) -> None:
@@ -127,7 +137,7 @@ def send_the_contract(loop, projection: dict, *, before_debris: bool = False) ->
         before=turndebris.head_index(loop) if before_debris else None)
 
 
-def request_contract(loop, endpoint: object, schema: dict | None) -> None:
+def request_contract(loop, endpoint: object, schema: dict | None, *, window: int) -> None:
     """Keep the contract available before EVERY actual completion request.
 
     The turn-head check cannot see a schema shed inside the retry loop or a mid-turn endpoint
@@ -135,7 +145,8 @@ def request_contract(loop, endpoint: object, schema: dict | None) -> None:
     last user message is the CORRECTION, which must stay last: the note goes in BEFORE this
     turn's debris when there is any, and is appended when there is none.
     """
-    if _index_alone(loop) and (schema is None or not carried_on_the_wire(endpoint)):
+    if ((schema is None or not carried_on_the_wire(endpoint)) and _index_alone(loop)
+            and not _would_be_cut(loop, window)):
         send_the_contract(loop, loop.action_schema, before_debris=True)
 
 

@@ -60,7 +60,7 @@ services:
       # must FAIL the start, because docker's default invents an empty root-owned directory that a
       # routine would read as an empty folder rather than a broken mount.
       #
-      # The LLMSecTest management repo. Read-write: every run writes ledgers, the journal and
+      # One project's management repo. Read-write: every run writes ledgers, the journal and
       # three git repos.
       - type: bind
         source: ${RSCHED_HOME:-/home/mark}/git-repos/LLMSecTest_agentic

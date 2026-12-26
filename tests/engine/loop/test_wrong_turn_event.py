@@ -173,7 +173,7 @@ def test_a_specimen_is_the_engines_rendering_capped():
 
 def test_a_credential_in_the_rejected_action_is_screened_out():
     """Screened BEFORE it is capped, so a marker is never cut in half."""
-    name, value = "FAU_PASSWORD", "synthetic-pw-7c41de90"
+    name, value = "EDU_PASSWORD", "synthetic-pw-7c41de90"
     secrets.set_secret(name, value)
     commandscreen.reset()
     try:

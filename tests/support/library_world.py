@@ -46,8 +46,3 @@ def break_sig(lib) -> None:
                                                    encoding="utf-8")
     library_git(lib, "add", "-A")
     library_git(lib, "commit", "-qm", "sig: require a PIN")
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_git = library_git
-_break_sig = break_sig

@@ -9,12 +9,6 @@ from rsched.permissions.capabilities import floor_capabilities
 from rsched.permissions.declarations import read_library_requires
 from rsched.setup.nodes import one_row_per_entity
 from rsched.setup.surface import BLOCKS, NOTE
-from surface_builders import SurfaceRig
-
-
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    return SurfaceRig(tmp_path, monkeypatch)
 
 
 def test_a_reserved_util_no_held_permission_asks_for_is_mentioned(rig):

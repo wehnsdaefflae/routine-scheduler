@@ -109,6 +109,7 @@ def test_neither_tier_masks_a_stale_other(tmp_path, monkeypatch):
     state, detail = backup_state.staleness(now=NOW)
     assert state == "stale", detail
     assert "off-box tier" in detail and "19 days ago" in detail
+    assert f".control/{backup_state.ATTEMPTS_FILE}" in detail    # what a reader without a shell can open
     assert "local tier: ok" in detail        # and it says the other one is fine
 
     monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [offbox, local])

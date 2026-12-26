@@ -66,9 +66,3 @@ def moment_loop(routine_dir, *assists: lib.Assist):
         job_dir=None)
     return SimpleNamespace(ctx=ctx, assists=AssistState(declared=list(assists)), messages=[],
                            events=events)
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_rule = assist_rule
-_write_root = grant_write_root
-_hold_rule = hold_rule

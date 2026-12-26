@@ -54,8 +54,3 @@ def wire_endpoints(monkeypatch, server, replies_by_endpoint) -> dict[str, Script
 
     monkeypatch.setattr(runtime_mod, "EndpointRegistry", lambda s: ChainRegistry(server))
     return eps
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_catalog_server = catalog_server
-_wire = wire_endpoints

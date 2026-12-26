@@ -110,10 +110,3 @@ def detached_request(server, taskid, owner_dir, *, workflow="general-task", labe
                       {"taskid": taskid, "prompt": prompt, "workflow": workflow,
                        "label": label, "owner": {"slug": owner_dir.name, "dir": str(owner_dir)},
                        **({"granted_roots": granted_roots} if granted_roots else {})})
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_server = detached_server
-_owner = detached_owner
-_request = detached_request
-_task = detached_task

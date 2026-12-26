@@ -18,7 +18,7 @@ from rsched.setup.routine import outcome_nodes
 
 SEED = Path(__file__).resolve().parents[2] / "library-seed"
 
-PRODUCES = ["principal: Mark",
+PRODUCES = ["principal: Alex",
             "interviews · count · higher — interviews or calls booked with a client",
             "weight_kg · level · lower — his weight on the scale this morning"]
 
@@ -89,7 +89,7 @@ def test_the_stub_is_derived_from_the_produces_lines_and_names_every_measure(tmp
     assert "interviews or calls booked with a client" in text
     assert "his weight on the scale this morning" in text
     assert "count, higher is better" in text and "level, lower is better" in text
-    assert "Mark" in text
+    assert "Alex" in text
 
 
 def test_the_stub_says_it_is_a_stub_and_what_a_real_measurement_would_read(tmp_path):
@@ -166,7 +166,7 @@ def test_a_label_holding_source_punctuation_still_renders_runnable_python(tmp_pa
     end the docstring early. The reported LABEL keeps the words he wrote, unescaped.
     """
     label = 'papers matching \\d+ in """any""" venue'
-    rough = _declared(["principal: Mark", f"papers · count · higher — {label}"])
+    rough = _declared(["principal: Alex", f"papers · count · higher — {label}"])
 
     text = render(rough)
     # COMPILED IN-PROCESS on purpose: an invalid escape is a SyntaxWarning, which this repo's
@@ -182,7 +182,7 @@ def test_a_label_holding_source_punctuation_still_renders_runnable_python(tmp_pa
 
 def test_one_measure_is_as_derivable_as_six(tmp_path):
     """The smallest contract the config allows — one measure — must render a valid script."""
-    one = _declared(["principal: Mark", "programmes · count · higher — new programmes found"])
+    one = _declared(["principal: Alex", "programmes · count · higher — new programmes found"])
 
     text = render(one)
     script = tmp_path / "scripts" / "outcome.py"

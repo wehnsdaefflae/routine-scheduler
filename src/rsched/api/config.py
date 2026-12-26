@@ -16,9 +16,10 @@ from rsched.endpoints import EndpointError, resolve
 from rsched.endpoints.catalog import limits
 from rsched.engine.actions.kindsurface import effective_kinds
 from rsched.engine.actions.schema.kindprose import kind_bullets
+from rsched.permissions import capabilities
 from rsched.permissions.grantpolicy import load_policy
 
-from .access import readable
+from .access import readable, require_listable, require_readable
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,17 @@ class ResolvedModel:
     multimodal: bool
     context_tokens: int | None   # the whole window
     max_tokens: int | None       # the output cap
+
+
+@dataclass(frozen=True)
+class Reservations:
+    """What the library's permission documents reserve, each with the slugs of those documents. A
+    routine whose `capabilities:` does not switch a reserved util, verb or action on is refused it.
+    """
+
+    utils: dict[str, tuple[str, ...]]             # util -> the documents that reserve all of it
+    verbs: dict[str, dict[str, tuple[str, ...]]]  # util -> verb -> documents; other verbs are open
+    actions: dict[str, tuple[str, ...]]           # as `capabilities.actions` names it -> documents
 
 
 def load_server_config(path: Path | None = None) -> tuple[ServerConfig, list[str]]:
@@ -98,6 +110,28 @@ def allowed_actions(server: ServerConfig, routine: RoutineConfig) -> tuple[str, 
     policy = load_policy(server.permissions_home, routine.permissions, routine.capabilities,
                          grants_map=routine.grants)
     return tuple(effective_kinds(None, policy))
+
+
+def reservations(server: ServerConfig) -> Reservations:
+    """What the documents under the instance's `permissions/` reserve; empty for a library without
+    any. PermissionError when the folder or one of its documents may not be read: a document left
+    out would show what it reserves as open to every routine.
+    """
+    home = server.permissions_home
+    require_listable(home)
+    for doc in home.glob("*.md"):
+        require_readable(doc)
+    policy = load_policy(home, None)
+    return Reservations(utils=policy.gated_utils, verbs=policy.gated_verbs,
+                        actions=policy.kind_sources)
+
+
+def effective_settings(routine: RoutineConfig) -> dict[str, str]:
+    """Every setting of the routine's `capabilities:` under its key there, at the value the engine
+    enforces: one that is left out, or not valid, has the value the engine puts in its place.
+    """
+    held, _ = capabilities.normalize_capabilities(routine.capabilities)
+    return capabilities.effective_settings(held)
 
 
 def kind_prose(kind: str) -> str:

@@ -12,7 +12,7 @@ from rsched.endpoints import routine_env
 
 def _ep(name: str, **kw) -> EndpointConfig:
     cfg = EndpointConfig(kind=kw.pop("kind", "openai"),
-                         base_url=kw.pop("base_url", "http://192.168.0.201:8790/v1"), **kw)
+                         base_url=kw.pop("base_url", "http://192.168.1.20:8790/v1"), **kw)
     cfg.name = name
     return cfg
 
@@ -24,12 +24,12 @@ def _model(name: str, endpoint: str, model: str) -> ModelConfig:
 
 
 def _server(**over):
-    attrs = {"endpoints": {"omen": _ep("omen"),
+    attrs = {"endpoints": {"lanbox": _ep("lanbox"),
                            "otari": _ep("otari", kind="anthropic",
                                         key_var="OTARI_API_KEY")},
              "models": {"opus": _model("opus", "otari", "claude-opus-5"),
                         "sonnet": _model("sonnet", "otari", "claude-sonnet-5"),
-                        "qwen": _model("qwen", "omen", "qwen3-vl-8b-instruct")},
+                        "qwen": _model("qwen", "lanbox", "qwen3-vl-8b-instruct")},
              "system_model": "opus"}
     attrs.update(over)
     return server_config(**attrs)
@@ -46,7 +46,7 @@ def test_the_injection_carries_every_catalog_model_by_name():
     catalog = _meta()["models"]
     assert set(catalog) == {"opus", "sonnet", "qwen"}
     assert catalog["opus"] == {"endpoint": "otari", "model": "claude-opus-5"}
-    assert catalog["qwen"] == {"endpoint": "omen", "model": "qwen3-vl-8b-instruct"}
+    assert catalog["qwen"] == {"endpoint": "lanbox", "model": "qwen3-vl-8b-instruct"}
 
 
 def test_the_catalog_is_shaped_exactly_like_the_decision_halfs():
@@ -74,7 +74,7 @@ def test_a_catalog_model_names_an_endpoint_the_injection_also_describes():
     for entry in meta["models"].values():
         assert entry["endpoint"] in meta["endpoints"]
     assert meta["endpoints"]["otari"]["kind"] == "anthropic"
-    assert meta["endpoints"]["omen"]["kind"] == "openai"
+    assert meta["endpoints"]["lanbox"]["kind"] == "openai"
 
 
 def test_a_model_on_no_configured_endpoint_is_left_out_rather_than_offered():
@@ -90,13 +90,13 @@ def test_a_model_on_no_configured_endpoint_is_left_out_rather_than_offered():
 def test_the_catalog_does_not_widen_which_keys_ride():
     """Keys ride for the ROLE endpoints only, whatever else the catalog names."""
     env = routine_env.llm_env_for_routine(
-        "r", {"main": "opus"}, _server(endpoints={"omen": _ep("omen", key_var="OMEN_AGENT_KEY"),
+        "r", {"main": "opus"}, _server(endpoints={"lanbox": _ep("lanbox", key_var="LANBOX_AGENT_KEY"),
                                                   "otari": _ep("otari", kind="anthropic",
                                                                key_var="OTARI_API_KEY")}))
     meta = json.loads(env[routine_env.LLM_VAR])
     keys = json.loads(env[routine_env.LLM_KEYS_VAR])
     assert "qwen" in meta["models"]
-    assert "omen" not in keys
+    assert "lanbox" not in keys
 
 
 def test_the_role_map_and_the_endpoint_map_ride_beside_the_catalog():
@@ -105,4 +105,4 @@ def test_the_role_map_and_the_endpoint_map_ride_beside_the_catalog():
     assert meta["roles"]["main"] == {"catalog": "opus", "endpoint": "otari",
                                      "model": "claude-opus-5"}
     assert meta["routine"] == "r" and meta["default"] == "tool_call"
-    assert sorted(meta["endpoints"]) == ["omen", "otari"]
+    assert sorted(meta["endpoints"]) == ["lanbox", "otari"]

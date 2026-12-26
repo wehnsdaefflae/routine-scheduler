@@ -25,14 +25,18 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+#: The guest's base disk, kernel and initrd, as Dockerfile.desktop lays them down.
 IMAGES = Path("/opt/desktop")
 AGENT_PORT = 8790
 BOOT_TIMEOUT_S = 120
+#: How long a guest gets to shut down after its power button, before the VMM is killed.
 STOP_GRACE_S = 25
 
 
 @dataclass
 class Settings:
+    """The fleet's sizes, from the environment compose sets."""
+
     state: Path
     max_vms: int = 2
     cpus: int = 2
@@ -44,6 +48,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        """A size that is missing, zero or not a number takes its default."""
         def num(name: str, default: int) -> int:
             raw = os.environ.get(name, "")
             return int(raw) if raw.isdigit() and int(raw) > 0 else default
@@ -65,16 +70,14 @@ def slot_net(slot: int) -> tuple[str, str]:
 
 
 def cmdline(name: str, slot: int, tz: str, *, headless: bool = False) -> str:
+    """The kernel command line; deploy/desktop-guest/desktop-boot.sh reads the `rsched.` words."""
     guest, gw = slot_net(slot)
     parts = ["console=ttyS0", "root=/dev/vda", "rw", "net.ifnames=0", "quiet",
              f"rsched.ip={guest}/30", f"rsched.gw={gw}", f"rsched.name={name}"]
     if tz:
         parts.append(f"rsched.tz={tz}")
-    # F649 (the operator's order of 2026-10-16): a desktop nobody is watching needs no VNC
-    # server. `rsched.headless=1` makes the guest's session run Xvfb instead of Xvnc — the same
-    # XFCE, the same agent, the same accessibility bus, no screen to connect to. Off by default:
-    # a desktop whose screen the operator cannot open is a desktop he cannot supervise, so
-    # headless is a per-routine choice and never the fleet's default.
+    # Makes the guest's session run Xvfb instead of Xvnc: the same desktop with no screen to connect
+    # to. Never the fleet's default, because a screen nobody can open is one nobody can supervise.
     if headless:
         parts.append("rsched.headless=1")
     return " ".join(parts)
@@ -84,9 +87,8 @@ def vnc_tokens(vms: dict[str, VM]) -> str:
     """Websockify's token file: each desktop's screen is reached by its own RANDOM token, never
     its name — a name is guessable, and the screen is a keyboard on that routine's desktop.
 
-    A HEADLESS desktop (F649) is absent by construction: it runs Xvfb, nothing listens on 5900,
-    and a token pointing at a closed port makes noVNC hang on a blank canvas instead of saying
-    there is no screen.
+    A HEADLESS desktop is absent by construction: it runs Xvfb, nothing listens on 5900, and a
+    token for a closed port makes noVNC hang on a blank canvas instead of saying there is no screen.
     """
     return "".join(f"{vm.vnc}: {slot_net(vm.slot)[0]}:5900\n"
                    for _, vm in sorted(vms.items()) if not vm.headless)
@@ -94,6 +96,11 @@ def vnc_tokens(vms: dict[str, VM]) -> str:
 
 @dataclass
 class VM:
+    """One routine's desktop: its slot, its hypervisor process and what is mounted into it.
+
+    `lock` serializes the calls into the guest; the fleet's own lock guards which VMs exist.
+    """
+
     name: str
     slot: int
     dir: Path
@@ -103,8 +110,8 @@ class VM:
     ready: threading.Event = field(default_factory=threading.Event)
     failed: str = ""
     stopping: bool = False
-    #: F649: this desktop runs Xvfb and has NO screen. Fixed at boot (the guest's session
-    #: chooses its display server once), so it is what `status` reports, not a request.
+    #: This desktop runs Xvfb and has NO screen. Fixed at boot (the guest's session chooses its
+    #: display server once), so it is what `status` reports, not a request.
     headless: bool = False
     vnc: str = field(default_factory=lambda: secrets.token_hex(16))
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -138,6 +145,8 @@ class BusyError(RuntimeError):
 
 
 class Fleet:
+    """Every running VM by its routine's name, and the slots they hold."""
+
     def __init__(self, settings: Settings) -> None:
         self.s = settings
         self.vms: dict[str, VM] = {}
@@ -154,10 +163,9 @@ class Fleet:
     def ensure(self, name: str, *, headless: bool = False) -> VM:
         """The routine's running VM, booting it first if needed (the call waits for it).
 
-        `headless` (F649) is honoured only when this call BOOTS the VM: the display server is
-        chosen in the guest's session at boot, so a routine that asks for a headless desktop
-        while its own watched one is already up keeps the one it has — switching would mean
-        killing a live desktop mid-work. `status` reports which mode the running VM is in.
+        `headless` is honoured only when this call BOOTS the VM: the guest's session chooses its
+        display server at boot, and switching a running desktop would mean killing it mid-work.
+        `status` reports which mode the running VM is in.
         """
         with self.lock:
             vm = self.vms.get(name)
@@ -183,6 +191,7 @@ class Fleet:
         return vm
 
     def _free_slot(self) -> int:
+        """The lowest slot nobody holds. Caller holds the fleet lock."""
         held = {vm.slot for vm in self.vms.values()}
         for slot in range(self.s.max_vms):
             if slot not in held:
@@ -195,6 +204,9 @@ class Fleet:
                    "screen and try again later.")
 
     def _boot(self, vm: VM) -> None:
+        """Make the disks, start the VMM and wait for the agent, on a thread of its own. How it
+        ended is `vm.failed`, readable once `vm.ready` is set.
+        """
         try:
             if vm.dir.exists():
                 shutil.rmtree(vm.dir)
@@ -205,27 +217,33 @@ class Fleet:
                            check=True, capture_output=True, timeout=60)
             home = self.s.state / "homes" / f"{vm.name}.img"
             if not home.exists():
-                with home.open("wb") as fh:
+                # Under its own name only once it holds a filesystem: this disk is kept for good,
+                # and a half-made one would be booted ever after and never mount. The random part
+                # keeps a stopped boot still making its disk off the next boot's.
+                fresh = vm.dir / f"home-{secrets.token_hex(4)}.img"
+                with fresh.open("wb") as fh:
                     fh.truncate(self.s.home_gb * 2**30)
                 subprocess.run(["mkfs.ext4", "-q", "-L", "desktop-home", "-E",
-                                f"root_owner={os.getuid()}:{os.getgid()}", str(home)],
+                                f"root_owner={os.getuid()}:{os.getgid()}", str(fresh)],
                                check=True, capture_output=True, timeout=120)
-            log = (vm.dir / "vmm.log").open("ab")
-            vm.proc = subprocess.Popen([
-                "cloud-hypervisor", "--api-socket", f"path={vm.api}",
-                "--kernel", str(IMAGES / "vmlinuz"), "--initramfs", str(IMAGES / "initrd.img"),
-                "--cmdline", cmdline(vm.name, vm.slot, self.s.tz, headless=vm.headless),
-                "--disk", f"path={root},image_type=qcow2,backing_files=on",
-                f"path={home},image_type=raw",
-                "--cpus", f"boot={self.s.cpus}",
-                # shared: virtio-fs folders need guest memory the file daemons can map. (It
-                # rules out `mergeable` — Cloud Hypervisor refuses KSM on shared memory.)
-                "--memory", f"size={self.s.mem_mb}M,shared=on",
-                "--net", f"tap=vmtap{vm.slot},mac=52:54:00:d5:00:{vm.slot + 2:02x}",
-                "--rng", "src=/dev/urandom",
-                "--serial", f"file={vm.dir / 'serial.log'}", "--console", "off",
-            ], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-            self._write_tokens()
+                fresh.replace(home)
+            with (vm.dir / "vmm.log").open("ab") as log:
+                vm.proc = subprocess.Popen([
+                    "cloud-hypervisor", "--api-socket", f"path={vm.api}",
+                    "--kernel", str(IMAGES / "vmlinuz"), "--initramfs", str(IMAGES / "initrd.img"),
+                    "--cmdline", cmdline(vm.name, vm.slot, self.s.tz, headless=vm.headless),
+                    "--disk", f"path={root},image_type=qcow2,backing_files=on",
+                    f"path={home},image_type=raw",
+                    "--cpus", f"boot={self.s.cpus}",
+                    # shared: virtio-fs folders need guest memory the file daemons can map. (It
+                    # rules out `mergeable` — Cloud Hypervisor refuses KSM on shared memory.)
+                    "--memory", f"size={self.s.mem_mb}M,shared=on",
+                    "--net", f"tap=vmtap{vm.slot},mac=52:54:00:d5:00:{vm.slot + 2:02x}",
+                    "--rng", "src=/dev/urandom",
+                    "--serial", f"file={vm.dir / 'serial.log'}", "--console", "off",
+                ], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            with self.lock:                 # every writer shares one temporary file
+                self._write_tokens()
             log_line(f"{vm.name}: booting in slot {vm.slot} ({vm.guest})")
             deadline = time.monotonic() + BOOT_TIMEOUT_S - 5
             while time.monotonic() < deadline:
@@ -246,6 +264,7 @@ class Fleet:
             vm.ready.set()
 
     def stop(self, name: str, why: str) -> bool:
+        """Stop the named desktop now; False when it has none running."""
         with self.lock:
             vm = self.vms.get(name)
         if vm is None:
@@ -254,9 +273,9 @@ class Fleet:
         return True
 
     def _discard(self, vm: VM, why: str) -> None:
-        """Power the VM off and give its slot back. The slow part runs WITHOUT the fleet lock —
-        a 25-second shutdown must not stall every other routine's calls — while the VM stays
-        listed as `stopping`, because its tap is still open until the VMM has exited.
+        """Power the VM off and give its slot back. The slow part runs WITHOUT the fleet lock — a
+        shutdown's grace must not stall every other routine's calls — while the VM stays listed as
+        `stopping`, because its tap is still open until the VMM has exited.
         """
         with self.lock:
             if vm.stopping:
@@ -267,12 +286,15 @@ class Fleet:
             self._release(vm)
 
     def _power_off(self, vm: VM, why: str) -> None:
-        """Button first, kill after the grace; end the shares; keep the serial log."""
-        from shares import end_all
+        """Button first, kill after the grace; end the shares; keep the two logs."""
+        from shares import end_all  # deferred: shares imports this module
         log_line(f"{vm.name}: stopping ({why})")
         if vm.alive():
-            subprocess.run(["ch-remote", "--api-socket", str(vm.api), "power-button"],
-                           capture_output=True, timeout=10, check=False)
+            try:
+                subprocess.run(["ch-remote", "--api-socket", str(vm.api), "power-button"],
+                               capture_output=True, timeout=10, check=False)
+            except subprocess.TimeoutExpired:
+                log_line(f"{vm.name}: the VMM does not answer its power button")
             try:
                 vm.proc.wait(STOP_GRACE_S)  # type: ignore[union-attr]
             except subprocess.TimeoutExpired:
@@ -281,11 +303,14 @@ class Fleet:
         end_all(vm)
         for log in ("serial.log", "vmm.log"):
             if (vm.dir / log).exists():
-                shutil.copyfile(vm.dir / log, self.s.state / "logs" / f"{vm.name}.{log}")
+                try:
+                    shutil.copyfile(vm.dir / log, self.s.state / "logs" / f"{vm.name}.{log}")
+                except OSError as exc:      # a full disk loses the copy, never the slot
+                    log_line(f"{vm.name}: {log} was not kept: {exc}")
         shutil.rmtree(vm.dir, ignore_errors=True)
 
     def _release(self, vm: VM) -> None:
-        """Caller holds the fleet lock."""
+        """Forget the VM and its screen token. Caller holds the fleet lock."""
         if self.vms.get(vm.name) is vm:
             del self.vms[vm.name]
         self._write_tokens()
@@ -301,6 +326,7 @@ class Fleet:
             self._discard(vm, f"idle for {int(now - vm.last_used) // 60} min")
 
     def stop_all(self) -> None:
+        """Stop every desktop at once, so the container's stop grace covers the slowest one."""
         with self.lock:
             threads = [threading.Thread(target=self._discard, args=(vm, "shutting down"))
                        for vm in list(self.vms.values())]
@@ -321,12 +347,11 @@ class Fleet:
                        "ready": vm.ready.is_set() and not vm.failed and not vm.stopping,
                        "stopping": vm.stopping, "up_s": int(now - vm.started),
                        "idle_s": int(now - vm.last_used), "shares": sorted(vm.shares),
-                       # F649: every caller is told which mode this desktop booted in, because
-                       # "no screen" is otherwise indistinguishable from "the screen is broken".
+                       # Told to every caller: "no screen" is otherwise indistinguishable from
+                       # "the screen is broken".
                        "headless": vm.headless}
                 if operator:
-                    # No token for a headless desktop: it runs Xvfb, so nothing listens on 5900
-                    # and a token would offer the operator a screen that cannot connect.
+                    # No token for a headless desktop: it would offer a screen that cannot connect.
                     if not vm.headless:
                         row["vnc"] = vm.vnc
                     row["folders"] = [s.describe() for s in vm.shares.values()]
@@ -341,7 +366,7 @@ class Fleet:
 
 
 def agent_call(vm: VM, op: str, payload: dict | bytes, *, timeout: float = 120) -> dict:
-    """POST one operation to the guest's agent; a refusal comes back as RuntimeError text."""
+    """POST one operation to the guest's agent; its refusal raises `AgentRefusedError`."""
     body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
     req = urllib.request.Request(f"http://{vm.guest}:{AGENT_PORT}/{op}", data=body,
                                  method="POST", headers={"Content-Type": "application/json"})
@@ -358,6 +383,8 @@ def agent_call(vm: VM, op: str, payload: dict | bytes, *, timeout: float = 120) 
 
 
 class AgentRefusedError(RuntimeError):
+    """The guest's agent answered with an error; the caller gets its status and its words."""
+
     def __init__(self, status: int, detail: str) -> None:
         super().__init__(detail)
         self.status = status

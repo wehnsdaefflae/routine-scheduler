@@ -27,14 +27,14 @@ def test_a_generated_key_reads_back_to_its_public_half():
 
 
 def test_the_key_var_is_named_for_the_machine():
-    assert access.key_var_for("ubuntuserver-mark") == "UBUNTUSERVER_MARK_SSH_KEY"
+    assert access.key_var_for("homeserver-alex") == "HOMESERVER_ALEX_SSH_KEY"
 
 
 def test_the_account_line_installs_once_however_often_it_is_pasted(tmp_path):
     """Run for real in a scratch HOME: the first paste creates ~/.ssh/authorized_keys with the
     forwarding-off line, the second finds the key and adds nothing."""
     _pem, pub = access.generate_key("box")
-    cmd = access.install_command("account", pub, "mark")
+    cmd = access.install_command("account", pub, "alex")
     for _ in range(2):
         r = subprocess.run(["bash", "-c", cmd], env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
                            capture_output=True, text=True, check=False)
@@ -49,9 +49,9 @@ def test_the_agent_line_ships_the_setup_script_inline():
     """The box needs nothing but bash and sudo: the script travels base64 in the line, with the
     user, the restricted key and the co-owner as its environment."""
     _pem, pub = access.generate_key("box")
-    cmd = access.install_command("agent", pub, "agent", "mark")
+    cmd = access.install_command("agent", pub, "agent", "alex")
     assert cmd.startswith("sudo env AGENT_USER=agent ")
-    assert f"AGENT_PUBKEY='{access.KEY_OPTIONS} {pub}'" in cmd and "AGENT_COOWNER=mark" in cmd
+    assert f"AGENT_PUBKEY='{access.KEY_OPTIONS} {pub}'" in cmd and "AGENT_COOWNER=alex" in cmd
     b64 = re.search(r"echo (\S+) \| base64 -d", cmd).group(1)
     assert base64.b64decode(b64) == (repo_root() / access.SETUP_SCRIPT).read_bytes()
     assert access.install_command("agent", pub, "agent", sudo_stdin=True).startswith("sudo -S -p '' env ")

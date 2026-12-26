@@ -19,7 +19,7 @@ DESIGN_KEYS = ["slug", "name", "instruction", "workflow", "pattern", "setup", "d
 STORED = {"slug": "arxiv-reading-list", "name": "Arxiv reading list",
           "instruction": "collect new AI papers and keep a list", "workflow": "general-task",
           "pattern": "", "setup": [], "done_when": ["the list is updated — daily"],
-          "finish_line": [], "never": [], "produces": ["principal: Mark"],
+          "finish_line": [], "never": [], "produces": ["principal: Alex"],
           "pid": 4242, "user_replies": 3, "created_at": "2026-01-02T03:04:05+00:00"}
 
 
@@ -62,8 +62,8 @@ def test_a_stored_draft_answers_to_the_token_its_preview_handed_out():
     """The token is seeded on the draft's identity alone, as sorted JSON: a draft on disk keeps
     the token the user was shown whichever reply reads it back, and any design field or a new
     writing moment gives another."""
-    assert confirm_gate.token_for(STORED) == "confirm-0ce28b9d7d"
-    assert confirm_gate.token_for({**STORED, "pid": 1, "user_replies": 0}) == "confirm-0ce28b9d7d"
-    assert confirm_gate.token_for({**STORED, "never": ["mail anyone"]}) != "confirm-0ce28b9d7d"
+    assert confirm_gate.token_for(STORED) == "confirm-e809f0d59c"
+    assert confirm_gate.token_for({**STORED, "pid": 1, "user_replies": 0}) == "confirm-e809f0d59c"
+    assert confirm_gate.token_for({**STORED, "never": ["mail anyone"]}) != "confirm-e809f0d59c"
     assert confirm_gate.token_for({**STORED, "created_at": "2026-01-02T03:04:06+00:00"}) != (
-        "confirm-0ce28b9d7d")
+        "confirm-e809f0d59c")

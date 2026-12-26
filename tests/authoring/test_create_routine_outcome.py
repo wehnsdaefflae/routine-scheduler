@@ -36,10 +36,10 @@ def _confirmed(ctx, action: dict) -> dict:
 
 
 def test_the_words_become_the_contract():
-    got = outcome_contract.parse(["principal: Mark",
+    got = outcome_contract.parse(["principal: Alex",
                                   "interviews · count · higher — interviews booked",
                                   "weight_kg | level | lower -- his weight this morning"])
-    assert isinstance(got, OutcomeConfig) and got.principal == "Mark"
+    assert isinstance(got, OutcomeConfig) and got.principal == "Alex"
     assert [(m.id, m.kind, m.better) for m in got.measures] == [
         ("interviews", "count", "higher"), ("weight_kg", "level", "lower")]
     assert got.measures[0].label == "interviews booked"

@@ -35,8 +35,10 @@ engine-only and the daemon supervises no second process. `docker compose build` 
 engine reaches on the bridge address `172.17.0.1`. Its state, logins included, is that stack's to
 carry and back up; see [model gateway setup](../docs/model-gateway.md).
 
-Container paths are always `/home/mark/...` (routines and config bake absolute paths, so they must
-not change). Host paths are `${RSCHED_HOME}`-relative (default `/home/mark`).
+Container paths are always under `/home/mark`, the home of `mark`, the image's account the daemon and
+every run work as (routines and config bake absolute paths, so they must not change). Host paths are
+`${RSCHED_HOME}`-relative; it defaults to that same path, so a host whose user has another home sets
+`RSCHED_HOME` in `.env`.
 
 ---
 
@@ -98,11 +100,11 @@ interactive `claude /login` token — the only credential carrying the `user:pro
 subscription-quota read needs), and each **project workspace** a routine works inside.
 
 A project workspace is mounted at its HOST path, so the paths a project's own documents name
-stay true here — `git-repos/LLMSecTest_agentic` and its read-only grant folder under
-`/srv/ObsidianVault/` are the first pair. It is listed although its repositories are pushed,
+stay true here — a `git-repos/<workspace>` and, where the project has one, a read-only folder of its
+documents under `/srv/<documents>/`. It is listed although its repositories are pushed,
 because the list carries the REST: the gitignored credentials directory, un-pushed work, and
 gitignored output that nothing cheap regenerates. Its regenerable bulk is cut by an ANCHORED
-exclude naming the workspace (`git-repos/LLMSecTest_agentic/apps`, `.../venv`), never by a bare
+exclude naming the workspace (`git-repos/<workspace>/apps`, `.../venv`), never by a bare
 directory name that would silently match somewhere else. Both mounts set `create_host_path:
 false`: docker's default is to invent an empty root-owned directory for a missing source, and a
 routine would read that as an empty folder rather than as a broken mount.
@@ -111,7 +113,7 @@ Four mounts are deliberately left out, so their absence is a decision rather tha
 `.cache/ms-playwright` is a browser `page-fetch` downloads again on first use; `desktop-vm` holds
 the agent desktops' disk images, multi-GB files that change whenever a desktop is used; `tor-data`
 is a named volume of regenerable guard state that means nothing on a new host; and
-`/srv/ObsidianVault` — the grant folder's store — is the host's own document store rather than this
+`/srv/<documents>` — the read-only folder's store — is the host's own document store rather than this
 instance's state, outside `RSCHED_HOME`. Mount that one on the new host; the tarball does not bring
 it.
 
@@ -203,7 +205,7 @@ Symlinks are copied as links, but **not their times** (`--omit-link-times`), whi
 that routine runs.
 
 Each home is copied with `--relative`, so rsync matches the exclude list against the same
-HOME-relative names tar does: an exclude anchored to a workspace (`git-repos/LLMSecTest_agentic/apps`)
+HOME-relative names tar does: an exclude anchored to a workspace (`git-repos/<workspace>/apps`)
 cuts the same files from both, which `tests/deploy/test_backup_snapshots.py` checks by running the two
 side by side. An exclude takes effect the very next night, even for a file an older snapshot still
 holds.
@@ -279,20 +281,21 @@ elsewhere with a drop-in — `systemctl --user edit rsched-backup.service`, then
 `Environment=RSCHED_BACKUP_LOCAL=…` or `Environment=RSCHED_MIRROR=…` — rather than editing the
 tracked unit.
 
-## 3. On the server (192.168.0.128)
+## 3. On the server
 
 ```bash
 # prerequisites: Docker Engine + compose plugin, and internet (OpenRouter/Anthropic + the build).
-scp ~/rsched-migration-*.tgz  <user>@192.168.0.128:~/          # from this machine
+scp ~/rsched-migration-*.tgz  <user>@<server>:~/               # from this machine
 
 # on the server:
-sudo useradd -m -u 1000 mark 2>/dev/null || true               # match the bundle's uid (or set RSCHED_UID/GID)
-mkdir -p /home/mark && tar xzf ~/rsched-migration-*.tgz -C /home/mark
-cd /home/mark/git-repos/routine-scheduler
+sudo useradd -m -u 1000 <user> 2>/dev/null || true             # match the bundle's uid (or set RSCHED_UID/GID)
+mkdir -p /home/<user> && tar xzf ~/rsched-migration-*.tgz -C /home/<user>
+cd /home/<user>/git-repos/routine-scheduler
+grep -q '^RSCHED_HOME=' .env || echo 'RSCHED_HOME=/home/<user>' >> .env   # correct one that is there
 docker compose up -d --build                                   # builds the image, starts on :8321
 ```
 
-Then browse to **http://192.168.0.128:8321** (token is in the migrated `config.yaml`). The
+Then browse to **http://<server>:8321** (token is in the migrated `config.yaml`). The
 bundle carries `.env`, so this host starts on the source host's compose selection:
 `deploy/nat64.sh status` shows it. The engine pushes every commit it makes to the repository's origin with
 `deploy/post-commit`; nothing is installed in a repository. Where the line has IPv4 of its own, `deploy/nat64.sh off`
@@ -300,7 +303,7 @@ drops NAT64.
 
 Transferring the image instead of building on the server (offline server):
 ```bash
-# on this machine:  docker save rsched:latest | gzip | ssh <user>@192.168.0.128 'gunzip | docker load'
+# on this machine:  docker save rsched:latest | gzip | ssh <user>@<server> 'gunzip | docker load'
 # then on the server:  docker compose up -d      (no --build)
 ```
 
@@ -377,6 +380,7 @@ any tracked file that gives a compose command a selection of its own.
   entrypoint syncs `/opt/rsched-venv` to the mounted `uv.lock` before it starts the daemon. It does so
   as the user `rsched-venv`, which owns that environment, so a run (user `mark`) cannot change the
   packages the daemon imports. The checkout must be readable to that user, a member of `mark`'s group.
+  Jailed utils and scripts build their environments in a cache of their own, `~/.cache/rsched-uv`.
 - **A line without IPv4 needs the NAT64 override.** `deploy/nat64.sh on` writes the
   `COMPOSE_FILE` line into `.env` with `compose.nat64.yml` last
   ([one compose selection per host](#one-compose-selection-per-host)) and runs
@@ -394,7 +398,7 @@ any tracked file that gives a compose command a selection of its own.
   container started; without the bind the picker shows an explained empty state. Takes effect on the next
   `docker compose up -d`; drop a volume line if the host has no such directory.
 - **The committed `docker-compose.yml` is this instance's**, host mounts and project workspaces
-  included (`git-repos/LLMSecTest_agentic` and its grant folder). Another host's extra paths —
+  included (its `git-repos/` workspaces and one document folder). Another host's extra paths —
   a project share, a document vault — and its resource ceilings go in a `docker-compose.override.yml`,
   which is gitignored, so an update never clobbers them. Compose merges it by itself only while
   nothing names the file list. nat64.sh's list names it; a list typed by hand does not. Create or
@@ -633,14 +637,12 @@ Whatever terminates TLS must pass `X-Forwarded-Proto`: the app reads it to decid
 `secure` flag on the browser-screen cookie (`web/screens/relay.py`), because behind a
 proxy the request it sees is plain `http`.
 
-**This host**: `https://rsched.markwernsdorfer.com`, a CNAME to the router's
-DDNS name, served by the `send-caddy` container that already owns ports 80/443 (`~/send/Caddyfile`,
-Let's Encrypt), proxying to `192.168.0.128:8321`. It answers the home network and VPN only — any
-other source gets a 404. A LAN or VPN client reaches it through the router's hairpin NAT, which
-rewrites its source to the WAN IP, so the allow-list is `192.168.0.0/24` plus the WAN IP, and the
-`rsched-wan-allow` user timer (`~/send/wan-allow.sh`, every 5 min) rewrites that IP when the DDNS
-name moves. `private_ranges` is deliberately not used: docker's userland proxy hands requests over
-from a 172.x bridge address.
+**An example.** `https://rsched.example.org` is a CNAME to the router's DDNS name, served by a Caddy
+container that owns ports 80/443 (Let's Encrypt) and proxies to `<server>:8321`. It answers the home
+network and VPN only — any other source gets a 404. Where a LAN or VPN client reaches it through the
+router's hairpin NAT, its source is rewritten to the WAN IP, so the allow-list is the LAN's range plus
+the WAN IP, and a timer has to rewrite that IP when the DDNS name moves. Caddy's `private_ranges` is
+no substitute: docker's userland proxy hands requests over from a 172.x bridge address.
 
 ## The browser test container
 

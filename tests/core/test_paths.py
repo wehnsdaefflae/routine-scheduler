@@ -194,7 +194,7 @@ def test_resolve_rel_never_falls_back_to_an_ancestor_of_base(tmp_path):
     """A root CONTAINING `base` is an ancestor, not an alternative — `base` is the more
     specific place for that name.
     """
-    routine = tmp_path / "routines" / "fau"
+    routine = tmp_path / "routines" / "edu"
     (routine / "state").mkdir(parents=True)
     workspace = routine / "jobs" / "alpha"
     workspace.mkdir(parents=True)

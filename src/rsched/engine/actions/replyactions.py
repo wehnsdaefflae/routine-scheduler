@@ -31,6 +31,14 @@ NARRATION_FIELDS = frozenset({"say", *FILED_FIELDS})
 #: engine cannot know what came first.
 _NAMES_A_KIND = re.compile(r'"kind"\s*:\s*"(' + "|".join(KINDS) + r')"')
 
+#: The same for a tool-call envelope, which says `tool` or `name` where an action says `kind`: it
+#: carries the call's arguments, and names an action kind or is narrated. Quoted data does neither.
+_NAMES_A_TOOL = re.compile(r'"(?:tool_name|tool|name)"\s*:\s*"')
+_NAMES_A_KIND_AS_TOOL = re.compile(
+    r'"(?:tool_name|tool|name)"\s*:\s*"(?:' + "|".join(KINDS) + r')"')
+_CARRIES_ARGUMENTS = re.compile(r'"(?:parameters|arguments|tool_input|input)"\s*:')
+_NARRATES = re.compile(r'"say"\s*:')
+
 UNREADABLE_BESIDE_CALL = (
     "your reply wrote an action as text that could not be parsed, AND made an action call. "
     "A reply's actions run in order, so the engine would have run the unreadable one FIRST — "
@@ -64,24 +72,43 @@ def _action_in(obj: object) -> dict | None:
     return inner if held else None
 
 
-def written_actions(text: str) -> list[dict]:
-    """The action objects a reply's TEXT carries, in order: every JSON object that is an
-    action or an envelope holding one (`_action_in`). Scans every top-level `{` with the JSON
-    decoder and skips past each object it reads, so an action quoted inside another action's
+def _split(text: str) -> tuple[list[object], str]:
+    """The JSON objects `text` holds, in order, and what is left of it without them. Every top-level
+    `{` is tried and each object read is skipped past, so an action quoted inside another action's
     string (a `content` holding JSON) is never counted as a second one.
     """
-    found: list[dict] = []
-    pos = 0
+    found: list[object] = []
+    rest: list[str] = []
+    pos = kept = 0
     while (start := text.find("{", pos)) != -1:
         try:
             obj, end = _DECODER.raw_decode(text, start)
         except json.JSONDecodeError:
             pos = start + 1
             continue
-        if (action := _action_in(obj)) is not None:
-            found.append(action)
-        pos = end
-    return found
+        found.append(obj)
+        rest.append(text[kept:start])
+        pos = kept = end
+    return found, " ".join([*rest, text[kept:]])
+
+
+def written_actions(text: str) -> list[dict]:
+    """The action objects a reply's TEXT carries, in order: every JSON object that is an action or
+    an envelope holding one (`_action_in`).
+    """
+    return [action for obj in _split(text)[0] if (action := _action_in(obj)) is not None]
+
+
+def _names_an_unread_action(text: str) -> bool:
+    """Does a text no action was read from still name one? An envelope is looked for only in what
+    could not be read as JSON: a readable object `_action_in` turned down is quoted data.
+    """
+    if _NAMES_A_KIND.search(text):
+        return True
+    rest = _split(text)[1]
+    narrated, arguments = _NARRATES.search(rest), _CARRIES_ARGUMENTS.search(rest)
+    return bool((_NAMES_A_KIND_AS_TOOL.search(rest) and (narrated or arguments))
+                or (_NAMES_A_TOOL.search(rest) and narrated and arguments))
 
 
 def _defining(action: dict) -> dict:
@@ -108,14 +135,14 @@ def reply_actions(completion: Completion) -> list[dict]:
     written = written_actions(text)
     if completion.parsed is None:
         return _distinct(written) if written else [extract_json(text)]
-    if not written and _NAMES_A_KIND.search(text):
+    if not written and _names_an_unread_action(text):
         try:
-            obj = extract_json(text)
+            action = _action_in(extract_json(text))
         except SchemaViolation:
-            obj = None
-        if not _is_action(obj):
+            action = None
+        if action is None:
             raise SchemaViolation([UNREADABLE_BESIDE_CALL])
-        written = [obj]
+        written = [action]
     # `parsed_rest` is the calls a reply carried after its first — a reply that chains as
     # CALLS rather than as text. Empty for every reply with one call or none.
     # Whatever their kind: a call is an action by its channel.

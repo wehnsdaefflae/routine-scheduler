@@ -18,7 +18,7 @@ from rsched.engine.models import screening
 #: The six routines the operator named, and the three he named as keeping the judge.
 SCREENED = {"folder-reorg", "rules-review", "feeld-webui-maintainer", "moltbook-heartbeat",
             "config-optimizer", "fau"}
-KEPT = {"tv-show-tracker-seedbox-manager", "global-utils-review", "freelance-hunter"}
+KEPT = {"feed-digest", "global-utils-review", "freelance-radar"}
 HIGH = claim_screen.THRESHOLD + 0.01
 
 
@@ -68,7 +68,7 @@ def test_exactly_the_routines_he_named_are_screened():
     assert set(claim_screen.MEASURED) == SCREENED
     assert all(claim_screen.screened(slug) for slug in SCREENED)
     assert not any(claim_screen.screened(slug)
-                   for slug in (*KEPT, "deficit-coach", "a-routine-created-tomorrow"))
+                   for slug in (*KEPT, "weight-coach", "a-routine-created-tomorrow"))
 
 
 @pytest.mark.parametrize(("agree", "total"), [(3, 3), (25, 26)],
@@ -94,7 +94,7 @@ def test_the_threshold_is_the_measured_safe_floor():
     pytest.param("folder-reorg", {"d1": HIGH, "d2": None}, False, id="one-unanswered"),
     pytest.param("folder-reorg", {}, False, id="no-answer-at-all"),
     pytest.param("global-utils-review", {"d1": 1.0, "d2": 1.0}, False, id="a-kept-routine"),
-    pytest.param("deficit-coach", {"d1": 1.0, "d2": 1.0}, False, id="an-unnamed-routine"),
+    pytest.param("weight-coach", {"d1": 1.0, "d2": 1.0}, False, id="an-unnamed-routine"),
 ])
 def test_the_judge_is_skipped_only_for_a_screened_finish_that_clears_whole(
         tmp_path, monkeypatch, slug, probabilities, skipped):
@@ -111,7 +111,7 @@ def test_the_judge_is_skipped_only_for_a_screened_finish_that_clears_whole(
 
 # ---- what the stream keeps -------------------------------------------------------------------
 
-@pytest.mark.parametrize(("slug", "chat"), [("folder-reorg", None), ("deficit-coach", True)],
+@pytest.mark.parametrize(("slug", "chat"), [("folder-reorg", None), ("weight-coach", True)],
                          ids=["judge-skipped", "judge-asked"])
 def test_both_paths_reach_the_stream_from_one_question(tmp_path, monkeypatch, slug, chat):
     """Through the REAL shadow. The table was measured from answers to one wording, so what it acts

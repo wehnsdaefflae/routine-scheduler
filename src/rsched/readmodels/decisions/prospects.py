@@ -45,6 +45,15 @@ def annotate(state: Any, items: list[dict]) -> list[dict]:
     return out
 
 
+def fitness(server: ServerConfig, question: Any) -> Any:
+    """The question a live run waits on, with the stamps its card on the Decisions page carries, so
+    the panel on the run's own page offers an apply only when one can work.
+    """
+    if not isinstance(question, dict) or not question.get("config_patch"):
+        return question
+    return _patches_unfit(server, _targets_gone(server, [question]))[0]
+
+
 def _in_flight(q: dict) -> bool:
     return bool(q.get("answered")) and not q.get("settled")
 

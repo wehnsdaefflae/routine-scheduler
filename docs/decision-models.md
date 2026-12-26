@@ -25,14 +25,14 @@ decision_endpoints:
     protocol: systemone
     base_url: https://openrouter.ai/api/v1
     key_var: OPENROUTER_API_KEY       # the name of a secret; a chat endpoint may use the same one
-  predator:                           # a server of your own that reads images
+  own-server:                         # a server of your own that reads images
     protocol: systemone
-    base_url: http://192.168.0.246:8790/v1
-    key_var: PREDATOR_DECISIONS_TOKEN
+    base_url: http://192.0.2.10:8790/v1
+    key_var: OWN_SERVER_TOKEN
     timeout_s: 600
 decision_models:
   jev: {endpoint: openrouter-jev, model: typesafe/jev-1.13}
-  vl8b: {endpoint: predator, model: qwen3-vl-8b-instruct, multimodal: true}
+  vl8b: {endpoint: own-server, model: qwen3-vl-8b-instruct, multimodal: true}
 decision_model: jev                   # the default for a question
 decision_media_model: vl8b            # the default when the question carries images
 ```
@@ -138,7 +138,7 @@ An absent answer never clears anything: the chat judge or the operator decides. 
 models' answers in `.control/decision-shadow.jsonl` (`engine/models/screening.py`), so their thresholds can be
 revised.
 
-## predator: hosting the measured model
+## Hosting a model of your own
 
 A decision model that reads images can run on a machine of your own. The server is a separate repository,
 [local-model-server](https://github.com/wehnsdaefflae/local-model-server). It evaluates the prompt and reads the

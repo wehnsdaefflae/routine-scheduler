@@ -43,10 +43,10 @@ def test_a_settling_reply_names_the_rows_it_finished_on_its_card(ui, ui_page, ma
     make_routine(slug="self-audit")
     rows = [
         {"id": "R1", "ts": "2026-09-10T08:00:00+00:00", "routine": "self-audit",
-         "run_id": "self-audit:1", "target": "steward-hub-maintainer", "title": "first thing"},
+         "run_id": "self-audit:1", "target": "status-hub-maintainer", "title": "first thing"},
         {"id": "R2", "ts": "2026-09-10T08:01:00+00:00", "routine": "self-audit",
-         "run_id": "self-audit:1", "target": "steward-hub-maintainer", "title": "second thing"},
-        {"id": "R3", "ts": "2026-09-11T08:00:00+00:00", "routine": "steward-hub-maintainer",
+         "run_id": "self-audit:1", "target": "status-hub-maintainer", "title": "second thing"},
+        {"id": "R3", "ts": "2026-09-11T08:00:00+00:00", "routine": "status-hub-maintainer",
          "run_id": "shm:1", "target": "self-audit", "title": "both of those are done",
          "answers": "R1", "settles": ["R2"], "closes": True},
     ]

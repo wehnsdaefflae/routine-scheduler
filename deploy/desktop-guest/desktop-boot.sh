@@ -22,9 +22,9 @@ fi
 if [ -n "$name" ]; then
     printf '%s\n' "$name" > /etc/desktop-name
 fi
-# F649: the session reads this marker to run Xvfb instead of Xvnc. REMOVED when the flag is
-# absent, not merely written when present — one root image backs every VM, so a marker left
-# behind by an earlier boot would silently take the screen away from a watched desktop.
+# desktop-session reads this marker to run Xvfb instead of Xvnc. REMOVED when the flag is absent,
+# not merely written when present: a marker already on the disk would silently take the screen away
+# from a watched desktop.
 if [ "$headless" = "1" ]; then
     : > /etc/desktop-headless
 else

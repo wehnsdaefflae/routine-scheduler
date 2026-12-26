@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Bring up the virtual display, the hands-on VNC path, and Chrome — in that order, because each
-# needs the one before it. All five run in the BACKGROUND and this script supervises them with
-# `wait -n`: the first one to exit ends the container, and compose's restart policy brings the
-# whole sidecar back with the profile intact. Supervising only Chrome (what `exec` did) left any
-# other process free to die into a container that is up and broken (SD2.5).
+# needs the one before it, with the auth proxy in front of the two ports. All five processes run in
+# the BACKGROUND and this script supervises them with `wait -n`: the first one to exit ends the
+# container, and compose's restart policy brings the whole sidecar back with the profile intact.
 #
 # Runs as root only long enough to make the bind-mounted profile writable (Docker creates a
 # missing bind root-owned), then drops to `mark` — the same dance the engine entrypoint does.
@@ -65,32 +64,24 @@ websockify --web=/usr/share/novnc "127.0.0.1:$VNC_INTERNAL_PORT" 127.0.0.1:5900 
 WEBSOCKIFY_PID=$!
 
 # Chrome refuses to bind DevTools anywhere but loopback, so this is how another container reaches
-# it — now through the auth proxy rather than a bare socat forward. The proxy keeps the property
-# that made the forward work: it listens on the address the client dialled and passes `Host`
-# through untouched, so DevTools still accepts the IP literal and echoes it back in the
-# websocket URL it hands out. Nothing has to rewrite those URLs.
+# it: the auth proxy listens on the address the client dialled and passes `Host` through untouched,
+# so DevTools accepts the IP literal and echoes it back in the websocket URL it hands out. Nothing
+# has to rewrite those URLs.
 log "fronting CDP :$CDP_PORT -> 127.0.0.1:$CDP_INTERNAL_PORT and noVNC :$VNC_PORT -> 127.0.0.1:$VNC_INTERNAL_PORT"
 python3 /usr/local/bin/browser-auth-proxy.py \
     --map "0.0.0.0:${CDP_PORT}=127.0.0.1:${CDP_INTERNAL_PORT}:cdp" \
     --map "0.0.0.0:${VNC_PORT}=127.0.0.1:${VNC_INTERNAL_PORT}:novnc" &
 PROXY_PID=$!
 
-# RENDERER BOUNDS. This container is capped at 2 GiB and the HOST is the binding constraint,
-# not the cap — measured with 7 renderers at 123-289 MB each. Chrome's launch line carried no
-# renderer bound at all, so the only thing limiting the process count was how many tabs were
-# open, and the only thing limiting their size was the container cap the kernel enforces by
-# killing something.
+# RENDERER BOUNDS. The host's memory is the binding constraint. Without a bound of its own the
+# number of renderers follows the open tabs, and their size ends only where the kernel kills
+# something.
 #
 # --renderer-process-limit bounds HOW MANY: past it Chrome puts further sites into an existing
 # renderer instead of forking a new one. Tabs keep working; what is given up is some
 # site-per-process isolation between them, which this sidecar already accepts between pages of
 # one site. --js-flags=--max-old-space-size bounds how big ONE renderer's JS heap may grow, so
-# a runaway page hits a V8 heap error in its own tab rather than the container's OOM killer.
-#
-# A replacement browser was considered first and measured worse: Lightpanda renders nothing
-# graphical and takes no screenshots, Firefox measures about twice Chrome's footprint on the
-# same pages, and this sidecar is headful under Xvfb on purpose (see the comment on that flag).
-# So the footprint is cut in place.
+# a runaway page hits a V8 heap error in its own tab rather than the kernel's OOM killer.
 RENDERER_LIMIT="${CHROME_RENDERER_LIMIT:-6}"
 RENDERER_HEAP_MB="${CHROME_RENDERER_HEAP_MB:-256}"
 
@@ -119,17 +110,15 @@ dbus-launch --exit-with-session google-chrome-stable \
     "$@" &
 CHROME_PID=$!
 
-# FIVE processes, one container, and the container must die whole or not at all. Chrome used to
-# run in the FOREGROUND under `exec`, so compose's `restart:` only ever saw the BROWSER die; any
-# of the others dying left a container that is up and broken — Xvfb gone means Chrome paints into
-# nothing, websockify gone means the noVNC page never connects, the auth proxy gone means every
-# CDP client is refused — and nothing exited, so nothing restarted. The symptom that reaches a
-# person is "the browser view is black" with a healthy-looking container behind it (SD2.5).
+# FIVE processes, one container, and the container must die whole or not at all: any of them dying
+# alone would leave it up and broken — Xvfb gone means Chrome paints into nothing, websockify gone
+# means the noVNC page never connects, the auth proxy gone means every CDP client is refused — and
+# compose restarts only what exits.
 #
-# So wait for the FIRST of them to exit, say which it was, and leave. This script is PID 1 (the
-# root->mark `exec gosu` above re-execs it), so exiting here stops the container and `restart:`
-# brings the whole sidecar back together, profile intact. `wait -n` returns the child's own
-# status, which `set -e` would otherwise make fatal before anything is logged.
+# So wait for the FIRST of them to exit, say which it was, and leave. This script is the container's
+# main process (the root->mark `exec gosu` above re-execs it), so exiting here stops the container.
+# `wait -n` returns the child's own status, which `set -e` would otherwise make fatal before anything
+# is logged.
 status=0
 died=""
 wait -n -p died || status=$?

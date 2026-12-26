@@ -99,8 +99,8 @@ fi
 mkdir -p "$STATE/run"
 : > "$STATE/run/vnc-tokens"
 
-# One noVNC for every desktop: ?path=websockify%3Ftoken%3D<desktop name> picks the screen, from
-# the token file the broker rewrites whenever a desktop starts or stops.
+# One noVNC for every desktop: ?path=websockify%3Ftoken%3D<token> picks the screen, from the file
+# of random per-boot tokens the broker rewrites whenever a desktop starts or stops.
 log "starting noVNC on 127.0.0.1:$VNC_INTERNAL_PORT (fronted by the auth proxy)"
 websockify --web=/usr/share/novnc --token-plugin TokenFile \
     --token-source "$STATE/run/vnc-tokens" "127.0.0.1:$VNC_INTERNAL_PORT" \
@@ -114,7 +114,7 @@ python3 /usr/local/bin/browser-auth-proxy.py --token-env DESKTOP_VM_TOKEN \
 python3 /usr/local/bin/browser-auth-proxy.py --token-env DESKTOP_OPERATOR_TOKEN \
     --map "0.0.0.0:${VNC_PORT}=127.0.0.1:${VNC_INTERNAL_PORT}:novnc" &
 
-# The broker is the foreground process: tini hands it the container's SIGTERM, and it powers
-# every desktop off (the guest's ACPI button, a kill only after the grace) before it exits.
+# The broker is the foreground process: compose's init hands it the container's SIGTERM, and it
+# powers every desktop off (the guest's ACPI button, a kill only after the grace) before it exits.
 cd /usr/local/lib/desktop-broker
 exec python3 broker.py

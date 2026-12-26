@@ -25,8 +25,8 @@ IN_TRANSIT = {"id": "R1", "ts": "2026-10-17T08:00:00+00:00", "routine": "self-au
               "target": "radar"}
 
 #: Addressed to a routine this instance does not hold: nobody can drain it.
-UNROUTABLE = {"id": "R2", "ts": "2026-10-16T07:06:46+00:00", "routine": "steward-hub-maintainer",
-              "run_id": "steward-hub-maintainer:20261016-045256", "detail": "",
+UNROUTABLE = {"id": "R2", "ts": "2026-10-16T07:06:46+00:00", "routine": "status-hub-maintainer",
+              "run_id": "status-hub-maintainer:20261016-045256", "detail": "",
               "title": "Nobody can drain this one", "target": "deleted-radar"}
 
 

@@ -11,9 +11,8 @@ import logging
 import os
 
 from rsched.config import first_boot
-from rsched.git import hook_migration, ownview
+from rsched.git import ownview
 from rsched.library import seed_declarations, seed_sync
-from rsched.runs.registry import all_homes
 from rsched.utils.library import ensure_library
 
 from . import instance
@@ -37,9 +36,6 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
     first_boot.ensure_config()   # a fresh deploy gets a config with tokens, so the API is not open
     server, problems = instance.read_config()
     homes = {"libraries_home": server.libraries_home, "routines_home": server.routines_home}
-    # Before anything commits: an origin the engine has not adopted is not pushed to.
-    hook_migration.adopt_repositories(all_homes(server), server.libraries_home,
-                                      server.source_repo, routines_home=server.routines_home)
     ownview.prune()
     # A container's library is an empty bind mount at first boot, and the util sync installs
     # only into an existing `utils/`. Never fatal, exactly as in the web lifespan.

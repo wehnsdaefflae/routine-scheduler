@@ -62,9 +62,12 @@ def rebuild(loop, events: list[dict]) -> None:
         elif ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
             loop.holds.update((source, key) for key in hold_keys(payload))
+            action = None      # answered by the hold: it did not run
         elif (ev.get("type") == "observation" and action is not None
-              and not is_performed(payload)):     # the engine's action answers none of the run's
+              # neither the engine's action nor the user's command answers one of the run's
+              and not is_performed(payload) and not payload.get("user_command")):
             rearm(loop, action)
+            action = None
         elif ev.get("type") == "compaction":
             after_compaction(loop, payload)
 

@@ -15,7 +15,3 @@ def parse_both_layers(text: str) -> dict:
     if problems:
         raise SchemaViolation(problems)
     return obj
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_parse_both_layers = parse_both_layers

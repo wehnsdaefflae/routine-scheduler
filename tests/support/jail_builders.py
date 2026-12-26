@@ -48,8 +48,3 @@ def close_tmp(monkeypatch, *, readable: bool = True) -> None:
         return [*kept, *(over if readable else [])], [r for r in rw if r not in over]
 
     monkeypatch.setattr(sandbox, "toolchain", closed)
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_run_jailed = run_jailed
-_base_spec = base_spec

@@ -138,7 +138,7 @@ repository.
 
 ### The draft
 
-> Advance the project in ~/projects/llmsectest every weekday. Sources of truth:
+> Advance the project in ~/projects/my-tool every weekday. Sources of truth:
 > `STATE.md` (current milestone + health), `BACKLOG.md` (prioritized work),
 > `DELIVERABLES.md` (obligations with dates; nothing here may silently slip). Each
 > run: fold in new signals (my mail for the project alias; the project's chat
@@ -157,7 +157,7 @@ repository.
 | Workflow | `maintain-a-codebase` | Sweep, fix, verify, push, report. |
 | Settings pattern | `code-maintainer` | It holds `change-scope` and `make-failure-visible` among its rules and asks which repositories the routine may change. |
 | Permissions | `shell` | This is the routine the `shell` permission exists for: builds, test suites, linters. An operation it repeats still becomes a util. |
-| Folders | read and write root `~/projects/llmsectest` | The project lives outside the routine's directory. |
+| Folders | read and write root `~/projects/my-tool` | The project lives outside the routine's directory. |
 | Budgets and schedule | `max_wall_clock_min: 90`; weekdays 07:00 | Test suites take wall-clock time. |
 | Finish line | an `until` date at the end of the funding period | The project ends on a date whatever else is reached. |
 
@@ -165,7 +165,7 @@ A `shell` call is one command line and may carry its own deadline:
 
 ```json
 {"say": "run the project's suite after the change", "kind": "shell",
- "command": "cd ~/projects/llmsectest && uv run pytest -q", "timeout_s": 900}
+ "command": "cd ~/projects/my-tool && uv run pytest -q", "timeout_s": 900}
 ```
 
 ### A typical run
@@ -197,7 +197,7 @@ run over run.
 
 ### The draft
 
-> Plan my 44th birthday (March 12–14, 2027, ~20 guests, budget ceiling 3000 €). Each
+> Plan my 50th birthday (June 4–6, 2027, ~20 guests, budget ceiling 3000 €). Each
 > run: improve the top 3 proposals in `state/proposals.md`, each with venue, dates,
 > rough cost, travel notes (train connections included), and pros/cons, based
 > on my feedback since the last run. Research real venues and providers on the web;
@@ -214,7 +214,7 @@ run over run.
 | Settings pattern | `personal-steward` | A project of your own with an end, steered by answering what it asks. |
 | Budgets and schedule | `ask_timeout_min: 1440`; Tuesdays and Fridays 18:00 | A taste question can wait a day. The run continues on its stated default and the next run folds your late answer in. Twice a week is often enough to converge and rare enough to have news. |
 | Never | contact anyone: venues, guests, vendors | A line of its recipe's `## Never`. It prepares; you do the outreach. |
-| Finish line | a run-judged outcome (the weekend took place and the plan was delivered) and `until` 2027-03-14 | The birthday is the end of the job. |
+| Finish line | a run-judged outcome (the weekend took place and the plan was delivered) and `until` 2027-06-06 | The birthday is the end of the job. |
 
 ### A typical run
 

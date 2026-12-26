@@ -138,6 +138,9 @@ def test_a_card_whose_target_is_gone_offers_no_button_and_says_why(ui, ui_page):
     expect(card).to_contain_text("no longer holds")
     expect(card.get_by_role("button", name="approve & apply")).to_have_count(0)
     expect(card).to_contain_text("ask-policy")
+    _answer(card, "Leave it.")
+    expect(card).to_contain_text("NOT applied")
+    expect(card).not_to_contain_text("approve it here")
 
 
 def test_the_run_page_applies_the_change_the_waiting_run_proposes(ui, ui_page):

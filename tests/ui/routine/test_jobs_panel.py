@@ -15,11 +15,11 @@ def _keep_jobs(ui, slug="uir"):
     cfg["capabilities"] = {**(cfg.get("capabilities") or {}), "jobs": "on"}
     (d / "routine.yaml").write_text(yaml.safe_dump(cfg))
     jobs.save(d, {"version": 1, "deleted": [], "run": {}, "jobs": [
-        {"id": "nanogeofeld", "title": "NanoGeoFeld stewardship", "brief": "b", "state": "active",
-         "origin": "nanogeofeld",
+        {"id": "fieldsurvey", "title": "FieldSurvey stewardship", "brief": "b", "state": "active",
+         "origin": "fieldsurvey",
          "last": {"run": "uir:1", "at": "2026-10-02T08:11:00+02:00", "outcome": "advanced",
                   "summary": "AP 3.4 revised"}},
-        {"id": "ards", "title": "ARDS consulting", "brief": "b", "state": "active",
+        {"id": "acme", "title": "ACME consulting", "brief": "b", "state": "active",
          "carry": "deferred by uir:1: waits on payment"}]})
     return d
 
@@ -28,21 +28,21 @@ def test_the_jobs_panel_lists_jobs_and_pauses_one(ui, ui_page):
     d = _keep_jobs(ui)
     ui_page.goto(f"{ui.url}#/routine/uir")
     ui_page.wait_for_selector("h2:has-text('Jobs')")
-    row = ui_page.locator("[data-job='nanogeofeld']")
-    expect(row).to_contain_text("NanoGeoFeld stewardship")
+    row = ui_page.locator("[data-job='fieldsurvey']")
+    expect(row).to_contain_text("FieldSurvey stewardship")
     expect(row).to_contain_text("advanced")
     # a job that used to be a routine says so (docs/jobs.md, "Merging routines")
-    expect(row).to_contain_text("formerly the routine nanogeofeld")
-    expect(ui_page.locator("[data-job='ards']")).not_to_contain_text("formerly")
-    expect(ui_page.locator("[data-job='ards']")).to_contain_text("carried: deferred by uir:1")
+    expect(row).to_contain_text("formerly the routine fieldsurvey")
+    expect(ui_page.locator("[data-job='acme']")).not_to_contain_text("formerly")
+    expect(ui_page.locator("[data-job='acme']")).to_contain_text("carried: deferred by uir:1")
 
     row.locator("[data-job-action='paused']").click()
-    until(lambda: jobs.find(jobs.load(d), "nanogeofeld")["state"] == "paused",
+    until(lambda: jobs.find(jobs.load(d), "fieldsurvey")["state"] == "paused",
           what="the pause reached the store", page=ui_page)
-    resume = ui_page.locator("[data-job='nanogeofeld'] [data-job-action='active']")
+    resume = ui_page.locator("[data-job='fieldsurvey'] [data-job-action='active']")
     expect(resume).to_be_visible()
     resume.click()
-    until(lambda: jobs.find(jobs.load(d), "nanogeofeld")["state"] == "active",
+    until(lambda: jobs.find(jobs.load(d), "fieldsurvey")["state"] == "active",
           what="the resume reached the store", page=ui_page)
 
 

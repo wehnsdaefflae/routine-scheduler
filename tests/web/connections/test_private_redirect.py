@@ -13,7 +13,7 @@ from rsched.web.connections.flows import PendingFlows
 
 
 @pytest.mark.parametrize(("public_url", "host"), [
-    ("http://192.168.0.128:8820", "192.168.0.128"), ("http://127.0.0.1:8820", "127.0.0.1"),
+    ("http://192.168.1.20:8820", "192.168.1.20"), ("http://127.0.0.1:8820", "127.0.0.1"),
     ("https://host.ts.net", "")])
 def test_a_consent_carries_the_caveat_and_can_be_started_all_the_same(api_client, monkeypatch,
                                                                      public_url, host):
@@ -37,7 +37,7 @@ def test_a_consent_carries_the_caveat_and_can_be_started_all_the_same(api_client
 
 
 @pytest.mark.parametrize("host", [
-    "10.0.0.5", "172.16.4.4:8820", "192.168.0.128:8820", "127.0.0.1:8820", "169.254.7.7",
+    "10.0.0.5", "172.16.4.4:8820", "192.168.1.20:8820", "127.0.0.1:8820", "169.254.7.7",
     "[fd00::1]:8820", "[::1]:8820"])
 def test_every_unroutable_range_is_named(host):
     caveat = redirecturi.private_host_caveat(f"http://{host}/oauth/callback")
@@ -53,9 +53,9 @@ def test_a_routable_or_unreadable_target_carries_no_caveat(url):
 
 def test_a_name_is_judged_by_the_address_it_resolves_to(monkeypatch):
     """One that does not resolve here may still resolve at the provider, so nothing is said."""
-    monkeypatch.setattr(redirecturi, "resolve_host", lambda _host: ["192.168.0.128"])
+    monkeypatch.setattr(redirecturi, "resolve_host", lambda _host: ["192.168.1.20"])
     caveat = redirecturi.private_host_caveat("http://nas.local/oauth/callback")
-    assert "nas.local" in caveat and "192.168.0.128" in caveat
+    assert "nas.local" in caveat and "192.168.1.20" in caveat
 
     def unknown(_host):
         raise OSError("no such host")

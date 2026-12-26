@@ -248,15 +248,15 @@ def test_every_line_citation_points_inside_its_file() -> None:
 
 
 def test_the_path_finder_is_not_vacuous() -> None:
-    """Both path passes pinned to citations a reader can verify by hand."""
+    """Pinned so a broken regex cannot quietly empty either path pass."""
     paths = {raw for _n, _l, raw, _c in _path_claims(line_cites=False)}
     assert len(paths) > 150, f"only {len(paths)} distinct in-repo paths found — regex broken?"
     for known in ("engine/actions/validate.py", "src/rsched/web/system/guides.py", "views/help.js"):
         assert known in paths or _resolve(known), f"`{known}` no longer resolves"
     assert "engine/actions/validate.py" in paths, "the path finder no longer sees the commonest spelling"
-    cites = _path_claims(line_cites=True)
-    assert cites, ("no `path:line` citation found in docs/: the pass over them now proves nothing, "
-                   "so drop it with the prose")
+    # The guides cite no line at present, so the finder is held to a literal: a citation written
+    # later must still reach the pass that checks it.
+    assert _PATHCITE.findall("see `loop/loop.py:259` for it") == [("loop/loop.py", "259")]
 
 
 def test_the_allowlist_has_not_gone_stale() -> None:

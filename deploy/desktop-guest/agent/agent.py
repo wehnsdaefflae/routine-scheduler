@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""The desktop agent — one small HTTP door through which the `desktop` util drives this guest.
+"""The desktop agent — one small HTTP door through which the broker drives this guest.
 
 It runs INSIDE the VM, in the X session (it needs the session's DISPLAY and D-Bus to reach the
-accessibility bus), and listens on the guest's private link only. Nothing outside the sidecar
-container can route to that link, and the container fronts it with the same bearer-token proxy
-the browser sidecar uses — so this process carries no credential of its own.
+accessibility bus). Only the sidecar container can route to the guest's link, and there the broker
+has already established who is calling — so this process carries no credential of its own.
 
 It does have to defend against ONE neighbour: a web page open in this desktop's own browser can
 fetch the guest's addresses, and a "simple" cross-origin POST needs no preflight. Every request
 therefore has to be `Content-Type: application/json` (which a page can send only after a CORS
-preflight nobody here answers) and must carry no `Origin` header — the util sends neither
-problem, a browser always sends one of them.
+preflight nobody here answers) and must carry no `Origin` header: the broker meets both, a page
+fails at least one.
 
 Single-threaded on purpose: AT-SPI is a D-Bus client that does not want two walks interleaved,
 and the util is one caller taking one turn at a time. The element numbers a listing hands out
@@ -24,8 +23,10 @@ import os
 import subprocess
 import sys
 import time
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 
 import a11y
 import screen
@@ -34,8 +35,10 @@ import xctl
 LISTEN = (os.environ.get("DESKTOP_AGENT_BIND", "0.0.0.0"),  # noqa: S104 — the guest's private link
           int(os.environ.get("DESKTOP_AGENT_PORT", "8790")))
 HOME = Path(os.environ.get("HOME", "/home/mark")).resolve()
+#: The largest request body: a file of FILE_MAX in base64, with room for its JSON.
 BODY_MAX = 40 * 1024 * 1024
 FILE_MAX = 25 * 1024 * 1024
+#: How long an action gets to redraw the screen before the screenshot after it.
 SETTLE_S = 0.4
 #: How long `launch` waits for the program's first window.
 LAUNCH_WAIT_S = 10.0
@@ -55,10 +58,11 @@ class Desktop:
     def __init__(self) -> None:
         self.display = os.environ.get("DISPLAY", ":1")
         self.elements: list[dict] = []
-        self.refs: dict[int, object] = {}
+        self.refs: dict[int, Any] = {}
 
     # -- looking ---------------------------------------------------------------------------
     def listing(self, req: dict) -> tuple[list[dict], bool]:
+        """Walk the tree and make its numbers the current ones; also whether the walk was cut."""
         elements, refs, truncated = a11y.walk(
             scope=str(req.get("scope") or "active"), active=xctl.active_window(),
             screen=xctl.screen_size(), everything=bool(req.get("all")))
@@ -130,9 +134,10 @@ class Desktop:
                           "keyup, mousedown or mouseup")
         return {"ok": True}
 
-    def _ref(self, n: object) -> object:
+    def _ref(self, n: Any) -> Any:
+        """The live accessible behind number `n` of the latest listing."""
         try:
-            return self.refs[int(n)]  # type: ignore[call-overload]
+            return self.refs[int(n)]
         except (KeyError, TypeError, ValueError):
             raise RefusedError(f"no element {n!r} in the latest listing — list again (tree, find, "
                           "or a shot with marks) and use a number from that") from None
@@ -140,8 +145,8 @@ class Desktop:
     def op_element(self, req: dict) -> dict:
         node, op = self._ref(req.get("n")), req.get("op", "click")
         if op == "click":
-            import pyatspi
-            ext = node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)  # type: ignore[attr-defined]
+            import pyatspi  # deferred: installed in the guest only
+            ext = node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
             x, y = ext.x + ext.width // 2, ext.y + ext.height // 2
             xctl.run(xctl.click_argv(x, y, button=req.get("button", "left"),
                                      count=int(req.get("count") or 1), mods=req.get("mods")))
@@ -229,7 +234,6 @@ class Desktop:
         path.write_bytes(data)
         return {"ok": True, "path": str(path), "size": len(data)}
 
-
     # -- shared folders (the broker attaches the device; this mounts it) --------------------
     def op_mount_share(self, req: dict) -> dict:
         tag, name = str(req.get("tag", "")), str(req.get("name", ""))
@@ -257,7 +261,7 @@ def confine(raw: object) -> Path:
     return path
 
 
-def gate(headers) -> None:
+def gate(headers: Message) -> None:
     """Refuse anything a web page inside this desktop could have sent."""
     if headers.get("Origin") is not None:
         raise RefusedError("requests carrying an Origin header are refused (browser-originated)")
@@ -266,6 +270,8 @@ def gate(headers) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
+    """POST /<operation> with a JSON body runs `Desktop.op_<operation>`; every reply is JSON."""
+
     desktop = Desktop()
     server_version = "desktop-agent/1"
 

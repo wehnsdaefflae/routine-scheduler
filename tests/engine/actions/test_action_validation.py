@@ -51,7 +51,7 @@ def test_the_timeout_ceiling_is_1800_seconds():
          "name": "Arxiv reading list", "prompt": "collect new AI papers", "workflow": "general-task"},
         {"say": "s", "kind": "manage_lane", "verb": "create", "name": "Morning jobs",
          "members": ["weight-coach", "news-digest"], "on_failure": "continue"},
-        {"say": "s", "kind": "job", "verb": "checkpoint", "id": "nanogeofeld",
+        {"say": "s", "kind": "job", "verb": "checkpoint", "id": "fieldsurvey",
          "outcome": "advanced", "summary": "AP 3.4 revised", "accounting": ["d1 met: x"]},
         {"say": "s", "kind": "goal", "verb": "add",
          "goals": [{"text": "the Q3 table matches the ledger", "quote": "fix the Q3"}]},

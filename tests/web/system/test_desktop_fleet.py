@@ -20,8 +20,8 @@ SECRETS = {"DESKTOP_VM_TOKEN": "vm-tok", "DESKTOP_OPERATOR_TOKEN": "op-tok"}
 FLEET = {"slots": 2, "idle_limit_s": 1200, "desktops": [
     {"name": "routines--alpha", "slot": 0, "ready": True, "stopping": False, "up_s": 50,
      "idle_s": 30, "shares": ["data"], "vnc": SCREEN,
-     "folders": [{"name": "data", "path": "/home/mark/data", "rw": False,
-                  "guest_path": "/home/mark/mnt/data"}]},
+     "folders": [{"name": "data", "path": "/home/operator/data", "rw": False,
+                  "guest_path": "/home/operator/mnt/data"}]},
     {"name": "conversations--chat", "slot": 1, "ready": True, "stopping": False, "up_s": 9,
      "idle_s": 2, "shares": [], "vnc": "not-a-token", "folders": []},
     {"name": "background--bg1", "slot": 2, "ready": False, "stopping": True, "up_s": 1,
@@ -95,7 +95,7 @@ def test_each_desktop_is_named_after_its_owner_and_linked_to_it(client, monkeypa
     assert rows["background--bg1"]["owner"] == {"kind": "background", "slug": "bg1",
                                                 "href": "#/conversations/chat"}
     assert rows["routines--alpha"]["vnc"] == SCREEN
-    assert rows["routines--alpha"]["folders"][0]["guest_path"] == "/home/mark/mnt/data"
+    assert rows["routines--alpha"]["folders"][0]["guest_path"] == "/home/operator/mnt/data"
     # a token the relay would refuse is dropped, not handed to a frame that fails later
     assert rows["conversations--chat"]["vnc"] == ""
     # most recently active first

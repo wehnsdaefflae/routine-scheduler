@@ -116,11 +116,3 @@ def ladder_directive(**over):
          "next_look": "whether the queue item was built", "next_rung_in": 10}
     d.update(over)
     return d
-
-
-# The names these builders had; an importer still using one moves to the name on the right.
-_Ctx = LadderCtx
-_Subs = LadderSubs
-_Sub = LadderSub
-_Loop = LadderLoop
-_directive = ladder_directive

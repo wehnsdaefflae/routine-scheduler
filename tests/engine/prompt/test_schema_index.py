@@ -113,7 +113,7 @@ class _Loop:
 def test_when_a_turn_needs_the_contract_appended(fields, mode, needed):
     """Only a run that was given the index, on a turn without a grammar, whose prompt does not hold it."""
     assert schemaindex.turn_needs_the_contract(
-        _Loop(**fields), _endpoint(mode)) is needed
+        _Loop(**fields), _endpoint(mode), 100_000) is needed
 
 
 @pytest.mark.parametrize("takeover", [False, True], ids=["the ordinary chain", "a takeover"])

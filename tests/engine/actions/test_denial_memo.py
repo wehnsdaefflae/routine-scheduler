@@ -19,7 +19,7 @@ TS = "20261027-090000"
 #: The specimen's own action: a write to the routine's own recipe, which needs the
 #: recipe-authoring capability. A routine built by `make_routine` holds none, so the gate
 #: refuses it — permanently, for the whole run.
-RECIPE_WRITE = {"say": "Landing the recipe correction Mark approved.", "kind": "write_file",
+RECIPE_WRITE = {"say": "Landing the recipe correction Alex approved.", "kind": "write_file",
                 "path": "main.md", "content": "# corrected recipe\n"}
 
 #: The same refusal reached through the other write kind, for the key's kind component.

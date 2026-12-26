@@ -37,9 +37,10 @@ class ProofError(PermissionError):
     """A proof that does not hold — the caller is told why (403)."""
 
 
-def identity(workdir: str, home: Path) -> str:
-    """'routines--foo' for any directory inside <home>/routines/foo (and likewise for the
-    conversation and background homes).
+def identity(workdir: str, home: Path) -> tuple[str, Path]:
+    """('routines--foo', the directory resolved) for any directory inside <home>/routines/foo, and
+    likewise for the conversation and background homes. The caller's proof is read in THAT
+    directory: resolved a second time, a link could name one routine and prove another.
     """
     try:
         path = Path(workdir).resolve(strict=True)
@@ -51,7 +52,7 @@ def identity(workdir: str, home: Path) -> str:
         if path != root and path.is_relative_to(root):
             first = path.relative_to(root).parts[0]
             if SLUG.fullmatch(first):
-                return f"{label}--{first}"
+                return f"{label}--{first}", path
     raise ProofError("a desktop belongs to a routine, a conversation or a background task; "
                      f"{workdir} is inside none of them")
 
@@ -65,7 +66,8 @@ def check_file(directory: Path, token: str) -> None:
         raise ProofError("malformed proof — the desktop util writes and sends it")
     path = directory / name
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        # O_NONBLOCK: opening a pipe would otherwise wait for a writer that never comes.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         raise ProofError(f"no proof file in {directory} — the caller could not write there"
                          ) from None
@@ -76,7 +78,8 @@ def check_file(directory: Path, token: str) -> None:
     finally:
         os.close(fd)
         path.unlink(missing_ok=True)
-    if not hmac.compare_digest(got, value):
+    # As bytes, here and below: on `str` the comparison raises for any non-ASCII character.
+    if not hmac.compare_digest(got.encode(), value.encode()):
         raise ProofError("the proof file does not hold the value sent")
 
 
@@ -100,6 +103,8 @@ def listing_digest(directory: Path) -> str:
 
 
 def check_digest(directory: Path, claimed: str) -> None:
-    if not hmac.compare_digest(listing_digest(directory), claimed or ""):
+    """Refuse unless `claimed` is the digest of the directory's listing right now."""
+    given = (claimed or "").encode("utf-8", "replace")
+    if not hmac.compare_digest(listing_digest(directory).encode(), given):
         raise ProofError(f"the listing digest of {directory} does not match — the caller could "
                          "not read it")

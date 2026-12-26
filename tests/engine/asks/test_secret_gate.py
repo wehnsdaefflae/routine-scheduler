@@ -18,8 +18,8 @@ from scripted_endpoint import finish, util
 
 TS = "20260708-070000"
 #: One util declares both: a credential the user granted and one they declined.
-GRANTED, DECLINED = "GMAIL_APP_PASSWORD", "FAU_PASSWORD"
-STORE = {GRANTED: "gmail-secret-value", DECLINED: "fau-secret-value"}
+GRANTED, DECLINED = "GMAIL_APP_PASSWORD", "EDU_PASSWORD"
+STORE = {GRANTED: "gmail-secret-value", DECLINED: "edu-secret-value"}
 MAIL = util("mail", ["--account", "default"])
 
 

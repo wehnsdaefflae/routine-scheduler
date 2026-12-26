@@ -15,7 +15,7 @@ import json
 from typing import NamedTuple
 
 from rsched.config.models import ModelRef
-from rsched.engine.context import boundary
+from rsched.engine.context import boundary, contractnote
 from rsched.engine.context.compaction import (
     KEEP_HEAD_MSGS,
     KEEP_TAIL_MSGS,
@@ -131,12 +131,15 @@ def compact_if_needed(loop, endpoint, ref: ModelRef) -> None:
     as a last resort — archiving cannot shrink the incompressible head and tail. The clamp trims
     oversized bodies in place with a visible marker; the full text stays in the transcript.
     """
+    window = ref.context_tokens
     ref = _calibrated_window(loop, ref)
     _archive_if_needed(loop, endpoint, ref)
     clamped = clamp_to_cap(loop.messages, ref.context_tokens, reserved_tokens(loop, ref))
     if clamped:
         loop.ctx.transcript.event("compaction", {"clamp": clamped})
         loop._last_compact_after = estimate_input_tokens(loop.messages)
+        if contractnote.cut(loop.messages):
+            loop._contract_cut_at = window
 
 
 def _warn_before_eviction(loop, size: float, ref: ModelRef) -> bool:

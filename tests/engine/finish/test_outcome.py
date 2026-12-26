@@ -25,7 +25,7 @@ LOOK = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}
 #: a run of a declared routine answers for its Done-when line naming the measure — `unmet`, so
 #: the claim verifier (a model call) is not consulted
 DONE = {**finish(), "accounting": ["d1 unmet: nothing to show yet"]}
-CONTRACT = {"principal": "Mark", "measures": [
+CONTRACT = {"principal": "Alex", "measures": [
     {"id": "interviews", "label": "interviews or calls booked with a client"},
     {"id": "contracts", "label": "signed contracts"}]}
 
@@ -39,7 +39,7 @@ def _server(tmp_path):
 
 def test_a_contract_names_its_principal_and_at_least_one_measure():
     assert OutcomeConfig.model_validate(CONTRACT).measures[1].kind == "count"
-    for bad in ({"principal": "Mark", "measures": []},
+    for bad in ({"principal": "Alex", "measures": []},
                 {"measures": CONTRACT["measures"]},
                 {**CONTRACT, "measures": [*CONTRACT["measures"], CONTRACT["measures"][0]]},
                 {**CONTRACT, "measures": [{"id": "Weight KG", "label": "kg"}]},
@@ -51,7 +51,7 @@ def test_a_contract_names_its_principal_and_at_least_one_measure():
 def test_a_bad_contract_is_a_load_problem_and_reads_as_undeclared(make_routine):
     d = make_routine(slug="badout")
     raw = yaml.safe_load((d / "routine.yaml").read_text())
-    raw["outcome"] = {"principal": "Mark", "measures": []}
+    raw["outcome"] = {"principal": "Alex", "measures": []}
     (d / "routine.yaml").write_text(yaml.safe_dump(raw))
     cfg, problems = load_routine(d)
     assert cfg is not None and cfg.outcome is None
@@ -184,7 +184,7 @@ def test_the_patch_sets_and_clears_a_contract(tmp_path, make_routine):
         saved = yaml.safe_load((d / "routine.yaml").read_text())["outcome"]
         assert saved["measures"][0]["id"] == "interviews"
         assert c.patch("/api/routines/webo",
-                       json={"outcome": {"principal": "Mark"}}).status_code == 422
+                       json={"outcome": {"principal": "Alex"}}).status_code == 422
         r = c.patch("/api/routines/webo", json={"outcome": None})
         assert r.status_code == 200, r.text
         assert load_routine(d)[0].outcome is None

@@ -61,10 +61,10 @@ def test_the_job_file_carries_no_credential(spool, monkeypatch, tmp_path):
 
 def test_a_pythonpath_entry_outside_the_checkout_is_dropped_and_named(spool, monkeypatch):
     inside = spool.parent / "src"
-    monkeypatch.setenv("PYTHONPATH", f"{inside}:/home/mark/routines/self-audit/scripts")
+    monkeypatch.setenv("PYTHONPATH", f"{inside}:/home/operator/routines/self-audit/scripts")
     job, note = submit.submit(spool, python_argv("pass"), [])
-    assert "/home/mark/routines/self-audit/scripts" in note
-    assert "/home/mark/routines/self-audit/scripts" not in (job / "job.json").read_text()
+    assert "/home/operator/routines/self-audit/scripts" in note
+    assert "/home/operator/routines/self-audit/scripts" not in (job / "job.json").read_text()
 
 
 def test_a_cancel_ends_the_job_group(spool):

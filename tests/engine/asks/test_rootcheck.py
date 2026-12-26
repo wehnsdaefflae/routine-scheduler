@@ -35,7 +35,7 @@ def _run(make_routine, monkeypatch, *, mode="remote", p_risky=0.1, error="", dep
     """A real run context holding one root-login machine, under `mode`, with a stubbed decision
     model; returns (loop, the evidence the model was shown)."""
     d = make_routine(slug=slug)
-    mac = MachineConfig(name="root-box", host="10.0.0.9", user="mark", key_var="K")
+    mac = MachineConfig(name="root-box", host="10.0.0.9", user="alex", key_var="K")
     server = server_for(d, machines={"root-box": mac}, decision_endpoints={
         "ep": DecisionEndpointConfig(name="ep", protocol="systemone", api_key="k", timeout_s=5)})
     if privileged is not None:

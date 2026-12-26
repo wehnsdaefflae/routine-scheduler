@@ -22,9 +22,9 @@ def _store(monkeypatch, tmp_path):
 
 def test_scoped_store_is_separate_from_the_central_one():
     secrets.set_secret("SFTP_USER", "shared-value")
-    secrets.set_routine_secret("eye-stabilize-folder", "SFTP_USER", "mine")
+    secrets.set_routine_secret("photo-sorter", "SFTP_USER", "mine")
     assert secrets.load_secrets() == {"SFTP_USER": "shared-value"}      # central untouched
-    assert secrets.load_routine_secrets("eye-stabilize-folder") == {"SFTP_USER": "mine"}
+    assert secrets.load_routine_secrets("photo-sorter") == {"SFTP_USER": "mine"}
     assert secrets.load_routine_secrets("other-routine") == {}          # nobody else's
 
 

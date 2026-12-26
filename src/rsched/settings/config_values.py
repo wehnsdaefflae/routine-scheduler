@@ -209,7 +209,7 @@ def grant_value(patch: dict | None) -> str:
         return ""
     return (f"config_patch grants: {'; '.join(problems)}. The apply would refuse the whole patch "
             f"and the user would be left with a decision he can read and not take. `grants` "
-            'takes entity id → bool ({"secret:FAU_USER": true}), and a TRUE row only for '
+            'takes entity id → bool ({"secret:EDU_USER": true}), and a TRUE row only for '
             "`secret:*`; a DENIAL (`false`) is legal for any class. To give a routine a util or "
             'an action, carry the permission that requires it: {"permissions": [...], '
             '"capabilities": {"utils": [...]}}.')

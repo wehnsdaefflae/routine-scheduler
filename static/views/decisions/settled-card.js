@@ -6,6 +6,7 @@
 // lent to it, so a repaint keeps the typed text, its caret and its draft.
 
 import { hostSlot } from "/static/a2ui/widgets-answer.js";
+import { proposalHint } from "/static/components/decisions/config-proposal.js";
 import { surfaceHost } from "/static/components/decisions/surface-host.js";
 import { summaryLine } from "/static/lib/md.js";
 import { el, queuedToast, toastError, when } from "/static/lib/util.js";
@@ -74,9 +75,7 @@ function unappliedChange(q, proposal) {
   const node = el("div", { class: "mt" });
   const band = proposal(q, { host: node, clearWarn: () => {} });
   if (!band) return null;
-  node.append(el("div", { class: "small faint" },
-    "the proposed config change was NOT applied — answering never applies it; "
-    + "approve it here while it is still offered"), band);
+  node.append(el("div", { class: "small faint" }, proposalHint({ ...q, answered: true })), band);
   return node;
 }
 

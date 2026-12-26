@@ -39,7 +39,7 @@ print("hi")
 
 def _ep(name: str, **kw) -> EndpointConfig:
     cfg = EndpointConfig(kind=kw.pop("kind", "openai"),
-                         base_url=kw.pop("base_url", "http://192.168.0.201:8790/v1"), **kw)
+                         base_url=kw.pop("base_url", "http://192.168.1.20:8790/v1"), **kw)
     cfg.name = name
     return cfg
 
@@ -51,7 +51,7 @@ def _model(name: str, endpoint: str, model: str) -> ModelConfig:
 
 
 def _server(**over):
-    attrs = {"endpoints": {"omen": _ep("omen"), "otari": _ep("otari", key_var="OTARI_API_KEY")},
+    attrs = {"endpoints": {"lanbox": _ep("lanbox"), "otari": _ep("otari", key_var="OTARI_API_KEY")},
              "models": {"opus": _model("opus", "otari", "claude-opus-5")},
              "system_model": "opus"}
     attrs.update(over)
@@ -100,8 +100,8 @@ def test_list_models_names_the_configured_endpoints():
     """Discovery has to carry them: an endpoint serving no catalog model is invisible in
     `models`, and on this instance that is exactly the local-inference case."""
     obs = do_list_models(_ctx(_Registry()))
-    assert [e["name"] for e in obs["endpoints"]] == ["omen", "otari"]
-    assert obs["endpoints"][0]["base_url"] == "http://192.168.0.201:8790/v1"
+    assert [e["name"] for e in obs["endpoints"]] == ["lanbox", "otari"]
+    assert obs["endpoints"][0]["base_url"] == "http://192.168.1.20:8790/v1"
     assert "model-call util" in obs["note"]
     assert not any("api_key" in e for e in obs["endpoints"])     # never a credential
 
@@ -112,7 +112,7 @@ def test_a_child_run_cannot_take_an_endpoint_spec():
     ctx = SimpleNamespace(registry=_Registry(), routine=SimpleNamespace(models={}, efforts={}),
                           server=_server())
     mgr = ChildRuns(SimpleNamespace(ctx=ctx))
-    reason = mgr._model_reason({"model": "omen/qwen3-vl-8b-instruct"})
+    reason = mgr._model_reason({"model": "lanbox/qwen3-vl-8b-instruct"})
     assert reason and "catalog model name" in reason and "opus" in reason
 
 
@@ -121,14 +121,14 @@ def test_a_child_run_cannot_take_an_endpoint_spec():
 
 def test_llm_env_carries_the_endpoints_and_the_role_map(monkeypatch):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"OTARI_API_KEY": "sk-live"})
-    env = routine_env.llm_env_for_routine("folder-reorg", {"main": "opus"}, _server())
+    env = routine_env.llm_env_for_routine("folder-tidy", {"main": "opus"}, _server())
     meta = json.loads(env[routine_env.LLM_VAR])
-    assert meta["routine"] == "folder-reorg"
+    assert meta["routine"] == "folder-tidy"
     assert meta["roles"]["main"] == {"catalog": "opus", "endpoint": "otari",
                                      "model": "claude-opus-5"}
     assert meta["roles"]["uncensored"] is None          # unset reads as absent, not invented
-    assert sorted(meta["endpoints"]) == ["omen", "otari"]
-    assert meta["endpoints"]["omen"]["base_url"] == "http://192.168.0.201:8790/v1"
+    assert sorted(meta["endpoints"]) == ["lanbox", "otari"]
+    assert meta["endpoints"]["lanbox"]["base_url"] == "http://192.168.1.20:8790/v1"
     assert meta["endpoints"]["otari"]["has_key"] is True
     assert "sk-live" not in env[routine_env.LLM_VAR]    # metadata is never the key
 
@@ -149,7 +149,7 @@ def test_a_keyless_local_endpoint_reports_no_key_rather_than_the_placeholder(mon
     monkeypatch.setattr(secrets, "load_secrets", dict)
     env = routine_env.llm_env_for_routine("r", {"main": "opus"}, _server(models={}))
     meta = json.loads(env[routine_env.LLM_VAR])
-    assert meta["endpoints"]["omen"]["has_key"] is False
+    assert meta["endpoints"]["lanbox"]["has_key"] is False
     # "none" is the placeholder bearer keyless backends ignore — it is not a key
     assert json.loads(env[routine_env.LLM_KEYS_VAR]) == {}
 

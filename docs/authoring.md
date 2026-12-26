@@ -189,7 +189,7 @@ reaches the utils a script calls, which run on other interpreters. The engine in
 script through a small file of its own (`execution/apistart.py`), which loads `rsched` from the
 engine's folder before the script runs. The gate starts `scripts/admit.py` the same way.
 
-What it offers, version `1.0` (`API_VERSION`):
+What it offers, version `1.1` (`API_VERSION`):
 
 | Name | What it is |
 |---|---|
@@ -210,6 +210,8 @@ What it offers, version `1.0` (`API_VERSION`):
 | `role_default_model` | the instance's model for a role no routine sets |
 | `resolve_model`, `resolve_role`, `ResolvedModel` | the model behind a catalog name, and the models behind a role in fallback order |
 | `allowed_actions` | the action kinds a routine's settings let its runs take |
+| `effective_settings` | every setting of a routine's `capabilities:` at the value the engine enforces, one the block leaves out included |
+| `reservations`, `Reservations` | which of the library's permission documents reserve which util, verb and action |
 | `run_events` | one run's transcript, plain or rotated |
 | `classify_action`, `run_overhead` | the bucket of one action, and the counts of a run |
 | `run_frictions` | what went wrong in a run, by signature |

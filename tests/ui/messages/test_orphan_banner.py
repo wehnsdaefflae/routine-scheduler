@@ -59,15 +59,15 @@ def test_the_banner_shows_a_row_a_settled_reports_prose_claimed_to_close(
     """A report that says in its words that it closes a row, without settling it, leaves the row
     open while its author believes it closed. The banner quotes the claim and names the owner, the
     only one who can settle the row."""
-    make_routine(slug="scheduler-improvement-research")
+    make_routine(slug="automation-tooling-research")
     _seed(ui, make_routine, [
         {"id": "R2313", "ts": "2026-10-07T18:10:00+02:00", "routine": "c-20261007-150942",
-         "target": "scheduler-improvement-research", "detail": "Two findings, filed together.",
+         "target": "automation-tooling-research", "detail": "Two findings, filed together.",
          "title": "create_routine cannot REVISE an existing routine"},
         {"id": "R2313", "event": "delivered", "ts": "2026-10-10T09:00:00+02:00",
          "run_id": "x:20261010-010003"},
         {"id": "R2886", "ts": "2026-10-24T03:03:10+02:00", "closes": True, "answers": "R2743",
-         "routine": "scheduler-improvement-research", "target": "self-audit",
+         "routine": "automation-tooling-research", "target": "self-audit",
          "title": "R2313 settled: finding 1 is answered by D198 and parked",
          "detail": "Closing R2313. Both halves disposed of, so nothing should be re-derived."}])
     open_messages(ui, ui_page)
@@ -75,7 +75,7 @@ def test_the_banner_shows_a_row_a_settled_reports_prose_claimed_to_close(
                            has_text="claimed closed in prose, still open")).to_be_visible()
     card = ui_page.locator(".card", has_text="create_routine cannot REVISE an existing routine")
     expect(card).to_contain_text("R2886")                       # the report that claimed it
-    expect(card).to_contain_text("scheduler-improvement-research")   # who can still settle it
+    expect(card).to_contain_text("automation-tooling-research")   # who can still settle it
     # both its texts claim the row, and the title is the one a reader is weighing
     expect(card).to_contain_text("claimed by R2886: “R2313 settled: finding 1 is answered")
 

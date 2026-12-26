@@ -5,19 +5,14 @@ somebody decides its row.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
-
 import pytest
 import yaml
-from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
+from route_tables import ROUTINE_TOKEN, ask_routes, defined_routes, route_rows
 from rsched.secrets import store as secrets
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, make_test_server
-
-ROUTINE_TOKEN = "routine-tok"
 
 #: What a run's token may read, what only the operator may read, what only the operator may do,
 #: and what a third party calls with no bearer at all.
@@ -26,190 +21,170 @@ READ, SEALED_READ, WRITE, OPEN = "read", "sealed read", "write", "open"
 ROUTES: dict[str, dict[str, str]] = {
     "routines": {
         READ: """
-            GET /routines
-            GET /routines/{slug}
-            GET /routines/{slug}/surface
-            GET /routines/{slug}/health
-            GET /routines/{slug}/phasegraph
-            GET /routines/{slug}/recipe
-            GET /routines/{slug}/jobs
-            GET /routines/{slug}/artifacts
-            GET /routines/{slug}/artifact
-            GET /routines/{slug}/attachment
-            GET /routines/{slug}/file
-            GET /routines/{slug}/scripts
-            GET /routines/{slug}/settings
-            GET /routines/{slug}/schedule-once
-            GET /routines/{slug}/finish-line
-            GET /routines/{slug}/messages
-            GET /patterns
-            GET /patterns/{slug}
-            GET /gate/kinds
-            GET /schedule/week""",
+            GET /api/routines
+            GET /api/routines/{slug}
+            GET /api/routines/{slug}/surface
+            GET /api/routines/{slug}/health
+            GET /api/routines/{slug}/phasegraph
+            GET /api/routines/{slug}/recipe
+            GET /api/routines/{slug}/jobs
+            GET /api/routines/{slug}/artifacts
+            GET /api/routines/{slug}/artifact
+            GET /api/routines/{slug}/attachment
+            GET /api/routines/{slug}/file
+            GET /api/routines/{slug}/scripts
+            GET /api/routines/{slug}/settings
+            GET /api/routines/{slug}/schedule-once
+            GET /api/routines/{slug}/finish-line
+            GET /api/routines/{slug}/messages
+            GET /api/patterns
+            GET /api/patterns/{slug}
+            GET /api/gate/kinds
+            GET /api/schedule/week""",
         SEALED_READ: """
-            GET /routines/{slug}/secrets
-            GET /conversations/{slug}/secrets""",
+            GET /api/routines/{slug}/secrets
+            GET /api/conversations/{slug}/secrets""",
         WRITE: """
-            PATCH /routines/{slug}
-            POST /routines/{slug}/run
-            POST /routines/{slug}/archive
-            POST /routines/{slug}/recipe/revert
-            PATCH /routines/{slug}/jobs/{tid}
-            DELETE /routines/{slug}/reminders/{rid}
-            DELETE /routines/{slug}/artifacts
-            PUT /routines/{slug}/file
-            PUT /routines/{slug}/secrets
-            DELETE /routines/{slug}/secrets/{key}
-            PUT /conversations/{slug}/secrets
-            DELETE /conversations/{slug}/secrets/{key}
-            POST /routines/{slug}/settings
-            DELETE /routines/{slug}/settings/draft
-            POST /routines/{slug}/settings/follow
-            POST /routines/{slug}/settings/recommend
-            POST /routines/{slug}/patterns
-            DELETE /patterns/{slug}
-            POST /routines/{slug}/gate/test
-            POST /routines/{slug}/schedule-once
-            DELETE /routines/{slug}/schedule-once/{req_id}
-            PUT /routines/{slug}/finish-line
-            POST /routines/{slug}/messages
-            POST /routines/{slug}/bug-reports
-            PUT /routines/{slug}/messages/{msg_id}
-            DELETE /routines/{slug}/messages/{msg_id}
-            DELETE /routines/{slug}/outbox/{report_id}""",
-        OPEN: "POST /webhooks/{slug}/{token}",
+            PATCH /api/routines/{slug}
+            POST /api/routines/{slug}/run
+            POST /api/routines/{slug}/archive
+            POST /api/routines/{slug}/recipe/revert
+            PATCH /api/routines/{slug}/jobs/{tid}
+            DELETE /api/routines/{slug}/reminders/{rid}
+            DELETE /api/routines/{slug}/artifacts
+            PUT /api/routines/{slug}/file
+            PUT /api/routines/{slug}/secrets
+            DELETE /api/routines/{slug}/secrets/{key}
+            PUT /api/conversations/{slug}/secrets
+            DELETE /api/conversations/{slug}/secrets/{key}
+            POST /api/routines/{slug}/settings
+            DELETE /api/routines/{slug}/settings/draft
+            POST /api/routines/{slug}/settings/follow
+            POST /api/routines/{slug}/settings/recommend
+            POST /api/routines/{slug}/patterns
+            DELETE /api/patterns/{slug}
+            POST /api/routines/{slug}/gate/test
+            POST /api/routines/{slug}/schedule-once
+            DELETE /api/routines/{slug}/schedule-once/{req_id}
+            PUT /api/routines/{slug}/finish-line
+            POST /api/routines/{slug}/messages
+            POST /api/routines/{slug}/bug-reports
+            PUT /api/routines/{slug}/messages/{msg_id}
+            DELETE /api/routines/{slug}/messages/{msg_id}
+            DELETE /api/routines/{slug}/outbox/{report_id}""",
+        OPEN: "POST /api/webhooks/{slug}/{token}",
     },
     "conversations": {
         READ: """
-            GET /conversations
-            GET /conversations/defaults
-            GET /conversations/{slug}
-            GET /conversations/{slug}/phasegraph
-            GET /conversations/{slug}/scripts
-            GET /conversations/{slug}/artifacts
-            GET /conversations/{slug}/file
-            GET /conversations/{slug}/commands
-            GET /conversations/{slug}/messages
-            GET /conversations/{slug}/declined
-            GET /conversations/{slug}/grants
-            GET /conversations/{slug}/secret-exposure
-            GET /conversations/{slug}/background
-            GET /conversations/{slug}/lineage
-            GET /runs/{run_id}/flag-refusal""",
+            GET /api/conversations
+            GET /api/conversations/defaults
+            GET /api/conversations/{slug}
+            GET /api/conversations/{slug}/phasegraph
+            GET /api/conversations/{slug}/scripts
+            GET /api/conversations/{slug}/artifacts
+            GET /api/conversations/{slug}/file
+            GET /api/conversations/{slug}/commands
+            GET /api/conversations/{slug}/messages
+            GET /api/conversations/{slug}/declined
+            GET /api/conversations/{slug}/grants
+            GET /api/conversations/{slug}/secret-exposure
+            GET /api/conversations/{slug}/background
+            GET /api/conversations/{slug}/lineage
+            GET /api/runs/{run_id}/flag-refusal""",
         WRITE: """
-            POST /conversations
-            PATCH /conversations/{slug}
-            DELETE /conversations/{slug}
-            DELETE /conversations/{slug}/artifacts
-            POST /conversations/{slug}/message
-            PUT /conversations/{slug}/messages/{msg_id}
-            DELETE /conversations/{slug}/messages/{msg_id}
-            POST /conversations/{slug}/rules
-            PUT /conversations/{slug}/permissions
-            POST /conversations/{slug}/playbook
-            PUT /conversations/{slug}/playbook
-            POST /conversations/{slug}/declined/clear
-            POST /conversations/{slug}/grants/clear
-            PUT /conversations/{slug}/secret-exposure
-            POST /conversations/{slug}/background
-            POST /conversations/{slug}/background/{taskid}/cancel
-            POST /conversations/{slug}/branch
-            POST /conversations/{slug}/handback
-            POST /runs/{run_id}/flag-refusal""",
+            POST /api/conversations
+            PATCH /api/conversations/{slug}
+            DELETE /api/conversations/{slug}
+            DELETE /api/conversations/{slug}/artifacts
+            POST /api/conversations/{slug}/message
+            PUT /api/conversations/{slug}/messages/{msg_id}
+            DELETE /api/conversations/{slug}/messages/{msg_id}
+            POST /api/conversations/{slug}/rules
+            PUT /api/conversations/{slug}/permissions
+            POST /api/conversations/{slug}/playbook
+            PUT /api/conversations/{slug}/playbook
+            POST /api/conversations/{slug}/declined/clear
+            POST /api/conversations/{slug}/grants/clear
+            PUT /api/conversations/{slug}/secret-exposure
+            POST /api/conversations/{slug}/background
+            POST /api/conversations/{slug}/background/{taskid}/cancel
+            POST /api/conversations/{slug}/branch
+            POST /api/conversations/{slug}/handback
+            POST /api/runs/{run_id}/flag-refusal""",
     },
     "questions": {
         READ: """
-            GET /questions
-            GET /questions/{qid}/a2ui""",
+            GET /api/questions
+            GET /api/questions/{qid}/a2ui""",
         WRITE: """
-            POST /questions/{qid}/snooze
-            POST /questions/{qid}/answer
-            POST /questions/{qid}/decline
-            POST /questions/{qid}/revise
-            POST /questions/{qid}/defer
-            POST /questions/{qid}/deliver
-            POST /questions/{qid}/settle
-            POST /questions/{qid}/patch-applied
-            POST /questions/{qid}/patch-dismissed
-            POST /questions/{qid}/retract
-            POST /questions/{qid}/supersede""",
+            POST /api/questions/{qid}/snooze
+            POST /api/questions/{qid}/answer
+            POST /api/questions/{qid}/decline
+            POST /api/questions/{qid}/revise
+            POST /api/questions/{qid}/defer
+            POST /api/questions/{qid}/deliver
+            POST /api/questions/{qid}/settle
+            POST /api/questions/{qid}/patch-applied
+            POST /api/questions/{qid}/patch-dismissed
+            POST /api/questions/{qid}/retract
+            POST /api/questions/{qid}/supersede""",
     },
     "pending": {
-        READ: "GET /pending-creations",
+        READ: "GET /api/pending-creations",
         WRITE: """
-            POST /pending-creations/{pid}/revise
-            POST /pending-creations/{pid}/materialize
-            POST /pending-creations/{pid}/discard""",
+            POST /api/pending-creations/{pid}/revise
+            POST /api/pending-creations/{pid}/materialize
+            POST /api/pending-creations/{pid}/discard""",
     },
     "settings": {
         SEALED_READ: """
-            GET /settings/endpoints
-            GET /settings/endpoints/{name}/credits
-            GET /settings/endpoints/{name}/model-ids
-            GET /settings/models
-            GET /settings/decisions
-            GET /settings/machines
-            GET /settings/machines/{name}/install-command
-            GET /settings/secrets
-            GET /settings/server
-            GET /settings/source""",
+            GET /api/settings/endpoints
+            GET /api/settings/endpoints/{name}/credits
+            GET /api/settings/endpoints/{name}/model-ids
+            GET /api/settings/models
+            GET /api/settings/decisions
+            GET /api/settings/machines
+            GET /api/settings/machines/{name}/install-command
+            GET /api/settings/secrets
+            GET /api/settings/server
+            GET /api/settings/source""",
         WRITE: """
-            POST /settings/endpoints
-            PUT /settings/endpoints/{name}
-            DELETE /settings/endpoints/{name}
-            POST /settings/endpoints/{name}/test
-            POST /settings/models
-            PUT /settings/models/{name}
-            DELETE /settings/models/{name}
-            PATCH /settings/models/{name}/row
-            PUT /settings/system-model
-            PUT /settings/tool-call-model
-            PUT /settings/compaction-model
-            PUT /settings/uncensored-model
-            POST /settings/decision-endpoints
-            PUT /settings/decision-endpoints/{name}
-            DELETE /settings/decision-endpoints/{name}
-            POST /settings/decision-models
-            PUT /settings/decision-models/{name}
-            DELETE /settings/decision-models/{name}
-            POST /settings/decision-models/{name}/test
-            PUT /settings/decision-defaults
-            PUT /settings/machines/{name}
-            DELETE /settings/machines/{name}
-            POST /settings/machines/scan
-            POST /settings/machines/{name}/test
-            POST /settings/machines/{name}/key
-            POST /settings/machines/{name}/install
-            PUT /settings/secrets
-            DELETE /settings/secrets/{key}
-            PUT /settings/secrets/{key}/entry
-            DELETE /settings/secrets/{key}/entry/{name}
-            PUT /settings/server
-            PATCH /settings/server
-            PUT /settings/source
-            POST /settings/test-remote""",
+            POST /api/settings/endpoints
+            PUT /api/settings/endpoints/{name}
+            DELETE /api/settings/endpoints/{name}
+            POST /api/settings/endpoints/{name}/test
+            POST /api/settings/models
+            PUT /api/settings/models/{name}
+            DELETE /api/settings/models/{name}
+            PATCH /api/settings/models/{name}/row
+            PUT /api/settings/system-model
+            PUT /api/settings/tool-call-model
+            PUT /api/settings/compaction-model
+            PUT /api/settings/uncensored-model
+            POST /api/settings/decision-endpoints
+            PUT /api/settings/decision-endpoints/{name}
+            DELETE /api/settings/decision-endpoints/{name}
+            POST /api/settings/decision-models
+            PUT /api/settings/decision-models/{name}
+            DELETE /api/settings/decision-models/{name}
+            POST /api/settings/decision-models/{name}/test
+            PUT /api/settings/decision-defaults
+            PUT /api/settings/machines/{name}
+            DELETE /api/settings/machines/{name}
+            POST /api/settings/machines/scan
+            POST /api/settings/machines/{name}/test
+            POST /api/settings/machines/{name}/key
+            POST /api/settings/machines/{name}/install
+            PUT /api/settings/secrets
+            DELETE /api/settings/secrets/{key}
+            PUT /api/settings/secrets/{key}/entry
+            DELETE /api/settings/secrets/{key}/entry/{name}
+            PUT /api/settings/server
+            PATCH /api/settings/server
+            PUT /api/settings/source
+            POST /api/settings/test-remote""",
     },
 }
-
-
-def rows(*kinds: str) -> list[tuple[str, str]]:
-    """The (method, path) rows of these kinds, across the packages."""
-    return [(method, path) for table in ROUTES.values() for kind in kinds
-            for method, path in (line.split() for line in table.get(kind, "").splitlines()
-                                 if line.strip())]
-
-
-def defined(package: str) -> set[tuple[str, str]]:
-    """Every (method, path) a module of `package` defines, mounted or not."""
-    root = importlib.import_module(f"rsched.web.{package}")
-    names = [f"{root.__name__}.{m.name}" for m in pkgutil.iter_modules(root.__path__)]
-    return {(method, route.path)
-            for name in names
-            for router in vars(importlib.import_module(name)).values()
-            if isinstance(router, APIRouter)
-            for route in router.routes
-            if getattr(getattr(route, "endpoint", None), "__module__", "") == name
-            for method in route.methods}
 
 
 @pytest.fixture
@@ -226,34 +201,20 @@ def app(tmp_path, monkeypatch):
     return create_app(server, with_scheduler=False)
 
 
-def ask(client, *kinds: str, token: str = "", name: str = "held") -> dict:
-    """{row: response} of every row of these kinds, each `{param}` filled with `name`. A body is
-    sent only where the method takes one, and it is empty: authority is settled before it is read.
-    """
-    out = {}
-    for method, path in rows(*kinds):
-        url = "/api" + "/".join(name if part.startswith("{") else part
-                                for part in path.split("/"))
-        out[f"{method} {path}"] = client.request(
-            method, url, json=None if method in ("GET", "DELETE") else {},
-            headers={"Authorization": f"Bearer {token}"} if token else {})
-    return out
-
-
 @pytest.mark.parametrize("package", ROUTES)
 def test_every_route_has_a_row(package):
     """A new route is a decision about who may call it: it is red here until its row says so."""
-    table = [tuple(line.split()) for block in ROUTES[package].values()
-             for line in block.splitlines() if line.strip()]
+    table = route_rows(ROUTES, READ, SEALED_READ, WRITE, OPEN, package=package)
     assert len(table) == len(set(table))
-    assert set(table) == defined(package)
+    assert {(method, path.removeprefix("/api"))
+            for method, path in table} == defined_routes(package)
 
 
 def test_every_row_is_mounted(app):
     """A row whose router the app forgot would answer 404 to everybody and pass as admitted."""
-    served = {(method.upper(), path.removeprefix("/api"))
+    served = {(method.upper(), path)
               for path, item in app.openapi()["paths"].items() for method in item}
-    assert set(rows(READ, SEALED_READ, WRITE, OPEN)) - served == set()
+    assert set(route_rows(ROUTES, READ, SEALED_READ, WRITE, OPEN)) - served == set()
 
 
 def test_each_credential_reaches_exactly_its_rows(app, tmp_path):
@@ -269,20 +230,23 @@ def test_each_credential_reaches_exactly_its_rows(app, tmp_path):
 
     with TestClient(app, raise_server_exceptions=False) as client:
         before = files()
-        bare = ask(client, READ, SEALED_READ, WRITE)
+        bare = ask_routes(client, route_rows(ROUTES, READ, SEALED_READ, WRITE), name="held")
         assert {row: r.status_code for row, r in bare.items() if r.status_code != 401} == {}
-        sealed = ask(client, SEALED_READ, WRITE, token=ROUTINE_TOKEN)
+        sealed = ask_routes(client, route_rows(ROUTES, SEALED_READ, WRITE), token=ROUTINE_TOKEN,
+                            name="held")
         assert {row: r.status_code for row, r in sealed.items() if r.status_code != 403} == {}
         assert {row for row, r in sealed.items() if 'error="insufficient_scope"'
                 not in r.headers.get("www-authenticate", "")} == set()
         assert files() == before
-        readable = ask(client, READ, token=ROUTINE_TOKEN)
+        readable = ask_routes(client, route_rows(ROUTES, READ), token=ROUTINE_TOKEN, name="held")
         # Nothing is called `ghost`, so what answers the operator is a handler's 404 or its
         # verdict on an empty body, never the tier.
-        operator = ask(client, READ, SEALED_READ, WRITE, token=TEST_TOKEN, name="ghost")
+        operator = ask_routes(client, route_rows(ROUTES, READ, SEALED_READ, WRITE),
+                              token=TEST_TOKEN)
         # A third party holds no bearer: the token in the URL is judged, whoever sends it.
         hooks = [r for token in ("", ROUTINE_TOKEN, TEST_TOKEN)
-                 for r in ask(client, OPEN, token=token).values()]
+                 for r in ask_routes(client, route_rows(ROUTES, OPEN), token=token,
+                                     name="held").values()]
     for answers in (readable, operator):
         assert {row: r.status_code for row, r in answers.items()
                 if r.status_code in (401, 403)} == {}

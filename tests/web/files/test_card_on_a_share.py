@@ -58,7 +58,7 @@ def test_network_mounts_come_from_the_mount_table(tmp_path):
         "/dev/sda1 /home ext4 rw 0 0\n"
         "systemd-1 /mnt/nas autofs rw 0 0\n"
         "sshd@nas:/x /mnt/nas fuse.sshfs rw 0 0\n"
-        "mark@laptop:/home /mnt/laptop fuse.sshfs rw 0 0\n"
+        "alex@laptop:/home /mnt/laptop fuse.sshfs rw 0 0\n"
         "/dev/sdb1 /mnt/usb fuseblk rw 0 0\n"
         "srv:/e /mnt/my\\040share nfs4 rw 0 0\n", encoding="utf-8")
     assert set(netmounts.network_mounts(table)) == {
@@ -71,7 +71,7 @@ def test_on_network_is_a_path_prefix_never_a_string_prefix():
     assert netmounts.on_network(Path("/mnt/nas"), mounts)
     assert netmounts.on_network(Path("/mnt/nas/grants/x.png"), mounts)
     assert not netmounts.on_network(Path("/mnt/nasty/x.png"), mounts)
-    assert not netmounts.on_network(Path("/home/mark/x"), mounts)
+    assert not netmounts.on_network(Path("/home/operator/x"), mounts)
 
 
 def test_a_skipped_root_is_never_resolved(api_client, make_routine):

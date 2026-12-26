@@ -20,7 +20,7 @@ from rsched.readmodels.health.wrong_turns import cause, fold
     ("kind: 'code-search' is not one of ['util', 'write_util', 'remove_util', 'read_file",
      "kind: 'websearch' is not one of ['util', 'write_util', 'remove_util', 'read_fi"),
     ("paths: ['STATE.md', 'WORKLOG.md', 'state/obligations.json', 'stages/orient",
-     "paths: ['/srv/tagfs/state/units.json', '/srv/tagfs/state/feed-status.json"),
+     "paths: ['/srv/media/state/units.json', '/srv/media/state/feed-status.json"),
     ("no such file: 'state/worklog", "no such file: 'stages/orient.m"),
 ])
 def test_a_detail_cut_mid_value_folds_with_the_same_mistake_cut_elsewhere(left, right):

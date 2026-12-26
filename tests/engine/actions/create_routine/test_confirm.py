@@ -52,7 +52,7 @@ def test_a_later_leg_alone_creates_nothing(tmp_path):
 
 
 def test_impatient_free_text_is_not_an_approval(tmp_path):
-    """The exact utterance that created `berlin-flat-hunt`."""
+    """A user who only complains has approved nothing, though the call carries the right token."""
     server = creation_server(tmp_path)
     ctx = creation_ctx(server, home="conversations_home")
     handler.handle_create_routine(ctx, dict(ACTION))

@@ -25,7 +25,7 @@ SERVER = SimpleNamespace(models={"Sonnet": object()}, decision_models={"jev": ob
 
 
 def _outcome(measures: int) -> dict:
-    return {"principal": "Mark", "measures": [
+    return {"principal": "Alex", "measures": [
         {"id": f"m{i}", "label": "fixes shipped", "kind": "count", "better": "higher"}
         for i in range(measures)]}
 
@@ -46,7 +46,7 @@ def _daily(**spec) -> dict:
     # a decision model has no effort to set
     ({"efforts": {"decision": "high"}}, ("decision",)),
     ({"outcome": _outcome(MAX_MEASURES + 1)}, ("measures", str(MAX_MEASURES), '"principal"')),
-    ({"outcome": "Mark"}, ("outcome",)),
+    ({"outcome": "Alex"}, ("outcome",)),
     (_daily(frequency="every_n_minutes", minutes=15), (*SPEC_KEYS, "weekdays", "0=Sunday")),
     (_daily(hour=16), ("hour", "time")),
     (_daily(time="25:00"), ("25:00",)),
@@ -94,7 +94,7 @@ def test_a_capability_that_is_really_a_permission_is_sent_there():
     {"outcome": _outcome(MAX_MEASURES)}, {"outcome": None},
     {"schedule": None}, {"schedule": {"cron": "0 3 * * 1", "tz": "Europe/Berlin"}},
     # a denial is legal for every class, and a secret is what a true row can grant
-    {"grants": {"secret:FAU_USER": True}}, {"grants": None}, {"grants": {}},
+    {"grants": {"secret:EDU_USER": True}}, {"grants": None}, {"grants": {}},
     {"grants": {"util:mail:send": False, "machine:gpu-box": False}},
     {"permissions": ["util-authoring"]},
     {"capabilities": {"actions": ["write_util"], "utils": ["mail"], "confirm": "creations"}},

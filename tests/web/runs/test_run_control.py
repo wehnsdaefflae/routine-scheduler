@@ -135,3 +135,21 @@ def test_a_run_aborted_in_the_queue_reads_aborted_at_once(steered, monkeypatch):
     assert client.post(f"{RUN}/abort").status_code == 200
     assert run.cancelled is True
     assert client.get(RUN).json()["state"] == "aborted"
+
+
+def test_run_now_hands_its_brief_to_the_runner(api_client, make_routine):
+    c, _ = api_client
+    make_routine(slug="briefed")
+    runner = c.app.state.runner
+    fired = []
+
+    async def fire(cfg, *, reason="schedule", brief=""):
+        fired.append((cfg.slug, reason, brief))
+        return f"{cfg.slug}:1"
+
+    runner.fire = fire
+    assert c.post("/api/routines/briefed/run", json={"brief": "only the Q3 figures"}) \
+        .status_code == 200
+    assert c.post("/api/routines/briefed/run").status_code == 200
+    assert fired == [("briefed", "manual", "only the Q3 figures"), ("briefed", "manual", "")]
+    assert c.post("/api/routines/briefed/run", json={"brief": "x" * 301}).status_code == 422

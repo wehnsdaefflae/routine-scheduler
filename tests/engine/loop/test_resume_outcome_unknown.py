@@ -134,3 +134,10 @@ def test_the_unknown_outcome_grounds_nothing_and_shows_no_path(
     count, kinds = grounding_from(upto)
     assert (count, kinds) == (0, set())
     assert seen_paths(upto) == []
+
+
+def test_a_users_command_counts_on_a_resumed_leg_as_it_does_live():
+    """Live it adds to the count a finish may rest on and to no kind the run may claim it did."""
+    ran = {"type": "observation", "payload": {"kind": "write_file"}}
+    command = {"type": "observation", "payload": {"kind": "util", "user_command": True}}
+    assert grounding_from([ran, command]) == (2, {"write_file"})

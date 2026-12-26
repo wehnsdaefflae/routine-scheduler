@@ -60,11 +60,11 @@ def test_a_declined_secret_is_stated_and_nothing_offers_to_undo_it(tmp_path, mon
     """The row still says what the decision costs. It stays out of the boot note, which is for gaps
     a run would otherwise find the hard way."""
     rig = SurfaceRig(tmp_path, monkeypatch)
-    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"FAU_PASSWORD": "x"})
-    rig.util("fau-mail", secrets="FAU_PASSWORD")
-    surface = rig.read(capabilities={"utils": ["fau-mail"]},
-                       grants={"secret:FAU_PASSWORD": False})
-    row = row_by_id(surface, "secret:FAU_PASSWORD")
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"EDU_PASSWORD": "x"})
+    rig.util("edu-mail", secrets="EDU_PASSWORD")
+    surface = rig.read(capabilities={"utils": ["edu-mail"]},
+                       grants={"secret:EDU_PASSWORD": False})
+    row = row_by_id(surface, "secret:EDU_PASSWORD")
     assert (row["state"], row["severity"], row["fix"]) == ("denied", NOTE, {})
     assert "declined" in row["effect"] and "WITHOUT it" in row["effect"]
     assert surface["verdict"]["blocks"] == 0 and surface["verdict"]["ready"] is True

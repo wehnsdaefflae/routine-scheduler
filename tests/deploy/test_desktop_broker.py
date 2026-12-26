@@ -5,12 +5,14 @@ import importlib.util
 import json
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -45,9 +47,10 @@ def _proof(directory: Path) -> str:
 def test_identity_is_the_top_of_the_routine_or_conversation_a_directory_sits_in(tmp_path):
     (tmp_path / "routines" / "foo" / "runs" / "x").mkdir(parents=True)
     (tmp_path / "conversations" / "chat").mkdir(parents=True)
-    assert proof.identity(str(tmp_path / "routines" / "foo"), tmp_path) == "routines--foo"
-    assert proof.identity(str(tmp_path / "routines/foo/runs/x"), tmp_path) == "routines--foo"
-    assert proof.identity(str(tmp_path / "conversations/chat"), tmp_path) == "conversations--chat"
+    for inside, name in (("routines/foo", "routines--foo"),
+                         ("routines/foo/runs/x", "routines--foo"),
+                         ("conversations/chat", "conversations--chat")):
+        assert proof.identity(str(tmp_path / inside), tmp_path) == (name, tmp_path / inside)
     for outside in (tmp_path / "routines", tmp_path, tmp_path / "nope"):
         with pytest.raises(proof.ProofError):
             proof.identity(str(outside), tmp_path)
@@ -56,8 +59,10 @@ def test_identity_is_the_top_of_the_routine_or_conversation_a_directory_sits_in(
 def test_a_symlink_into_another_routine_is_judged_where_it_points(tmp_path):
     (tmp_path / "routines" / "victim").mkdir(parents=True)
     (tmp_path / "routines" / "mine").mkdir()
-    (tmp_path / "routines" / "mine" / "door").symlink_to(tmp_path / "routines" / "victim")
-    assert proof.identity(str(tmp_path / "routines/mine/door"), tmp_path) == "routines--victim"
+    victim = tmp_path / "routines" / "victim"
+    (tmp_path / "routines" / "mine" / "door").symlink_to(victim)
+    assert proof.identity(str(tmp_path / "routines/mine/door"), tmp_path) == (
+        "routines--victim", victim)
 
 
 def test_a_proof_holds_once_and_is_consumed(tmp_path):
@@ -82,6 +87,34 @@ def test_a_wrong_or_malformed_or_linked_proof_is_refused(tmp_path):
     (tmp_path / link).symlink_to(target)
     with pytest.raises(proof.ProofError):
         proof.check_file(tmp_path, f"{link}:{'0' * 64}")
+
+
+def test_a_proof_that_is_not_the_bytes_of_a_plain_file_is_refused_at_once(tmp_path):
+    """Opening a pipe waits for a writer, which would hold the broker's thread for good; a
+    non-ASCII value makes a comparison of strings raise something that is no refusal."""
+    value = "0" * 64
+    pipe = proof.PROOF_PREFIX + "0123456789abcdef"
+    os.mkfifo(tmp_path / pipe)
+    refused: list[str] = []
+
+    def check() -> None:
+        try:
+            proof.check_file(tmp_path, f"{pipe}:{value}")
+        except proof.ProofError as exc:
+            refused.append(str(exc))
+
+    asking = threading.Thread(target=check, daemon=True)
+    asking.start()
+    asking.join(3)
+    assert refused == ["the proof is not a regular file"]
+
+    odd = proof.PROOF_PREFIX + "fedcba9876543210"
+    (tmp_path / odd).write_bytes(b"\xe9" * 64)
+    with pytest.raises(proof.ProofError):
+        proof.check_file(tmp_path, f"{odd}:{value}")
+    (tmp_path / "a.txt").write_text("x")
+    with pytest.raises(proof.ProofError):
+        proof.check_digest(tmp_path, "\u00e9" * 64)
 
 
 def test_the_util_and_the_broker_compute_one_listing_digest(tmp_path):
@@ -110,6 +143,71 @@ def test_a_share_name_is_safe_and_unique():
     assert shares.mount_name(Path("/x/data"), None, {"data", "data-2"}) == "data-3"
     assert shares.mount_name(Path("/"), None, set()) == "share"
     assert shares.NAME.fullmatch(shares.mount_name(Path("/x/" + "a" * 90), None, set()))
+
+
+@pytest.fixture
+def shared(tmp_path, monkeypatch):
+    """A running desktop whose hypervisor, file server and guest agree to everything; yields it
+    with the folders the file server was started on."""
+    vm = vms.VM(name="routines--alpha", slot=0, dir=tmp_path / "vm")
+    vm.dir.mkdir()
+    served: list[str] = []
+
+    def start(argv, **_kwargs):
+        served.append(argv[argv.index("--shared-dir") + 1])
+        Path(argv[argv.index("--socket-path") + 1]).touch()
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(shares.subprocess, "Popen", start)
+    monkeypatch.setattr(shares.subprocess, "run",
+                        lambda *_a, **_k: SimpleNamespace(returncode=0, stderr=""))
+    monkeypatch.setattr(shares, "time", SimpleNamespace(monotonic=lambda: 0, sleep=lambda _s: None))
+    monkeypatch.setattr(shares, "agent_call", lambda *_a, **_k: {"ok": True})
+    return vm, served
+
+
+def test_long_folder_names_keep_their_device_tags_valid_and_apart(tmp_path, shared):
+    """A virtio-fs device has 36 bytes for its tag, so a longer one names no device the guest
+    can mount."""
+    vm, _ = shared
+    tags = []
+    for parent in ("one", "two"):
+        folder = tmp_path / parent / ("a-long-folder-name" * 4)
+        folder.mkdir(parents=True)
+        tags.append(shares.mount(vm, folder, rw=False, wanted=None).tag)
+    assert len(set(tags)) == 2
+    assert all(len(tag.encode()) <= 36 for tag in tags), tags
+
+
+def test_a_folder_replaced_after_its_proof_is_not_served(tmp_path, shared):
+    """The proof is checked before the desktop boots and the folder served after it. The file
+    server is under no jail, so a link put there meanwhile would open what the run may not."""
+    vm, served = shared
+    (tmp_path / "victim").mkdir()
+    folder = tmp_path / "mine"
+    folder.symlink_to(tmp_path / "victim")
+    with pytest.raises(shares.ShareError, match="replaced"):
+        shares.mount(vm, folder, rw=True, wanted=None)
+    assert served == [] and vm.shares == {}
+
+
+def test_a_share_ends_even_when_the_hypervisor_does_not_answer(tmp_path, shared, monkeypatch):
+    """Unplugging the device goes through the VMM's socket. A VMM that hangs there must not keep
+    the folder's file server running, nor the folder listed as shared."""
+    vm, _ = shared
+    ended: list[str] = []
+    vm.proc = SimpleNamespace(poll=lambda: None)
+    server = SimpleNamespace(poll=lambda: None, terminate=lambda: ended.append("terminated"),
+                             wait=lambda _timeout: 0)
+    vm.shares["data"] = shares.Share(name="data", tag="fs-data", path=tmp_path, rw=False,
+                                     proc=server)
+
+    def hangs(argv, *, timeout, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, timeout)
+
+    monkeypatch.setattr(shares.subprocess, "run", hangs)
+    shares.unmount(vm, "data")
+    assert ended == ["terminated"] and vm.shares == {}
 
 
 def test_a_read_write_share_never_holds_a_routines_own_root(tmp_path):
@@ -221,6 +319,53 @@ def test_a_proved_call_reaches_its_own_routines_desktop(door):
     status, _ = post("windows", headers={"X-Desktop-Workdir": str(workdir),
                                          "X-Desktop-Proof": _proof(workdir)})
     assert status == 200 and sent == [("routines--alpha", "windows")]
+
+
+def test_a_link_flipped_between_the_two_checks_reaches_no_other_desktop(door, monkeypatch):
+    """The name and the proof are read from ONE resolution of the working directory. Resolved
+    twice, a link to another routine while the name is taken, turned back to the caller's own
+    folder before the proof is read, would hand over that routine's desktop."""
+    post, workdir, _, sent = door
+    victim = workdir.parent / "victim"
+    victim.mkdir()
+    (workdir / "own").mkdir()
+    link = workdir / "door"
+    link.symlink_to(victim)
+    named = proof.identity
+
+    def then_flip(*args):
+        found = named(*args)
+        link.unlink()
+        link.symlink_to(workdir / "own")
+        return found
+
+    monkeypatch.setattr(proof, "identity", then_flip)
+    status, _ = post("windows", headers={"X-Desktop-Workdir": str(link),
+                                         "X-Desktop-Proof": _proof(workdir / "own")})
+    assert status == 403 and sent == []
+
+
+def test_a_mount_that_boots_the_desktop_boots_it_in_the_mode_asked_for(door, monkeypatch):
+    """The display server is chosen once, at boot, and a mount boots a desktop like any other
+    call: dropping the header there leaves a headless routine with a screen for the session."""
+    post, workdir, *_ = door
+    folder = workdir / "artifacts"
+    folder.mkdir()
+    booted: list[bool] = []
+
+    def mount(vm, path, *, rw, wanted):
+        booted.append(vm.headless)
+        return shares.Share(name="artifacts", tag="t", path=path, rw=rw, proc=None)
+
+    monkeypatch.setattr(shares, "mount", mount)
+    monkeypatch.setenv("DESKTOP_SHARE_ROOTS", str(workdir.parent))
+    status, body = post("mount", {"path": str(folder), "rw": True},
+                        headers={"X-Desktop-Workdir": str(workdir),
+                                 "X-Desktop-Proof": _proof(workdir),
+                                 "X-Desktop-Folder-Proof": _proof(folder),
+                                 "X-Desktop-Headless": "1"})
+    assert status == 200, body
+    assert booted == [True]
 
 
 def test_an_unproved_call_reaches_no_desktop(door):

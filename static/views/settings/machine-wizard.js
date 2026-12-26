@@ -165,7 +165,7 @@ export function openMachineWizard({ machine = null, taken = [], onChanged }) {
   function passwordFace() {
     const isUp = faces.begin();
     const agent = st.mode === "agent";
-    const adminIn = input("admin account, e.g. mark", st.admin);
+    const adminIn = input("admin account, e.g. alex", st.admin);
     const passwordIn = el("input", { type: "password", placeholder: "password", autocomplete: "new-password", style: "width:100%" });
     fill(el("div", { class: "muted small" }, st.keyNote),
       el("div", { class: "mt" }, agent

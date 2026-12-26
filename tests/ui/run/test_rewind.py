@@ -13,7 +13,7 @@ from ui_helpers import (
 )
 
 
-def test_run_view_rewind_button_reopens_terminal_run(ui, ui_page):
+def test_an_ended_run_is_reopened_at_a_chosen_turn(ui, ui_page):
     """An ended run that derailed late is re-opened at a chosen turn: the control asks which, and a
     live run does not offer it (D69)."""
     import json as _json

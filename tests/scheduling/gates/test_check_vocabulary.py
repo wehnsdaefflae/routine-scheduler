@@ -56,7 +56,7 @@ def test_a_fail_policy_the_gate_does_not_have_is_refused():
 
 
 def test_a_check_may_name_the_job_it_watches_but_never_for_the_routines_own_backstop():
-    ok = [{"id": "m", "kind": "weekdays", "days": [0], "job": "nanogeofeld"}]
+    ok = [{"id": "m", "kind": "weekdays", "days": [0], "job": "fieldsurvey"}]
     assert gate_checks.validate(ok) == []
     assert gate_checks.validate([{"kind": "weekdays", "days": [0], "job": "Not A Slug"}]) == [
         "run_gate.checks[0]: job is the kebab-case id of the job this check watches"]

@@ -15,6 +15,7 @@ from rsched.config import ServerConfig
 from rsched.core.ids import is_slug
 from rsched.readmodels import attention
 from rsched.readmodels.claims.audit import audit
+from rsched.readmodels.decisions import prospects
 from rsched.readmodels.run_view import ladder, segment_text
 from rsched.readmodels.run_view.phases import phase_stats
 from rsched.readmodels.run_view.subruntree import build_tree
@@ -91,7 +92,8 @@ def run_detail(request: Request, run_id: str) -> dict:
     children = run_dir / "sub"
     return {"run_id": info.run_id, "routine": slug, "ts": info.ts, "state": info.state,
             "turn": info.turn, "usage": info.usage, "elapsed_s": info.elapsed_s,
-            "question": info.question, "model": _main_model(status, owner),
+            "question": prospects.fitness(server, info.question),
+            "model": _main_model(status, owner),
             "deliberation": status.get("deliberation") or "",
             "summary": info.summary, "updated": info.updated,
             "subruns": (sorted(int(p.name) for p in children.iterdir() if p.name.isdigit())

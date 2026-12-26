@@ -1,6 +1,5 @@
-"""The ENGINE'S always-on prompt, held to a shrink-only budget — the same ratchet the file-size
-bar is (test_file_size.py), over the one body every turn of every run re-sends.
-"""
+"""The ENGINE'S always-on prompt, held to a shrink-only budget: every turn of every run re-sends
+it, so a sentence added there is paid for on each of them."""
 
 from __future__ import annotations
 
@@ -13,13 +12,8 @@ CONTRACT = ("harness", "schema", "example")
 
 
 def _measure(tmp_path: Path, *, conversation: bool) -> dict[str, int]:
-    """The composed contract's section sizes, for a scheduled ROUTINE or a root CONVERSATION.
-
-    A conversation is a routine-shaped dir directly under the server's `conversations_home`
-    (engine/runkind.is_conversation), and that is the whole difference: it is offered the kinds
-    a conversation gets — `detach` above all — so its contract is a DIFFERENT body of text,
-    re-sent on every turn of every reply just as the routine's is.
-    """
+    """The composed contract's section sizes, for a scheduled ROUTINE or a root CONVERSATION — a
+    routine-shaped dir directly under `conversations_home`, which is offered more kinds."""
     import yaml
 
     from helpers import run_context, server_config
@@ -47,13 +41,8 @@ def _measure(tmp_path: Path, *, conversation: bool) -> dict[str, int]:
 
 
 def contract_chars(tmp_path: Path) -> dict[str, int]:
-    """The ROUTINE contract's sections, plus `conversation` — the whole conversation-side body.
-
-    D308: the conversation's own copy was not metered at all, so the `detach` bullet and every
-    other conversation-only kind could grow without limit while this ratchet reported a steady
-    contract. It is one number rather than a second section breakdown: what matters is that it
-    cannot grow, and the sections it is made of are the same three.
-    """
+    """The ROUTINE contract's sections, plus `conversation`: the same three sections of a
+    conversation's contract, as one sum, because all that matters is that it cannot grow."""
     now = _measure(tmp_path, conversation=False)
     talk = _measure(tmp_path / "talk", conversation=True)
     return {**now, "conversation": sum(talk.values())}
@@ -62,8 +51,7 @@ def contract_chars(tmp_path: Path) -> dict[str, int]:
 def test_the_engine_contract_never_grows(tmp_path):
     ceiling = json.loads(BUDGET.read_text(encoding="utf-8"))
     now = contract_chars(tmp_path)
-    # `total` stays the ROUTINE contract, so the ceiling and every reason recorded for a past
-    # raise keep meaning exactly what they meant; the conversation is its own figure below.
+    # `total` is the ROUTINE contract alone; the conversation has a ceiling of its own below
     total = sum(now[name] for name in CONTRACT)
     assert total <= ceiling["total"], (
         f"the engine's always-on contract grew to {total} chars (ceiling {ceiling['total']}, "
@@ -75,10 +63,8 @@ def test_the_engine_contract_never_grows(tmp_path):
 
 
 def test_the_conversation_contract_never_grows_either(tmp_path):
-    """D308: a CONVERSATION's contract is a different body of text — it is offered `detach`,
-    `create_routine` and `manage_lane`, which no scheduled routine sees — and until this it was
-    metered nowhere, so those bullets could grow while the routine ceiling read steady.
-    """
+    """A conversation is offered kinds no scheduled routine sees, so their bullets could grow
+    while the routine's ceiling read steady."""
     ceiling = json.loads(BUDGET.read_text(encoding="utf-8"))
     if "conversation" not in ceiling:
         raise AssertionError("tests/engine/prompt/prompt_budget.json carries no `conversation` ceiling — "
@@ -101,17 +87,14 @@ if __name__ == "__main__" and "--update" in sys.argv:
     sys.path[:0] = [str(Path(__file__).parents[2] / "support"), str(Path(__file__).parents[3] / "src")]
     with tempfile.TemporaryDirectory() as tmp:
         now = contract_chars(Path(tmp))
-    # `total` is the ROUTINE contract alone — `conversation` rides `now` as its own ceiling,
-    # and summing it in would silently redefine every figure this file records.
+    # the ROUTINE contract alone: `conversation` rides `now` as a ceiling of its own
     total = sum(now[name] for name in CONTRACT)
     prior = json.loads(BUDGET.read_text(encoding="utf-8")) if BUDGET.exists() else {}
     old = prior.get("total")
     if old is not None and total > old:
         sys.exit(f"refusing to raise the ceiling {old} → {total}: edit prompt_budget.json by hand")
-    # Carry every key this does NOT compute — `note` holds the reason each past raise was
-    # allowed, which is the only record of what the contract was permitted to grow for. The
-    # first version wrote `{"total": total, **now}` and silently dropped it: one `--update`
-    # erased D212's +1382 and D118's +524 justifications while reporting success.
+    # Carry every key this does NOT compute: `note` is the only record of why each past raise
+    # was allowed.
     carried = {k: v for k, v in prior.items() if k not in {"total", *now}}
     BUDGET.write_text(json.dumps({"total": total, **now, **carried}, indent=1) + "\n",
                       encoding="utf-8")

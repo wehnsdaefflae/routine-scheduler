@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
-"""A bearer-token door in front of the browser's two protocols, which have none of their own.
+"""A bearer-token door in front of protocols that have none of their own.
 
-Chrome's DevTools port and a VNC screen authenticate NOTHING: whoever reaches the socket drives
-a browser holding live site sessions. The engine container shares a docker network with this
-one, and `net:` in a util's header is a BOOLEAN — Landlock allows all TCP or none — so every
-`net: outbound` util and every `shell` command could reach those ports directly. The
-`browser-session` util is reserved behind a permission, but that gate is on the ACTION, not on
-the socket, which made it decoration.
+Chrome's DevTools port and a VNC screen authenticate NOTHING, and the desktop broker leaves it to
+this door: whoever reaches the socket drives a signed-in browser or a whole computer. The engine
+container shares a docker network with both sidecars, and `net:` in a util's header is a BOOLEAN, so
+any util with network access could reach those ports. This makes reaching them a CREDENTIAL: the
+engine injects the token only into a util that declares it, for a routine that was granted it.
 
-This turns reaching the browser into a CREDENTIAL, which is the authorization primitive this
-system already has: a util declares `BROWSER_CDP_TOKEN` on its `secrets:` line, and the engine
-injects it only if the util declares it AND the routine was granted it. The reserved-util gate
-and the secret-exposure decision then both actually bind.
+A header check and a splice rather than a real HTTP proxy: DevTools echoes back whichever IP-literal
+`Host` it was dialled with, and this listens on the address the client dialled and passes `Host`
+through untouched, so Chrome hands out WebSocket URLs that point here and nothing is rewritten. Both
+plain requests and the WebSocket upgrade begin with an HTTP head, so one check covers both.
 
-Why a header check and a splice rather than a real HTTP proxy: DevTools echoes back whichever
-IP-literal `Host` it was dialled with, which is what made the bare socat forward this replaced
-work at all. Because this listens on the same address the client dialled and passes `Host` through
-untouched, Chrome still hands out WebSocket URLs pointing here — so there is nothing to rewrite,
-which is the part that usually makes a CDP proxy fragile. Both plain requests and the WebSocket
-upgrade begin with an HTTP head, so one check covers both.
-
-Fail CLOSED: with no token configured this refuses every connection rather than forwarding it.
-An unauthenticated browser port that looks like it is protected is worse than one nobody
-believed in.
+Fail CLOSED: with no token configured this refuses every connection rather than forwarding it. An
+unauthenticated port that looks protected is worse than one nobody believed in.
 """
 from __future__ import annotations
 
@@ -38,7 +29,7 @@ import sys
 HEAD_MAX = 65536
 HEAD_END = b"\r\n\r\n"
 #: How long a caller may hold a connection before its head has arrived. A real client sends it
-#: at once; without a bound, a caller that never spoke kept a socket and a task here forever.
+#: at once; without a bound, a caller that never speaks would hold a socket and a task forever.
 #: Only the head is timed — a WebSocket spliced through afterwards lives as long as it likes.
 HEAD_TIMEOUT_S = 10.0
 
@@ -53,7 +44,7 @@ def _authorized(head: bytes, token: str) -> bool:
     Compared with `hmac.compare_digest`, like every other credential check here — a bearer
     token compared with `==` leaks its prefix to a patient caller on the same network. As
     BYTES, the way the header arrived: on `str` the comparison raises for any non-ASCII
-    character, which turned such a header into a dropped connection instead of a 401.
+    character, and the caller would get a dropped connection instead of a 401.
     """
     if not token:
         return False
@@ -97,6 +88,7 @@ async def _splice(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
 
 
 def _refuse(writer: asyncio.StreamWriter, status: str, detail: str) -> None:
+    """Write a whole HTTP answer saying why; the caller drains and closes."""
     body = detail.encode()
     writer.write(
         f"HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\n"
@@ -107,6 +99,7 @@ async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                   target: tuple[str, int], token: str, label: str, *,
                   token_env: str = "BROWSER_CDP_TOKEN",  # noqa: S107 — an env var NAME
                   ) -> None:
+    """One connection: read its head, refuse it or splice it to `target`."""
     peer = writer.get_extra_info("peername")
     try:
         if not token:
@@ -157,6 +150,7 @@ async def _serve(listen: tuple[str, int], target: tuple[str, int], token: str,
 
 
 def _hostport(value: str) -> tuple[str, int]:
+    """'HOST:PORT' as (host, port)."""
     host, _, port = value.rpartition(":")
     if not host or not port.isdigit():
         raise argparse.ArgumentTypeError(f"expected HOST:PORT, got {value!r}")

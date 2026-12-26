@@ -43,7 +43,7 @@ READS = [
     pytest.param('wc -l api.js && echo "=== files I would touch ==="', id="touch-in-prose"),
     pytest.param('grep -n "def rm\\b" src/store.py; echo "=== cli rm impl ==="',
                  id="rm-in-a-grep-pattern"),
-    pytest.param("tagfs --store /srv/data rm --help", id="rm-as-a-subcommands-help"),
+    pytest.param("assetctl --store /srv/data rm --help", id="rm-as-a-subcommands-help"),
     # A write verb the inline program never CALLS cannot write: it is a string literal, a grep
     # pattern or a dict key. Each is the minimal shape of a real fleet command whose run then
     # carried its one `ungated_write` row against a turn that only read. A CALLED `str.replace`
@@ -86,7 +86,7 @@ WRITES = [
     pytest.param("find $M -name '*.json' -print0 | xargs -0 -r rm -f", id="xargs-rm"),
     pytest.param("cd /srv/x && ls; rm -rf build", id="rm-after-a-semicolon"),
     pytest.param("find . -name '*.pyc' -exec rm -f {} +", id="find-exec-rm"),
-    pytest.param("sudo chown mark:mark /srv/x", id="sudo-chown"),
+    pytest.param("sudo chown alex:alex /srv/x", id="sudo-chown"),
     pytest.param("cp a.json b.json", id="cp-at-the-start"),
     # The guard on requiring the verb to be CALLED: a call spelled with whitespace, or reached
     # through a module, must still flag.
@@ -117,7 +117,7 @@ def test_the_interpreter_clause_is_reachable_at_all() -> None:
 def test_a_read_chain_is_not_joined_across_and_into_one_apparent_write() -> None:
     """`&&` ends a command, so a shape's scan does not reach past it."""
     command = (
-        'cd /home/mark/git-repos/routine-scheduler && echo "=== HEAD ===" && '
+        'cd /home/operator/git-repos/routine-scheduler && echo "=== HEAD ===" && '
         'git log --oneline -8 && echo "=== STATUS ===" && git status --porcelain=v1 | head -30'
         ' && echo "=== UNPUSHED ===" && git log --oneline origin/main..HEAD && '
         'echo "=== WORKTREES ===" && git worktree list && echo "=== STASH ===" && '

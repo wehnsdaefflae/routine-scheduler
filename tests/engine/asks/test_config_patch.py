@@ -40,18 +40,18 @@ def test_config_patch_names_another_routine_as_its_target(make_routine, scripted
     """A patch may be for another routine; its name leaves the body, so what the endpoint is sent
     is config alone."""
     d = make_routine(slug="optimizer")
-    make_routine(slug="suedlink-wlf")          # the target must actually exist
+    make_routine(slug="grants-radar")          # the target must actually exist
     scripted([
-        {"say": "propose it for suedlink-wlf", "kind": "ask_user", "mode": "deferred",
-         "question": "Raise suedlink-wlf to 120 turns?",
-         "config_patch": {"routine": "suedlink-wlf", "budgets": {"max_turns": 120}}},
+        {"say": "propose it for grants-radar", "kind": "ask_user", "mode": "deferred",
+         "question": "Raise grants-radar to 120 turns?",
+         "config_patch": {"routine": "grants-radar", "budgets": {"max_turns": 120}}},
         finish(),
     ])
     status, _ = run_routine(d, server_for(d), run_ts=TS)
     assert status == "ok"
     recs = [read_json(p) for p in (d / "questions" / "pending").glob("*.json")]
     assert len(recs) == 1
-    assert recs[0]["config_target"] == "suedlink-wlf"
+    assert recs[0]["config_target"] == "grants-radar"
     # `routine` was consumed as the target — the body left for PATCH is the config alone,
     # which the endpoint's extra="forbid" would otherwise 422 on.
     assert recs[0]["config_patch"] == {"budgets": {"max_turns": 120}}
@@ -105,7 +105,7 @@ def test_a_config_patch_the_apply_would_refuse_is_refused_at_filing():
     assert "fs_read_roots" in bad and "fs_write_roots" in bad   # it teaches the right keys
 
     # the routing keys are not fields, and a real patch passes untouched
-    assert patch_shape({"routine": "suedlink-wlf", "budgets": {"max_turns": 120}}) == ""
+    assert patch_shape({"routine": "grants-radar", "budgets": {"max_turns": 120}}) == ""
     assert patch_shape({"fs_read_roots": ["/srv/x"]}) == ""
     assert patch_shape({}) == ""
     assert patch_shape(None) == ""
@@ -130,7 +130,7 @@ def test_the_config_patch_gate_speaks_the_surface_it_applies_to():
     for field in ("schedule", "permissions", "rules", "enabled"):
         assert "conversation config" in patch_shape({field: "x"}, conversation=True)
     # a resolved ROUTINE target is proposing that routine's config, whoever asked
-    assert patch_shape({"schedule": {}}, "suedlink-wlf", conversation=True) == ""
+    assert patch_shape({"schedule": {}}, "grants-radar", conversation=True) == ""
 
 
 def test_a_decision_filed_into_a_conversation_is_judged_as_conversation_config(tmp_path):

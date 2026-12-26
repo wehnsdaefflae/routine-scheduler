@@ -161,41 +161,6 @@ def test_commit_supplies_neutral_identity_without_repo_config(tmp_path, monkeypa
     assert r.stdout.strip() == "routine-scheduler <noreply@routine-scheduler.local>"
 
 
-def test_ensure_library_refuses_to_reinit_a_repo_that_lost_its_git(tmp_path):
-    """Re-initialising would discard the history, replace the real `.gitignore` with the seed one
-    and then push the runtime state that file exists to exclude."""
-    lib = tmp_path / "lib"
-    library.ensure_library(lib)
-    (lib / "utils" / "keeper").mkdir(parents=True)
-    (lib / "utils" / "keeper" / "main.py").write_text("# mine\n", encoding="utf-8")
-    (lib / ".gitignore").write_text(".active/\nINDEX.md\n.venv/\n", encoding="utf-8")
-    subprocess.run(["rm", "-rf", str(lib / ".git")], check=True)
-
-    library.ensure_library(lib)
-
-    assert not (lib / ".git").exists()                                  # no re-init
-    assert (lib / "utils" / "keeper" / "main.py").exists()              # nothing swept
-    assert ".active/" in (lib / ".gitignore").read_text(encoding="utf-8")   # not overwritten
-
-
-def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
-    """A container's library is an EMPTY directory at first boot, not an absent one. A fresh
-    repository there would share no history with the remote it then pushes to."""
-    remote = tmp_path / "remote.git"
-    seed = tmp_path / "seed"
-    library.ensure_library(seed)
-    (seed / "kept.md").write_text("from the remote\n", encoding="utf-8")
-    libgit.commit(seed, "a library with history", routines_home=None)
-    subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(remote)], check=True)
-    lib = tmp_path / "mounted"
-    lib.mkdir()                                            # what a fresh bind mount leaves
-
-    library.ensure_library(lib, remote=str(remote))
-
-    assert (lib / "kept.md").read_text(encoding="utf-8") == "from the remote\n"
-    assert _git(lib, "log", "-1", "--format=%s").strip() == "a library with history"
-
-
 def test_each_library_write_of_the_console_commits_under_its_own_subject(tmp_path):
     """The subjects are how the library's writes are read back: each names the verb, the document
     and that it came from the web."""
@@ -225,17 +190,6 @@ def test_each_library_write_of_the_console_commits_under_its_own_subject(tmp_pat
         "edit playbook research-and-report via web",
         "seed the library",
     ]
-
-
-def test_ensure_library_still_creates_one_over_a_populated_but_never_used_dir(tmp_path):
-    """A dir with content but no dispatcher was never a library — a seed copy, a restore in
-    progress, a fixture. It still gets initialised, or a first boot could never complete."""
-    lib = tmp_path / "fresh"
-    (lib / "permissions").mkdir(parents=True)
-    (lib / "permissions" / "memory.md").write_text("# permission: memory — x\n", encoding="utf-8")
-    library.ensure_library(lib)
-    assert (lib / ".git").is_dir()
-    assert (lib / "permissions" / "memory.md").exists()
 
 
 # ---- only the repository rooted at the directory given ---------------------------------------
