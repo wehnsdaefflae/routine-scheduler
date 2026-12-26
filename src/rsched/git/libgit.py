@@ -2,7 +2,8 @@
 
 Every git call is `git()`; every write is `commit()`, or `writing()` for a multi-step one.
 Writers take a per-repo file lock and stage only their own paths, so one writer's `add` never
-sweeps a sibling's uncommitted file into its commit. A git out of time is TERMINATED by
+sweeps a sibling's uncommitted file into its commit. No call reads the repository's own config or
+hooks, which a run can write: it works through `ownview`. A git out of time is TERMINATED by
 process group, never killed outright — git deletes its lockfiles on SIGTERM and cannot after
 SIGKILL. A commit that does not land is never silent: it answers `Commit` and files a health
 event, and an index lock `indexlock` proves stale is removed before the write.
@@ -12,7 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import os
 import subprocess
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
@@ -20,18 +20,19 @@ from pathlib import Path
 from typing import Literal
 
 from rsched.core import procgroup
-from rsched.core.paths import file_lock, repo_lock_path, repo_root
+from rsched.core.paths import atomic_write, file_lock, repo_lock_path
 from rsched.health.log import log_health_event
 
-from . import indexlock
+from . import indexlock, ownview
 
 log = logging.getLogger("rsched.git.libgit")
 
 #: Seconds one git call may run unless its caller passes a `timeout` of its own.
 _TIMEOUT = 30
 #: Added to every call's environment, so a READ (`status`) never takes the index lock to write
-#: a refreshed index back: it can neither leave a lock behind nor fail a concurrent writer.
-_ENV = {"GIT_OPTIONAL_LOCKS": "0"}
+#: a refreshed index back: it can neither leave a lock behind nor fail a concurrent writer. And
+#: nobody is there to answer a credential prompt, so one fails instead of hanging.
+_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
 
 #: The neutral identity for every managed repo — the user's real name never authors a commit.
 #: Two shapes for the two idioms: persisted `git config` pairs (repo init) and per-invocation
@@ -50,12 +51,20 @@ def git(home: Path, *args: str, check: bool = False,
     Git runs in its own process group with no stdin; a call that outlives `timeout` is ended
     the way git can clean up after — the whole group, a hook and its children included,
     through `procgroup.terminate` — and raises `subprocess.TimeoutExpired`, as `subprocess.run`
-    would. `check` raises `CalledProcessError` on a non-zero exit.
+    would. `check` raises `CalledProcessError` on a non-zero exit. Where `ownview` refuses the
+    repository nothing runs, and the answer is git's own for no repository: exit 128, with why.
     """
     cmd = ["git", "-C", str(home), *args]
     limit = _TIMEOUT if timeout is None else timeout
+    try:
+        env = ownview.environment(home, args) | _ENV
+    except ownview.RefusedError as exc:
+        refused = subprocess.CompletedProcess(cmd, 128, "", f"fatal: {exc}\n")
+        if check:
+            refused.check_returncode()
+        return refused
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, env={**os.environ, **_ENV},
+                          stderr=subprocess.PIPE, text=True, env=env,
                           start_new_session=True) as proc:
         try:
             out, err = proc.communicate(timeout=limit)
@@ -127,14 +136,19 @@ class Writer:
             lock = indexlock.inspect(self.home)
             if lock is not None:
                 result = replace(result, lock=lock, kept=lock.kept_because(held=self.held))
-            log.warning("commit in %s did not land: %s", self.home, result.describe())
-            if self.routines_home is not None:
-                log_health_event(self.routines_home, "commit_failed",
-                                 routine=_subject(self.home), run_id=self.run_id,
-                                 detail=result.describe(), repo=str(self.home),
-                                 step=result.step,
-                                 lock_age_s=round(lock.age_s) if lock is not None else None)
+            _not_landed(self.home, result, self.routines_home, self.run_id)
+        elif result.status == "committed" and self.routines_home is not None:
+            _note_foreign_origin(self.home, self.routines_home, self.run_id)
         return result
+
+
+def _not_landed(home: Path, result: Commit, routines_home: Path | None, run_id: str) -> None:
+    """Put a commit that did not land on record: the log and the health stream."""
+    log.warning("commit in %s did not land: %s", home, result.describe())
+    if routines_home is not None:
+        log_health_event(routines_home, "commit_failed", routine=_subject(home), run_id=run_id,
+                         detail=result.describe(), repo=str(home), step=result.step,
+                         lock_age_s=round(result.lock.age_s) if result.lock is not None else None)
 
 
 @contextlib.contextmanager
@@ -144,8 +158,18 @@ def writing(home: Path, *, routines_home: Path | None, run_id: str = "") -> Iter
     one that must stay is left on the writer as `blocking`. `commit()` is this plus one
     `Writer.commit`. `routines_home` is the instance whose health stream hears about it —
     None only where no instance exists yet (install-time seeding, a repo created this instant).
+    Where `ownview` refuses the repository nothing is locked or removed, both being paths under
+    its `.git`, and every git call of the writer fails with the reason.
     """
     home = Path(home)
+    if indexlock.locate(home) is not None:
+        try:
+            view = ownview.open_view(home)
+        except ownview.RefusedError:
+            yield Writer(home, held=False, routines_home=routines_home, run_id=run_id)
+            return
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            _shield_local_origin(view)
     with file_lock(repo_lock_path(home)) as held:
         writer = Writer(home, held, routines_home, run_id)
         lock = indexlock.inspect(home)
@@ -241,42 +265,123 @@ def _first_lines(text: str) -> str:
     return " / ".join(lines[:2])[:300]
 
 
-def install_push_hook(home: Path, *, overwrite: bool = False) -> None:
-    """Install the auto-push-on-commit hook from `deploy/post-commit`, the ONE hook source.
-    An existing hook is kept unless `overwrite` (a library may carry its own richer one), and
-    a home with no repo or a checkout with no hook source is a silent no-op.
+def _config(file: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """`git config` on one config FILE — no repository is opened and no include is followed."""
+    return git(Path("/"), "config", "--file", str(file), *args)
+
+
+def origin_in(file: Path) -> str:
+    """The `origin` URL one config file holds, or ""."""
+    try:
+        # `is_file`: reading a pipe planted in its place would never return
+        if not file.is_file() or b"remote" not in file.read_bytes().lower():
+            return ""                    # the usual case, without a process
+    except OSError:
+        return ""
+    return _config(file, "--get", "remote.origin.url").stdout.strip()
+
+
+def set_identity(home: Path) -> None:
+    """Persist the neutral identity in the repository's own config, for a git a run starts."""
+    view = ownview.open_view(home)
+    for key, val in IDENTITY_PAIRS:
+        _config(view.repo_config, key, val)
+
+
+def set_origin(home: Path, url: str) -> None:
+    """Make `url` the repository's origin: the one engine-side pushes go to (its view), and the
+    one its own config shows to a run's git. Only the operator's word may reach this.
     """
-    src = repo_root() / "deploy" / "post-commit"
-    hook = home / ".git" / "hooks" / "post-commit"
-    if not src.exists() or not (home / ".git").is_dir():
-        return
-    if hook.exists() and not overwrite:
-        return
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    hook.chmod(0o755)  # git hooks must be executable
+    view = ownview.open_view(home)
+    settings = {"url": url, "fetch": "+refs/heads/*:refs/remotes/origin/*"}
+    _write_origin(view.repo_config, settings)
+    # A push to a directory runs git THERE, on a repository a run may be able to write.
+    _config(view.config, "--unset-all", "remote.origin.receivepack")
+    if _is_local(url):
+        settings["receivepack"] = _LOCAL_RECEIVE_PACK
+    _write_origin(view.config, settings)
 
 
-def init_repo(home: Path, *, remote: str = "", first_commit: str = "",
-              push_hook: bool = True) -> None:
+def _write_origin(file: Path, settings: dict[str, str]) -> None:
+    for key, val in settings.items():
+        # `--`: a URL starting with a dash is an address, never a git option
+        _config(file, "--replace-all", "--", f"remote.origin.{key}", val)
+
+
+#: Receives a push into a directory on this machine without that repository's hooks, checkout or
+#: configured commands. It names the real git and drops `ownview`'s guard, which would stop
+#: every git that one starts.
+_LOCAL_RECEIVE_PACK = ('env -u GIT_EXEC_PATH "$RSCHED_GIT" -c core.hooksPath=/dev/null '
+                       "-c core.fsmonitor=false -c core.alternateRefsCommand=true "
+                       "-c receive.autogc=false -c receive.denyCurrentBranch=refuse receive-pack")
+
+
+def _shield_local_origin(view: ownview.View) -> None:
+    """Give an origin that is a directory its `_LOCAL_RECEIVE_PACK`, which one the operator
+    accepted by writing the view's `config` lacks.
+    """
+    url = origin_in(view.config)
+    if url and _is_local(url) and b"receivepack" not in view.config.read_bytes().lower():
+        _config(view.config, "--replace-all", "remote.origin.receivepack", _LOCAL_RECEIVE_PACK)
+
+
+def _is_local(url: str) -> bool:
+    """Whether git reads `url` as a directory: `file://`, or no scheme and no `host:path`."""
+    if "://" in url:
+        return url.startswith("file://")
+    return ":" not in url.split("/", 1)[0]
+
+
+def _note_foreign_origin(home: Path, routines_home: Path, run_id: str) -> None:
+    """File, once per URL, that the repository's own config names an origin nobody gave the
+    engine. The push has gone to the engine's origin or, without one, nowhere.
+    """
+    try:
+        view = ownview.open_view(home)
+        named, ours = origin_in(view.repo_config), origin_in(view.config)
+        seen = view.path / "foreign-origin"
+        if named in ("", ours) or (seen.is_file()
+                                   and seen.read_text(encoding="utf-8") == named):
+            return
+        atomic_write(seen, named)
+    except (OSError, ownview.RefusedError, subprocess.TimeoutExpired):
+        return
+    log_health_event(
+        routines_home, "git_setting_ignored", routine=_subject(home), run_id=run_id,
+        repo=str(home), detail=(
+            f"the repository's own config names the origin {without_login(named)}, which the "
+            f"engine was never given; its commits are pushed to "
+            f"{without_login(ours) or 'no origin'}. If the new one is yours, accept it with: git "
+            f"config --file {view.config} remote.origin.url <url>"))
+
+
+def without_login(url: str) -> str:
+    """`url` without the user and password it may carry."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    host, slash, path = rest.partition("/")
+    return f"{scheme}://{host.rpartition('@')[2]}{slash}{path}"
+
+
+def init_repo(home: Path, *, remote: str = "", first_commit: str = "") -> None:
     """Initialize a managed repo the ONE way: `init -b main`, the neutral identity, an
-    optional origin remote, the shared push hook, an optional first commit. Best-effort — a
-    directory without git still works, so callers proceed regardless.
+    optional origin remote, an optional first commit. Best-effort — a directory without git
+    still works, so callers proceed regardless.
 
     The first commit files no health event: a repo created this instant holds no stale lock,
     its failure is logged, and the next commit into it takes whatever it missed.
     """
     try:
+        if not (Path(home) / ".git").exists():
+            ownview.forget(home)
         git(home, "init", "-q", "-b", "main")
-        for key, val in IDENTITY_PAIRS:
-            git(home, "config", key, val)
+        set_identity(home)
         if remote:
-            git(home, "remote", "add", "origin", remote)
-        if push_hook:
-            install_push_hook(home)
+            set_origin(home, remote)
         if first_commit:
             commit(home, first_commit, routines_home=None)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, ownview.RefusedError):
         pass
 
 

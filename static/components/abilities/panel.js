@@ -2,11 +2,12 @@
 // over a catalogue of the docs that are not. A doc is the switch for the capabilities it requires.
 //
 // The addresses this folder stamps are landing sites other modules aim at (the FIX map in
-// views/routine/surface-view.js), so renaming one is an edit there too:
-//   [data-ability="<slug>"]       a card or catalogue row; "(uncovered)" is the card of loose ones
-//   [data-orphan="<class:name>"]  one loose capability's row
-//   [data-drop="<class:name>"]    the BUTTON that drops it or takes the drop back, present only where
-//                                 pressing it does something
+// views/routine/remedies.js), so renaming one is an edit there too:
+//   [data-ability="<slug>"]       a card or catalogue row (card.js); "(uncovered)" is the card of
+//                                 loose ones (orphans.js)
+//   [data-orphan="<class:name>"]  one loose capability's row (orphans.js)
+//   [data-drop="<class:name>"]    the BUTTON that drops it or takes the drop back (orphans.js),
+//                                 present only where pressing it does something
 
 import { act, el } from "/static/lib/util.js";
 import { abilityCard, availableRow } from "/static/components/abilities/card.js";

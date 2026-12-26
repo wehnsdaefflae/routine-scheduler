@@ -2,7 +2,7 @@
 // form, and the controls that dispose of it without an answer.
 
 import { answerForm } from "/static/components/decisions/answer-form.js";
-import { attentionBlock } from "/static/components/decisions/attention-block.js";
+import { attentionBlock } from "/static/components/decisions/attention.js";
 import { expiringSoon, isBlocking, waitsOnYou } from "/static/components/decisions/taxonomy.js";
 import { fmtAbs } from "/static/lib/format.js";
 import { TERMINAL } from "/static/lib/states.js";

@@ -452,9 +452,7 @@ def _launch_preflight(root, env, evidence, stamp, python):
     back to the newest installed build: a preflight that cannot start a browser the stage then
     starts fine is a false red, the one thing a preflight must never produce.
     """
-    # The gate that judges a candidate is the one `main` holds, so for the release that moves the
-    # suite's builders it has to find them where either tree keeps them.
-    launch = ('import sys; sys.path[:0] = ["tests/support", "tests"]; '
+    launch = ('import sys; sys.path.insert(0, "tests/support"); '
               'import browsersource; '
               'from playwright.sync_api import sync_playwright; '
               'p=sync_playwright().start(); '
@@ -925,6 +923,10 @@ _NOT_RED = {3: 'pytest raised an INTERNAL error (exit 3) — it never ran your t
             4: 'pytest usage error (exit 4) — a test path that does not exist, or a bad flag',
             5: 'pytest collected NO tests (exit 5) — the selection matched nothing'}
 
+#: pytest's exit code for a session that stopped before its end, by a signal or by the suite's own
+#: decision that one failure is enough (the policy checks end the session they fail in).
+INTERRUPTED = 2
+
 #: An exit 3 a CHILD run hits and a parent never does: the rerun plugin opens a status socket
 #: and a child's sandbox denies the bind, so pytest dies before collection. Exit 3 is also the
 #: shape of a memory-admission refusal, so the advice names the cause. Disabling the plugin
@@ -1075,7 +1077,9 @@ def _rerun_serially(gate, label, stage, stages, flaky, real):
 
     The serial re-run is the ONLY evidence allowed to downgrade a failure to a flake, so one
     that never ran the tests keeps the parallel stage's reds REAL. A failure that reproduces
-    is the candidate's and ends the gate; a cleared flake lets the stage loop go on.
+    is the candidate's and ends the gate; a cleared flake lets the stage loop go on — unless
+    pytest INTERRUPTED the stage at that failure, which leaves the rest of the suite without a
+    verdict: `timeout`, because a flake is not evidence about tests that never ran.
     """
     rerun = gate.pytest(f'{label}-serial', gate.left(),
                         ['-n', '0', *RERUN_MARKER[label], '--durations=15',
@@ -1089,7 +1093,13 @@ def _rerun_serially(gate, label, stage, stages, flaky, real):
     reproduced = [n for n in stage['failed'] if _reselectable(n) in rerun['failed']]
     real.extend(reproduced)
     flaky.extend(n for n in stage['failed'] if n not in reproduced)
-    return 'red' if reproduced else None
+    if reproduced:
+        return 'red'
+    if stage['exit_code'] == INTERRUPTED:
+        print(f'{label}: the failure that ended the session early passes on its own, and the '
+              f'rest of the suite never ran — re-run this stage (--from {label}).', flush=True)
+        return 'timeout'
+    return None
 
 
 def _settle(gate, label, stage, stages, flaky, real):

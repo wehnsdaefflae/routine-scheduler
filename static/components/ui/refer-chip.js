@@ -1,5 +1,5 @@
 // The "refer to" chip of a composer: the message being replied to, and a way to drop it. The send
-// quotes it at the head of the text (components/transcript/ owns that convention).
+// quotes it at the head of the text (components/transcript/message-parts.js owns that convention).
 
 import { el } from "/static/lib/util.js";
 

@@ -15,7 +15,7 @@ import { mountJobs } from "/static/views/routine/jobs-panel.js";
 import { routineStatus, spendLine } from "/static/views/routine/overview.js";
 import { runsTable } from "/static/views/routine/runs-table.js";
 import { devLine } from "/static/views/routine/dev-line.js";
-import { landOn } from "/static/components/settings/field.js";
+import { landOn } from "/static/lib/landing.js";
 import { moreMenu } from "/static/components/ui/more-menu.js";
 import { pageTabs } from "/static/components/ui/page-tabs.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";

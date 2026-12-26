@@ -56,7 +56,7 @@ def test_dark_theme_keeps_the_surface_dark(ui, ui_page):
 def test_document_declares_dual_scheme_support_to_defeat_force_dark(ui, ui_page):
     """A browser that force-darkens pages (Android "Auto Dark Theme", some desktop dark-mode
     extensions) keys its opt-out off the DOCUMENT-level `<meta name="color-scheme">`, not only
-    base.css's `color-scheme` property — so without the meta a user's `light` choice can be
+    tokens.css's `color-scheme` property — so without the meta a user's `light` choice can be
     re-darkened over the top. Pin that the meta is present and declares both schemes."""
     _load_with_theme(ui, ui_page, "light")
     content = ui_page.evaluate(

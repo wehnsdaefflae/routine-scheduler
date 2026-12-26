@@ -1,6 +1,6 @@
 // SVG charts of run records by day, and the colours the console tells routines and series apart by.
 //
-// The palette is base.css's --series-1..6 and --series-other, defined per theme, in a fixed order
+// The palette is tokens.css's --series-1..6 and --series-other, defined per theme, in a fixed order
 // that is never cycled: what is past the sixth series folds into the gray "other". A colour follows
 // the ENTITY — a filter that drops series never repaints the survivors — and is handed out as a
 // `var()`, so a theme switch needs no re-render.

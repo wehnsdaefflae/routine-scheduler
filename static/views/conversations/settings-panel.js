@@ -5,7 +5,7 @@
 import { abilitiesPanel } from "/static/components/abilities/panel.js";
 import { rulePicker } from "/static/components/abilities/rule-picker.js";
 import { connectionsCard } from "/static/components/settings/connections.js";
-import { declinedAccessCard, heldGrantsCard } from "/static/components/settings/declined-access.js";
+import { declinedAccessCard, heldGrantsCard } from "/static/components/settings/grants.js";
 import { deliberationControl } from "/static/components/settings/deliberation.js";
 import { rootsEditor } from "/static/components/settings/fs-roots.js";
 import { ladderPanel } from "/static/components/settings/ladder.js";

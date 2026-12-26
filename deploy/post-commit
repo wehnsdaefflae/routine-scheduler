@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# The one post-commit hook of every managed repository — routines, the library, conversations and
-# this one (`install_push_hook`). It pushes every commit to origin, best effort: the commit already
-# exists when this runs, so nothing here may fail or hold it up.
+# The post-commit hook of every commit the engine makes — in routines, the library, conversations —
+# run from here, never copied (`git/ownview.py`) — and, linked into its own hooks directory, of
+# this repository. It pushes every commit to origin, best effort: the commit already exists when this
+# runs, so nothing here may fail or hold it up.
 #
 # In the one repository that has a merge queue (deploy/merge-to-main.py) it also WARNS about a commit
 # made on `main` outside it: a release reaches main as a fast-forward, which makes no commit and so
 # never runs this hook, and the merge's own commit carries the Merge-gate-stamp trailer. A warning,
 # never a refusal — a person may commit to main deliberately. That commit is not pushed from the
 # candidate's branch either: the merge pushes it with main, or takes it back.
-branch="$(git symbolic-ref --short HEAD 2>/dev/null)" || exit 0
-top="$(git rev-parse --show-toplevel 2>/dev/null)"
+# The engine names the real git: its own commits put a stand-in first on PATH (git/ownview.py).
+git="${RSCHED_GIT:-git}"
+unset GIT_EXEC_PATH
+branch="$("$git" symbolic-ref --short HEAD 2>/dev/null)" || exit 0
+top="$("$git" rev-parse --show-toplevel 2>/dev/null)"
 
 stamped=""
-git log -1 --format=%B HEAD | grep -q '^Merge-gate-stamp:' && stamped=1
+"$git" log -1 --format=%B HEAD | grep -q '^Merge-gate-stamp:' && stamped=1
 
 if [ "$branch" = "main" ] && [ -f "$top/deploy/merge-to-main.py" ] && [ -z "$stamped" ]; then
   {
@@ -26,8 +30,8 @@ if [ "$branch" = "main" ] && [ -f "$top/deploy/merge-to-main.py" ] && [ -z "$sta
 fi
 
 [ -n "$stamped" ] && [ "$branch" != "main" ] && exit 0
-git remote get-url origin >/dev/null 2>&1 || exit 0
-out="$(timeout 20 git push --quiet origin "$branch" 2>&1)"; rc=$?
+"$git" remote get-url origin >/dev/null 2>&1 || exit 0
+out="$(timeout 20 "$git" push --quiet origin "$branch" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then
   printf '[rsched backup] push to origin failed (exit %d)…\n%s\n' "$rc" "$out" >&2
 fi

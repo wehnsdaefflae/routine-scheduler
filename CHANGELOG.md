@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.793.0] — 2026-12-26
+
+### Security
+
+- **Nothing a run writes into its repository decides what the engine's git executes.** A jailed
+  command could plant a hook or a command-running setting under `.git/`, and the engine's next
+  git call there ran it outside the jail, as the daemon. The engine now uses a view of each
+  repository that it keeps under `git-views/` in the config directory, with its own config:
+  - it runs `deploy/post-commit` and no other hook, and reads no setting, include, filter or
+    merge driver of the repository;
+  - it pushes to the origin it recorded, never to one a run set; a changed `origin` files the
+    health event `git_setting_ignored`;
+  - it refuses a `.git` that is a link or names another repository, and a link anywhere git
+    would write, with `commit_failed`; it starts no git in a repository nested in a work tree.
+  - A run's own git, inside its jail, works as before with its own hooks and settings.
+- **On the first start the installed copies of the push hook are removed** from the routine,
+  conversation and library repositories; the engine pushes its commits itself. Each present
+  `origin` is taken over once. Any other hook or setting stays in place and is reported, because
+  the engine no longer follows it. The scheduler checkout keeps its hook.
+- The nightly backup's `git gc` goes through the same view.
+
+### Changed
+
+- **The console's stylesheets are one per surface**, none over 500 lines; `views.css` is gone and
+  colours are in `tokens.css`. The same 1,662 rules apply in the same order where two can meet.
+- The chat and the transcript draw a question's controls from one module; the copy button, the
+  landing helpers and the question panel each have one home.
+  - An answer arriving while a chat form is open removes the form, where it left an empty box.
+- **`docs/contracts.md`, `items.md`, `admin.md` and `limits.md` are swept against the code**:
+  every cited module and test exists, and five limits that had shipped are marked closed.
+  - `admin.md` now says the admin token must be in the daemon's environment and the container
+    recreated; the Secrets store and a restart do not enable it.
+- The release gate reads the browser preflight's builder from `tests/support` alone, and a stage
+  that stopped at its first failure is never cleared as a flake.
+
 ## [0.792.0] — 2026-12-26
 
 ### Fixed

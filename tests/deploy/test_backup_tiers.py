@@ -196,6 +196,60 @@ def test_loose_git_objects_are_packed_before_the_snapshot(home, tmp_path):
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_packing_runs_nothing_a_routine_wrote_into_its_repository(home, tmp_path):
+    """The backup runs on the host as the operator, and a gc executes what a repository's config
+    and hooks name: it must pack the objects without reading either."""
+    base, local, _ = _tiers(tmp_path)
+    repo, marker, evil = home / "routines/r1", tmp_path / "ran", tmp_path / "evil"
+    repo.mkdir(parents=True, exist_ok=True)
+    evil.write_text(f"#!/bin/sh\necho ran >> {marker}\n", encoding="utf-8")
+    evil.chmod(0o755)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                       check=True, capture_output=True)
+
+    git("init", "-q")
+    (repo / "f.txt").write_text("1", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "c")
+    shutil.copy(evil, repo / ".git/hooks/reference-transaction")
+    git("config", "gc.recentObjectsHook", str(evil))
+    try:
+        proc = _backup(home, local, "2026-11-05",
+                       overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": "1"})
+        _ok(proc)
+        assert "1 repo(s) packed" in proc.stdout, proc.stdout
+        assert not marker.exists()
+        assert list((home / ".config/routine-scheduler/git-views").iterdir()) == []
+        git("gc", "-q")
+        assert marker.exists()                        # the premise
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_packing_refuses_a_repository_that_would_write_through_a_link(home, tmp_path):
+    base, local, _ = _tiers(tmp_path)
+    repo, sealed = home / "routines/r1", tmp_path / "sealed"
+    repo.mkdir(parents=True, exist_ok=True)
+    sealed.write_text("budgets: {}\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "f.txt").write_text("1", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t",
+                    "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "-qm", "c"], check=True)
+    (repo / ".git/objects/info/commit-graph").symlink_to(sealed)
+    try:
+        proc = _backup(home, local, "2026-11-05",
+                       overrides={"SKIP_OFFBOX": "1", "GC_LOOSE_FLOOR": "1"})
+        _ok(proc)
+        assert "could not be packed" in proc.stdout + proc.stderr
+        assert sealed.read_text(encoding="utf-8") == "budgets: {}\n"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def test_the_packing_floor_is_ours_because_gits_own_threshold_never_fires_here(home, tmp_path):
     """THE DEFECT THIS GUARDS. Shipped with git's own `gc.auto` default — 6,700 loose objects in
     ONE repository — this step packed NOTHING on this host for as long as it existed: the objects
@@ -253,7 +307,7 @@ def test_the_packing_never_detaches_never_prunes_and_never_estimates():
     unconditional.
     """
     source = backup_source()
-    invocation = source[source.index("if ! git -c "):source.index("could not be packed")]
+    invocation = source[source.index("GIT_COMMON_DIR="):source.index("# Reports what it packed")]
     assert "gc.autoDetach=false" in invocation, (
         "a detached gc races the snapshot it is supposed to precede")
     assert "--no-prune" in invocation, "a backup may pack history, never prune it"

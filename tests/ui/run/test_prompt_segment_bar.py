@@ -58,7 +58,7 @@ def test_a_measured_run_shows_its_prompt_broken_down_by_segment(ui, ui_page):
 
 def test_the_segments_are_painted_in_the_series_palette_and_sized_by_share(ui, ui_page):
     """The bar is READ as a bar: a segment's width is its share of the prompt, and the colours
-    are base.css's --series tokens, so a theme switch repaints them (components/ui/charts.js'
+    are tokens.css's --series tokens, so a theme switch repaints them (components/ui/charts.js'
     convention). A stacked bar whose widths did not track the numbers would mislead silently.
     """
     ts = "20260907-110000"

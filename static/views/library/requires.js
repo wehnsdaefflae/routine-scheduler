@@ -1,8 +1,15 @@
-// The panel that edits a permission doc's `requires:` — the capabilities its instructions presume.
-// Actions and utils are all a doc may require: the approval dials, previous-run depth and the
-// reminder layer are settings a routine's owner chooses.
+// A permission doc's `requires:` — the capabilities its instructions presume — as one line and as the
+// panel that edits it. Actions and utils are all a doc may require: the approval dials, previous-run
+// depth and the reminder layer are settings a routine's owner chooses.
 
 import { el } from "/static/lib/util.js";
+
+/** What a permission doc's `requires:` presumes, as one line — "needs write_util · util discord" —
+ *  or "" when it requires nothing. */
+export function requiresSummary(r) {
+  const caps = [...(r?.actions || []), ...(r?.utils || []).map((u) => `util ${u}`)];
+  return caps.length ? `needs ${caps.join(" · ")}` : "";
+}
 
 /** One labelled checkbox per name, each writing straight to `chosen`, so the boxes and what is
  *  saved cannot drift apart. */

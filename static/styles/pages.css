@@ -1,0 +1,88 @@
+/* The small pages: Help, the Library, the Desktops and the full screens. */
+
+/* ---------- help (generated docs) ---------- */
+/* An index column beside the page, in the server's reading order: it sticks while the frame scrolls
+   and scrolls itself when the guides outgrow the viewport. On a phone it folds above the frame. */
+.help-layout { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; }
+.help-index {
+  flex: 0 0 190px; position: sticky; top: 64px; display: flex; flex-direction: column; gap: 1px;
+  max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
+}
+.help-index-cap {
+  flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); padding: 0 8px 4px;
+}
+/* load-bearing: a flex item with `overflow: hidden` has an automatic minimum of ZERO, so in a
+   height-capped column the entries would shrink to nothing instead of the column scrolling */
+.help-entry {
+  flex: 0 0 auto; color: var(--ink-2); font-size: 12.5px; line-height: 1.5;
+  text-decoration: none; padding: 2px 8px; border-radius: 6px;
+  border-left: 2px solid transparent;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.help-entry:hover { color: var(--ink); background: var(--plate-2); text-decoration: none; }
+/* the guide you are READING: signal, as in the section index */
+.help-entry.on { color: var(--signal); border-left-color: var(--signal); }
+.help-main { flex: 1; min-width: 0; }
+.help-frame {
+  width: 100%; height: calc(100vh - 235px); min-height: 420px;
+  border: 1px solid var(--rule); border-radius: 9px; background: var(--plate);
+}
+@media (max-width: 860px) {
+  .help-layout { flex-direction: column; }
+  .help-index { flex: 0 0 auto; position: static; width: 100%; max-height: 210px; }
+}
+
+/* ---------- library blast radius: who holds this doc, and what a change costs them ---------- */
+.impact-panel { padding: 11px 14px; }
+.impact-breaks { border-top: 1px solid var(--rule); padding-top: 8px; }
+.impact-break { margin-top: 6px; font-size: 12px; }
+.impact-gains { margin: 4px 0 0; padding-left: 18px; }
+.impact-gains li { margin-bottom: 4px; }
+
+/* ── the Library's settings patterns ─────────────────────────────────────────────────────── */
+.lib-desc { padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+.pat { border-top: 1px solid var(--rule); }
+.pat:first-child { border-top: 0; }
+.pat-head {
+  display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) auto auto;
+  gap: 6px 14px; align-items: baseline; padding: 10px 16px; cursor: pointer; list-style: none;
+}
+.pat-head::-webkit-details-marker { display: none; }
+.pat-head:hover { background: var(--hover); }
+.pat[open] > .pat-head { background: var(--iris-dim); }
+.pat-title { font-weight: 600; color: var(--ink); }
+.pat-title::before { content: "▸ "; color: var(--iris); font-size: 10px; }
+.pat[open] .pat-title::before { content: "▾ "; }
+.pat-summary { font-size: 13.5px; color: var(--ink-2); min-width: 0; }
+.pat-meta { font-size: var(--t-s); color: var(--ink-3); white-space: nowrap; }
+.pat-body { padding: 4px 16px 14px; display: flex; flex-direction: column; gap: 6px; }
+.pat-when { color: var(--ink-2); max-width: 90ch; }
+.pat-settings td { font-size: var(--t-s); vertical-align: top; }
+.pat-key { width: 220px; color: var(--ink); white-space: nowrap; }
+.pat-foot { color: var(--ink-3); }
+@media (max-width: 860px) {
+  .pat-head { grid-template-columns: 1fr; }
+  .pat-meta { white-space: normal; }
+  .pat-key { width: auto; }
+}
+
+/* the full screens at #/browser and #/desktops — these DO take the keyboard */
+.browser-screen-wrap, .desktop-screen-wrap {
+  border: 1px solid var(--rule-2); border-radius: var(--r3); overflow: hidden;
+}
+.browser-screen, .desktop-screen { display: block; width: 100%; height: min(72vh, 900px); border: 0; }
+
+/* ── the Desktops page (views/screens/desktops.js) ─────────────────────────────────────────
+   One card per running desktop, with its INTERACTIVE screen. Cards never
+   re-order: moving an <iframe> reloads it under the hands of whoever is typing into it. */
+.desktop-list { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); }
+.desktop-card { padding: var(--s3); }
+.desktop-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.desktop-head .btn { margin-left: auto; }
+.desktop-owner { font-weight: 600; color: var(--ink); }
+a.desktop-owner { text-decoration: none; }
+a.desktop-owner:hover { color: var(--signal); }
+.desktop-folders { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin-top: var(--s2); }
+.desktop-folder { color: var(--ink-2); }
+.desktop-screen-wrap { margin-top: var(--s3); }
+.desktop-screen-note { padding: var(--s5) var(--s3); text-align: center; }

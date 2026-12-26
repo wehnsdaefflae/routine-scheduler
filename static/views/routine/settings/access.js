@@ -8,9 +8,10 @@
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
-import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
+import { fieldBlock } from "/static/components/settings/field.js";
+import { settingsGroup } from "/static/components/settings/group.js";
 import { ownSecretsCard } from "/static/components/settings/routine-secrets.js";
-import { declinedIds, declinedRows } from "/static/components/settings/declined-access.js";
+import { declinedIds, declinedRows } from "/static/components/settings/grants.js";
 import { exposureDials, exposureRows, secretStore } from
   "/static/components/settings/secret-exposure.js";
 

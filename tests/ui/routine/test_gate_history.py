@@ -62,7 +62,7 @@ def test_the_tally_answers_the_question_at_a_glance(ui, ui_page):
 
 def test_on_a_phone_the_gate_chip_says_it_is_the_gate(ui, ui_page):
     """Below 860px the runs table stacks and every `inline` cell becomes a line of one card
-    (base.css) — so "skipped" would sit beside "finished" with nothing saying which is which.
+    (primitives.css) — so "skipped" would sit beside "finished" with nothing saying which is which.
     `data-label` is the stacked cell's header, which the stylesheet renders as `::before`; this
     reads that generated text, because the attribute alone proves only that it was spelled."""
     _two_fires(ui)

@@ -58,22 +58,25 @@ def test_commit_scoped_add_stages_a_deletion(tmp_path):
 
 
 def test_commit_unscoped_stages_everything(tmp_path):
-    library.ensure_library(tmp_path)
-    (tmp_path / "one.txt").write_text("1\n", encoding="utf-8")
-    (tmp_path / "two.txt").write_text("2\n", encoding="utf-8")
-    assert libgit.commit(tmp_path, "both", routines_home=None).status == "committed"
-    assert set(_head_files(tmp_path)) == {"one.txt", "two.txt"}
+    home = tmp_path / "library"
+    library.ensure_library(home)
+    (home / "one.txt").write_text("1\n", encoding="utf-8")
+    (home / "two.txt").write_text("2\n", encoding="utf-8")
+    assert libgit.commit(home, "both", routines_home=None).status == "committed"
+    assert set(_head_files(home)) == {"one.txt", "two.txt"}
 
 
 def test_commit_exclude_leaves_a_path_unstaged(tmp_path):
     """`exclude` keeps a path out of the stage — untracked stays untracked, a tracked one
     keeps its committed version — through git's own :(exclude) pathspec, scoped or not."""
-    _init_repo(tmp_path)
-    (tmp_path / "keep.txt").write_text("k", encoding="utf-8")
-    (tmp_path / "big.bin").write_text("b" * 10, encoding="utf-8")
-    assert libgit.commit(tmp_path, "first", exclude=["big.bin"], routines_home=None).status == "committed"
-    assert _head_files(tmp_path) == ["keep.txt"]
-    assert "big.bin" in _git(tmp_path, "status", "--porcelain")   # still untracked
+    home = tmp_path / "r"
+    home.mkdir()
+    _init_repo(home)
+    (home / "keep.txt").write_text("k", encoding="utf-8")
+    (home / "big.bin").write_text("b" * 10, encoding="utf-8")
+    assert libgit.commit(home, "first", exclude=["big.bin"], routines_home=None).status == "committed"
+    assert _head_files(home) == ["keep.txt"]
+    assert "big.bin" in _git(home, "status", "--porcelain")   # still untracked
 
 
 def test_commit_says_clean_and_unversioned_apart_from_failed(tmp_path):
@@ -93,7 +96,7 @@ def test_a_worktrees_lock_lives_in_its_git_dir_not_in_its_tree(tmp_path):
     main = tmp_path / "main"
     library.ensure_library(main)
     wt = tmp_path / "wt"
-    assert libgit.git(main, "worktree", "add", "--detach", "-q", str(wt)).returncode == 0
+    git_in(main, "worktree", "add", "--detach", "-q", str(wt))
     lock = repo_lock_path(wt / "sub")
     gitdir = Path(libgit.git(wt, "rev-parse", "--absolute-git-dir").stdout.strip())
     assert lock == gitdir.resolve() / "rsched-commit.lock"
@@ -269,7 +272,7 @@ def test_the_library_write_endpoints_commit_the_subjects_they_always_did(tmp_pat
 
     server = seeded_server(tmp_path, kinds=("workflows", "rules", "permissions", "playbooks"))
     home = server.libraries_home
-    libgit.init_repo(home, first_commit="seed the library", push_hook=False)
+    libgit.init_repo(home, first_commit="seed the library")
     kept = (home / "workflows" / "general-task.py").read_text(encoding="utf-8")
 
     with authed_client(server) as c:

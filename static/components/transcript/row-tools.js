@@ -3,21 +3,9 @@
 // row says what happened, and only the reader can say what is wrong with it.
 
 import { api } from "/static/data/api.js";
+import { copyGlyph } from "/static/components/ui/copy-button.js";
 import { openModal } from "/static/components/ui/dialog.js";
 import { el, toast, toastError } from "/static/lib/util.js";
-
-/** A copy button: ⧉, then ✓ for a moment — or ✕ where the browser denies the clipboard (an insecure
- *  origin, an unfocused page), which is a copy that did not happen and no error to report. */
-export function copyBtn(getText, cls = "copy-msg", title = "copy message text") {
-  const btn = el("button", { class: cls, title,
-    onclick: async () => {
-      let mark = "✓";
-      try { await navigator.clipboard.writeText(getText()); } catch { mark = "✕"; }
-      btn.textContent = mark;
-      setTimeout(() => { btn.textContent = "⧉"; }, 1200);
-    } }, "⧉");
-  return btn;
-}
 
 /** A row's address as a person reads it back: which run, which turn, which call. A child run numbers
  *  its own turns, so it is named; else the address would point at a turn of its parent. */
@@ -79,7 +67,7 @@ function bugDialog(slug, prefill) {
 /** The row's controls: ⧉ always, 🐞 where the mount names the routine that owns the run — without
  *  one there is nobody to report to. */
 export function rowTools(ev, a, turn, opts = {}, brief = "") {
-  const tools = [copyBtn(() => rowText(ev, a, turn, opts, brief), "row-copy",
+  const tools = [copyGlyph(() => rowText(ev, a, turn, opts, brief), "row-copy",
                          "copy this row — its address, what was said and the result")];
   if (opts.slug) {
     tools.push(el("button", { class: "row-bug",

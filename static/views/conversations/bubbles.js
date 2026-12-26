@@ -3,8 +3,8 @@
 
 import { attachmentRow } from "/static/components/files/attachments.js";
 import { mountLiveBlocks } from "/static/components/files/live-frame.js";
-import { copyBtn } from "/static/components/transcript/row-tools.js";
-import { referButton, splitRef } from "/static/components/transcript/transcript.js";
+import { referButton, refQuote, splitRef } from "/static/components/transcript/message-parts.js";
+import { copyGlyph } from "/static/components/ui/copy-button.js";
 import { md } from "/static/components/ui/prose.js";
 import { fmtTime, fmtTokens } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
@@ -26,7 +26,7 @@ export function typedBody(text) {
 function withFenceButtons(bodyNode) {
   for (const pre of bodyNode.querySelectorAll("pre")) {
     const code = pre.querySelector("code");
-    pre.append(copyBtn(() => (code || pre).textContent, "copy-fence", "copy code block"));
+    pre.append(copyGlyph(() => (code || pre).textContent, "copy-fence", "copy code block"));
   }
   return bodyNode;
 }
@@ -39,8 +39,6 @@ function nameChips(block) {
   }));
 }
 
-const quoted = (ref) => (ref ? el("div", { class: "reply-ref", title: ref }, "↩ ", ref) : null);
-
 /** The person's message. `attachments` and `fileUrl` render its files for real (`blobs` collects the
  *  object URLs the caller must revoke); without them the names stand in. */
 export function userBubble(text, { onRefer, attachments, fileUrl, blobs } = {}) {
@@ -48,11 +46,11 @@ export function userBubble(text, { onRefer, attachments, fileUrl, blobs } = {}) 
   const block = ATTACH_BLOCK.exec(rest);
   const body = block ? rest.replace(ATTACH_BLOCK, "").trimEnd() : rest;
   return el("div", { class: "msg user" },
-    quoted(ref),
+    refQuote(ref),
     withFenceButtons(el("div", { class: "msg-body" }, md(body))),
     attachmentRow(attachments, fileUrl, blobs) || (block ? nameChips(block[1]) : null),
     referButton(onRefer, "my earlier message", typedBody(text)),
-    copyBtn(() => body));
+    copyGlyph(() => body));
 }
 
 /** The bubble of a message no transcript event carries yet. With `controls` ({ onRevise(text),
@@ -93,7 +91,7 @@ export function replyBubble(ev, { onFork, onRefer, onBranch, onRewind, onFlag })
   const p = ev.payload || {};
   const { topic, text } = splitTopic(p.summary || "");
   return el("div", { class: "msg assistant" },
-    quoted(p.reply_to),
+    refQuote(p.reply_to),
     topic ? el("div", { class: "topic-shift" },
       el("span", {}, "⤴ this looks like a new topic"),
       onFork ? el("button", { class: "btn small", onclick: () => onFork() }, `fork: ${topic}`) : null) : null,
@@ -106,7 +104,7 @@ export function replyBubble(ev, { onFork, onRefer, onBranch, onRewind, onFlag })
       ev.ts ? el("span", { title: ev.ts }, fmtTime(ev.ts)) : null,
       branchFromHere(ev.turns, onBranch)),
     referButton(onRefer, `your reply${ev.ts ? ` at ${fmtTime(ev.ts)}` : ""}`, text.split("\n")[0]),
-    copyBtn(() => text),
+    copyGlyph(() => text),
     rewindBtn(ev.turns, onRewind),
     flagBtn(ev, onFlag));
 }

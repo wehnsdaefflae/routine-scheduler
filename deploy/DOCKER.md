@@ -290,13 +290,12 @@ sudo useradd -m -u 1000 mark 2>/dev/null || true               # match the bundl
 mkdir -p /home/mark && tar xzf ~/rsched-migration-*.tgz -C /home/mark
 cd /home/mark/git-repos/routine-scheduler
 docker compose up -d --build                                   # builds the image, starts on :8321
-# a library repo that predates its auto-push hook gets the one hook source by hand:
-install -m 0755 deploy/post-commit ~/.local/share/routine-scheduler-libraries/.git/hooks/post-commit
 ```
 
 Then browse to **http://192.168.0.128:8321** (token is in the migrated `config.yaml`). The
 bundle carries `.env`, so this host starts on the source host's compose selection:
-`deploy/nat64.sh status` shows it. Where the line has IPv4 of its own, `deploy/nat64.sh off`
+`deploy/nat64.sh status` shows it. The engine pushes every commit it makes to the repository's origin with
+`deploy/post-commit`; nothing is installed in a repository. Where the line has IPv4 of its own, `deploy/nat64.sh off`
 drops NAT64.
 
 Transferring the image instead of building on the server (offline server):

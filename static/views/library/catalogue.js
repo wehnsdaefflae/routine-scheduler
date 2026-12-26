@@ -1,7 +1,8 @@
 // The Library's catalogue: one section per kind of document, each row a door to its editor.
 
-import { el, requiresSummary, tagChip, toastError } from "/static/lib/util.js";
+import { el, tagChip, toastError } from "/static/lib/util.js";
 import { patternPanel } from "/static/views/library/patterns.js";
+import { requiresSummary } from "/static/views/library/requires.js";
 
 /** The kinds a `#/library/<kind>/<slug>` address can name, and the section each one lives in. */
 export const SECTION = {

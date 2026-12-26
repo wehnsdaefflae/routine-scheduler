@@ -6,8 +6,6 @@ import {
   WEEKDAYS, WEEKDAYS_SHORT, friendlyToCron,
 } from "/static/components/settings/friendly-spec.js";
 
-export { cronToFriendly, specAtInstant } from "/static/components/settings/friendly-spec.js";
-
 const CADENCES = ["manual", "hourly", "daily", "weekly", "monthly", "custom"];
 const CRON_FIELDS = "minute · hour · day of month · month · day of week";
 

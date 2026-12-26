@@ -1,5 +1,5 @@
 """Create a routine directory: its recipe, its `routine.yaml` following a settings pattern, its
-own git repo with the auto-push hook, and what the person still has to accept.
+own git repo, and what the person still has to accept.
 
 Everything slow or refusable happens before the directory exists, since a half-made skeleton
 in the routines home reads as a broken routine.

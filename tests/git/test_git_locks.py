@@ -12,7 +12,7 @@ import pytest
 
 from helpers import health_events
 from rsched.core import procgroup
-from rsched.git import indexlock, libgit
+from rsched.git import indexlock, libgit, ownview
 from run_builders import git_in
 
 
@@ -34,8 +34,12 @@ def _lock(repo: Path, *, age_s: float = 0.0, content: bytes = b"") -> Path:
     return lock
 
 
-def _hook(repo: Path, name: str, body: str) -> None:
-    hook = repo / ".git" / "hooks" / name
+def _hook(monkeypatch, tmp_path: Path, name: str, body: str) -> None:
+    """A hook the ENGINE's git runs: it reads no repository's own hooks directory."""
+    hooks = tmp_path / "engine-hooks"
+    hooks.mkdir()
+    monkeypatch.setitem(ownview._SETTINGS, "core.hooksPath", str(hooks))
+    hook = hooks / name
     hook.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
     hook.chmod(0o755)
 
@@ -122,12 +126,12 @@ def test_a_lock_a_live_git_works_under_is_kept_until_it_exits(tmp_path, via):
     assert not lock.exists()
 
 
-def test_a_git_that_runs_out_of_time_deletes_its_own_lock(tmp_path):
+def test_a_git_that_runs_out_of_time_deletes_its_own_lock(tmp_path, monkeypatch):
     """The cause. `git commit -a` holds the index lock while its pre-commit hook runs, so a
     hook that hangs keeps git inside the lock. The timeout used to SIGKILL git, which cannot
     clean up after that; it is terminated now. The hook goes with its process group."""
     repo = _repo(tmp_path / "r")
-    _hook(repo, "pre-commit", "sleep 60")
+    _hook(monkeypatch, tmp_path, "pre-commit", "sleep 60")
     (repo / "a.txt").write_text("2\n", encoding="utf-8")
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
@@ -142,7 +146,7 @@ def test_what_ignores_the_terminate_is_killed_with_the_group(tmp_path, monkeypat
     still cleans up at once; the group's SIGKILL ends the rest."""
     monkeypatch.setattr(procgroup, "TERM_GRACE_S", 1)
     repo = _repo(tmp_path / "r")
-    _hook(repo, "pre-commit", "trap '' TERM\nsleep 60")
+    _hook(monkeypatch, tmp_path, "pre-commit", "trap '' TERM\nsleep 60")
     (repo / "a.txt").write_text("2\n", encoding="utf-8")
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
@@ -155,7 +159,7 @@ def test_a_commit_whose_push_hook_outlives_the_timeout_still_landed(tmp_path, mo
     """The post-commit hook runs after the commit exists: its hang is not a failed commit."""
     monkeypatch.setattr(libgit, "_TIMEOUT", 2)
     repo = _repo(tmp_path / "r")
-    _hook(repo, "post-commit", "sleep 60")
+    _hook(monkeypatch, tmp_path, "post-commit", "sleep 60")
     (repo / "a.txt").write_text("2\n", encoding="utf-8")
     result = libgit.commit(repo, "x", routines_home=None)
     assert result.status == "committed" and _subject(repo) == "x"

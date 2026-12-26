@@ -34,7 +34,7 @@ var t = new URLSearchParams(location.search).get('theme');
 if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 """
 
-#: base.css's tokens, restated because a page served from `/docs` loads nothing from `static/`.
+#: tokens.css's tokens, restated because a page served from `/docs` loads nothing from `static/`.
 THEME_TOKENS = """
 :root { color-scheme: light dark; }
 :root[data-theme="light"] { color-scheme: light; }

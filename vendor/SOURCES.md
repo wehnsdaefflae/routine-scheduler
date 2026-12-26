@@ -2,7 +2,7 @@
 
 Third-party JavaScript the console serves but **never executes in its own origin**. Everything
 under `vendor/` is served from the `/vendor` mount (`src/rsched/web/app.py`) and loaded only by a
-sandboxed live-artifact frame (`static/components/liveframe.js`): `sandbox="allow-scripts"` with
+sandboxed live-artifact frame (`static/components/files/live-frame.js`): `sandbox="allow-scripts"` with
 no `allow-same-origin`, so the code runs in an opaque origin with no access to the console, its
 bearer token or its storage. Nothing in `static/` imports any of it.
 

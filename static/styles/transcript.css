@@ -1,0 +1,198 @@
+/* A run's transcript, which a conversation's work folds share, and the run page's head and brief. */
+
+/* An action row's timing line: quiet, and pulsing only while the action runs. */
+.action-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; }
+.action-time-bar { width: 100px; height: 5px; accent-color: var(--signal); }
+.action-time-bar::-webkit-progress-bar { background: var(--rule); border-radius: 3px; }
+.action-time-bar::-webkit-progress-value { background: var(--signal); border-radius: 3px; }
+.action-time.running .action-time-bar::-webkit-progress-value { transition: width 250ms linear; }
+.action-time-label { font-variant-numeric: tabular-nums; }
+/* The control that stops the RUNNING call sits on every running row, so it is quiet at rest and
+   takes the destructive colour on hover and focus. */
+.action-cancel { margin-left: auto; padding: 0 7px; line-height: 1.6; font-size: 12px;
+  background: transparent; color: var(--ink-3); border: 1px solid var(--rule-2);
+  border-radius: var(--r2); cursor: pointer; }
+.action-cancel:hover:not(:disabled), .action-cancel:focus-visible {
+  color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, transparent);
+  background: var(--err-dim); }
+.action-cancel:disabled { cursor: progress; opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .action-time.running .action-time-bar::-webkit-progress-value { transition: none; }
+}
+
+/* ---------- the turns and events ---------- */
+/* Every text surface below carries `overflow-wrap: anywhere`, and it is load-bearing: a transcript
+   is full of tokens with no break opportunity (a sha, a run id, a base64 blob). One that overflowed
+   would widen the DOCUMENT, and on a phone the fixed bottom bar is laid out across that width, its
+   last icons off the screen. `tests/ui/shell/test_mobile_nav.py` holds the page to never scrolling
+   sideways. */
+.transcript { display: flex; flex-direction: column; gap: 11px; }
+.turn { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--plate); }
+.turn .say { padding: 11px 14px; display: flex; gap: 9px; align-items: flex-start; flex-wrap: wrap; }
+.turn .say .turnmeta { display: flex; flex-direction: column; gap: 1px; flex: none; }
+.turn .say .n { color: var(--signal); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
+.turn .say .ts { color: var(--ink-3); font-size: var(--t-xs); white-space: nowrap; }
+.turn .say .saytext { flex: 1; min-width: 200px; font-family: var(--f-prose); font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
+/* a captured note: the turn-free `note` field */
+.turn .note {
+  padding: 5px 14px 7px; font-size: 12px; color: var(--warn);
+  border-top: 1px dashed var(--rule); overflow-wrap: anywhere;
+}
+.turn .act {
+  padding: 7px 14px; background: var(--deck-2); font-size: var(--t-s); color: var(--signal);
+  display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; border-top: 1px solid var(--rule);
+}
+/* the action brief is model-chosen text (a path, an id, a hash) in a flex row, which cannot shrink
+   below its content without `min-width: 0` */
+.turn .act .muted { min-width: 0; overflow-wrap: anywhere; }
+.turn .obs {
+  padding: 10px 14px; color: var(--ink-2); font-size: var(--t-s); white-space: pre-wrap;
+  max-height: 300px; overflow: auto; background: var(--deck); border-top: 1px solid var(--rule);
+}
+.obs-collapse > summary {
+  cursor: pointer; padding: 7px 14px; color: var(--ink-3); font-size: var(--t-s);
+  background: var(--deck); border-top: 1px solid var(--rule); list-style: none;
+}
+.obs-collapse > summary::before { content: "▸ "; color: var(--signal); }
+.obs-collapse[open] > summary::before { content: "▾ "; }
+.obs-collapse > summary:hover { color: var(--ink); }
+
+/* An action row's OUTCOME, on the summary line, which is the part a folded row shows. States differ
+   by MEANING, not by exit code. An ordinary nonzero exit is deliberately NOT styled: `grep -q` and
+   `diff` answer with exit 1, and red there would make the common case look like a fault. */
+.obs-collapse > summary { border-left: 3px solid transparent; }
+.obs-ok > summary { border-left-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.obs-error > summary {
+  border-left-color: var(--err); color: var(--err);
+  background: color-mix(in srgb, var(--err-dim) 60%, var(--deck));
+}
+/* exit 2: the CALL was wrong and the util never ran. Warn and not summons, because the run repairs
+   its own call. */
+.obs-usage > summary {
+  border-left-color: var(--warn); color: var(--warn);
+  background: color-mix(in srgb, var(--warn-dim) 60%, var(--deck));
+}
+/* exit 124: the deadline killed it, so NOTHING is known about the work. Dashed: the absence of a
+   verdict. */
+.obs-timeout > summary {
+  border-left: 3px dashed var(--warn); color: var(--warn);
+  background: color-mix(in srgb, var(--warn-dim) 40%, var(--deck));
+}
+.obs-refused > summary {
+  border-left: 3px dashed var(--err); color: var(--err);
+  background: color-mix(in srgb, var(--err-dim) 40%, var(--deck));
+}
+/* HELD: the action did not run and the run is deciding again. The loudest row, in signal, because
+   the RUN decides here and not a person. */
+.obs-held > summary {
+  border-left-color: var(--signal); color: var(--signal); font-weight: 600;
+  background: color-mix(in srgb, var(--signal-dim) 75%, var(--deck));
+}
+.obs-held > summary::before { content: "⦿ "; color: var(--signal); }
+.obs-held[open] > summary::before { content: "⦿ "; }
+/* RUNNING: a background call whose turn already came back. Signal, dashed because no verdict exists
+   yet, and quiet because the run is not stopped on it. */
+.obs-running > summary {
+  border-left: 3px dashed var(--signal); color: var(--signal);
+  background: color-mix(in srgb, var(--signal-dim) 40%, var(--deck));
+}
+/* LOST: a background result the run never read. Warn, not error: nothing failed, but nothing acted
+   on it. */
+.obs-lost > summary {
+  border-left: 3px dashed var(--warn); color: var(--warn);
+  background: color-mix(in srgb, var(--warn-dim) 40%, var(--deck));
+}
+.ev { padding: 9px 13px; border-radius: var(--r2); font-size: 12px; overflow-wrap: anywhere; }
+.ev.injection { background: transparent; color: var(--ink); border-left: 2px solid var(--signal); border-radius: 0 var(--r2) var(--r2) 0; }
+.ev.question { background: var(--summons-dim); color: var(--ink); border-left: 2px solid var(--summons); border-radius: 0 var(--r2) var(--r2) 0; }
+.ev.answer { background: transparent; color: var(--ink); border-left: 2px solid var(--ok); border-radius: 0 var(--r2) var(--r2) 0; }
+.ev.error { background: var(--err-dim); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
+/* a flagged refusal is inspection material, not a hard failure: dashed */
+.ev.refusal { background: var(--err-dim); color: var(--err); border: 1px dashed color-mix(in srgb, var(--err) 38%, transparent); }
+/* A person stopped ONE call: the injection palette, because somebody outside the run reached in.
+   Solid, because this ending has a known reason. */
+.ev.cancelled { background: var(--signal-dim); color: var(--signal); border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent); text-align: center; }
+.ev.subrun { background: var(--plate-3); color: var(--iris); border: 1px solid var(--rule-2); }
+.ev.subrun summary { cursor: pointer; }
+.ev.compaction, .ev.system { background: transparent; color: var(--ink-3); text-align: center; border: none; }
+/* The rail's oversight strip (views/run/ladder-strip.js): what the escalation ladder did to this
+   run. The card exists for every run and is hidden for one without a rung. */
+.ladderstrip { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.ladderstrip .ls-last { font-weight: 600; }
+/* The strip's severity ink, for the bare `bad`/`warn`/`ok` it emits: without these rules a rung
+   that BROKE reads as one that declined to run. */
+.ladderstrip .bad { color: var(--err); }
+.ladderstrip .warn { color: var(--warn); }
+.ladderstrip .ok { color: var(--ok); }
+/* the ruling still in force under a headline reporting something else: secondary, or two bold lines
+   read as two competing verdicts */
+.ladderstrip .ls-ruling { opacity: 0.85; }
+/* An escalation rung speaking. It takes a subrun's palette, except that its DIRECTIVE binds the run
+   it supervises, so that variant keeps an injection's weight in the rung's colour: a reader must
+   tell a rung redirecting the run from the operator doing it. */
+.ev.oversight { background: var(--plate-3); color: var(--iris); border: 1px solid var(--rule-2); text-align: center; }
+.ev.injection.oversight { background: color-mix(in srgb, var(--iris) 12%, var(--deck)); color: var(--iris); border: 1px solid color-mix(in srgb, var(--iris) 38%, transparent); text-align: left; }
+/* who spoke, above their message */
+.evlabel { margin-bottom: 3px; opacity: 0.75; }
+/* a subrun's conversation, unfolded in place inside its parent's transcript */
+.subtranscript { margin: 10px 0 4px 12px; padding-left: 12px; border-left: 2px solid var(--rule-2); }
+.subtranscript .transcript { gap: 8px; }
+.finish-banner { padding: 14px 16px; border-radius: var(--r2); white-space: pre-wrap; font-size: 14.5px; line-height: 1.6; font-family: var(--f-prose); overflow-wrap: anywhere; }
+.finish-banner strong { font-family: var(--f-display); font-size: 12px; }
+.finish-banner.ok { background: var(--ok-dim); border: 1px solid color-mix(in srgb, var(--ok) 38%, transparent); }
+.finish-banner.partial, .finish-banner.aborted { background: var(--warn-dim); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent); }
+.finish-banner.failed { background: var(--err-dim); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
+/* the closing asks a run left, inside its banner, set off from the summary above */
+.closing-asks { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 10px; }
+.closing-ask { background: var(--plate); border: 1px solid var(--rule); border-radius: var(--r2); padding: 10px 12px; white-space: normal; }
+/* a labelled divider wherever the acting phase changes, so the stream reads in chapters */
+.phase-divider {
+  display: flex; align-items: center; gap: 9px; margin: 4px 0 -3px; color: var(--signal);
+  font-size: var(--t-xs); font-weight: 600;
+}
+.phase-divider::before, .phase-divider::after { content: ""; height: 1px; background: var(--rule-2); flex: 1; }
+/* "refer to": a hover control on any message that primes the composer's chip; the sent message
+   draws its leading `> re …` line as a quote chip */
+.turn, .ev, .finish-banner, .msg { position: relative; }
+.refer-btn {
+  position: absolute; top: 3px; right: 4px; background: none; border: none; cursor: pointer;
+  color: var(--ink-3); font-size: var(--t-m); line-height: 1; padding: 3px 5px;
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never selected with the message's text */
+}
+.turn:hover > .refer-btn, .ev:hover > .refer-btn, .finish-banner:hover > .refer-btn,
+.msg:hover > .refer-btn, .refer-btn:focus-visible { opacity: 1; }
+.refer-btn:hover { color: var(--ink); }
+.reply-ref {
+  color: var(--ink-3); font-size: var(--t-s); border-left: 2px solid var(--rule-2);
+  padding: 1px 8px; margin-bottom: 6px; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.composer-ref {
+  display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: var(--t-s);
+  border-left: 2px solid var(--signal); padding: 2px 8px; margin-bottom: 4px;
+}
+.composer-ref .ref-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* a message's attachments, in the transcript and in the chat's bubbles */
+.att-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.att-thumb { max-width: 260px; max-height: 200px; border: 1px solid var(--rule);
+             border-radius: 8px; cursor: zoom-in; object-fit: contain; }
+
+/* a run's head and controls */
+.runbar { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.subbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+
+/* Run now's optional BRIEF: a person's words, so the run page sets them in the prose face. */
+input.run-brief { width: 260px; max-width: 100%; }
+.run-brief-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 var(--s3);
+  padding: var(--s2) var(--s3); border-left: 3px solid var(--signal); background: var(--plate-2);
+  border-radius: var(--r2);
+}
+.run-brief-line .rb-label {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
+}
+.run-brief-line .rb-text { font-size: 15px; color: var(--ink); }
+@media (max-width: 860px) {
+  input.run-brief { width: 100%; flex: 1 1 100%; }
+}

@@ -6,7 +6,7 @@
 import { api } from "/static/data/api.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";
 import { th } from "/static/components/ui/table.js";
-import { landOn } from "/static/components/settings/field.js";
+import { landOn } from "/static/lib/landing.js";
 import { cautionSections } from "/static/views/changes/cautions.js";
 import { fmtNum, fmtPct } from "/static/lib/format.js";
 import { newestRead } from "/static/lib/latest.js";

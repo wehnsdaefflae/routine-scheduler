@@ -9,7 +9,7 @@ MID_QUERY_RE = re.compile(r"@media \(min-width: \d+px\)")
 
 
 def _rules(css: str) -> str:
-    """The stylesheet without its comments. views.css NAMES selectors in its prose
+    """The stylesheet without its comments. rail.css NAMES selectors in its prose
     ("(.run-rail = the right column, .run-rail.left = the conversation index …)"), so a
     check that read the raw text passed on a comment alone."""
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
@@ -38,7 +38,7 @@ def test_dom_order_list_chat_artifacts():
 
 
 def test_css_styles_both_rail_positions():
-    rules = _rules((STATIC / "styles" / "views.css").read_text(encoding="utf-8"))
+    rules = _rules((STATIC / "styles" / "rail.css").read_text(encoding="utf-8"))
     assert ".run-rail {" in rules
     assert _selects(rules, ".run-rail.left"), \
         "the left rail variant must be styled (fixed left margin)"
@@ -61,7 +61,7 @@ def test_rails_persist_at_mid_widths():
     """User order 2026-07-16: the rails must REMAIN beside the chat below the fixed-margin
     width too — a sticky three-column grid regime, with the view freed from the reading column.
     """
-    css = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
+    css = (STATIC / "styles" / "rail.css").read_text(encoding="utf-8")
     blocks = [css[m.end():].split("@media", 1)[0] for m in MID_QUERY_RE.finditer(css)]
     block = next((b for b in blocks if "main:has(.conv-view)" in b), "")
     assert block, "shared rail grid regime missing"
@@ -78,6 +78,6 @@ def test_rails_persist_at_mid_widths():
 #: class every static/**/*.js module mounts, against all five stylesheets — plus the second rule
 #: the prefix scope could not express, that a STATE class must be REACHABLE where it is mounted.
 #: `conv-head` is waived there, as it was here, as a plain container; `conv-main`, the other of
-#: this check's two waivers, has since been styled (views.css) and needs none. One copy of
+#: this check's two waivers, has since been styled (rail.css) and needs none. One copy of
 #: a rule, not two: a narrower duplicate would go green on exactly what the wider one reds on.
 

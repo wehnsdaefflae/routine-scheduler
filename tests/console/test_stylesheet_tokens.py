@@ -1,4 +1,4 @@
-"""The design system's stylesheet rules as a machine check (CLAUDE.md "Standards", base.css head)."""
+"""The design system's stylesheet rules as a machine check (CLAUDE.md "Standards", tokens.css head)."""
 
 from __future__ import annotations
 
@@ -6,21 +6,20 @@ import re
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[2] / "static"
-BASE = (STATIC / "styles" / "base.css").read_text(encoding="utf-8")
-VIEWS = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
-#: Every OTHER stylesheet the console loads. base.css and views.css both sit over the house bar
-#: at their ratchet ceilings, so an addition ships as a NEW stylesheet (index.html says so at
-#: each `<link>`) — and the rules below are about a stylesheet, not about two filenames. Without
-#: this each new file arrived unchecked: static/styles/obs.css (F723) was the fourth.
+BASE = "\n".join((STATIC / "styles" / name).read_text(encoding="utf-8")
+                 for name in ("tokens.css", "base.css"))
+#: Every OTHER stylesheet the console loads, found by its suffix: the rules below are about a
+#: stylesheet and not about filenames, so a new one is checked the day it arrives.
 AUX = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.rglob("*.css"))
-       if p.name not in ("base.css", "views.css")}
+       if p.name not in ("tokens.css", "base.css")}
+VIEWS = "\n".join(css for name, css in AUX.items() if name != "fonts.css")
 
 #: A colour written out rather than read from a token — `%23` is a `#` inside a data URI, which is
 #: where the magnifier's literal hid.
 COLOUR_LITERAL = re.compile(
     r"(?:#|%23)[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(")
 
-#: views.css rules whose colour is deliberately NOT the console's, each explained in its own
+#: The rules whose colour is deliberately NOT the console's, each explained in its own
 #: comment: a routine's artifact page assumes white, so its frame must not follow our theme.
 OWN_GROUND = {".art-frame"}
 
@@ -34,11 +33,11 @@ def _rules(css: str) -> list[tuple[str, str]]:
 def test_views_css_adds_no_colour_of_its_own():
     leaks = [sel for sel, body in _rules(VIEWS)
              if COLOUR_LITERAL.search(body) and sel not in OWN_GROUND]
-    assert not leaks, f"views.css colours that are not tokens: {leaks}"
+    assert not leaks, f"view colours that are not tokens: {leaks}"
 
 
 def test_every_other_stylesheet_adds_no_colour_and_no_type_of_its_own():
-    """The same rule views.css carries, for every stylesheet beside it."""
+    """The same rule, named by its sheet."""
     assert AUX, "no auxiliary stylesheets found — the glob or the static dir moved"
     for name, css in AUX.items():
         for sel, body in _rules(css):
@@ -78,14 +77,15 @@ def test_every_token_a_rule_asks_for_is_defined():
 
 
 def test_an_action_rows_outcome_never_wears_summons():
-    """SUMMONS (coral) is what waits on a PERSON (base.css head). An action row's outcome is
+    """SUMMONS (coral) is what waits on a PERSON (tokens.css head). An action row's outcome is
     history, and the two that are not failures of the work — a malformed call (exit 2), a
     deadline that killed it (exit 124) — are the RUN's to repair: neither waits on anyone. They
     read in the warning colour, and keep the edge that tells them apart: solid for a call that
     was answered, dashed for one that never got a verdict."""
-    rows = {sel: body for sel, body in _rules(VIEWS) if sel.startswith(".obs-")}
+    rows = {sel: body for sel, body in _rules(AUX["transcript.css"])
+            if sel.startswith(".obs-")}
     usage, timeout = rows.get(".obs-usage > summary"), rows.get(".obs-timeout > summary")
-    assert usage and timeout, "views.css lost the usage/timeout row rules"
+    assert usage and timeout, "transcript.css lost the usage/timeout row rules"
     worn = [sel for sel, body in rows.items() if "--summons" in body]
     assert not worn, f"an action row's outcome wears SUMMONS, which waits on a person: {worn}"
     for sel, body in ((".obs-usage", usage), (".obs-timeout", timeout)):
@@ -108,7 +108,7 @@ def test_no_type_token_names_a_serif_face():
     """
     from rsched.web.system import guides
 
-    for name, text in (("static/styles/base.css", BASE),
+    for name, text in (("static/styles/tokens.css", BASE),
                        ("guides.THEME_TOKENS", guides.THEME_TOKENS)):
         for token, value in re.findall(r"(--f-[\w-]+)\s*:\s*([^;]+);", text):
             assert not SERIF_FACE.search(value), (
@@ -116,7 +116,7 @@ def test_no_type_token_names_a_serif_face():
 
 
 def test_type_comes_from_the_three_type_tokens():
-    for name, css in (("base.css", BASE), ("views.css", VIEWS)):
+    for name, css in (("base.css", BASE), ("a view's sheet", VIEWS)):
         for sel, body in _rules(css):
             for prop, value in re.findall(r"(?<![\w-])(font-family|font)\s*:\s*([^;]+)", body):
                 assert value.strip() == "inherit" or "var(--f-" in value, (

@@ -117,7 +117,7 @@ function processRow({ process: p, calls }, isOpen, onToggle) {
 }
 
 /** Fill the dock's slot and keep it current, once, at boot. */
-export function initTaskManager() {
+export function initLlmActivity() {
   const slot = document.getElementById("llm-tasks");
   if (!slot) return;
   const mirror = createMirror();

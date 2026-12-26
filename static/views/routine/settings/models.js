@@ -5,7 +5,8 @@
 import { el } from "/static/lib/util.js";
 import { effortSelect } from "/static/components/ui/model-picker.js";
 import { settingsSection } from "/static/components/settings/section.js";
-import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
+import { fieldBlock } from "/static/components/settings/field.js";
+import { settingsGroup } from "/static/components/settings/group.js";
 import { describe } from "/static/components/settings/digest.js";
 import { deliberationControl } from "/static/components/settings/deliberation.js";
 import { ladderIntervals } from "/static/components/settings/ladder.js";

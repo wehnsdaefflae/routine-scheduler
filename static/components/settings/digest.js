@@ -3,7 +3,7 @@
 // pattern sets. One vocabulary, so a value is spelled the same wherever it is summarised.
 
 import { plural } from "/static/lib/format.js";
-import { declinedIds } from "/static/components/settings/declined-access.js";
+import { declinedIds } from "/static/components/settings/grants.js";
 import { WEEKDAYS_SHORT } from "/static/components/settings/friendly-spec.js";
 import { exposureRows } from "/static/components/settings/secret-exposure.js";
 

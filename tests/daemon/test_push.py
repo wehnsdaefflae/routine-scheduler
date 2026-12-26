@@ -221,14 +221,14 @@ def test_the_installed_console_wears_the_console_ground():
     """An installed PWA takes its title bar and launch splash from the MANIFEST, a browser tab
     from index.html's theme-color — and the manifest still carried the pre-watchfloor ground
     (#0f1419), so the installed console opened on a colour the console itself never paints.
-    Both must be the dark half of base.css's `--deck`, the colour `body` is painted with."""
+    Both must be the dark half of tokens.css's `--deck`, the colour `body` is painted with."""
     import json
     import re
 
     static = Path(__file__).resolve().parent.parent.parent / "static"
     deck = re.search(r"--deck:\s*light-dark\(#[0-9a-f]{6},\s*(#[0-9a-f]{6})\)",
-                     (static / "styles" / "base.css").read_text(encoding="utf-8"))
-    assert deck, "base.css no longer declares --deck as light-dark(light, dark)"
+                     (static / "styles" / "tokens.css").read_text(encoding="utf-8"))
+    assert deck, "tokens.css no longer declares --deck as light-dark(light, dark)"
     manifest = json.loads((static / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["theme_color"] == manifest["background_color"] == deck.group(1)
     html = (static / "index.html").read_text(encoding="utf-8")

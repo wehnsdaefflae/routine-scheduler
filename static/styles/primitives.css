@@ -1,0 +1,461 @@
+/* The pieces every view is built from: search and ribbon, state marks, toolbars, plates and tables,
+   controls, and the waiting states. */
+
+/* ── the watch ribbon ───────────────────────────────────────────────────────────────────── */
+/* The last day and the next hours of the fleet, at the top of Routines: every run marked by how it
+   ended, every fire to come hollow, and a hairline at now. */
+
+.ribbon {
+  position: relative; display: flex; align-items: stretch; gap: var(--s3);
+  padding: var(--s2) var(--s5); border-bottom: 1px solid var(--rule);
+  background: var(--deck-2);
+}
+.ribbon-label {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); align-self: center; white-space: nowrap;
+}
+.ribbon-track { position: relative; flex: 1; min-width: 0; height: 26px; }
+.ribbon-track svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ribbon .rb-hour { stroke: var(--rule); stroke-width: 1; }
+.ribbon .rb-now { stroke: var(--signal); stroke-width: 1.5; }
+.ribbon .rb-tick { fill: var(--ink-3); font-family: var(--f-display); font-size: 9px; }
+.ribbon .rb-run { rx: 1.5; }
+.ribbon .rb-run.ok { fill: var(--ok); }
+.ribbon .rb-run.partial, .ribbon .rb-run.aborted { fill: var(--warn); }
+.ribbon .rb-run.failed { fill: var(--err); }
+.ribbon .rb-run.live { fill: var(--live); animation: pulse 1.6s infinite; }
+.ribbon .rb-fire { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 2; }
+.ribbon a.rb-mark:hover rect { opacity: 0.65; }
+.ribbon-toggle {
+  background: none; border: none; color: var(--ink-3); cursor: pointer; font: inherit;
+  font-size: var(--t-xs); padding: 0 var(--s1); align-self: center;
+}
+.ribbon-toggle:hover { color: var(--ink); }
+.ribbon.collapsed .ribbon-track { display: none; }
+.ribbon-summary { align-self: center; font-size: var(--t-s); color: var(--ink-2); }
+
+/* ── global search ──────────────────────────────────────────────────────────────────────── */
+
+.gsearch { position: relative; flex: 0 0 220px; max-width: 40vw; }
+/* The magnifier is a MASK filled with --ink-3: an SVG in a data URI cannot read a custom property,
+   so a background image could not follow the theme. */
+.gsearch::before {
+  content: ""; position: absolute; left: 9px; top: 50%; width: 13px; height: 13px;
+  transform: translateY(-50%); pointer-events: none; background: var(--ink-3);
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'><circle cx='10.5' cy='10.5' r='6'/><line x1='15.2' y1='15.2' x2='21' y2='21'/></svg>") center / contain no-repeat;
+}
+.gsearch .gs-input {
+  width: 100%; background: var(--plate);
+  color: var(--ink); border: 1px solid var(--rule-2); border-radius: var(--r2);
+  /* the right pad is the shortcut's lane, so a query does not slide under it */
+  padding: 6px 26px 6px 28px; font: inherit; font-size: var(--t-s);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.gsearch .gs-input::placeholder { color: var(--ink-3); }
+/* the shortcut, in the box it opens */
+.gsearch .gs-key {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: var(--ink-3);
+  border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r1);
+  padding: 0 5px; font-family: var(--f-display); font-size: 10px; background: var(--plate-3);
+}
+.gs-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; width: min(560px, calc(100vw - 32px));
+  max-height: 68vh; overflow-y: auto; z-index: 40; padding: var(--s1);
+  background: var(--plate); border: 1px solid var(--rule-2); border-radius: var(--r3);
+  box-shadow: var(--lift-2);
+}
+.gs-group { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s1); font-size: var(--t-s); color: var(--ink-2); }
+.gs-group b { color: var(--ink); }
+.gs-hit { display: flex; align-items: baseline; gap: var(--s2); padding: 6px var(--s2); border-radius: var(--r1); color: var(--ink-2); font-size: var(--t-s); line-height: 1.45; }
+.gs-hit:hover, .gs-hit.active { background: var(--plate-2); color: var(--ink); text-decoration: none; }
+.gs-kind {
+  flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); border: 1px solid var(--rule-2);
+  border-radius: var(--r1); padding: 1px 5px;
+}
+.gs-snip { flex: 1; min-width: 0; overflow: hidden; max-height: 3em; }
+.gs-snip mark { background: var(--signal-dim); color: var(--signal); font-weight: 600; }
+.gs-meta { flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; }
+.gs-empty, .gs-note { padding: var(--s3); color: var(--ink-3); font-size: var(--t-s); }
+.gs-note { border-top: 1px solid var(--rule); margin-top: var(--s1); }
+
+/* ── banners ────────────────────────────────────────────────────────────────────────────── */
+
+.notice-banner {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  padding: var(--s2) var(--s5); font-size: var(--t-m); position: relative; z-index: 19;
+  background: var(--iris-dim); border-bottom: 1px solid var(--rule); color: var(--ink);
+}
+.notice-banner b { color: var(--iris); }
+.notice-banner .nb-text { flex: 1; min-width: 220px; }
+.notice-banner .nb-close { background: none; border: none; color: var(--ink-3); cursor: pointer; font: inherit; font-size: var(--t-l); padding: 2px 6px; }
+.notice-banner .nb-close:hover { color: var(--ink); }
+
+/* ── state marks: chips, tags, badges ───────────────────────────────────────────────────── */
+/* A chip is a STATE: its dot is filled when the state is settled and pulses while it is still
+   moving. */
+
+.badge {
+  background: var(--summons); color: var(--on-accent); border-radius: 20px; padding: 1px 6px;
+  font-family: var(--f-display); font-size: var(--t-xs); font-weight: 700; line-height: 1.5;
+  margin-left: auto;
+}
+.chip {   /* a state reads as a word: the console's own face, in sentence case */
+  display: inline-flex; align-items: center; gap: 6px; padding: 1px var(--s2); line-height: 1.5;
+  border-radius: 20px; font-family: var(--f-display); font-size: var(--t-s); font-weight: 500;
+  background: var(--plate-2);
+  color: var(--ink-2); border: 1px solid var(--rule-2); white-space: nowrap;
+}
+.chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.chip.running, .chip.starting, .chip.queued { color: var(--live); border-color: color-mix(in srgb, var(--live) 40%, transparent); background: var(--signal-dim); }
+.chip.running::before, .chip.starting::before, .chip.queued::before { animation: pulse 1.4s infinite; }
+.chip.waiting_user, .chip.blocking { color: var(--summons); border-color: color-mix(in srgb, var(--summons) 45%, transparent); background: var(--summons-dim); }
+.chip.waiting_user::before, .chip.blocking::before { animation: pulse 1.4s infinite; }
+.chip.paused { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-dim); }
+.chip.finished, .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: var(--ok-dim); }
+.chip.failed, .chip.error { color: var(--err); border-color: color-mix(in srgb, var(--err) 42%, transparent); background: var(--err-dim); }
+.chip.aborted, .chip.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 32%, transparent); background: var(--warn-dim); }
+.chip.idle, .chip.deferred { color: var(--ink-2); }
+.chip.meta { color: var(--iris); border-color: color-mix(in srgb, var(--iris) 45%, transparent); background: var(--iris-dim); }
+.chip.disabled { color: var(--ink-3); border-color: var(--rule); }
+.chip.sev-problem, .chip.sev-systemic { color: var(--err); border-color: color-mix(in srgb, var(--err) 42%, transparent); background: var(--err-dim); }
+.chip.sev-redundancy { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-dim); }
+.chip.sev-improvement { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 35%, transparent); background: var(--signal-dim); }
+.chip.sev-info { color: var(--ink-2); }
+.chip.bare::before { display: none; }
+
+/* The LANE a routine sits in is structure, not a run state: iris, and no dot. */
+.lanes-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: var(--s1); }
+.lanes-row .lbl { color: var(--ink-3); }
+.chip.lane-chip { color: var(--iris); border-color: color-mix(in srgb, var(--iris) 42%, transparent); background: var(--iris-dim); }
+.chip.lane-chip::before { display: none; }
+.chip.lane-chip:hover { border-color: var(--iris); text-decoration: none; }
+button.chip.lane-chip { cursor: pointer; }
+
+.tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tag {
+  font-size: var(--t-s); padding: 2px 10px; border-radius: 20px;
+  background: var(--plate-2); color: var(--ink-2); border: 1px solid var(--rule-2);
+  white-space: nowrap; display: inline-flex; align-items: center;
+}
+.tag.click { cursor: pointer; user-select: none; transition: color 0.12s, border-color 0.12s, background 0.12s; }
+.tag.click:hover { color: var(--ink); border-color: var(--ink-3); }
+.tag.on { background: var(--signal); border-color: var(--signal); color: var(--on-accent); }
+.tag .x { margin-left: 5px; opacity: 0.55; font-weight: 600; cursor: pointer; }
+.tag .x:hover { opacity: 1; }
+
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink-3); }
+.dot.running, .dot.starting, .dot.queued { background: var(--live); animation: pulse 1.2s infinite; }
+/* waiting on a PERSON is summons and paused is warn: one colour for both would make a conversation
+   that needs you read as one that idles */
+.dot.waiting_user { background: var(--summons); }
+.dot.paused { background: var(--warn); }
+.dot.failed { background: var(--err); }
+.dot.finished { background: var(--ok); }
+
+/* ── toolbars: controls sized to their content ──────────────────────────────────────────── */
+/* A filter row is a TOOLBAR, not a form: its selects take their content's width, not a field's. */
+
+.filterbar {
+  display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center;
+  margin: var(--s3) 0 var(--s2);
+}
+.filterbar .lbl {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-right: 2px;
+}
+.filterbar select, .filterbar input {
+  width: auto; min-width: 8ch; max-width: 100%;
+}
+.filterbar input[type="search"] { min-width: 18ch; }
+
+.settings-nav .lbl:not(:first-child) { margin-left: var(--s3); padding-left: var(--s3); border-left: 1px solid var(--rule); }
+.set-group { margin-bottom: 2px; }
+.set-group .kicker { color: var(--ink); }
+.set-groupblurb { margin: 3px 0 0; max-width: 68ch; }
+/* ONE measure for every explanation: a section's description, a panel's intro, a one-line why.
+   Uncapped, a line is twice the length a reader can track. */
+.set-desc { margin: 2px 0 var(--s3); max-width: 68ch; }
+/* A description long enough to fold: the first sentence is the summary. The marker is the word
+   "more…" at the end of the line, not a triangle, so the line still reads as a sentence. */
+.set-about { margin-bottom: var(--s3); }
+.set-about > summary { cursor: pointer; margin-bottom: 0; list-style: none; }
+.set-about > summary::-webkit-details-marker { display: none; }
+.set-about[open] > summary .faint { display: none; }
+.set-about > p { margin-bottom: 0; }
+
+/* ── timestamps ─────────────────────────────────────────────────────────────────────────── */
+
+.when { font-family: var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.when .abs { color: inherit; }
+.when .rel { color: var(--ink-3); margin-left: 7px; }
+.when.rel-first .abs { display: none; }
+.when.rel-first .rel { margin-left: 0; color: inherit; }
+
+/* ── plates: panels, cards, tables ──────────────────────────────────────────────────────── */
+
+.panel {
+  background: var(--plate); border: 1px solid var(--rule); border-radius: var(--r3);
+  box-shadow: var(--lift-1), var(--lift-2); padding: var(--s4) var(--s5); position: relative;
+}
+.panel.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.panel.err { border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--s4); }
+/* `boxed` gives a table that scrolls sideways the border that says so. */
+.tablewrap { overflow-x: auto; }
+.tablewrap.boxed { border: 1px solid var(--rule); border-radius: var(--r2); }
+
+table.list { width: 100%; border-collapse: collapse; }
+table.list td, table.list th {
+  text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--rule);
+  font-size: var(--t-m);
+}
+table.list tr:last-child td { border-bottom: none; }
+table.list th {
+  font-family: var(--f-display); color: var(--ink-3); font-weight: 500; font-size: var(--t-xs);
+}
+table.list tr:hover td { background: var(--hover); }
+table.list td.num { text-align: right; font-family: var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.list tr.attention td { background: var(--summons-dim); }
+table.list tr.live td { background: var(--live-dim); }
+table.list tr.live td:first-child { box-shadow: inset 2px 0 0 0 var(--live); }
+table.list tr.lane-row td { cursor: pointer; font-weight: 600; background: var(--iris-dim); }
+table.list tr.lane-row:hover td { background: color-mix(in srgb, var(--iris) 16%, transparent); }
+table.list tr.lane-member td:first-child { padding-left: var(--s6); }
+table.list tr.lane-member[draggable="true"] { cursor: grab; }
+table.list tr.lane-member.drop-here td { box-shadow: inset 0 2px 0 var(--iris); }
+/* A labelled BUCKET inside a list, as in "needs a value · 11". Not a <th>: the columns are
+   unchanged, and this names the rows below it. */
+table.list tr.subhead td {
+  font-family: var(--f-display); color: var(--ink-3); font-size: var(--t-xs); background: var(--plate-2);
+}
+table.list tr.subhead:hover td { background: var(--plate-2); }
+table.list td.row-actions { white-space: nowrap; }
+table.list td.row-actions .btn { margin-right: 6px; }
+
+/* A `.stack` table has NO COLUMNS on a phone: each row is a card and its cells become lines in
+   source order, because a sideways scroll there is a column nobody knows about. A cell that loses
+   its meaning without a header declares `data-label`. */
+@media (max-width: 860px) {
+  table.list.stack, table.list.stack tbody { display: block; }
+  table.list.stack thead { display: none; }
+  /* the row is the card, and it is a FLEX row: a cell takes a line of its own unless it asks to
+     share one (`td.inline`) */
+  table.list.stack tr {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2);
+    padding: var(--s2) var(--s3); border-bottom: 1px solid var(--rule);
+  }
+  table.list.stack tr:last-child { border-bottom: none; }
+  /* a flex item's automatic minimum is its min-content, so without these one unbreakable token
+     would push the card past the screen */
+  table.list.stack td {
+    display: block; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere;
+    border-bottom: none; padding: 1px 0; max-width: none;
+  }
+  table.list.stack td.inline { flex: 0 1 auto; }
+  table.list.stack td:empty { display: none; }
+  /* a right-aligned nowrap number is a column idiom */
+  table.list.stack td.num { text-align: left; white-space: normal; }
+  table.list.stack td.row-actions { white-space: normal; margin-top: var(--s2); }
+  table.list.stack td[data-label]::before {
+    content: attr(data-label) " "; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
+  }
+  /* the member indent is the row's once the cells are lines */
+  table.list.stack tr.lane-member td:first-child { padding-left: 0; }
+  table.list.stack tr.lane-member { padding-left: var(--s5); }
+}
+
+pre.doc {
+  background: var(--deck-2); border: 1px solid var(--rule); border-radius: var(--r2);
+  padding: var(--s3); white-space: pre-wrap; max-height: 440px; overflow: auto;
+  font-size: var(--t-s); line-height: 1.6;
+}
+
+/* ── controls ───────────────────────────────────────────────────────────────────────────── */
+
+.btn {
+  font-family: var(--f-display); background: var(--plate-2); color: var(--ink);
+  border: 1px solid var(--rule-2); border-radius: var(--r2); padding: 6px var(--s3);
+  font-size: var(--t-m); font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease), transform 0.08s;
+}
+.btn:hover { border-color: var(--ink-3); background: var(--plate-3); }
+.btn:active { transform: translateY(1px); }
+.btn.active { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 50%, transparent); background: var(--signal-dim); }
+.btn.primary { background: var(--signal); border-color: var(--signal); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover { background: var(--signal-2); border-color: var(--signal-2); }
+/* DESTRUCTIVE IS A REACHED STATE: at rest a delete looks like any other button, and the err tone
+   arrives on hover and focus. ARMED is the exception, a button that IS the moment of consequence: a
+   destructive dialog's confirm, the abort of a live run. */
+.btn.danger { background: var(--plate-2); border-color: var(--rule-2); color: var(--ink-3); }
+.btn.danger:hover, .btn.danger:focus-visible {
+  background: var(--err-dim); border-color: color-mix(in srgb, var(--err) 45%, transparent);
+  color: var(--err);
+}
+.btn.danger.armed { background: var(--err-dim); border-color: color-mix(in srgb, var(--err) 45%, transparent); color: var(--err); }
+.btn.danger.armed:hover { background: color-mix(in srgb, var(--err) 22%, transparent); }
+.btn:disabled { opacity: 0.42; cursor: default; }
+.btn.small { padding: 3px var(--s2); font-size: var(--t-s); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+.btn.ghost:hover { color: var(--ink); border-color: var(--rule-2); background: var(--hover); }
+
+.row { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+.mt { margin-top: var(--s4); }
+.composer > input[type="text"], .composer > textarea { flex: 1 1 auto; resize: vertical; }
+.row > .answer-input { flex: 1 1 auto; resize: vertical; }
+
+.day-chip { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; font-size: var(--t-s); color: var(--ink-2); white-space: nowrap; }
+.day-chip:has(input:checked) span { color: var(--ink); font-weight: 600; }
+
+textarea, input[type=text], input[type=search], input[type=password], input[type=number],
+input[type=time], input[type=datetime-local], select {
+  background: var(--plate); color: var(--ink); border: 1px solid var(--rule-2);
+  border-radius: var(--r2); padding: 7px var(--s3); font: inherit; font-size: var(--t-m);
+  width: 100%;
+}
+/* A dropdown is sized by its options, not by the page. Inside a labelled field it fills, because
+   there it IS the field. */
+select { width: auto; max-width: 100%; min-width: 10ch; cursor: pointer; }
+label.field select, .field > select, .field-row select { width: 100%; }
+textarea:focus, input:focus, select:focus {
+  outline: none; border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--signal-dim);
+}
+textarea::placeholder, input::placeholder { color: var(--ink-3); }
+textarea.code { font-family: var(--f-mono); font-size: var(--t-s); min-height: 220px; line-height: 1.6; }
+/* A control that rides in a line of chrome. A class and not an inline size, because an inline size
+   would beat the phone rule that stops iOS zooming a focused field. */
+input.tight, select.tight, textarea.tight { font-size: var(--t-s); }
+input[type=checkbox], input[type=radio] { accent-color: var(--signal); }
+
+label.field, .field { display: block; margin-bottom: var(--s3); }
+label.field > span, .field > .lbl {
+  display: block; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-bottom: var(--s1);
+}
+/* A caution UNDER a control: the label's type would make a sentence read as another field name. */
+.field > .hint {
+  display: block; margin: 3px 0 0; font-family: var(--f-display); font-size: var(--t-xs);
+  text-transform: none; letter-spacing: 0; line-height: 1.35; color: var(--ink-3);
+  max-width: 44ch;
+}
+.field-row { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: flex-end; }
+.field-row > .field { flex: 1 1 200px; margin-bottom: 0; }
+
+/* The heading line of a switch, above the muted sentence saying what it does either way. */
+.t-title { font-weight: 600; font-size: var(--t-m); }
+
+/* The keyboard legend a page prints beside its heading. Hidden where there is no keyboard. */
+.kbd-hint { font-family: var(--f-display); font-size: 11px; color: var(--ink-3); }
+
+/* a key in a page's keyboard legend */
+.kbd-hint kbd {
+  border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r1);
+  padding: 0 5px; font-family: var(--f-display); font-size: 10px; background: var(--plate-3);
+}
+
+/* ── waiting, empty, busy ───────────────────────────────────────────────────────────────── */
+
+.skel {
+  border-radius: var(--r1); min-height: 13px;
+  background: linear-gradient(90deg, var(--plate) 25%, var(--plate-3) 45%, var(--plate) 65%) 0 0 / 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+.skel-block { display: flex; flex-direction: column; gap: var(--s2); padding: 6px 0; }
+.empty {
+  border: 1px dashed var(--rule-2); border-radius: var(--r3); padding: var(--s7) var(--s5);
+  text-align: center; color: var(--ink-2);
+}
+.empty .glyph { font-size: var(--t-xl); color: var(--ink-3); display: block; margin-bottom: var(--s2); }
+.empty .t { color: var(--ink); font-weight: 600; font-size: var(--t-l); margin-bottom: var(--s1); }
+.empty .d { font-size: var(--t-m); max-width: 52ch; margin: 0 auto; }
+.spinner {
+  display: inline-block; width: 13px; height: 13px; border: 2px solid var(--rule-2);
+  border-top-color: var(--signal); border-radius: 50%; animation: spin 0.8s linear infinite;
+  flex: 0 0 auto;
+}
+.busy {
+  display: flex; align-items: center; gap: var(--s3); color: var(--warn); font-size: var(--t-m);
+  padding: var(--s3); margin: var(--s3) 0; background: var(--warn-dim);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--r2);
+}
+.stream-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-2); }
+.stream-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.stream-status.live { color: var(--live); }
+.stream-status.live::before { background: var(--live); animation: pulse 1.4s infinite; }
+.stream-status.reconnecting { color: var(--warn); }
+.stream-status.reconnecting::before { background: var(--warn); animation: pulse 0.6s infinite; }
+.stream-status.ended { color: var(--ink-3); }
+
+/* what a save or a check answered */
+.save-errors {
+  margin-top: 10px; padding: 10px 13px; border-radius: var(--r2); font-size: var(--t-s);
+  background: var(--err-dim); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent);
+  color: var(--err); white-space: pre-wrap; max-height: 260px; overflow: auto;
+}
+
+/* ---------- settings ---------- */
+.test-result { font-size: var(--t-s); margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.test-result.ok { color: var(--ok); }
+.test-result.bad { color: var(--err); }
+.test-result .dim { color: var(--ink-2); }
+
+.q-group-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin: var(--s5) 0 var(--s2);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-2);
+}
+.q-group-head::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+.q-group-count { color: var(--summons); font-weight: 700; }
+/* the group that waits on NOBODY gives up the summons colour */
+.q-group-count.settled { color: var(--ink-2); }
+/* what the group is, on a line of its own and in the voice of prose, so the caption above it reads
+   as a caption */
+.q-group-why {
+  flex: 1 0 100%; order: 3; margin-top: 2px;
+  font-family: var(--f-display); font-size: var(--t-s); text-transform: none;
+  letter-spacing: 0; color: var(--ink-3);
+}
+
+.ref-tag {
+  font-family: var(--f-display); font-size: var(--t-s); color: var(--signal);
+  background: var(--signal-dim); border: 1px solid color-mix(in srgb, var(--signal) 32%, transparent);
+  padding: 2px var(--s2); border-radius: var(--r1); white-space: nowrap;
+}
+
+/* ── on a phone ────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  .ribbon, .notice-banner { padding-left: var(--s3); padding-right: var(--s3); }
+  /* the band takes the row and the count goes under it */
+  .ribbon { flex-wrap: wrap; gap: var(--s2); }
+  .ribbon-track { flex: 1 1 100%; order: 3; }
+  /* bounded, or the sentence that says whether anything went wrong is cut at the screen edge */
+  .ribbon-summary {
+    flex: 1; order: 2; text-align: right;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* The search keeps a usable box; the crumb takes the rest and truncates, so the sticky bar stays
+     one row. */
+  .gsearch { flex: 0 1 44%; max-width: 44%; }
+  .grid { grid-template-columns: 1fr; }
+  /* A chip never wraps, so a long one would scroll the page sideways: here it is capped and
+     truncated, and its full text stays in `title`. */
+  .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* no keyboard to advertise */
+  .kbd-hint, .gsearch .gs-key { display: none; }
+  .btn { min-height: 38px; padding: 7px var(--s3); }
+  .btn.small { min-height: 34px; padding: 5px var(--s2); font-size: var(--t-s); }
+  input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; }
+  /* 16px stops iOS Safari zooming a focused field, `.tight` included */
+  input, select, textarea,
+  input.tight, select.tight, textarea.tight { font-size: 16px; }
+  input[type="text"], input[type="search"], input[type="number"], input[type="password"] { min-height: 38px; max-width: 100%; }
+  /* A `<select>` is as wide as its widest OPTION, and a percentage cannot bound it inside a
+     shrink-to-fit ancestor. Without its automatic minimum it shrinks and clips its own text instead
+     of widening the page. */
+  select { min-height: 38px; min-width: 0; }
+  textarea.code { min-height: 140px; }
+  /* two lines, because the send-chord hint wraps at this width */
+  .row > .answer-input { min-height: 4.2em; }
+  .row > input[type="text"], .row > input[type="search"] { flex: 1 1 180px; }
+  /* the composer's message input takes its own full-width line; the buttons wrap beneath it */
+  .composer > input[type="text"], .composer > textarea, .row > .answer-input { flex: 1 1 100%; }
+  .filterbar select, .filterbar input[type="search"] { flex: 1 1 140px; }
+}

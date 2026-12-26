@@ -1,0 +1,259 @@
+/* What a routine or a conversation may do: the setup check, the ability cards, the rule picker. */
+
+/* ---------- library-doc expander: the rows of permissions and rules ---------- */
+.doc-expand-btn {
+  background: none; border: 0; padding: 0; margin-top: 3px; cursor: pointer;
+  font: 500 11px var(--f-display); color: var(--ink-3); text-decoration: underline dotted;
+  white-space: nowrap;      /* an auto column let the label wrap */
+}
+.doc-expand-btn:hover { color: var(--signal); }
+.doc-expand-body {
+  margin: 6px 0 6px 26px; padding: 8px 12px; border-left: 2px solid var(--rule-2);
+  background: var(--plate-2); border-radius: 0 6px 6px 0; font-size: 12.5px;
+  color: var(--ink-2); white-space: normal;
+}
+.doc-expand-body code { color: var(--ink); }
+
+/* ---------- setup check (views/routine/setup-check.js) ----------
+   The STRIPE carries the severity, not the row's background: a page of tinted rows is a page you
+   stop seeing. It is weighted by the WORST row:
+     tone-blocks       err: a call will be rejected outright
+     tone-interrupts   SUMMONS: the run will stop and ask a person
+     tone-note         none: nothing is missing, and the strip is a folded <details> */
+.setup-check {
+  border: 1px solid var(--rule); border-left: 3px solid var(--rule-2);
+  border-radius: 3px; background: var(--plate-2); margin-top: 14px;
+}
+.setup-check.tone-interrupts {
+  border-color: color-mix(in srgb, var(--summons) 38%, transparent);
+  border-left-color: var(--summons); background: var(--summons-dim);
+}
+.setup-check.tone-blocks {
+  border-color: color-mix(in srgb, var(--err) 38%, transparent);
+  border-left-color: var(--err); background: var(--err-dim);
+}
+.setup-head {
+  display: flex; align-items: center; gap: 10px; padding: 9px 13px;
+  border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 12px;
+}
+summary.setup-head { cursor: pointer; list-style: none; }
+summary.setup-head::-webkit-details-marker { display: none; }
+.setup-check.tone-note:not([open]) .setup-head { border-bottom: none; }
+.setup-check.tone-note .setup-head::after { content: "▸"; color: var(--ink-3); }
+.setup-check.tone-note[open] .setup-head::after { content: "▾"; }
+.setup-check.tone-interrupts .setup-head {
+  color: var(--summons); border-bottom-color: color-mix(in srgb, var(--summons) 38%, transparent);
+}
+.setup-check.tone-blocks .setup-head { color: var(--err); border-bottom-color: var(--err-dim); }
+.setup-row {
+  display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: start;
+  padding: 9px 13px; border-top: 1px solid var(--rule);
+}
+.setup-row:first-of-type { border-top: 0; }
+.setup-sev {
+  font-size: 10px; padding-top: 2px;
+}
+.sev-blocks .setup-sev { color: var(--err); }
+.sev-interrupts .setup-sev { color: var(--summons); }
+.sev-note .setup-sev { color: var(--iris); }
+.setup-id { font-size: 12px; color: var(--ink); word-break: break-all; }
+@media (max-width: 560px) {
+  .setup-row { grid-template-columns: 1fr; gap: 3px; }
+}
+
+/* ---------- effective surface: the way to fix a row (views/routine/remedies.js) ----------
+   An unmet row holds one thing to press: the line that names the act and leads to the control that
+   performs it, in SIGNAL. A satisfied row carries none. With two remedies the narrower leads and
+   the wider follows .fix-or, which is a word and not a control. .fix-away marks one that leaves the
+   routine's page. The line is an instruction to the operator, so it speaks in the interface face
+   inside a `.prose` cell. */
+.fix-line {
+  display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; margin-top: 5px;
+  font-family: var(--f-display); line-height: 1.45;
+}
+.fix-link {
+  padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-s);
+  color: var(--signal); cursor: pointer; text-align: left;
+}
+.fix-link:hover {
+  color: var(--signal-2); text-decoration: underline; text-underline-offset: 2px;
+}
+.fix-link:disabled { color: var(--ink-3); cursor: default; text-decoration: none; }
+.fix-away, .fix-away:hover { text-decoration: underline dotted; text-underline-offset: 2px; }
+.fix-away::after { content: " ↗"; }
+.fix-act { font-size: var(--t-s); color: var(--ink-2); }
+.fix-where { font-size: 11px; color: var(--ink-3); }
+.fix-or { font-size: 11px; color: var(--ink-3); font-style: italic; }
+
+/* ---------- ability cards and catalogue (components/abilities/) ----------
+   A held ability is a CARD with its whole requirement stack; any other is a one-line catalogue row,
+   with no stack and no status dot, because an ability that is off has nothing outstanding. A card's
+   states are the setup surface's own, in the setup strip's palette. */
+.ability-panel .lbl { margin: 16px 0 8px; }
+.ability-panel .lbl:first-child { margin-top: 0; }
+.abilities {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px;
+  align-items: start;            /* cards size to their content, never to the tallest sibling */
+}
+.ability { border: 1px solid var(--rule-2); border-radius: 3px; background: var(--plate); }
+.ability.interrupts { border-color: color-mix(in srgb, var(--summons) 38%, transparent); }
+.ability.blocks { border-color: color-mix(in srgb, var(--err) 38%, transparent); }
+.ability.orphan { border-color: color-mix(in srgb, var(--iris) 38%, transparent); grid-column: 1 / -1; }
+.ability-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px;
+  align-items: start; padding: 11px 13px; cursor: pointer;
+}
+/* the two cards whose head is no checkbox: the uncovered capabilities, and the settings no doc
+   switches on */
+.ability.orphan .ability-head, .ability.ab-settings .ability-head { cursor: default; }
+.ability-name { font-size: var(--t-m); color: var(--ink); }
+/* The card's VERDICT in its head ("will fail", "needs a decision", "ready"), coloured by the CARD's
+   state class. The count on the uncovered card is no state. */
+.pill {
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
+  border-radius: 20px; border: 1px solid var(--rule-2); white-space: nowrap;
+  color: var(--ink-2); background: var(--plate-2);
+}
+.pill.ok {
+  color: var(--ok); background: var(--ok-dim);
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+.ability.blocks .pill {
+  color: var(--err); background: var(--err-dim);
+  border-color: color-mix(in srgb, var(--err) 42%, transparent);
+}
+.ability.interrupts .pill {
+  color: var(--summons); background: var(--summons-dim);
+  border-color: color-mix(in srgb, var(--summons) 45%, transparent);
+}
+.ability-stack { list-style: none; margin: 0; padding: 0 0 2px; border-top: 1px solid var(--rule); }
+.ab-row {
+  display: grid; grid-template-columns: 9px 76px 1fr; gap: 9px; align-items: start;
+  padding: 6px 13px; border-top: 1px solid var(--rule); font-size: 12px;
+}
+.ab-row:first-child { border-top: 0; }
+.ab-row .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); margin-top: 5px;
+}
+.ab-row.st-ok .dot { background: var(--ok); }
+.ab-row.st-interrupts .dot { background: var(--summons); }
+.ab-row.st-blocks .dot { background: var(--err); }
+.ab-row.st-note .dot { background: var(--iris); }
+.ab-row .kind {
+  font-size: 10px; color: var(--ink-3);
+  padding-top: 3px;
+}
+.ab-row .ent { min-width: 0; }            /* let the grid shrink it instead of the select */
+.ab-row .ent-id { color: var(--ink); word-break: break-all; }
+.ab-row.has-control select { width: 100%; max-width: 260px; }
+/* the settings card spans the panel, so a dial sizes to its longest line instead of clipping it */
+.ab-settings .ab-row.has-control select { width: auto; max-width: 100%; }
+.ability-more > summary {
+  cursor: pointer; list-style: none; padding: 5px 13px; font-size: var(--t-s);
+  color: var(--ink-3); border-top: 1px solid var(--rule);
+}
+.ability-more > summary::-webkit-details-marker { display: none; }
+.ability-more > summary::after { content: " ▸"; }
+.ability-more[open] > summary::after { content: " ▾"; }
+.ability-more > summary:hover { color: var(--ink); }
+.ability-more .ability-stack { border-top: 1px solid var(--rule); }
+.ability-foot { padding: 5px 13px 9px; }
+
+/* the catalogue: one line each, no state, no stack */
+.avail { border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.avail-row {
+  display: grid; grid-template-columns: auto 190px minmax(0, 1fr); gap: 10px;
+  align-items: baseline;
+  padding: 7px 12px; border-top: 1px solid var(--rule); cursor: pointer; font-size: 12px;
+}
+.avail-row:first-child { border-top: 0; }
+.avail-row:hover { background: var(--plate-2); }
+.avail-name { color: var(--ink); white-space: nowrap; }
+@media (max-width: 620px) {
+  .ab-row { grid-template-columns: 9px 1fr; }
+  .ab-row .kind { grid-column: 2; padding-top: 0; }
+  /* the entity belongs UNDER the kind in the 1fr column: auto-placed it lands in the 9px dot column
+     and wraps one letter per line */
+  .ab-row .ent { grid-column: 2; }
+  .avail-row { grid-template-columns: auto 1fr; }
+  .avail-row .muted { grid-column: 2; }
+  /* the on/off/when block spans the row: auto-placed it lands in the narrow checkbox column */
+  .avail-row .effect-line { grid-column: 1 / -1; }
+}
+
+/* ---------- general rules (components/abilities/rule-picker.js) ----------
+   As the ability panel: what the routine PRACTISES is a short list, and the rest a grouped
+   catalogue. */
+.rulepicker .lbl { margin: 0 0 8px; }
+.rulepicker .lbl.mt { margin-top: 18px; }
+.rule-bounds { border: 1px solid var(--rule-2); border-radius: 3px; overflow: hidden; }
+.rule-bound { border-top: 1px solid var(--rule); background: var(--plate); }
+.rule-bound:first-child { border-top: 0; }
+.rule-line {
+  /* checkbox · name · description · expander: the template MUST line up with those four */
+  display: grid; grid-template-columns: auto 190px minmax(0, 1fr) auto; gap: 10px;
+  align-items: baseline;
+  padding: 8px 12px; font-size: 12px;
+}
+.rule-name { color: var(--ink); white-space: nowrap; }
+.rule-group { margin-top: 12px; }
+.rule-group-name {
+  font-size: var(--t-xs); color: var(--ink-3);
+  margin-bottom: 5px;
+}
+@media (max-width: 620px) {
+  /* checkbox and name on the top row; the on/off/when block and the expander each take the FULL
+     width below, because an auto side column would leave the text a third of the row */
+  .rule-line { grid-template-columns: auto 1fr; }
+  .rule-line .muted { grid-column: 1 / -1; }
+  .rule-line .effect-line { grid-column: 1 / -1; }
+  .rule-line .doc-expand-btn { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Staged, not yet saved: SUMMONS, because a staged change waits on the person who accepts it. A
+   toggle marks its row and moves nothing, or it would take the control away under the pointer. */
+.avail-row.pending, .rule-bound.pending, .ability.pending {
+  background: var(--summons-dim); border-left: 2px solid var(--summons);
+}
+.avail-row.pending-drop, .rule-bound.pending-drop, .ability.pending-drop {
+  background: var(--hover); border-left-color: var(--ink-3); opacity: 0.72;
+}
+.ability.pending { border-color: color-mix(in srgb, var(--summons) 38%, transparent); }
+
+/* what a staged rule change will actually DO: the two directions are not symmetric */
+.rule-why { display: block; color: var(--summons); padding: 0 12px 7px 34px; }
+.rule-why:empty { display: none; }
+.avail-row .rule-why { grid-column: 2 / -1; padding: 2px 0 0; }
+.rule-bound.pending-drop .rule-why { color: var(--ink-3); }
+
+.rule-erase {
+  display: block; margin-top: 8px; padding: 8px 10px; font-size: 12px;
+  border: 1px solid var(--rule-2); border-radius: 3px; background: var(--plate-2);
+}
+
+/* ---------- effective surface: one heading per provenance group (the doc or util behind the rows)
+   ---------- */
+.surface-group-head {
+  font-size: 11px; color: var(--ink-3);
+  margin: 16px 0 6px; font-weight: 600;
+}
+
+/* ---------- what a toggle MEANS: on, off and when, beside every ability and rule ----------
+   `minmax(0, 1fr)` on the TEXT column: a grid item's automatic minimum is its content, so a bare
+   `1fr` clips the sentence at the card's edge instead of wrapping it. The label column holds one
+   short word. */
+.effect-line { font-size: var(--t-s); line-height: 1.5; display: grid; gap: 1px; min-width: 0; }
+.effect-side {
+  display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 8px;
+  color: var(--ink-3); min-width: 0;
+}
+.effect-side.active { color: var(--ink); }
+.effect-tag {
+  font-size: 10px;
+  padding-top: 2px; opacity: 0.7;
+}
+.effect-side.active .effect-tag { color: var(--signal); opacity: 1; font-weight: 600; }
+/* `.advice`, not `.when`, which is the timestamp class */
+.effect-side.advice { color: var(--ink-2); font-style: italic; }
+.effect-text { overflow-wrap: anywhere; }
+.effect-text.missing { font-style: italic; color: var(--ink-3); }

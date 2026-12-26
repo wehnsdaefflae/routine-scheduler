@@ -7,7 +7,8 @@
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
-import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
+import { fieldBlock } from "/static/components/settings/field.js";
+import { settingsGroup } from "/static/components/settings/group.js";
 import { describe } from "/static/components/settings/digest.js";
 import { abilitiesPanel } from "/static/components/abilities/panel.js";
 import { remindersPicker } from "/static/views/routine/settings/reminders-picker.js";

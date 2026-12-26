@@ -204,6 +204,44 @@ directory is mounted whole, so the depth does not hold inside it; the observatio
 So the util writes into a private temporary directory and the engine moves the result into the store.
 Any engine call that needs a file inside a sealed directory works the same way.
 
+## The run's own `.git`
+
+A routine's directory is a git repository, and a command may write everything under its `.git`:
+`git commit`, `git config` and `git remote add` work in the jail. The daemon and the engine also run git on
+that repository, **outside** the jail, and git executes what a repository's config and hooks name. So
+those calls never read either (`rsched/git/ownview.py`).
+
+For each repository the engine keeps a **view** in the config directory, under `git-views/`, where no run
+can be granted a folder. Git is told that the view is the repository's common directory. It holds the
+engine's own `config` and links to the repository's HEAD, index, objects and refs. Because the
+repository's config is never consulted, there is no check that a concurrent command could outrun.
+
+| What a run can plant | What an engine-side git does |
+|---|---|
+| a hook, or `core.hooksPath` | runs `deploy/post-commit` and no other hook |
+| a setting that names a command, an include, `config.worktree`, `commondir` | does not read it |
+| a filter, diff or merge driver named in `.gitattributes` | finds no such driver, so the name does nothing |
+| another `origin`, `pushurl` or `insteadOf` | pushes to the origin the engine was given, and files `git_setting_ignored` for a changed `origin` |
+| a repository inside the work tree | records its commit and starts no git in it (`rsched/git/guard/git`) |
+| a `.git` that is a symbolic link, or a `.git` file naming another repository | refuses, and files `commit_failed` |
+| a symbolic link where git writes, such as `.git/COMMIT_EDITMSG` or anywhere under `refs` and `logs` | refuses, and files `commit_failed` |
+
+What a run changes in `.git` therefore applies to the git its own commands start, with the run's rights. A hook
+of its own still runs for a jailed `git commit`. Nothing pushes such a commit at once: it goes to origin
+with the engine's next one.
+
+**The origin is the operator's.** It is set by the instance config or under Settings. When one is added or
+changed by hand in a repository, the health event names the command that accepts it, which writes the view's
+`config`. A push to a directory on this machine runs none of that repository's hooks.
+
+Three limits remain:
+
+- The check for symbolic links comes before the call. A command running at that instant could swap one in and have git
+  overwrite a file with a commit id, an index or a commit message. It could not have anything executed.
+- Settings in the daemon user's own `~/.gitconfig` still apply. The jail mounts it read-only.
+- This covers `libgit` and the nightly packing in `deploy/backup/trim.sh`. A git that a person starts by hand in a
+  routine's repository reads that repository's config and runs its hooks.
+
 ## Secrets
 
 Only declared secrets reach a command, in every `sandbox:` mode, because this layer needs no

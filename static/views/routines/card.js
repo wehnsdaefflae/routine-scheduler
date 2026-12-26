@@ -1,6 +1,6 @@
 // One routine as a card of the grid: the fuller of its two renderings (the other is a table row).
 
-import { attentionCompact } from "/static/components/decisions/attention-compact.js";
+import { attentionCompact } from "/static/components/decisions/attention.js";
 import { producedCompact } from "/static/components/files/deliverables.js";
 import { fmtCost, fmtDur, fmtNum, waitPhrase } from "/static/lib/format.js";
 import { outcomeLine } from "/static/lib/md.js";

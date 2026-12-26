@@ -54,8 +54,8 @@ def ensure_library(home: Path, *, remote: str = "") -> None:
     if remote and (not home.exists() or (home.is_dir() and not any(home.iterdir()))):
         r = libgit.git(home.parent, "clone", "--quiet", remote, str(home), timeout=120)
         if r.returncode == 0:
-            for key, val in libgit.IDENTITY_PAIRS:
-                libgit.git(home, "config", key, val)
+            libgit.set_identity(home)
+            libgit.set_origin(home, remote)
             _install_dispatcher(home)
             return
     home.mkdir(parents=True, exist_ok=True)
@@ -66,14 +66,13 @@ def ensure_library(home: Path, *, remote: str = "") -> None:
 
 
 def _install_dispatcher(home: Path) -> None:
-    """Install the tracked `gu` dispatcher (`util-seed/gu`) and the push hook — never over an
-    existing dispatcher: a library root carrying its own `gu` keeps it.
+    """Install the tracked `gu` dispatcher (`util-seed/gu`), never over an existing one: a
+    library root carrying its own `gu` keeps it.
     """
     gu = home / "gu"
     if not gu.exists():
         shutil.copyfile(repo_root() / "util-seed" / "gu", gu)
         gu.chmod(0o755)  # the dispatcher is a shared executable by design
-    libgit.install_push_hook(home)
 
 
 def util_dir(home: Path, name: str) -> Path:

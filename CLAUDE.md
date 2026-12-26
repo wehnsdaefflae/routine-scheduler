@@ -213,9 +213,9 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` must classify every RoutineConfig field (a field
   hashed by default made every cron edit read as a behaviour change)
-- **Git is never SIGKILLed**: every git call goes through `libgit.git`; `libgit.commit` returns a
-  `Commit` and is called directly, never through a pass-through; a lock is removed only when
-  `indexlock` proves it stale
+- **Git is never SIGKILLed, and an engine-side git reads no config or hook of the repository** (a run
+  writes both; `git/ownview.py`): every call goes through `libgit.git`; `libgit.commit` returns a `Commit`,
+  called directly, never through a pass-through; a lock is removed only when `indexlock` proves it stale
 - **The setup surface** answers what a routine still needs, including WHEN it runs; a new remedy
   kind is FOUR registrations (`setup/remedies.py`, the client `FIX` map, its anchor, its `CASES` row)
 - **A missed fire is SKIPPED — there is no catch-up** (D237). Do not rebuild any make-up mechanism
@@ -260,7 +260,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   an object URL revokes it
 - `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `lib/util.js`'s
   `act()` (the old hand-rolled sites stay — operator ruling 2026-10-28). Colour is STATE, tokens
-  only (`styles/base.css`, both themes; `tests/console/test_stylesheet_tokens.py`, `tests/console/test_static_class_contract.py`).
+  only (`styles/tokens.css`, both themes; `tests/console/test_stylesheet_tokens.py`, `tests/console/test_static_class_contract.py`).
   Production pages and the Develop group stay apart. An export no other `static/` module imports
   is held shrink-only (`tests/console/static_export_ratchet.json`, `tests/support/static_exports.py --update`):
   the fix is dropping the `export` keyword, never deleting the symbol

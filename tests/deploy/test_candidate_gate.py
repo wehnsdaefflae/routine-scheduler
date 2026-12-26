@@ -1604,12 +1604,10 @@ def acquire(playwright, who):
 """
 
 
-@pytest.mark.parametrize('builders', [('tests',), ('tests', 'support')], ids=['flat', 'support'])
-def test_the_browser_preflight_finds_the_builders_in_either_layout(tmp_path, builders):
-    """The gate that judges a release is the one `main` already holds, so its preflight finds
-    the candidate's own browser builder at the root of tests/ and in its support folder."""
+def test_the_browser_preflight_launches_through_the_suites_own_builder(tmp_path):
+    """The browser comes from the builder the candidate's tree keeps in its support folder."""
     mod, tree = _load(), tmp_path / 'tree'
-    home = tree.joinpath(*builders)
+    home = tree / 'tests' / 'support'
     home.mkdir(parents=True)
     (home / 'browsersource.py').write_text(STUB_BUILDER)
     (tree / 'playwright').mkdir()
@@ -1620,3 +1618,16 @@ def test_the_browser_preflight_finds_the_builders_in_either_layout(tmp_path, bui
     assert code == 0, (tmp_path / '1.preflight.log').read_text()
     found = text.split('builder: ')[1].splitlines()[0]
     assert (tree / found).resolve() == (home / 'browsersource.py').resolve()
+
+
+@pytest.mark.parametrize(('serial_failed', 'verdict'), [([], 'timeout'), (['tests/p.py::t'], 'red')])
+def test_a_stage_that_stopped_at_its_failure_is_never_cleared_as_a_flake(serial_failed, verdict):
+    """Exit 2 is an interrupted session: the suite after the failure never ran, so a clean re-run
+    of that one test says nothing about it, and the browser stage must not follow."""
+    got, calls, _stages, _flaky, _real = _drive(_load(), 'fast', 4000, {
+        'fast': _stage('fast', exit_code=2, failed=['tests/p.py::t']),
+        'fast-serial': _stage('fast-serial', exit_code=int(bool(serial_failed)),
+                              failed=serial_failed),
+        'ui': _stage('ui')})
+    assert got == verdict
+    assert [c['label'] for c in calls] == ['fast', 'fast-serial']

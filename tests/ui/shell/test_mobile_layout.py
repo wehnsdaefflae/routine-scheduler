@@ -26,7 +26,7 @@ def test_the_answer_placeholder_is_not_clipped_on_a_phone(ui, ui_page):
     "your answer… (Ctrl+Enter sends)" wraps to two lines. A one-row box clipped the second, so
     the reader saw "your answer… (Ctrl+Enter" and the word "sends)" was unreadable.
     """
-    # The RUN view's live-question card (`run/page.js` → `answer-form.questionPanel`), which takes
+    # The RUN view's live-question card (`run/page.js` → `question-panel.js`), which takes
     # the DEFAULT placeholder. The Decisions page passes its own short one and `control:
     # "input"` (Enter sends there), so it is not the clipping surface — a detail worth naming,
     # because the first version of this test aimed at it and proved nothing.

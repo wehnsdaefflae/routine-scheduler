@@ -41,7 +41,7 @@ def test_both_renderers_know_the_type():
     """
     js = (STATIC / "components" / "transcript" / "transcript.js").read_text(encoding="utf-8")
     assert "action_cancelled:" in js, "no renderer in the console's SIMPLE map → dropped by add()"
-    css = (STATIC / "styles" / "views.css").read_text(encoding="utf-8")
+    css = (STATIC / "styles" / "transcript.css").read_text(encoding="utf-8")
     assert ".ev.cancelled" in css, "the renderer's class has no style"
     assert "action_cancelled" in (SRC / "cli" / "render.py").read_text(encoding="utf-8")
 

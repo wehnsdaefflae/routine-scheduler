@@ -44,18 +44,17 @@ HOW_TO_RUN = ("Run the browser suite in the `uitest` container, which has a Chro
               f"RSCHED_TEST_CDP={SIDECAR_CDP} RSCHED_TEST_BIND={SIDECAR_BIND} and the sidecar's "
               "BROWSER_CDP_TOKEN — one worker, so the memory it needs stays small.")
 
-# One xdist work unit for the whole directory. Three workers rendering into ONE headful Chrome
-# is what the rerun shield below was absorbing: measured over the release gate's own ledger,
-# ~530 serial browser-test executions produced 3 reruns while every 3-worker invocation produced
-# dozens, and the full 3-worker browser gate timed out at 1500 s with 38 reruns. `loadgroup`
-# (switched on in tests/conftest.py whenever browser tests are selected) sends every item in
-# this group to one worker: the browser suite runs serially while the fast suite spreads.
+# One xdist work unit for the whole directory when every worker would share ONE attached browser:
+# several workers rendering into it fail each other. `loadgroup` (support/session_hooks.py, on
+# whenever browser tests are selected) sends the group to one worker while the fast suite spreads.
 BROWSER_GROUP = "browser"
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(items):
-    """Mark every item under this directory: `ui`, `xdist_group`, and the rerun shield."""
+    """Mark every item under this directory: `ui`, the rerun shield, and `xdist_group` when the
+    browser is shared. `tryfirst`, because xdist's own hook turns the group into the nodeid
+    suffix its scheduler reads, and a marker added after it is one work unit per test."""
     for item in items:
         item_path = getattr(item, "path", None)
         in_ui = bool(item_path) and (item_path == _UI_DIR or _UI_DIR in item_path.parents)
@@ -73,15 +72,13 @@ def pytest_collection_modifyitems(items):
                              r"browser|from pytest-timeout"))
 
 
-#: Which browser this suite drives, and why — `browsersource.py` beside this file carries the
-#: reasoning and the measurement, and is imported flat (not `from .browsersource`) because
-#: `tests/harness/test_ui_harness.py` loads THIS file directly by path, where a relative import raises.
+#: Which browser this suite drives, and why, is tests/support/browsersource.py.
 _cdp_endpoint = browsersource.cdp_endpoint
 
 
 @pytest.fixture(scope="session")
 def browser(playwright):
-    """Attach to the shared Chrome sidecar; never launch or close a browser."""
+    """This worker's browser, launched or attached as `browsersource.acquire` decides."""
     return browsersource.acquire(playwright, HOW_TO_RUN)
 
 
@@ -120,7 +117,7 @@ class StubRunner:
         # the run page's converse path passes the run ts positionally (web/runs/messages.converse)
         return f"{cfg.slug}:20260715-120001"   # the wake itself is enough - nothing asserts on it
 
-    def is_active(self, home: str, slug: str) -> bool:   # D247: keyed per home, seedable
+    def is_active(self, home: str, slug: str) -> bool:
         return (home, slug) in self.active
 
 
@@ -176,8 +173,8 @@ class UiHarness:
 
 
 def _listening_socket() -> socket.socket:
-    """A bound ephemeral-port socket handed straight to uvicorn (run(sockets=[...])) -
-    no close-then-rebind race like the old free-port probe had under xdist."""
+    """A bound ephemeral-port socket handed straight to uvicorn (run(sockets=[...])),
+    so no other worker can take the port between a probe and the bind."""
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((_test_bind_host(), 0))
@@ -187,13 +184,15 @@ def _listening_socket() -> socket.socket:
 @pytest.fixture(scope="session")
 def library_template(tmp_path_factory) -> Path:
     """The seeded library, built ONCE per xdist worker and copied per test. seed_libraries
-    git-inits and commits the repo, and paying those subprocess spawns per UI test fed the
-    4-core contention the flaky shield (F261) exists to absorb; a tree copy carries the
-    same files AND the same .git, so per-test library commits keep working.
+    git-inits and commits the repo, which is too many subprocesses to pay per test; a tree copy
+    carries the same files AND the same .git, so per-test library commits keep working. The
+    engine's git keeps its views beside the config, which no per-test fixture has moved yet.
     """
-    template = tmp_path_factory.mktemp("library-template") / "library"
-    seed_libraries(template)
-    return template
+    base = tmp_path_factory.mktemp("library-template")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("RSCHED_CONFIG", str(base / "config" / "config.yaml"))
+        seed_libraries(base / "library")
+    return base / "library"
 
 
 @pytest.fixture(scope="session")
@@ -272,8 +271,7 @@ def ui(tmp_path, monkeypatch, make_routine, library_template, test_tls) -> UiHar
     deadline = started_at + 15
     while not uv_server.started:
         # A failed app startup ends uvicorn with sys.exit() inside the thread: silent, and
-        # `started` never flips — so without this a test waited out the whole deadline on each
-        # of the rerun shield's five attempts, ~85 s, before anything said the app was broken.
+        # `started` never flips, so the deadline would run out on every attempt of the shield.
         if not thread.is_alive():
             pytest.fail("uvicorn exited before accepting — its startup error is in the "
                         "captured log above")
@@ -308,16 +306,10 @@ def _let_sockets_close(server, limit_s: float = 1.0) -> None:
 
 # ONE waiting ceiling for this suite — page actions, navigations and `expect()` alike.
 #
-# Playwright's defaults are 30 s for an action and 5 s for an `expect()`, and that split is
-# backwards for a console: nothing here takes 30 s (a page renders in under two, the slowest
-# whole test in a clean run is under 17), while the assertions that wait on a poll or a PATCH
-# are exactly the ones that need room. A test that raised its own `expect()` to 10 s passed
-# beside a neighbouring un-raised one that pierced at 5 — under the same load, on the same
-# page — and a reader could not tell a regression from an author who forgot the override.
-#
-# 15 s is ~7x the normal render, so a contended-but-fine page has ample room while a genuinely
-# broken locator is still reported in half of Playwright's default — reruns included. Raise it
-# for a gate running beside live load with RSCHED_UI_TIMEOUT_MS; do not raise it per call.
+# Playwright's split defaults (30 s for an action, 5 s for an `expect()`) are backwards for a
+# console: a page renders in under two seconds, while the assertions that wait on a poll or a
+# PATCH are the ones that need room. Raise the one ceiling with RSCHED_UI_TIMEOUT_MS for a gate
+# beside live load, never per call: a reader cannot tell an override from a regression.
 ACTION_TIMEOUT_MS = int(os.environ.get("RSCHED_UI_TIMEOUT_MS") or 15_000)
 
 
@@ -343,7 +335,7 @@ _LIVE_PROBES: list[_Probe] = []
 @pytest.fixture
 def ui_page(ui, page, request):
     """A signed-in page: token pre-seeded, JS errors collected. Asserts NO uncaught JS error and
-    no renderer ERROR BOX (F997) — a page that throws or shows one is broken even if it renders,
+    no renderer ERROR BOX — a page that throws or shows one is broken even if it renders,
     and a rerun must not pass it. A test rendering one on purpose carries `renders_errors`.
     """
     page.set_default_timeout(ACTION_TIMEOUT_MS)

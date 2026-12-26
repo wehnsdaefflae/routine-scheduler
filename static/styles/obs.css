@@ -1,4 +1,4 @@
-/* A transcript row's extras: two more outcomes beside the `.obs-*` rows in views.css, the row's own
+/* A transcript row's extras: two more outcomes beside the `.obs-*` rows in transcript.css, the row's own
    controls, and what an image row shows.
 
    CANCELLED: the run stopped its own background call. Signal, because it is the machine at work.
@@ -29,7 +29,7 @@
 .rule-fire-one { white-space: nowrap; }
 
 /* ---------- a transcript row's own controls ----------
-   Copy and report-as-bug, in the corner language of `.refer-btn` (views.css) and queued to its
+   Copy and report-as-bug, in the corner language of `.refer-btn` (transcript.css) and queued to its
    left: quiet, revealed on hover, and never part of a dragged selection. */
 .turn > :is(.row-copy, .row-bug) {
   position: absolute; top: 3px; background: none; border: none; cursor: pointer;
@@ -69,7 +69,7 @@
 }
 
 /* A person's words, a run's question and the answer read in the body's own ink. The colour that
-   says WHO stays on the event's left rule (views.css) and on its label here. */
+   says WHO stays on the event's left rule (transcript.css) and on its label here. */
 .ev.injection > .evlabel { color: var(--signal); }
 .ev.question .evlabel { color: var(--summons); }
 .ev.answer > .evlabel { color: var(--ok); }

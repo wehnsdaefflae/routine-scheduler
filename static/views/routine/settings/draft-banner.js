@@ -1,7 +1,7 @@
 // The banner over a PENDING PROPOSAL — the settings recommended when the routine was created, a
 // later recommendation, or a proposed pattern switch. Hidden while there is none.
 
-import { reveal } from "/static/components/settings/field.js";
+import { reveal } from "/static/lib/landing.js";
 import { plural } from "/static/lib/format.js";
 import { el, toast, toastError, when } from "/static/lib/util.js";
 

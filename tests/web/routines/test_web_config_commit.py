@@ -15,7 +15,7 @@ def test_a_config_edit_commits_only_the_config_never_the_runs_files(tmp_path):
     d = tmp_path / "r"
     d.mkdir()
     (d / "routine.yaml").write_text("slug: r\n", encoding="utf-8")
-    libgit.init_repo(d, first_commit="init", push_hook=False)
+    libgit.init_repo(d, first_commit="init")
     (d / "routine.yaml").write_text("slug: r\nrules: [x]\n", encoding="utf-8")
     (d / "state").mkdir()
     (d / "state" / "samples.jsonl").write_text("{}\n", encoding="utf-8")

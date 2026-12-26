@@ -1,5 +1,96 @@
-/* The cards of the side rails: a run's (views/run/rail.js) and, where the two share one, a
-   conversation's. The rail's FRAME (.run-rail, .rail-cap, the grips) is in views.css and base.css. */
+/* The side rails of the run and conversation views: the frame with its grips, then its cards — a run's
+   (views/run/rail.js) and, where the two share one, a conversation's. */
+
+/* a rail cap doubles as its section's collapse toggle */
+.rail-cap {
+  font-size: 10px; color: var(--ink-3);
+  margin: 10px 0 4px; cursor: pointer; user-select: none;
+}
+.rail-cap::before { content: "▾ "; color: var(--ink-3); }
+.rail-cap.closed::before { content: "▸ "; }
+/* the run and conversation views' side rails: .run-rail is the right column and .run-rail.left the
+   conversation index. Grid columns wherever the viewport can hold one (the rail layout below),
+   collapsible blocks in the flow on a phone. */
+.run-rail { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+.run-rail > summary { cursor: pointer; color: var(--ink-2); }
+.run-rail .rail-cap:first-of-type { margin-top: 6px; }
+/* The rail layout, ONE for both views: a grid whose column widths ARE the properties resizable.js
+   writes, so the content takes what the rails leave and a hidden rail gives its column back. The
+   right rail is a column from 760px and the conversation index a left one from 1100px. Below 760px
+   everything stacks and there are no grips, so no rule that hides a rail may reach that range. */
+:root { --runrail-l-set: 218px; --runrail-r-set: 280px; }
+
+/* A grip is a SIBLING of its rail, never a child: a rail is a scroll container and would clip it.
+   It is placed by the rail's width property, so it stays put when the rail is hidden and brings it
+   back. */
+.sb-grip.runrail-l, .sb-grip.runrail-r {
+  display: none; width: 8px; z-index: 6; cursor: col-resize; touch-action: none;
+}
+.sb-grip.runrail-l::before, .sb-grip.runrail-r::before {
+  content: ""; position: absolute; inset: 0 3px; border-radius: 2px;
+  background: var(--rule-2); opacity: 0; transition: opacity 0.12s var(--ease);
+}
+.sb-grip.runrail-l:hover::before, .sb-grip.runrail-l:focus-visible::before,
+.sb-grip.runrail-r:hover::before, .sb-grip.runrail-r:focus-visible::before { opacity: 0.7; }
+.sb-grip.runrail-l:focus-visible, .sb-grip.runrail-r:focus-visible { outline: none; }
+/* hidden: the grip stays put as the way back, tinted to invite it */
+:root.sb-hidden-runrail-l .sb-grip.runrail-l::before,
+:root.sb-hidden-runrail-r .sb-grip.runrail-r::before { opacity: 0.6; background: var(--signal); }
+
+/* ── from 760px: the RIGHT rail is a column beside the content, in both views ─────────── */
+@media (min-width: 760px) {
+  :root { --runrail-r-w: var(--runrail-r-set); }
+  :root.sb-hidden-runrail-r { --runrail-r-w: 0px; }
+  /* the grid decides the width, not `main`. The selector is `main:has(…)` because the view's class
+     goes on the per-navigation box INSIDE main. */
+  main:has(.conv-view), main:has(.run-view) { max-width: none; }
+  .conv-view, .run-view {
+    display: grid; position: relative; gap: var(--s4); align-items: start;
+    grid-template-columns: minmax(0, 1fr) var(--runrail-r-w);
+  }
+  .run-view > .run-main, .conv-view > .conv-main { min-width: 0; }
+  .conv-view > .run-rail, .run-view > .run-rail {
+    position: sticky; top: 116px; margin-top: var(--s3);
+    max-height: calc(100vh - 190px); overflow-y: auto;
+  }
+  .conv-view > .run-rail > summary, .run-view > .run-rail > summary { display: none; }
+  /* the conversation index has no column of its own yet, so it spans the row above the chat */
+  .conv-view > .run-rail.left { grid-column: 1 / -1; position: static; max-height: none; }
+  /* the grip sits half a gap in from the rail */
+  .conv-view > .sb-grip.runrail-r, .run-view > .sb-grip.runrail-r {
+    display: block; position: absolute; top: 0; bottom: 0;
+    right: var(--runrail-r-w); margin-right: calc(var(--s4) / 2 - 4px);
+  }
+  /* the template drops a hidden rail's column with it, or the content would be placed into the
+     empty cell */
+  :root.sb-hidden-runrail-r .conv-view > .run-rail:not(.left),
+  :root.sb-hidden-runrail-r .run-view > .run-rail { display: none; }
+  :root.sb-hidden-runrail-r .conv-view, :root.sb-hidden-runrail-r .run-view,
+  .conv-view:has(> .run-rail[hidden]) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── from 1100px: the conversation index becomes the LEFT column, with its own grip ─────── */
+@media (min-width: 1100px) {
+  :root { --runrail-l-w: var(--runrail-l-set); }
+  :root.sb-hidden-runrail-l { --runrail-l-w: 0px; }
+  .conv-view { grid-template-columns: var(--runrail-l-w) minmax(0, 1fr) var(--runrail-r-w); }
+  .conv-view > .run-rail.left {
+    grid-column: auto; position: sticky; max-height: calc(100vh - 190px);
+  }
+  .conv-view > .sb-grip.runrail-l {
+    display: block; position: absolute; top: 0; bottom: 0;
+    left: var(--runrail-l-w); margin-left: calc(var(--s4) / 2 - 4px);
+  }
+  :root.sb-hidden-runrail-l .conv-view > .run-rail.left { display: none; }
+  :root.sb-hidden-runrail-l .conv-view {
+    grid-template-columns: minmax(0, 1fr) var(--runrail-r-w); }
+  :root.sb-hidden-runrail-r .conv-view,
+  .conv-view:has(> .run-rail[hidden]) {
+    grid-template-columns: var(--runrail-l-w) minmax(0, 1fr); }
+  :root.sb-hidden-runrail-l.sb-hidden-runrail-r .conv-view,
+  :root.sb-hidden-runrail-l .conv-view:has(> .run-rail[hidden]) {
+    grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---------- the phase graph (components/rail/phase-graph.js) ---------- */
 .phasegraph { display: flex; flex-direction: column; font-family: var(--f-display); }
@@ -163,7 +254,6 @@
 .file-row.unservable .file-path {
   color: var(--ink-3);
 }
-
 
 /* ---------- the OTHER RUNS menu (views/run/other-runs.js) ----------
    Every routine beside the run, each expandable to its previous runs, in a menu in the run's head

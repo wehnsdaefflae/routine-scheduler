@@ -313,7 +313,8 @@ def test_scaffold_creates_valid_routine(tmp_path):
     assert cfg is not None and problems == [], problems
     assert cfg.cron == "0 8 * * 1" and cfg.workflow_slug == "general-task"
     assert (d / ".git").is_dir()
-    assert (d / ".git" / "hooks" / "post-commit").stat().st_mode & 0o111
+    # nothing is installed in the repo: the engine runs `deploy/post-commit` itself (git/ownview)
+    assert not (d / ".git" / "hooks" / "post-commit").exists()
     # the workflow is materialized into the routine's OWN main.md — self-contained (no library
     # at run time). Without a generator endpoint, decompose falls back to the whole workflow.
     assert (d / "main.md").exists()

@@ -4,14 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Both schemes are declared at the DOCUMENT level too: a browser that force-darkens pages reads its
-     opt-out from this meta, not from base.css's `color-scheme`, and would darken the light theme. -->
+     opt-out from this meta, not from tokens.css's `color-scheme`, and would darken the light theme. -->
 <meta name="color-scheme" content="dark light">
 <title>rsched · ops console</title>
-<!-- One sheet per surface. ORDER IS THE CASCADE: base.css and views.css come first, and a later sheet
-     wins a tie of specificity against them. -->
+<!-- One sheet per surface. ORDER IS THE CASCADE: the tokens, the bare page and the primitives come
+     first, and a later sheet wins a tie of specificity against an earlier one. -->
 <link rel="stylesheet" href="/static/styles/fonts.css">
+<link rel="stylesheet" href="/static/styles/tokens.css">
 <link rel="stylesheet" href="/static/styles/base.css">
-<link rel="stylesheet" href="/static/styles/views.css">
+<link rel="stylesheet" href="/static/styles/primitives.css">
+<link rel="stylesheet" href="/static/styles/fleet.css">
+<link rel="stylesheet" href="/static/styles/messages.css">
+<link rel="stylesheet" href="/static/styles/transcript.css">
+<link rel="stylesheet" href="/static/styles/prose.css">
+<link rel="stylesheet" href="/static/styles/conversations.css">
+<link rel="stylesheet" href="/static/styles/stats.css">
+<link rel="stylesheet" href="/static/styles/abilities.css">
+<link rel="stylesheet" href="/static/styles/settings.css">
+<link rel="stylesheet" href="/static/styles/pages.css">
 <link rel="stylesheet" href="/static/styles/rail.css">
 <link rel="stylesheet" href="/static/styles/dev.css">
 <link rel="stylesheet" href="/static/styles/obs.css">
@@ -104,7 +114,7 @@
      pushes the others up instead of covering them. Outside the workspace, so navigation never
      re-creates them: a dock's frame keeps its connection across pages. Top to bottom: the agent
      desktop's and the shared browser's read-only previews (components/screens/), each hidden until
-     configured, and the LLM task manager (components/chrome/task-manager.js). -->
+     configured, and the LLM activity dock (components/chrome/llm-activity.js). -->
 <div id="docks">
   <div id="desktop-dock" class="screen-dock" hidden></div>
   <div id="browser-dock" class="screen-dock" hidden></div>

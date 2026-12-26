@@ -2,11 +2,11 @@
 // work between them folds away (work-fold.js), and questions, hand-backs and command results stand
 // where they happened.
 
-import { answerForm } from "/static/components/decisions/answer-form.js";
+import { inlineQuestions } from "/static/components/decisions/inline-questions.js";
 import { isDeliverable } from "/static/components/files/artifacts.js";
 import { revokeBlobs } from "/static/components/files/attachments.js";
 import { isLiveArtifact, liveArtifactCard } from "/static/components/files/live-frame.js";
-import { operatorFlagText, referButton } from "/static/components/transcript/transcript.js";
+import { operatorFlagText, referButton } from "/static/components/transcript/message-parts.js";
 import { md } from "/static/components/ui/prose.js";
 import { el } from "/static/lib/util.js";
 import { replyBubble, typedBody, userBubble } from "/static/views/conversations/bubbles.js";
@@ -39,34 +39,15 @@ export function createChat(container, opts = {}) {
     root.append(node);
   }
 
-  const inlineForms = new Map();   // qid -> its answerForm, until the answer settles it
-  function settleQuestion(qid, note) {
-    inlineForms.get(qid)?.setSettled(note);
-    inlineForms.delete(qid);
-  }
+  const { questionControls, closeQuestion } = inlineQuestions(opts.answer,
+    { placeholder: "answer… (Ctrl+Enter sends)" });
 
-  function questionInline(ev) {
-    const p = ev.payload;
+  function questionInline(p) {
     const head = el("div", { class: "msg-body" },
       el("div", { class: "evlabel" }, "❓"), md(p.question || ""),
       p.default ? el("div", { class: "faint small" }, `↪ without an answer: ${p.default}`) : null);
-    if (!opts.answer || !p.qid) return head;
-    const common = {
-      defaultLine: false,          // the head already shows the default
-      submitText: (text, _intermediate, decision) => opts.answer(p.qid, text, decision),
-      onSuccess: (text) => settleQuestion(p.qid, `✅ answered: ${text}`),
-    };
-    if (p.mode !== "deferred") {
-      // The panel above the composer owns a blocking question's ONE full form. The bubble adds only
-      // the one-click buttons, where the reader is; a free-text question has none.
-      if (!(p.options?.length || (Array.isArray(p.request) && p.request.length))) return head;
-      const strip = answerForm(p, { ...common, quick: true });
-      inlineForms.set(p.qid, strip);
-      return el("div", {}, head, strip.node);
-    }
-    const form = answerForm(p, { ...common, placeholder: "answer… (Ctrl+Enter sends)" });
-    inlineForms.set(p.qid, form);
-    return el("div", {}, head, form.node);
+    const controls = questionControls(p);
+    return controls ? el("div", {}, head, controls) : head;
   }
 
   function injection(p) {
@@ -99,7 +80,7 @@ export function createChat(container, opts = {}) {
       onFork: opts.onFork && (() => opts.onFork(lastUser)) }), p.status),
     assistant_action(ev, p) { if (p.kind !== "finish") folds.step(ev); },   // the finish EVENT is the reply
     observation,
-    question: (ev, p) => show(el("div", { class: "msg question-msg" }, questionInline(ev),
+    question: (_ev, p) => show(el("div", { class: "msg question-msg" }, questionInline(p),
       referButton(opts.onRefer, "your question", p.question))),
     refusal(ev, p) {
       // the person's own flag is a fact of the conversation; an automatic refusal is one reply's detail
@@ -109,7 +90,7 @@ export function createChat(container, opts = {}) {
     },
     answer(_ev, p) {
       // wherever it was given, an answer settles the inline form; a dialog reply keeps it open
-      if (!p.intermediate) settleQuestion(p.qid, "");
+      if (!p.intermediate) closeQuestion(p.qid);
       root.append(el("div", { class: "ev answer" }, p.intermediate
         ? `💬 you (dialog): ${p.text}` : `✅ you answered: ${p.text}`));
     },

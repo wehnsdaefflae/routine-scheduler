@@ -7,7 +7,8 @@ import { TERMINAL } from "/static/lib/states.js";
 import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
-import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
+import { fieldBlock } from "/static/components/settings/field.js";
+import { settingsGroup } from "/static/components/settings/group.js";
 import { doneWhenPanel } from "/static/views/routine/settings/done-when.js";
 import { finishLineEditor } from "/static/views/routine/settings/finish-line.js";
 

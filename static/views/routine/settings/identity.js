@@ -6,7 +6,8 @@
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
-import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
+import { fieldBlock } from "/static/components/settings/field.js";
+import { settingsGroup } from "/static/components/settings/group.js";
 import { tagsEditor } from "/static/components/settings/tags.js";
 import { wireRecipeNav } from "/static/lib/resizable.js";
 import { mountRecipe } from "/static/views/routine/settings/recipe-editor.js";

@@ -1,0 +1,96 @@
+/* The design system's tokens: every colour, face, size and step the other sheets may use.
+ *
+ * COLOUR IS STATE, NOT DECORATION, so a colour on the page is always worth reading:
+ *   LIVE    (teal)  — the machine is doing this right now.
+ *   SUMMONS (coral) — this is waiting on a PERSON. Nothing that is merely alive wears it.
+ *   ERR     (red)   — it failed. WARN (amber) is the one muted caution beside it.
+ * Everything else is ink: `--signal` (interactive) and `--iris` (structure) included.
+ *
+ * TYPE: one self-hosted family (fonts.css). Its Mono sibling sets only what someone copies: code,
+ * paths, ids. Words are in sentence case, and a heading differs from a label by size and weight.
+ *
+ * Every other sheet builds only on these. */
+
+/* ONE palette: every colour is declared once as `light-dark(light, dark)` and `color-scheme` alone
+   picks the theme. `light-dark()` takes colours only, so a shadow is built from colour tokens. */
+
+:root { color-scheme: dark; }                      /* the shipped default */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="auto"] { color-scheme: light dark; }   /* an explicit choice to follow the machine */
+
+:root {
+  /* ground: NIGHT, one quiet graphite; plates sit barely above it so a list reads as rows */
+  --deck:    light-dark(#f6f7f9, #101419);
+  --deck-2:  light-dark(#f0f2f5, #13181e);
+  --plate:   light-dark(#ffffff, #151a21);
+  --plate-2: light-dark(#f8f9fb, #1a2028);
+  --plate-3: light-dark(#eceff3, #212831);
+  --rule:    light-dark(#e1e4e8, #232a33);
+  --rule-2:  light-dark(#c9ced6, #313944);
+
+  --ink:   light-dark(#1a2029, #e4e7eb);
+  --ink-2: light-dark(#444e5a, #aab3bd);
+  /* PENCIL: every label, caption and timestamp; at least 4.9:1 on every ground in both themes */
+  --ink-3: light-dark(#5d6875, #8d97a3);
+
+  --signal:      light-dark(#1a2029, #e4e7eb);
+  --signal-2:    light-dark(#000000, #ffffff);
+  --signal-dim:  light-dark(rgba(26, 32, 41, 0.07), rgba(228, 231, 235, 0.08));
+  --summons:     light-dark(#b03e17, #ff8a5c);
+  --summons-dim: light-dark(rgba(194, 70, 27, 0.1), rgba(255, 138, 92, 0.13));
+  /* LIVE: running now */
+  --live:        light-dark(#0a7468, #45d6c3);
+  --live-dim:    light-dark(rgba(10, 116, 104, 0.1), rgba(69, 214, 195, 0.12));
+  --iris:        light-dark(#444e5a, #aab3bd);
+  --iris-dim:    light-dark(rgba(26, 32, 41, 0.05), rgba(228, 231, 235, 0.06));
+
+  --ok:   light-dark(#444e5a, #aab3bd);
+  --warn: light-dark(#8a5f05, #f0b429);
+  --err:  light-dark(#b8322a, #f06a5e);
+  --ok-dim:   light-dark(rgba(26, 32, 41, 0.05), rgba(228, 231, 235, 0.06));
+  --warn-dim: light-dark(rgba(154, 106, 6, 0.1), rgba(240, 180, 41, 0.12));
+  --err-dim:  light-dark(rgba(184, 50, 42, 0.1), rgba(240, 106, 94, 0.12));
+
+  /* IDENTITY, not state: chart series, a routine's own colour, and code syntax. In a fixed order,
+     never cycled: a seventh series folds into --series-other. Validated per theme against the
+     plates and the deck for colour-vision separation and 3:1 contrast. */
+  --series-1: light-dark(#2a78d6, #3987e5);
+  --series-2: light-dark(#d95926, #d95926);
+  --series-3: light-dark(#199e70, #199e70);
+  --series-4: light-dark(#b07400, #c98500);
+  --series-5: light-dark(#d55181, #d55181);
+  --series-6: light-dark(#008300, #008300);
+  --series-other: light-dark(#7a8694, #6a7c90);
+
+  --on-accent: light-dark(#ffffff, #08151a);   /* text on a filled signal/summons surface */
+  --hover:     light-dark(rgba(16, 32, 48, 0.045), rgba(255, 255, 255, 0.04));
+  --hover-2:   light-dark(rgba(16, 32, 48, 0.08), rgba(255, 255, 255, 0.07));
+  --scrim:     light-dark(rgba(30, 40, 52, 0.4), rgba(5, 8, 11, 0.78));
+
+  --f-display: "Atkinson Hyperlegible Next", system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo,
+            Consolas, "Liberation Mono", monospace;
+  --f-prose: var(--f-display);
+
+  --t-xs: 12px;
+  --t-s: 13px;
+  --t-m: 14px;
+  --t-l: 16px;
+  --t-xl: 21px;
+  --t-2xl: 28px;
+
+  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --r1: 4px;  --r2: 7px;  --r3: 12px;
+
+  --rail-w-set: 212px;          /* the user-draggable desktop rail width (resizable.js writes it) */
+  --rail-w: var(--rail-w-set);  /* the EFFECTIVE width: the narrow layouts override this one, so a dragged width cannot reach them */
+  --rail-w-narrow: 68px;
+  --shell-max: 1240px;
+
+  /* elevation: a hairline of light on a raised plate (dark only) over a cast shadow */
+  --lift-hairline: light-dark(transparent, rgba(255, 255, 255, 0.03));
+  --lift-shadow:   light-dark(rgba(24, 40, 60, 0.28), rgba(0, 0, 0, 0.9));
+  --lift-1: 0 1px 0 var(--lift-hairline) inset;
+  --lift-2: 0 10px 34px -20px var(--lift-shadow);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}

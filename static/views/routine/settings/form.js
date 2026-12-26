@@ -140,7 +140,6 @@ export function createSettingsForm(slug, payload) {
 
   const form = {
     get payload() { return data; },
-    keys: () => Object.keys(meta),
     meta: (key) => meta[key],
     canon,
     saved: (key) => data.fields?.[key],

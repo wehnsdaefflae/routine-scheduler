@@ -10,7 +10,7 @@
 // change; the strip, the ability cards and the effective surface all paint that answer.
 
 import { api } from "/static/data/api.js";
-import { reveal } from "/static/components/settings/field.js";
+import { reveal } from "/static/lib/landing.js";
 import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
 import { acceptBar } from "/static/views/routine/settings/accept-bar.js";

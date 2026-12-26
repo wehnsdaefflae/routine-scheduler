@@ -144,7 +144,7 @@ def test_what_is_owed_is_committed_with_the_run_and_never_restamped(make_routine
     from rsched.git import libgit
 
     d = make_routine(slug="owing")
-    libgit.init_repo(d, first_commit="init", push_hook=False)
+    libgit.init_repo(d, first_commit="init")
     (d / "questions" / "pending").mkdir(parents=True)
     _deferred_answer(d)
     unmet = {**finish(), "accounting": ["b1 unmet: the profile text is not written yet"]}

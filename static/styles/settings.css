@@ -1,0 +1,401 @@
+/* The settings a routine and a conversation are given: the recipe tree, the folder picker, the groups
+   and fields of the Settings tab and the editors in them. */
+
+/* the routine page's recipe tree: main.md and the stage modules in run order, each opening to its
+   outline, beside the editor; stacked where it is narrow */
+.recipe-wrap { display: flex; gap: 14px; align-items: flex-start; }
+.recipe-navcol { flex: 0 0 var(--pagenav-w); max-width: var(--pagenav-w);
+  border-right: 1px solid var(--rule);
+  padding-right: 10px; max-height: 560px; overflow-y: auto; }
+.recipe-editorcol { flex: 1 1 auto; min-width: 0; }
+/* The grip is a flex SIBLING on the column's border, so it keeps its place when the column is
+   hidden. */
+:root { --pagenav-w-set: 236px; --pagenav-w: var(--pagenav-w-set); }
+:root.sb-hidden-pagenav .recipe-navcol { display: none; }
+.sb-grip.pagenav {
+  /* the grip straddles the column's border: the negative margins give back the two flex gaps it
+     adds */
+  display: block; align-self: stretch; flex: 0 0 8px; margin: 0 -7px 0 -15px;
+  position: relative; cursor: col-resize; touch-action: none;
+}
+.sb-grip.pagenav::before {
+  content: ""; position: absolute; inset: 0 3px; border-radius: 2px;
+  background: var(--rule-2); opacity: 0; transition: opacity 0.12s var(--ease);
+}
+.sb-grip.pagenav:hover::before, .sb-grip.pagenav:focus-visible::before { opacity: 0.7; }
+.sb-grip.pagenav:focus-visible { outline: none; }
+:root.sb-hidden-pagenav .sb-grip.pagenav::before { opacity: 0.6; background: var(--signal); }
+@media (max-width: 760px) {
+  .recipe-wrap { flex-direction: column; }
+  .recipe-navcol { flex: none; max-width: none; width: 100%; border-right: 0; padding-right: 0;
+    border-bottom: 1px solid var(--rule); padding-bottom: 8px; max-height: 240px; }
+  /* stacked there is no grip to click, so a column hidden on a wide screen comes back */
+  .sb-grip.pagenav { display: none; }
+  :root.sb-hidden-pagenav .recipe-navcol { display: block; }
+}
+.recipe-nav { display: flex; flex-direction: column; gap: 10px; font-family: var(--f-display); }
+.rn-group { display: flex; flex-direction: column; gap: 1px; }
+.rn-grouphead { font-size: 10px;
+  color: var(--ink-3); margin-bottom: 3px; }
+.rn-file { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  background: none; border: 0; color: var(--ink); font: inherit; font-size: 12.5px;
+  padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.rn-file:hover { background: var(--plate-2); }
+.rn-file.active { background: var(--plate-2); color: var(--signal); }
+.rn-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-count { flex: none; font-size: 10px; color: var(--ink-3); }
+.rn-headings { margin-left: 10px; border-left: 1px solid var(--rule-2); padding-left: 6px;
+  display: flex; flex-direction: column; gap: 1px; }
+.rn-h { text-align: left; background: none; border: 0; color: var(--ink-2); font: inherit;
+  font-size: var(--t-s); padding: 1px 6px; border-radius: 5px; cursor: pointer; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.rn-h:hover { background: var(--plate-2); color: var(--ink); }
+.rn-h3 { padding-left: 16px; }
+.rn-h4 { padding-left: 26px; color: var(--ink-3); }
+.recipe-ta { width: 100%; min-height: 340px; color: var(--ink); background: var(--deck-2);
+  font-family: var(--f-mono); font-size: 12px; line-height: 1.55; resize: vertical; }
+.recipe-preview { max-height: 520px; overflow-y: auto; padding: 4px 2px; }
+
+/* the folder picker (components/settings/dir-picker.js) and the list of roots
+   (components/settings/fs-roots.js) */
+.modal-overlay .panel.dirpicker { width: 560px; display: flex; flex-direction: column; gap: 10px; }
+/* A FIXED height: a dialog that grew and shrank with every folder would move its buttons out from
+   under the pointer. The list scrolls instead. */
+.dirpicker-list { border: 1px solid var(--rule); border-radius: 8px;
+  height: min(46vh, 420px); overflow-y: auto; background: var(--deck-2); }
+.dp-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; cursor: pointer;
+  width: 100%; text-align: left; background: none; border: 0; font: inherit;
+  font-size: 12.5px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.dp-row:last-child { border-bottom: 0; }
+.dp-row:hover { background: var(--plate-2); }
+.dp-row.file { cursor: default; color: var(--ink-3); }
+.dp-row.file:hover { background: transparent; }
+.dp-ic { flex: 0 0 auto; width: 18px; text-align: center; }
+.dp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.roots-list { display: flex; flex-direction: column; gap: 5px; }
+.root-row { display: flex; align-items: center; gap: 8px; }
+.root-path { font-family: var(--f-mono); font-size: 12px; color: var(--ink); background: var(--deck-2);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; max-width: 560px; }
+
+/* ── routine page: collapsible config groups ────────────────────────────────────────────
+   The Settings tab is an overview first, with every detail one fold away. */
+.rgroups { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+.rgroup {
+  border: 1px solid var(--rule); border-radius: 9px; background: var(--deck-2);
+  overflow: hidden; transition: border-color 0.15s ease;
+}
+.rgroup[open] { border-color: var(--rule-2); }
+.rgroup-head {
+  display: flex; align-items: baseline; gap: 12px; padding: 13px 15px; cursor: pointer;
+  list-style: none; user-select: none;
+}
+.rgroup-head::-webkit-details-marker { display: none; }
+.rgroup-head::before {
+  content: "▸"; color: var(--signal); font-size: 11px; align-self: center;
+  transition: transform 0.15s ease;
+}
+.rgroup[open] .rgroup-head::before { transform: rotate(90deg); }
+.rgroup-head:hover { background: var(--signal-dim); }
+.rgroup-title {
+  font-size: 12px; font-weight: 700;
+  color: var(--signal);
+}
+.rgroup-hint { font-size: 11px; color: var(--ink-3); }
+.rgroup-body { padding: 0 16px 16px; border-top: 1px solid var(--rule); }
+/* a section's h2 is a secondary label inside its group */
+.rgroup-body h2 { font-size: 10px; margin: 22px 0 10px; opacity: 0.9; }
+.rgroup-body h2:first-child { margin-top: 16px; }
+
+/* A group's "more" menu: the rarely needed sections under a one-line digest of what is inside.
+   Dashed, because it is a fold within a fold. */
+.rmore { margin-top: 20px; border: 1px dashed var(--rule-2); border-radius: 8px; }
+.rmore-head {
+  display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer;
+  list-style: none; user-select: none; min-width: 0;
+}
+.rmore-head::-webkit-details-marker { display: none; }
+.rmore-head::before { content: "▸"; color: var(--signal); font-size: 10px; align-self: center; }
+.rmore[open] > .rmore-head::before { content: "▾"; }
+.rmore-head:hover { background: var(--hover); }
+.rmore-word {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--signal); flex: none;
+}
+.rmore-digest {
+  font-size: var(--t-s); color: var(--ink-3); min-width: 0; flex: 1 1 auto;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rmore-body { padding: 0 12px 12px; border-top: 1px dashed var(--rule-2); }
+
+/* A group's head says what a closed fold hides: a change waiting to be accepted is SUMMONS, a value
+   that departs from the pattern IRIS. */
+.sf-counts { display: inline-flex; gap: 6px; margin-left: auto; flex: none; align-self: center; }
+.sf-count {
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
+  border-radius: 20px; border: 1px solid; white-space: nowrap;
+}
+.sf-count.change {
+  color: var(--summons); background: var(--summons-dim);
+  border-color: color-mix(in srgb, var(--summons) 45%, transparent);
+}
+.sf-count.override {
+  color: var(--iris); background: var(--iris-dim);
+  border-color: color-mix(in srgb, var(--iris) 42%, transparent);
+}
+
+/* ── routine SETTINGS: one draft, one accept (views/routine/settings/tab.js) ───────────────
+   Two facts about a value that must never look alike. A CHANGE, where the draft differs from what
+   the routine holds, waits on the person who accepts it: SUMMONS. An OVERRIDE, where the saved
+   value departs from the routine's pattern, waits on nobody: IRIS. Each is marked where the value
+   sits, by a rule down the field's edge and a line above its control. */
+.sf-field { border-left: 3px solid transparent; padding-left: 11px; margin-left: -14px; min-width: 0; }
+.sf-field.sf-override { border-left-color: color-mix(in srgb, var(--iris) 60%, transparent); }
+.sf-field.sf-changed { border-left-color: var(--summons); }
+.sf-notes { display: flex; flex-direction: column; gap: 5px; margin-bottom: 9px; }
+.sf-notes:empty { display: none; }
+.sf-note {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  font-size: var(--t-s); color: var(--ink-2); min-width: 0;
+}
+.sf-mark {
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 7px; border-radius: 20px; border: 1px solid; flex: none;
+}
+.sf-note-change .sf-mark {
+  color: var(--summons); background: var(--summons-dim);
+  border-color: color-mix(in srgb, var(--summons) 45%, transparent);
+}
+.sf-note-override .sf-mark {
+  color: var(--iris); background: var(--iris-dim);
+  border-color: color-mix(in srgb, var(--iris) 42%, transparent);
+}
+.sf-was, .sf-patval {
+  color: var(--ink-3); min-width: 0; max-width: 62ch; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sf-pat { display: flex; flex-wrap: wrap; gap: 2px 10px; min-width: 0; }
+/* the reason a proposal gives, in the prose face */
+.sf-why { font-size: 13.5px; color: var(--ink); line-height: 1.45; flex: 1 1 260px; min-width: 0; }
+.sf-back, .sf-note-depart { color: var(--iris); font-size: var(--t-s); }
+.sf-act {
+  background: none; border: none; padding: 0; cursor: pointer; font: inherit;
+  font-size: var(--t-s); color: var(--signal); text-decoration: underline dotted;
+  text-underline-offset: 2px; flex: none;
+}
+.sf-act:hover { color: var(--signal-2); }
+
+/* the PATTERN the page reads the routine's values against: structure, so iris */
+.pattern-bar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: start;
+  margin: var(--s3) 0 var(--s4); padding: var(--s4) var(--s5);
+  background: var(--plate); border: 1px solid color-mix(in srgb, var(--iris) 34%, var(--rule));
+  border-left: 3px solid var(--iris); border-radius: var(--r3); box-shadow: var(--lift-1), var(--lift-2);
+}
+.pb-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pb-kicker {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--iris);
+}
+.pb-title { font-size: var(--t-xl); font-weight: 620; letter-spacing: -0.01em; color: var(--ink); }
+.pb-summary { max-width: 72ch; }
+.pb-summary.muted { font-size: var(--t-m); color: var(--ink-2); }
+.pb-meta { font-size: var(--t-s); color: var(--ink-3); }
+.pb-meta code { color: var(--ink-2); }
+.pb-diff { margin-top: 2px; }
+.pb-overrides {
+  background: var(--iris-dim); border: 1px solid color-mix(in srgb, var(--iris) 42%, transparent);
+  color: var(--iris); border-radius: 20px; padding: 2px 10px; cursor: pointer;
+  font: inherit; font-size: var(--t-s);
+}
+.pb-overrides:hover { border-color: var(--iris); }
+.pb-acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.pb-status, .pb-tray { grid-column: 1 / -1; }
+.pb-status:empty, .pb-tray:empty { display: none; }
+.pb-switch { color: var(--summons); font-size: var(--t-s); font-weight: 600; }
+.pb-busy {
+  display: flex; align-items: center; gap: var(--s3); font-size: var(--t-s); color: var(--signal);
+  padding: var(--s2) var(--s3); background: var(--signal-dim); border-radius: var(--r2);
+  border: 1px solid color-mix(in srgb, var(--signal) 32%, transparent);
+}
+.pb-error { color: var(--err); max-width: 72ch; }
+.pb-form, .pb-picker {
+  display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); margin-top: 2px;
+  background: var(--plate-2); border: 1px solid var(--rule); border-radius: var(--r2);
+}
+.pb-form .field { margin-bottom: 0; max-width: 560px; }
+.pb-fields > summary { cursor: pointer; color: var(--ink-2); }
+.pb-field-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.pb-field-list .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pb-choice {
+  display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s2) 0;
+  border-top: 1px solid var(--rule);
+}
+.pb-choice-main { flex: 1; min-width: 0; }
+.pb-choice-title { font-weight: 600; }
+.pb-choice.current .pb-choice-title { color: var(--iris); }
+@media (max-width: 720px) {
+  .pattern-bar { grid-template-columns: 1fr; }
+  .pb-acts { flex-direction: row; flex-wrap: wrap; }
+}
+
+/* a PENDING proposal waits on a person, so it leads the settings in summons */
+.draft-banner {
+  display: flex; flex-direction: column; gap: 6px; margin: var(--s3) 0;
+  padding: var(--s3) var(--s4); border-radius: var(--r3);
+  background: var(--summons-dim); border: 1px solid color-mix(in srgb, var(--summons) 40%, transparent);
+  border-left: 3px solid var(--summons);
+}
+.db-message { font-size: var(--t-l); font-weight: 650; color: var(--summons); }
+.db-reason { font-size: 14.5px; }
+.db-meta { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
+.db-how { color: var(--ink-2); max-width: 72ch; }
+
+/* The ONE accept, at the foot of the viewport while the draft holds changes. It clears the docks'
+   corner and, on a phone, the bottom navigation. */
+.accept-bar {
+  position: fixed; z-index: 70; bottom: var(--s4);
+  left: calc(var(--rail-w) + var(--s5)); right: calc(var(--s4) + 116px);
+  display: flex; justify-content: center; pointer-events: none;
+}
+.ab-inner {
+  pointer-events: auto; width: min(780px, 100%);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+  flex-wrap: wrap; padding: 9px 12px 9px 16px;
+  background: var(--plate); border: 1px solid color-mix(in srgb, var(--summons) 55%, transparent);
+  border-left: 3px solid var(--summons); border-radius: var(--r3);
+  box-shadow: 0 0 0 1px var(--summons-dim), 0 0 34px -12px var(--summons), var(--lift-2);
+}
+.ab-text { font-size: var(--t-m); color: var(--ink-2); min-width: 0; }
+.ab-count { color: var(--summons); font-weight: 700; font-family: var(--f-display); }
+.ab-acts { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .accept-bar {
+    left: var(--s3); right: calc(var(--s3) + 44px);
+    bottom: calc(58px + max(4px, env(safe-area-inset-bottom)));
+  }
+}
+
+/* ── the GOAL group: the finish line (a setting) and what a finished run delivers (the recipe's) */
+.fl { display: flex; flex-direction: column; gap: var(--s3); }
+.fl-empty { color: var(--ink-2); max-width: 70ch; font-size: 14.5px; }
+.fl-rows { display: flex; flex-direction: column; gap: var(--s2); }
+.fl-row {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  background: var(--plate-2); border: 1px solid var(--rule); border-radius: var(--r2);
+}
+.fl-row.met { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.fl-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.fl-line .fl-text { flex: 1 1 260px; width: auto; min-width: 0; }
+.fl-judge { flex: none; }
+.fl-date { width: auto; flex: none; }
+.fl-status { display: inline-flex; align-items: center; gap: 6px; }
+.fl-reached {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ok); background: var(--ok-dim); padding: 2px 8px;
+  border-radius: 20px; border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+}
+.fl-remove { margin-left: auto; }
+.fl-then { font-size: var(--t-s); color: var(--ink-3); line-height: 1.5; max-width: 90ch; }
+.fl-then b { color: var(--ink-2); font-weight: 600; }
+.fl-report { font-size: var(--t-s); color: var(--ink-2); }
+.fl-report .prose { font-size: 13.5px; }
+/* a verifier's objection to a `met`, on the finish-line card and the pending goal card */
+.fl-disputed { color: var(--warn); cursor: help; }
+.fl-problem { color: var(--err); font-size: var(--t-s); }
+.fl-until { padding-top: var(--s2); border-top: 1px dashed var(--rule-2); display: flex; flex-direction: column; gap: 6px; }
+.fl-done {
+  padding: var(--s2) var(--s3); border-radius: var(--r2); font-size: var(--t-s); color: var(--ok);
+  background: var(--ok-dim); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+}
+
+.dw { display: flex; flex-direction: column; gap: var(--s2); }
+.dw-rows { display: flex; flex-direction: column; }
+.dw-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: var(--s3);
+  align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule);
+}
+.dw-row:last-child { border-bottom: none; }
+.dw-id { font-family: var(--f-display); font-size: var(--t-s); color: var(--signal); }
+.dw-text { font-size: 14.5px; }
+.dw-stage { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
+.dw-strip { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
+.dw-cell {
+  width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 4px;
+  font-family: var(--f-display); font-size: 11px; color: var(--ink-3);
+  border: 1px solid var(--rule-2); background: var(--plate-2);
+}
+.dw-cell:hover { text-decoration: none; border-color: var(--ink-3); }
+.dw-cell.met { color: var(--ok); background: var(--ok-dim); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.dw-cell.unmet { color: var(--err); background: var(--err-dim); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
+.dw-cell.none { opacity: 0.5; }
+.dw-legend { margin-top: 2px; }
+.dw-pointer { color: var(--ink-2); border-top: 1px dashed var(--rule-2); padding-top: var(--s2); }
+@media (max-width: 620px) {
+  .dw-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .dw-strip { grid-column: 2; justify-content: flex-start; }
+}
+
+/* ── the RUN GATE editor (views/routine/settings/gate-editor.js) ─────────────────────────── */
+.gate-editor { display: flex; flex-direction: column; gap: var(--s2); }
+.gate-explain { max-width: 72ch; line-height: 1.5; }
+.gate-checks { display: flex; flex-direction: column; gap: var(--s2); margin-top: 4px; }
+.gate-check.panel { padding: 10px 12px; box-shadow: none; background: var(--plate-2); }
+.gate-params {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px 14px; margin-top: 10px;
+}
+.gate-param { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gate-param > span:first-child {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
+}
+.gate-param > .faint { line-height: 1.4; }
+.gate-param input[type="checkbox"] { align-self: flex-start; }
+.gate-required { color: var(--ink-2); }
+.gate-script { margin-top: 10px; }
+.gate-script textarea { margin-bottom: 4px; }
+.gate-result { border-top: 1px dashed var(--rule-2); padding-top: var(--s2); display: flex; flex-direction: column; gap: 4px; }
+.gate-verdict { font-weight: 650; font-size: var(--t-m); }
+.gate-verdict.gate-run { color: var(--signal); }
+.gate-verdict.gate-skip { color: var(--ink-2); }
+.gate-verdict.gate-error { color: var(--err); }
+.gate-check-result { color: var(--ink-2); }
+/* A tested gate's components: green would fire the run, red would not, amber would fire only
+   because the check could not tell, and grey was never asked. The border and the tint carry the
+   state beside the ink, so no state is told by one hue. */
+.gate-chip {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  padding: 4px 8px; margin-top: 4px; border: 1px solid var(--rule);
+  border-radius: var(--r2); border-left-width: 3px;
+}
+.gate-chip-work {
+  color: var(--live); background: var(--live-dim);
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
+}
+.gate-chip-idle {
+  color: var(--err); background: var(--err-dim);
+  border-color: color-mix(in srgb, var(--err) 42%, transparent);
+}
+.gate-chip-unknown {
+  color: var(--warn); background: var(--warn-dim);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.gate-chip-unasked { color: var(--ink-3); border-color: var(--rule); }
+.gate-chip .ref-tag { flex: 0 0 auto; }
+.gate-stderr { max-height: 180px; overflow: auto; background: var(--deck-2); padding: var(--s2); border-radius: var(--r1); }
+
+/* ── shared reminders (views/routine/settings/reminders-picker.js) and triggers ──────────── */
+.rem-list { border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.rem-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline;
+  padding: 8px 12px; border-top: 1px solid var(--rule); cursor: pointer;
+}
+.rem-row:first-child { border-top: 0; }
+.rem-row:hover { background: var(--plate-2); }
+.rem-id { font-size: var(--t-s); color: var(--ink); }
+.rem-when { color: var(--ink-3); overflow-wrap: anywhere; }
+.rem-why { font-size: 13.5px; color: var(--ink-2); }
+.tr-warn { color: var(--warn); }
+.trigger-row { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.trigger-row:last-child { border-bottom: none; }
+
+/* a time or date field inside a settings row is sized by its value, not by the row */
+.sf-body input[type="time"], .sf-body input[type="date"] { width: auto; }
+.gate-editor select[data-gate-add] { flex: 1 1 280px; max-width: 520px; }

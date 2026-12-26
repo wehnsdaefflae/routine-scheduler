@@ -5,7 +5,8 @@
 import { api } from "/static/data/api.js";
 import { pollUntil } from "/static/lib/poll.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";
-import { copyButton, deleteButton, panelSection, partHead, rowTable }
+import { copyButton } from "/static/components/ui/copy-button.js";
+import { deleteButton, panelSection, partHead, rowTable }
   from "/static/views/settings/panel.js";
 import { scopeEditor } from "/static/views/settings/scope-editor.js";
 import { act, el, toast, toastError } from "/static/lib/util.js";

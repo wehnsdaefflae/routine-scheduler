@@ -1,0 +1,70 @@
+/* The Messages page and the message folders of a routine. */
+
+/* ---------- the activity feed ---------- */
+.logbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.logbar select, .logbar input[type=text] { width: auto; }
+.logbar .search { flex: 1; min-width: 170px; }
+.feed { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.logrow { border: 1px solid var(--rule); border-radius: 8px; background: var(--plate); overflow: hidden; transition: border-color 0.12s; }
+.logrow:hover { border-color: var(--rule-2); }
+.logrow.open { border-color: var(--rule-2); }
+.logrow .rowhead { display: flex; gap: 12px; align-items: center; padding: 9px 13px; cursor: pointer; }
+.logrow .rowhead:hover { background: var(--hover); }
+.logrow .rleft { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.logrow .rline1 { display: flex; gap: 10px; align-items: baseline; min-width: 0; overflow: hidden; }
+.logrow .rname { font-weight: 700; font-size: 13.5px; color: var(--ink); white-space: nowrap; flex-shrink: 0; }
+.logrow .rmeta { font-size: 11px; color: var(--ink-2); white-space: nowrap; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+.logrow .rsum { color: var(--ink-2); font-size: 13.5px; font-family: var(--f-prose); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logrow .rowright { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.logrow .caret { color: var(--signal); font-size: 10px; transition: transform 0.12s; }
+.logrow.open .caret { transform: rotate(90deg); }
+.logbody { padding: 12px 14px 16px; border-top: 1px solid var(--rule); background: var(--deck-2); }
+
+/* ---------- flow notes: what became of something, or where it would land ---------- */
+.flow-note {
+  display: flex; gap: 9px; align-items: baseline; font-size: var(--t-s); color: var(--ink-2);
+  padding: 8px 11px; border: 1px dashed var(--rule-2); border-radius: var(--r2); margin-top: 10px;
+  /* A note may carry blocks (the config proposal holds an explanation, a patch and a button), which
+     an unwrapped row would crush into columns on a phone. */
+  flex-wrap: wrap;
+}
+/* a patch is read as a whole, so it gets the note's full width and wraps instead of scrolling */
+.flow-note > pre.doc { flex: 1 1 100%; min-width: 0; overflow-x: auto; }
+/* one queued message (Messages) or one changelog row on an item card */
+.pending-item, .addressed-item { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
+.pending-item:last-child, .addressed-item:last-child { border-bottom: none; }
+.pending-item .p-text, .addressed-item .p-text { flex: 1 1 240px; font-family: var(--f-prose); font-size: 14px; color: var(--ink); min-width: 0; overflow-wrap: break-word; }
+/* A queued message may be long: two lines here and the rest behind the row's own expander
+   (components/ui/clamped-body.js). */
+.clamped {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ---------- routine page: the four message folders ---------- */
+.msg-tabs { display: flex; gap: var(--s4); flex-wrap: wrap; }
+.msg-tab { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--ink-3); cursor: pointer; }
+.msg-tab:hover, .msg-tab[aria-pressed="true"] { color: var(--ink); }
+.msg-tab-n { color: var(--ink-3); }
+.msg-tab[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 6px; }
+.msg-composer { margin: 8px 0 12px; }
+.msg-composer textarea { width: 100%; }
+.msg-empty { color: var(--ink-3); padding: 10px 2px; }
+/* a message is a row between hairlines: who, when and its first lines, with what it can do on hover */
+.msg-list { display: flex; flex-direction: column; margin-top: 8px; }
+.msg-item { border-bottom: 1px solid var(--rule); padding: 10px 2px; }
+.msg-head { display: flex; gap: 8px 12px; align-items: baseline; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-3); }
+.msg-head .msg-src { color: var(--ink-2); }
+.msg-head .msg-ops { margin-left: auto; display: flex; gap: 6px; }
+/* the body comes from mdInline, which already turned its newlines into <br>: `pre-wrap` would
+   double every blank line */
+.msg-text:not(.clamped) { display: block; }   /* a clamped body keeps .clamped's line box */
+.msg-text { margin-top: 4px; font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; max-width: 88ch; }
+.msg-title { margin-top: 4px; font-size: var(--t-m); }
+.msg-item .msg-detail { margin-top: 3px; color: var(--ink-2); font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* A filter bar's rarely used half: the summary sits in the bar like a chip, and its chips drop
+   below when opened. */
+.filter-more > summary { cursor: pointer; color: var(--ink-3); font-size: var(--t-s); }
+.filter-more > summary:hover { color: var(--ink); }
+.filter-more { flex-basis: 100%; }
+.filter-more-body { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

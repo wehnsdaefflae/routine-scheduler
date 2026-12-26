@@ -138,8 +138,8 @@ def test_the_library_page_is_told_when_a_curated_row_would_not_go(api_client, mo
     home = c.app.state.server.reminders_home
     home.mkdir(parents=True, exist_ok=True)
     curated.write_global(home, reminder(rid=UNLISTED, regex="^util:a", desc="d", scope="global"))
-    _undeletable(monkeypatch)
-    r = c.delete(f"/api/library/reminders/{UNLISTED}")
+    with monkeypatch.context() as broken:       # `undo` would also lift the hermetic home
+        _undeletable(broken)
+        r = c.delete(f"/api/library/reminders/{UNLISTED}")
     assert r.status_code == 500 and "still in force" in r.json()["detail"]
-    monkeypatch.undo()
     assert c.delete(f"/api/library/reminders/{UNLISTED}").status_code == 200

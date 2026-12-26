@@ -1,0 +1,83 @@
+/* What the console renders from text: markdown, raw JSON, highlighted code, linked ids. */
+
+/* prose rendered from simple markdown (md.js): .md for a block, .mdi inline */
+.md, .turn .obs.md { white-space: normal; }
+/* Markdown is what the agent WROTE, so it reads in the prose voice; its code spans, fences and
+   tables stay machine. */
+.md { font-family: var(--f-prose); font-size: 14.5px; line-height: 1.62; overflow-wrap: anywhere; }
+.md pre, .md code { font-family: var(--f-mono); }
+.md p { margin: 0 0 7px; }
+.md > :last-child { margin-bottom: 0; }
+.md h3, .md h4, .md h5 { margin: 10px 0 5px; font-size: var(--t-m); }
+.md h4 { font-size: 12.5px; }
+.md h5 { font-size: 12px; }
+.md :first-child { margin-top: 0; }
+.md ul, .md ol { margin: 2px 0 7px; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md pre { margin: 4px 0 8px; padding: 8px 10px; background: var(--deck); border: 1px solid var(--rule); border-radius: 6px; overflow-x: auto; }
+.md pre code { background: none; border: none; padding: 0; }
+.md code, .mdi code {
+  font-family: var(--f-mono); font-size: 0.92em; background: var(--signal-dim);
+  border: 1px solid var(--rule); border-radius: var(--r1); padding: 0 4px;
+}
+.md a, .mdi a { color: var(--signal); }
+.md blockquote {
+  margin: 4px 0 8px; padding: 2px 10px; border-left: 3px solid var(--rule);
+  color: var(--ink-2);
+}
+.md blockquote > :last-child { margin-bottom: 0; }
+/* A pipe table sizes to its content and overflows into its scroller: pinned to the wrapper's width
+   it could never scroll, and its cells would break one letter per line. The cells wrap at words. */
+.md .tablewrap { margin: 4px 0 8px; border: 1px solid var(--rule); border-radius: var(--r2); }
+.md table.list { width: auto; min-width: 100%; }
+.md table.list td, .md table.list th {
+  padding: 4px 9px; font-size: 12px; overflow-wrap: normal; min-width: 6ch;
+}
+.md table.list th { white-space: nowrap; }
+
+details.raw summary {
+  cursor: pointer; color: var(--ink-3); font-size: 10px; padding: 3px 14px; list-style: none;
+}
+details.raw summary::before { content: "{} "; }
+details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: var(--deck); font-size: 11px; }
+
+/* ---------- code ---------- */
+/* The code editor: a highlighted <pre> under a <textarea> with transparent text
+   (components/ui/code.js). The two layers MUST share font metrics, padding and border box, or the
+   caret drifts from the paint. Neither wraps, and the script mirrors the scroll. */
+.code-editor { position: relative; }
+.code-editor pre.hl {
+  position: absolute; inset: 0; margin: 0; padding: 8px 11px; overflow: hidden;
+  border: 1px solid transparent; border-radius: 5px; background: var(--deck-2);
+  font-size: 12px; line-height: 1.55; white-space: pre;
+}
+.code-editor textarea.code {
+  position: relative; z-index: 1; display: block; background: transparent;
+  color: transparent; caret-color: var(--ink); white-space: pre; resize: vertical;
+}
+.code-editor textarea.code::selection { background: var(--signal-dim); color: transparent; }
+/* CODE is the one place hue is not state: its syntax borrows the series palette. */
+.tok-kw { color: var(--series-1); }
+.tok-str { color: var(--series-3); }
+.tok-com { color: var(--ink-3); }
+.tok-num, .tok-const { color: var(--series-5); }
+.tok-dec { color: var(--warn); }
+.tok-def { color: var(--series-1); }
+/* An action's JSON fold: a key reads as the label it is, and the punctuation recedes. The other
+   classes are shared with the Python highlighter above. */
+.tok-key { color: var(--series-1); }
+.tok-punc { color: var(--ink-3); }
+/* A JSON literal is not a number (`300` is a timeout, `true` is a switch), so here the two differ. */
+pre.hl-json .tok-const { color: var(--warn); }
+
+/* ---------- reference links: an id in prose, linked to the card it names ---------- */
+.ref-link { text-decoration: underline dotted; text-underline-offset: 2px; }
+/* A concept an action NAMES (a util, a rule, a permission) links to the page that holds it. It
+   inherits the row's colour: in a dense line a coloured link would shout louder than the action. */
+.concept-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.concept-link:hover { color: var(--signal); }
+.ref-flash { animation: ref-flash 2.4s ease-out; }
+@keyframes ref-flash {
+  0%, 40% { outline: 2px solid var(--warn); outline-offset: 2px; }
+  100% { outline: 2px solid transparent; outline-offset: 2px; }
+}

@@ -1,0 +1,174 @@
+/* The conversations page: the index, the head, the chat and its composer. */
+
+/* the conversation list rides the LEFT rail and state, tasks and artifacts the RIGHT one, in the
+   grid the run view shares (rail.css) */
+.pane-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pane-body input[type="search"] { flex: 1; min-width: 0; }
+.conv-tagsel { width: 100%; font-size: 11px; padding: 3px 6px; color: var(--ink-2); }
+.conv-list { display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 230px); overflow: auto; }
+/* one line per conversation; the details are in the hover card */
+.conv-item {
+  display: flex; align-items: center; gap: 7px; padding: 5px 9px;
+  border: 1px solid var(--rule); border-radius: var(--r2);
+  background: var(--plate); text-decoration: none; color: var(--ink);
+}
+.conv-item:hover { border-color: var(--rule-2); }
+.conv-item.on { border-color: var(--rule-2); background: var(--plate-2); }
+.conv-title { flex: 1; min-width: 0; font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-q { flex: none; font-size: 10px; }
+.conv-when { flex: none; font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.conv-hover {
+  position: fixed; z-index: 55; width: 280px; pointer-events: none;
+  background: var(--plate-2); border: 1px solid var(--rule-2); border-radius: 9px;
+  padding: 10px 12px; box-shadow: 0 8px 22px var(--scrim);
+}
+.conv-hover-title { font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
+.conv-hover-snippet { font-size: var(--t-m); color: var(--ink-2); margin: 6px 0 0; font-family: var(--f-prose); }
+.conv-hover-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.conv-hover-tags .tag { font-size: 9.5px; padding: 1px 6px; }
+
+.conv-head-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.conv-h1 { font-size: 17px; margin: 0; outline: none; border-radius: 5px; padding: 1px 6px; }
+.conv-h1:focus { background: var(--plate-2); box-shadow: 0 0 0 1px var(--rule-2); }
+.conv-tagline { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.conv-head-row.sub { margin-top: 7px; gap: 16px; }
+/* model · <select> · uncensored · <select> · apply. It wraps and its selects may shrink below their
+   options, because a `<select>` sizes to its widest OPTION and would widen the phone's page. */
+.conv-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.conv-model select { flex: 1 1 14ch; min-width: 0; }
+.conv-tagwrap { display: inline-flex; align-items: center; gap: 7px; }
+.conv-caps { margin-top: 8px; }
+.conv-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.conv-opts label { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-s); color: var(--ink-2); }
+.conv-opts label.row { flex-direction: row; align-items: center; }
+
+/* a decision's options may be whole sentences: they wrap inside the button, where `.btn` alone
+   never wraps */
+.answer-opts .btn { white-space: normal; max-width: 100%; text-align: left; }
+
+.conv-chat { margin-top: 14px; }
+.chat { display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; border-radius: 10px; padding: 10px 13px; border: 1px solid var(--rule); }
+/* The bubble's quiet CORNER CONTROLS, right to left beside the refer glyph, 24px apart so that
+   none covers another's hit area:
+     ⧉ copy     every bubble; ✓/✕ takes its place for a moment after a click
+     ⟲ rewind   a reply only: a cut needs a clean turn boundary
+     ⚑ flag     a reply only: redo it on the uncensored model
+   Hover reveals them at HALF strength, and full contrast is for the one the pointer or the
+   keyboard focus is on. */
+.msg :is(.copy-msg, .rewind-msg, .flag-msg) {
+  position: absolute; top: 3px; background: none; border: none; cursor: pointer;
+  color: var(--ink-3); font-size: 12px; line-height: 1; padding: 3px 5px;
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never selected with the message's text */
+}
+.msg .copy-msg { right: 28px; font-size: var(--t-s); }
+.msg .rewind-msg { right: 52px; }
+.msg .flag-msg { right: 76px; }
+.msg:hover :is(.copy-msg, .rewind-msg, .flag-msg) { opacity: .45; }
+.msg :is(.copy-msg, .rewind-msg, .flag-msg):is(:hover, :focus-visible) {
+  opacity: .9; color: var(--ink);
+}
+/* a fence's own copy control, in the block's corner */
+.msg-body pre { position: relative; }
+.msg-body pre .copy-fence {
+  position: absolute; top: 4px; right: 4px; background: none; border: none; cursor: pointer;
+  color: var(--ink-3); font-size: var(--t-s); line-height: 1; padding: 3px 5px;
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never COPIED with the block */
+}
+.msg-body pre:hover .copy-fence { opacity: .45; }
+.msg-body pre .copy-fence:hover,
+.msg-body pre .copy-fence:focus-visible { opacity: .9; color: var(--ink); }
+/* Without hover they show at rest, at half strength: a hidden control would still take a tap. */
+@media (hover: none) {
+  .msg :is(.copy-msg, .rewind-msg, .flag-msg), .msg-body pre .copy-fence { opacity: .45; }
+}
+/* the flag's warning gate: the consequences as short paragraphs, and the message it re-sends quoted
+   VERBATIM, scrolled inside the gate when it is long */
+.flag-gate p { margin: 0 0 8px; }
+.flag-quote {
+  margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--rule-2);
+  background: var(--plate-3); color: var(--ink-2); font-size: var(--t-s);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto;
+}
+.flag-pick { width: 100%; margin-top: 10px; }
+.msg.user { align-self: flex-end; background: var(--plate-3); border-color: var(--rule-2); }
+/* the echo of a just-sent message below the streamed history, dashed until the run's own event
+   replaces it */
+.chat-echo { display: flex; flex-direction: column; gap: 10px; }
+.chat-echo:not(:empty) { margin-top: 10px; }
+.msg.user.pending { border-style: dashed; opacity: .8; }
+.msg.user.pending .pending-hint { margin-top: 6px; font-size: 11px; color: var(--ink-2); text-align: right; }
+/* revise and withdraw live in the bubble's own footer line, because they act on that message */
+.msg.user.pending .pending-sep { color: var(--ink-3); }
+.msg.user.pending .pending-act {
+  background: none; border: 0; padding: 0; font: inherit; color: var(--ink-2);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.msg.user.pending .pending-act:hover { color: var(--ink); }
+.msg.user.pending .pending-edit {
+  width: 100%; min-height: 60px; font: inherit; color: inherit;
+  background: var(--plate); border: 1px solid var(--rule-2); border-radius: 6px; padding: 6px 8px;
+}
+.msg.assistant { align-self: flex-start; background: var(--plate); }
+/* the run asking YOU: summons, as the transcript's question row is */
+.msg.question-msg { align-self: flex-start; background: var(--summons-dim); border-color: color-mix(in srgb, var(--summons) 38%, transparent); }
+.msg-body { font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; }
+.msg-body p { margin: 0 0 6px; }
+.msg-body p:last-child { margin-bottom: 0; }
+.msg-meta { display: flex; gap: 10px; margin-top: 7px; font-size: var(--t-xs); color: var(--ink-3); align-items: center; }
+.msg-attach { margin-top: 7px; display: flex; gap: 5px; flex-wrap: wrap; }
+.attach-chip {
+  font-size: var(--t-xs); padding: 2px 8px; border-radius: 20px; border: 1px solid var(--rule-2);
+  color: var(--ink-2); background: var(--plate-2); max-width: 220px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.attach-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.topic-shift {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
+  padding: 6px 9px; border-radius: var(--r2); font-size: var(--t-s); color: var(--warn);
+  background: var(--warn-dim); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+}
+.work-fold {
+  align-self: stretch; border: 1px dashed var(--rule); border-radius: 8px;
+  background: var(--deck-2); font-size: var(--t-s);
+}
+.work-fold > summary { cursor: pointer; padding: 7px 11px; color: var(--ink-2); list-style: none; }
+.work-fold > summary::before { content: "▸ "; color: var(--ink-3); }
+.work-fold[open] > summary::before { content: "▾ "; }
+.fold-body { padding: 0 10px 10px; }
+.conv-composer { position: sticky; bottom: 0; margin-top: 14px; padding: 10px 0 14px; background: var(--deck); }
+.conv-composer textarea { width: 100%; resize: vertical; margin-bottom: 8px; }
+.conv-new textarea { width: 100%; resize: vertical; }
+/* The composer's pre-start settings (views/conversations/new-settings.js), behind one disclosure.
+   Panel-shaped, so an open one reads as the same kind of object as the task box. */
+.conv-setup > summary { cursor: pointer; list-style: none; }
+.conv-setup > summary::-webkit-details-marker { display: none; }
+.conv-setup > summary::before { content: "▸ "; color: var(--ink-3); }
+.conv-setup[open] > summary::before { content: "▾ "; }
+.conv-setup[open] > summary {
+  padding-bottom: var(--s2); margin-bottom: var(--s3); border-bottom: 1px solid var(--rule);
+}
+.conv-setup h2:first-of-type { margin-top: 0; }
+
+.attach-chip.removable { cursor: pointer; }
+.attach-chip.removable:hover { border-color: var(--err); color: var(--err); }
+
+/* ---------- chat slash commands (the conversation composer) ---------- */
+.cmd-anchor { position: relative; }
+.cmd-suggest {
+  position: absolute; bottom: calc(100% + 4px); left: 0; right: 0; z-index: 60;
+  background: var(--plate-3); border: 1px solid var(--rule-2); border-radius: 6px;
+  max-height: 260px; overflow: auto; box-shadow: 0 6px 24px var(--scrim);
+}
+.cmd-suggest .cs-item { display: flex; gap: 10px; padding: 6px 10px; cursor: pointer; font-size: 12px; align-items: baseline; }
+.cmd-suggest .cs-item.on, .cmd-suggest .cs-item:hover { background: var(--signal-dim); }
+.cmd-suggest code { color: var(--signal); white-space: nowrap; }
+.cmd-suggest .cs-hint { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-help { background: var(--plate); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px 10px; margin-bottom: 8px; max-height: 300px; overflow: auto; }
+.cmd-help .cmd-cap { font-size: var(--t-xs); color: var(--ink-2); margin: 8px 0 4px; }
+.cmd-help .cmd-row { display: flex; gap: 10px; padding: 2px 0; font-size: 12px; align-items: baseline; }
+.cmd-help code { color: var(--signal); white-space: nowrap; }
+.msg.user.cmd .msg-body { font-family: var(--f-mono); font-size: 12px; }
+.ev.cmd-result { border-left: 2px solid var(--rule); padding-left: 10px; margin: 6px 0 10px; }
+.ev.cmd-result pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 320px; overflow: auto; font-family: var(--f-display); }
+.ev.cmd-result.err pre { color: var(--err); }

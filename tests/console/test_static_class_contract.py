@@ -8,7 +8,7 @@ from __future__ import annotations
 from class_survey import reachable, selectors_naming, survey
 
 #: The console's STATE vocabulary — the words that mean "what has become of this thing", which is
-#: the whole subject of the palette (base.css `.chip.*`, views.css `.dot.*`, `.ev.*` and the
+#: the whole subject of the palette (primitives.css `.chip.*`, `.dot.*`, transcript.css `.ev.*` and the
 #: surface's severities, dev.css the outcome panel's). A word here is checked by rule B wherever a
 #: module mounts it; one no module mounts is never checked, so the list may name the whole
 #: vocabulary.

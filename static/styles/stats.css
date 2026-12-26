@@ -1,0 +1,64 @@
+/* The Stats page: its tiles, tables and charts. The tiles serve the Messages page too. */
+
+/* ---------- the tiles ---------- */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+/* a prompt-cache read share under half: the prefix is being re-written, not re-read */
+.num.cache-low { color: var(--err); }
+/* a count worth reading twice */
+.num.warn { color: var(--warn); }
+.stat {
+  background: var(--plate);
+  border: 1px solid var(--rule); border-radius: 8px; padding: 11px 14px;
+}
+.stat.click { cursor: pointer; transition: border-color 0.12s; }
+.stat.click:hover { border-color: var(--ink-3); }
+.stat .v { font-weight: 700; font-size: 23px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 10px; color: var(--ink-3); margin-top: 5px; }
+.stat .s { font-size: 11px; color: var(--ink-2); font-family: var(--f-display); margin-top: 3px; }
+.stat.live .v { color: var(--live); } .stat.warn .v { color: var(--warn); }
+.stat.err .v { color: var(--err); }
+/* `amber` is the tone activity-feed.js asks for: worth a look, nothing wrong */
+.stat.amber .v { color: var(--warn); }
+
+/* ---------- the tables and charts ---------- */
+
+.stat-section { margin: 22px 0; }
+.stat-section h2 { font-size: 14px; color: var(--ink); margin: 0 0 10px; }
+
+.stat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.stat-table th, .stat-table td { padding: 7px 11px; text-align: left; border-bottom: 1px solid var(--rule); }
+.stat-table thead th { color: var(--ink-2); font-size: var(--t-xs); background: var(--plate-2); }
+/* nowrap: a spend cell broken over two lines cannot be compared down a column */
+.stat-table td.num, .stat-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Recipe-length bars measure instruction mass, so they are iris (structure) and never a chart
+   series' colour, which would say "spend". */
+.recipe-bar-cell { min-width: 160px; }
+.recipe-bar { height: 10px; border-radius: 3px; background: var(--iris); min-width: 2px; }
+.stat-table tbody tr:last-child td { border-bottom: none; }
+.stat-table tbody tr:hover { background: var(--plate-2); }
+/* the row that reveals the rest of a folded table, and the row that stands for what is folded */
+.stat-table tr.fold-row td { text-align: center; padding: 4px 11px; }
+.stat-table tr.fold-row:hover { background: transparent; }
+.stat-table tr.subtotal td { color: var(--ink-2); font-style: italic; }
+.stat-foot { color: var(--ink-2); font-size: 11px; margin: 16px 0 4px; font-family: var(--f-display); }
+/* configurable charts (components/ui/charts.js) */
+.chart-card { margin-bottom: 12px; }
+.chart-config { gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.chart-sel { font-size: var(--t-s); padding: 3px 6px; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-grid { stroke: var(--rule); stroke-width: 1; }
+.chart-ylabel, .chart-xlabel { fill: var(--ink-3); font-size: 10px; font-family: var(--f-display); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.chart-key { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); font-family: var(--f-display); }
+.chart-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.chart-tip {
+  position: fixed; z-index: 60; pointer-events: none; background: var(--plate-2);
+  border: 1px solid var(--rule-2); border-radius: var(--r2); padding: 7px 10px;
+  font-size: var(--t-s); color: var(--ink); font-family: var(--f-display);
+  box-shadow: 0 6px 18px var(--scrim); max-width: 260px;
+}
+.chart-tip div:first-child { color: var(--ink-2); margin-bottom: 3px; }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip-finished { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 38%, transparent); }
+.chip-failed, .chip-aborted { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
+.chip-running { color: var(--live); border-color: color-mix(in srgb, var(--live) 38%, transparent); }

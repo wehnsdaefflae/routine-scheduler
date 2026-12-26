@@ -4,7 +4,7 @@
 // load has to be answerable from wherever the reader is.
 
 import { confirmDialog } from "/static/components/ui/dialog.js";
-import { reveal } from "/static/components/settings/field.js";
+import { reveal } from "/static/lib/landing.js";
 import { plural } from "/static/lib/format.js";
 import { el, toast, toastError } from "/static/lib/util.js";
 

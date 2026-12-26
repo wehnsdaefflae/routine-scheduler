@@ -25,7 +25,7 @@ TOKEN = re.compile(r"[A-Za-z][\w-]*")
 
 
 def css_rules(css: str) -> str:
-    """The stylesheet without its comments. views.css NAMES selectors in its prose, so a check
+    """The stylesheet without its comments. rail.css NAMES selectors in its prose, so a check
     reading the raw text passes on a comment alone (the superseded check's own lesson)."""
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
 

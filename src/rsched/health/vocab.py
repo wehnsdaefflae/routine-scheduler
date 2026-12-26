@@ -224,6 +224,14 @@ EVENTS: dict[str, Event] = {
         "— a stalling disk, the OOM killer, a container stopped mid-commit.",
         fields=("repo", "lock_age_s"),
         subject="repo"),
+    "git_setting_ignored": Event(
+        "A repository's own hooks or config say something the engine's git does not follow, "
+        "because a run can write both (`git/ownview`): an `origin` the engine was never given, "
+        "filed after a commit and once per URL, or, once per repository when the engine took "
+        "it over, a hook or setting that stopped applying. detail names it, and for an origin "
+        "the command that accepts it.",
+        fields=("repo",),
+        subject="repo"),
     "oversize_state_file": Event(
         "The run-end autocommit left a file OUT of the routine's repo because it exceeds "
         "`engine/finish/autocommit.OVERSIZE_BYTES`; detail names path and size. The file "

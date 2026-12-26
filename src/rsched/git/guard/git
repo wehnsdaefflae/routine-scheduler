@@ -1,0 +1,8 @@
+#!/bin/sh
+# What a git the engine started finds when IT starts a git (`GIT_EXEC_PATH`, git/ownview.py).
+# Inside a repository nested in the work tree, git drops GIT_COMMON_DIR and reads that repository's
+# own config, which a jailed command wrote: such a child does nothing and reports nothing. Every
+# other child still carries the engine's view and is the real git.
+[ -n "$GIT_COMMON_DIR" ] || exit 0
+unset GIT_EXEC_PATH
+exec "$RSCHED_GIT" "$@"

@@ -3,7 +3,7 @@
 // live reply is picked up by it, one into a finished reply wakes the same run again — so a send
 // resumes the existing tail, and only a send that landed in a DIFFERENT run remounts the thread.
 
-import { questionPanel } from "/static/components/decisions/answer-form.js";
+import { questionPanel } from "/static/components/decisions/question-panel.js";
 import { api } from "/static/data/api.js";
 import { liveTail } from "/static/data/live-tail.js";
 import { followScroll } from "/static/lib/follow.js";

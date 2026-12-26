@@ -1,4 +1,4 @@
-"""The charts' categorical palette is base.css's --series tokens, so it follows the theme."""
+"""The charts' categorical palette is tokens.css's --series tokens, so it follows the theme."""
 
 from __future__ import annotations
 

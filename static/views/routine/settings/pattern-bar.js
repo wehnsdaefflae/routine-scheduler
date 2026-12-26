@@ -7,7 +7,7 @@
 
 import { api } from "/static/data/api.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";
-import { reveal } from "/static/components/settings/field.js";
+import { reveal } from "/static/lib/landing.js";
 import { describe } from "/static/components/settings/digest.js";
 import { plural } from "/static/lib/format.js";
 import { el, toast, toastError } from "/static/lib/util.js";
@@ -24,7 +24,7 @@ function loadPatterns() {
 /** Bring the reader to the first field that departs from the pattern, and light up all of them. */
 function showOverrides() {
   const nodes = [...document.querySelectorAll(".sf-field.sf-override")];
-  nodes.slice(1).forEach((n) => reveal(n, { flash: true }));
+  nodes.slice(1).forEach((n) => reveal(n));
   reveal(nodes[0]);
 }
 

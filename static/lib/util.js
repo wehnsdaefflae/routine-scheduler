@@ -90,13 +90,6 @@ export function chip(text, cls = "") {
   return el("span", { class: `chip ${cls}` }, text);
 }
 
-/** What a permission doc's `requires:` presumes, as one line — "needs write_util · util discord" —
- *  or "" when it requires nothing. Actions and utils are all a doc may require. */
-export function requiresSummary(r) {
-  const caps = [...(r?.actions || []), ...(r?.utils || []).map((u) => `util ${u}`)];
-  return caps.length ? `needs ${caps.join(" · ")}` : "";
-}
-
 /** el() attributes that make a clickable non-button the button it stands in for: a tab stop, the
  *  role, and Enter/Space. The chip or row keeps its own look, which a <button> would replace. */
 export const asButton = (activate) => ({

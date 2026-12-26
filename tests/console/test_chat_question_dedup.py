@@ -7,9 +7,13 @@ STATIC = Path(__file__).resolve().parents[2] / "static"
 
 def _body(path: str, func: str) -> str:
     text = (STATIC / path).read_text(encoding="utf-8")
-    m = re.search(r"function " + func + r"\(ev\)\s*\{(.*?)\n  \}", text, re.DOTALL)
-    assert m, f"{func}(ev) not found in {path} — did it move/rename?"
+    m = re.search(r"function " + func + r"\(p\)\s*\{(.*?)\n  \}", text, re.DOTALL)
+    assert m, f"{func}(p) not found in {path} — did it move/rename?"
     return m.group(1)
+
+
+#: The one place an inline question gets its controls, for the transcript and the chat alike.
+_SHARED = _body("components/decisions/inline-questions.js", "questionControls")
 
 
 def _blocking_branch_is_quick_only(body: str, where: str) -> None:
@@ -18,7 +22,7 @@ def _blocking_branch_is_quick_only(body: str, where: str) -> None:
         f"{where} must branch on deferred vs blocking mode — a blocking question gets the "
         "quick strip, never a second full form (F264)")
     blocking = body[body.index('p.mode !== "deferred"'):]
-    blocking = blocking[:blocking.index("const form")]   # up to the deferred full form
+    blocking = blocking[:blocking.index("\n    }\n")]   # up to the deferred full form
     assert "quick: true" in blocking, (
         f"{where}: the blocking branch must render the one-click strip (answerForm "
         "quick: true) — without it an approval has no buttons where the user reads (R132)")
@@ -28,13 +32,14 @@ def _blocking_branch_is_quick_only(body: str, where: str) -> None:
 
 
 def test_chat_inline_blocking_is_quick_strip_only():
-    _blocking_branch_is_quick_only(_body("views/conversations/chat.js", "questionInline"),
-                                   "chat.js questionInline")
+    _blocking_branch_is_quick_only(_SHARED, "inline-questions.js questionControls")
+    assert "questionControls(p)" in _body("views/conversations/chat.js", "questionInline")
 
 
 def test_transcript_inline_blocking_is_quick_strip_only():
-    _blocking_branch_is_quick_only(_body("components/transcript/question-rows.js", "questionNode"),
-                                   "question-rows.js questionNode")
+    _blocking_branch_is_quick_only(_SHARED, "inline-questions.js questionControls")
+    rows = (STATIC / "components/transcript/question-rows.js").read_text(encoding="utf-8")
+    assert "questionControls(ev.payload)" in rows and "answerForm" not in rows
 
 
 def test_answerform_quick_mode_drops_the_free_text_row():

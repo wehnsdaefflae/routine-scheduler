@@ -23,7 +23,8 @@ NO_ROUTINE = {
     "backup_stale": "instance", "migration_expired": "instance",
     "migration_due_soon": "instance", "postdeploy_failed": "instance",
     "lane_chain_done": "lane", "boot_reaped": "item", "library_doc_unreadable": "item",
-    "git_lock_cleared": "repo", "seed_declarations_stale": "instance",
+    "git_lock_cleared": "repo", "git_setting_ignored": "repo",
+    "seed_declarations_stale": "instance",
     "hook_stream_diverged": "instance",
 }
 

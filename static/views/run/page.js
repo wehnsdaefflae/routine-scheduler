@@ -2,8 +2,8 @@
 // message box below and the rail beside it. This module mounts the parts and hands each what the
 // run's live tail carries; `?sub=N` in the URL opens a child run's transcript in place of the run's.
 
-import { attentionBlock } from "/static/components/decisions/attention-block.js";
-import { questionPanel } from "/static/components/decisions/answer-form.js";
+import { attentionBlock } from "/static/components/decisions/attention.js";
+import { questionPanel } from "/static/components/decisions/question-panel.js";
 import { createTranscript } from "/static/components/transcript/transcript.js";
 import { waitingLabel } from "/static/components/transcript/waiting-label.js";
 import { api } from "/static/data/api.js";

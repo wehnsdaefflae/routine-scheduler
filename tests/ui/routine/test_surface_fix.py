@@ -39,7 +39,7 @@ PANEL = "[data-surface-view]"
 
 # Where an in-page fix aims. Every config section is built through settingsSection's
 # { title, id } form, so `sec-permissions` is an address that outlives a retitled heading; an
-# ability card is addressed by the doc slug abilities/panel.js stamps on it.
+# ability card is addressed by the doc slug abilities/card.js stamps on it.
 SECRET_EXPOSURE = "#sec-secret-exposure"
 SCHEDULE = "#sec-schedule"
 MACHINES = "#sec-machines"
@@ -52,7 +52,7 @@ ABILITY = '.ability[data-ability="needs-shell"]'
 # than as "a control in the right region": a card holds several — `.ability select` counted
 # every one of them — so the day a second dial lands in that card, the assertion reds with a
 # message about the wrong control.
-SWITCH = f"{ABILITY} [data-switch-on]"      # abilities/panel.js: the card's own switch
+SWITCH = f"{ABILITY} [data-switch-on]"      # abilities/card.js: the card's own switch
 SCHED_FREQ = f"{SCHEDULE} + .panel div.row > select"          # the cadence select
 SCHED_CLEAR = f"{SCHEDULE} + .panel [data-clear-cron]"
 ACCEPT = ".accept-bar [data-accept]"           # the settings page's ONE save
@@ -218,8 +218,8 @@ def _orphan_row(entity: str) -> str:
 
 
 def _drop_control(page, entity: str):
-    """The button that switches that capability off. abilities/panel.js stamps it ONLY where pressing
-    it does something real, which is what makes its absence an assertable claim rather than a
+    """The button that switches that capability off. abilities/orphans.js stamps it ONLY where
+    pressing it does something real, which is what makes its absence an assertable claim rather than a
     guess about markup.
     """
     return page.locator(f'[data-drop="{entity}"]')

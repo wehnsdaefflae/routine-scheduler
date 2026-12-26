@@ -1,7 +1,4 @@
 {
   "bar": 500,
-  "over_the_bar": {
-    "static/styles/base.css": 1007,
-    "static/styles/views.css": 1551
-  }
+  "over_the_bar": {}
 }

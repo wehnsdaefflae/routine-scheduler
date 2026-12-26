@@ -252,7 +252,9 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   every item commit is made on its own branch. Only a commit made while HEAD is `main` without
   the trailer is the bypass, and the hook WARNS rather than refuses: it runs when the commit
   already exists, and a hook that failed one afterwards would teach writers to disable it
-  (`tests/deploy/test_post_commit_hook.py`).
+  (`tests/deploy/test_post_commit_hook.py`). This checkout's own commits are made by people and
+  jailed sessions, so it needs the hook in its hooks directory, as a link that cannot go stale:
+  `ln -sf ../../deploy/post-commit .git/hooks/post-commit`.
 - `uv run ruff check` + `uv run mypy` — the strict quality gates (ruff runs `select = ALL`;
   every ignore in pyproject.toml carries its house-style reason). Both MUST be green in every
   commit; `uv run pre-commit install` wires them into git.

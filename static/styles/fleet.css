@@ -1,0 +1,114 @@
+/* The Routines page: the cards with their run history, and the week strip. */
+
+/* ---------- the cards ---------- */
+.card {
+  background: var(--plate);
+  border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--lift-2);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 9px;
+  position: relative; overflow: hidden;
+}
+.card .title { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.card .title a { font-weight: 700; font-size: var(--t-l); color: var(--ink); }
+.card .title a:hover { color: var(--signal); }
+.card .desc { color: var(--ink-2); font-size: 13.5px; font-family: var(--f-prose); line-height: 1.5; }
+.card .meta { color: var(--ink-2); font-size: var(--t-s); display: flex; gap: 8px 16px; flex-wrap: wrap; }
+.card .lastrun {
+  border-left: 2px solid var(--rule-2); padding: 2px 0 2px 11px; font-size: 12px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.card .lastrun .lr-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--ink-2); }
+.card .lastrun .lr-sum {
+  font-family: var(--f-prose); font-size: 13.5px; color: var(--ink-2); max-height: 64px; overflow: hidden; line-height: 1.55;
+}
+.card .actions { display: flex; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
+.card .problem { color: var(--err); font-size: var(--t-s); }
+/* the run-history strip (views/routines/heartbeat.js): a card's row and a table cell */
+.heartbeat { display: block; width: 147px; max-width: 100%; height: 24px; }
+.heartbeat .hb-ok { fill: var(--ok); } .heartbeat .hb-partial { fill: var(--warn); }
+.heartbeat .hb-failed { fill: var(--err); } .heartbeat .hb-aborted { fill: var(--ink-3); }
+.heartbeat .hb-active { fill: var(--live); } .heartbeat .hb-empty { fill: var(--rule); }
+.heartbeat a.hb-bar:hover rect:last-child { opacity: 0.7; }
+td.hb-cell { min-width: 155px; }
+/* stacked, the row is a card with no column to keep, so the floor on the cell's width goes */
+@media (max-width: 860px) { table.list.stack td.hb-cell { min-width: 0; } }
+/* live: the left edge breathes signal while a run is in flight */
+.card.live { border-color: color-mix(in srgb, var(--live) 38%, transparent); }
+.card.live::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--signal);
+  box-shadow: 0 0 12px 1px var(--live-dim); animation: pulse 1.6s infinite;
+}
+/* blocked on a person: SUMMONS, which a live run beside it never wears */
+.card.attention {
+  border-color: color-mix(in srgb, var(--summons) 55%, transparent);
+  box-shadow: 0 0 0 1px var(--summons-dim), 0 0 30px -12px var(--summons), var(--lift-2);
+}
+.card .qflag {
+  display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: var(--r2);
+  background: var(--summons-dim);
+  border: 1px solid color-mix(in srgb, var(--summons) 40%, transparent);
+  color: var(--summons); font-size: var(--t-s);
+}
+
+/* ---------- the week strip ---------- */
+.weekpanel { margin: 12px 0 2px; padding: 8px 14px 10px; }
+.weekpanel summary {
+  cursor: pointer; font-size: 10px;
+  color: var(--ink-3); user-select: none;
+}
+.weekpanel summary:hover { color: var(--ink-2); }
+.weekgrid { margin-top: 8px; position: relative; }
+/* two-day zoom: the seven-day SVG is laid out at its true scale inside the scroll area, two day
+   columns per visible width, and the name column sits OUTSIDE it */
+.weekgrid .wg-wrap { display: flex; align-items: flex-start; }
+/* The name column's width has ONE definition: week-grid.js reads `--wg-names-w` off the grid to lay
+   the SVG out beside it. It holds a lane's name past the prefix the lanes share. */
+.weekgrid { --wg-names-w: 200px; }
+.weekgrid .wg-names { flex: 0 0 var(--wg-names-w); max-width: var(--wg-names-w); min-width: 0; }
+.weekgrid .wg-names-head { height: 22px; }
+@media (max-width: 860px) { .weekgrid { --wg-names-w: 120px; } }
+/* The strip scrolls sideways inside its own box, so the names keep the larger share: narrower,
+   every lane reads as its shared prefix. */
+@media (max-width: 560px) { .weekgrid { --wg-names-w: 165px; } }
+.weekgrid .wg-lane-label { display: flex; align-items: center; height: 22px; line-height: 22px;
+  font-size: 11px; color: var(--ink-2); text-decoration: none; padding-right: 8px; }
+.weekgrid .wg-lane-label .wg-name { min-width: 0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.weekgrid a.wg-lane-label:hover { color: var(--ink); }
+/* The row's identity key: one stripe per member in fire order, shaped like the bars it explains. It
+   never shrinks, so the name gives way first. */
+.weekgrid .wg-key { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
+  margin-right: 6px; }
+.weekgrid .wg-key .id-swatch { width: 5px; height: 10px; border-radius: 2px; margin-right: 0; }
+/* a row that chains a whole lane is named for the lane, which has no page to link to: iris */
+.weekgrid .wg-lane-label.chained { color: var(--iris); }
+.weekgrid .wg-scroll { flex: 1; min-width: 0; overflow-x: auto; }
+.weekgrid svg.wg { display: block; }
+.weekgrid .wg-grid { stroke: var(--rule); }
+.weekgrid .wg-today { fill: var(--signal-dim); }
+.weekgrid .wg-day { fill: var(--ink-3); font-size: 10px; }
+.weekgrid .wg-rowbg { fill: transparent; }
+.weekgrid .wg-row:hover .wg-rowbg { fill: var(--hover); }
+.weekgrid .wg-bar { transition: opacity 0.15s; touch-action: none; }
+.weekgrid .wg-bar.past { opacity: 0.4; }
+.weekgrid .wg-row:hover .wg-bar.past { opacity: 0.7; }
+.weekgrid .wg-now { stroke: var(--signal); stroke-width: 1.2; opacity: 0.8; }
+/* drag-and-drop (week-grid-drag.js) */
+.weekgrid.wg-dragging { cursor: grabbing; user-select: none; }
+.weekgrid .wg-ghost { opacity: 0.55; pointer-events: none; stroke: var(--ink); stroke-width: 0.6; }
+.weekgrid .wg-rowbg.wg-drop-ok { fill: var(--iris-dim); }
+.weekgrid .wg-dragtip { position: absolute; z-index: 5; pointer-events: none;
+  background: var(--plate-3); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 3px 8px; font-size: 11px; color: var(--ink); white-space: nowrap;
+  box-shadow: 0 2px 8px var(--scrim); }
+.weekgrid .wg-dropzone { position: absolute; left: 0; right: 0; z-index: 4; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; font-size: 11px;
+  color: var(--ink-2); background: color-mix(in srgb, var(--plate-3) 88%, transparent);
+  border: 1px dashed var(--rule); border-radius: 6px; }
+.weekgrid .wg-dropzone.armed { color: var(--err); border-color: var(--err); }
+
+/* the routine's identity colour, the hue its week-strip bars use: this swatch is the colour's only
+   legend */
+.id-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+  margin-right: 7px; flex: 0 0 auto; vertical-align: baseline; }
+/* a paused routine reads dimmed */
+table.list tr.disabled-row td { opacity: 0.55; }

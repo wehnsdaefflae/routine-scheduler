@@ -79,14 +79,6 @@ export async function runCheck(btn, line, busyText, ask) {
   btn.disabled = false;
 }
 
-/** A button that copies `text`. A page served over plain http has no clipboard, and says so. */
-export function copyButton(text, said) {
-  return el("button", { class: "btn small", style: "margin-left:8px", onclick: async () => {
-    try { await navigator.clipboard.writeText(text); toast(said); }
-    catch { toast("clipboard blocked — select the text and press Ctrl-C", 4000, { error: true }); }
-  } }, "copy");
-}
-
 /** The caption over one part of a panel. */
 export const partHead = (text) => el("div", { class: "mt small", style: "font-weight:600" }, text);
 

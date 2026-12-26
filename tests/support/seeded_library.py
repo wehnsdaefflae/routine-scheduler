@@ -30,4 +30,3 @@ def seed_libraries(home: Path) -> None:
         libgit.init_repo(home, first_commit="seed library repo")
     else:
         libgit.commit(home, "seed library repo", routines_home=None)
-        libgit.install_push_hook(home)

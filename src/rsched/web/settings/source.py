@@ -5,7 +5,6 @@ live code repo.
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -13,7 +12,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from rsched.config.store import update_config
-from rsched.git import libgit
+from rsched.git import libgit, ownview
 
 router = APIRouter()
 
@@ -50,13 +49,10 @@ def set_source_remote(request: Request, body: RemoteBody) -> dict:
     server.source_remote = body.remote
     result: dict = {"ok": True, "pushed": False}
     if body.remote and (home / ".git").is_dir():
-        # `--`: a URL starting with a dash is an address, never a git option
-        set_url = libgit.git(home, "remote", "set-url", "--", "origin", body.remote)
-        if set_url.returncode != 0:                     # no origin yet → add it
-            libgit.git(home, "remote", "add", "--", "origin", body.remote)
         try:
+            libgit.set_origin(home, body.remote)
             push = libgit.git(home, "push", "-u", "origin", "HEAD", timeout=60)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, subprocess.TimeoutExpired, ownview.RefusedError) as exc:
             return {**result, "push_error": f"push did not finish: {exc}"[:200]}
         result["pushed"] = push.returncode == 0
         if push.returncode != 0:
@@ -72,11 +68,10 @@ def test_remote(body: RemoteBody) -> dict:
     url = body.remote.strip()
     if not url:
         return {"ok": False, "error": "no remote URL configured"}
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
     try:
         # `--`: a URL starting with a dash is an address, never a git option
-        r = subprocess.run(["git", "ls-remote", "--heads", "--", url],
-                           capture_output=True, text=True, timeout=30, env=env, check=False)
+        # from `/`, so no repository's own config has a say in how the URL is reached
+        r = libgit.git(Path("/"), "ls-remote", "--heads", "--", url)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "timed out after 30s — host unreachable?"}
     if r.returncode == 0:

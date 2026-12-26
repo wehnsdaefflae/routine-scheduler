@@ -17,7 +17,7 @@ from ui_helpers import TOKEN, start_conversation
 
 ASK = "Weigh the two options."
 
-#: Both inks as the BROWSER resolves them (`light-dark()` tokens, so the literal in base.css is
+#: Both inks as the BROWSER resolves them (`light-dark()` tokens, so the literal in tokens.css is
 #: not what an element gets): a painted probe per token, read back as `color`.
 _RESOLVED_INKS = """() => {
     const out = {};

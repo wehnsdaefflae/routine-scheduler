@@ -5,7 +5,8 @@
 import { api } from "/static/data/api.js";
 import { pollUntil } from "/static/lib/poll.js";
 import { setQuery } from "/static/lib/router.js";
-import { copyButton, panelSection, showOutcome } from "/static/views/settings/panel.js";
+import { copyButton } from "/static/components/ui/copy-button.js";
+import { panelSection, showOutcome } from "/static/views/settings/panel.js";
 import { el, toast, toastError } from "/static/lib/util.js";
 
 export function renderGithub(view, query) {

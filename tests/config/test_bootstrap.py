@@ -48,6 +48,9 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
         lib.mkdir()                                        # what a fresh bind mount leaves
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
                              port=8321, routines_home=tmp_path / "routines",
+                             conversations_home=tmp_path / "conversations",
+                             background_home=tmp_path / "background",
+                             source_repo=tmp_path / "source",
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
     monkeypatch.setattr(first_boot, "ensure_config", lambda: False)
@@ -190,6 +193,9 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     lib = tmp_path / "lib"
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
                              port=8321, routines_home=tmp_path / "routines",
+                             conversations_home=tmp_path / "conversations",
+                             background_home=tmp_path / "background",
+                             source_repo=tmp_path / "source",
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
     monkeypatch.setattr(first_boot, "ensure_config", lambda: False)

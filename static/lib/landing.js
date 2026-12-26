@@ -1,5 +1,5 @@
 // Landing on a node: what every journey that sends the reader to something on the page does
-// before and after its scroll.
+// around its scroll.
 
 /** Open every <details> on the way to `node`, and the page tab it sits under: inside a closed
  *  fold or a hidden pane it has no box, so a scroll to it lands nowhere. */
@@ -15,4 +15,30 @@ export function openFolds(node) {
 export function flash(node) {
   node.classList.add("ref-flash");
   setTimeout(() => node.classList.remove("ref-flash"), 2500);
+}
+
+/** Open every fold on the way to `node`, bring it to the middle of the screen, flash it. */
+export function reveal(node) {
+  if (!node) return false;
+  openFolds(node);
+  node.scrollIntoView({ block: "center" });
+  flash(node);
+  return true;
+}
+
+const READER_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"];
+
+/** Land on `node` as a page OPENS on it: reveal it, then HOLD it in place while the sections above it
+ *  fill in, which would push it down the screen. The hold ends at the reader's first move, or after
+ *  `holdMs`. */
+export function landOn(root, node, { holdMs = 1500 } = {}) {
+  if (!reveal(node)) return;
+  const ro = new ResizeObserver(() => node.scrollIntoView({ block: "center" }));
+  const stop = () => {
+    ro.disconnect();
+    for (const ev of READER_MOVES) removeEventListener(ev, stop, true);
+  };
+  for (const ev of READER_MOVES) addEventListener(ev, stop, { capture: true, passive: true });
+  ro.observe(root);
+  setTimeout(stop, holdMs);
 }

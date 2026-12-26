@@ -96,7 +96,7 @@ The console under `static/` has its own folders. `index.html`, `app.js` (the she
 | `data` | the API client, live streams, tracing, push, and the stores several pages read |
 | `components/<concern>` | widgets more than one page uses, or the shell itself: `abilities`, `chrome`, `decisions`, `files`, `rail`, `screens`, `settings`, `transcript`, `ui` |
 | `views/<page>` | one page and the parts only it uses; `views/routine/settings` is the routine page's Settings tab |
-| `styles` | every stylesheet |
+| `styles` | every stylesheet: `tokens.css` and `base.css` (the bare page and the global chrome), `primitives.css` (what every view is built from), then one per surface |
 | `a2ui`, `fonts` | the A2UI renderer; the self-hosted faces |
 
 The console's help page is this `docs/` directory: the daemon renders the guides to HTML at boot
@@ -807,11 +807,16 @@ replaced (`daemon/reap/orphan_cause.py`).
 `docker compose up -d` does not reload code. The deployment itself is described in
 `deploy/DOCKER.md`.
 
-## Git writes (libgit.py, indexlock.py)
+## Git writes (libgit.py, ownview.py, indexlock.py)
 
 Every repo the instance versions, the library and each routine's own, is written through
 `git/libgit.py`: `commit()` for one commit, `writing()` for several steps under the same lock. Each
 writer stages only its own paths.
+
+A run can write its repository's `.git`, so these calls read no config and run no hook from it
+(`git/ownview.py`, [sandboxing](sandboxing.md) § The run's own `.git`). After each commit git runs
+`deploy/post-commit`, which pushes to the origin the engine was given; a push that fails never fails
+the commit.
 
 A git process that dies while holding `<gitdir>/index.lock` leaves the file behind. From then on
 every write to that repo fails while every read works, so nobody notices. Three rules prevent it:

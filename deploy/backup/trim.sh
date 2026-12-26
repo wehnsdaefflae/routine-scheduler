@@ -21,6 +21,33 @@ GC_LOOSE_FLOOR="${GC_LOOSE_FLOOR:-200}"
 # How many; 0 for a directory that is no repository.
 loose_objects() { find "$1/objects" -type f -path '*/??/*' 2>/dev/null | wc -l || true; }
 
+# Pack one repository without reading its own config or hooks: a run can write both, and a gc
+# executes what they name, here with the operator's rights. As in src/rsched/git/ownview.py, git
+# gets a common dir of ours, linked to the repository's data; it stands in the config dir because
+# a run can write every temp dir.
+pack_repo() {
+  local repo="$1" views="${HOME}/.config/routine-scheduler/git-views" view name rc=0
+  # git would write through a link, onto a file the run itself cannot touch
+  if [ -L "${repo}" ] || [ -n "$(find "${repo}" \( -path "${repo}/hooks" -o -path "${repo}/modules" \
+       -o -path "${repo}/info" -o -path "${repo}/objects/??" \) -prune -o -type l -print -quit)" ]; then
+    return 1
+  fi
+  mkdir -p "${views}" && view=$(mktemp -d "${views}/.pack-XXXXXX") || return 1
+  printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "${view}/config" || rc=1
+  for name in HEAD index objects refs packed-refs logs worktrees shallow; do
+    ln -s "${repo}/${name}" "${view}/${name}" || rc=1
+  done
+  # Never by git's own estimate (the automatic mode samples one object directory and packs
+  # nothing here), never detached (git's default: it would rewrite objects while rsync walks
+  # them), never pruning (a run may just have written an object nothing references yet).
+  if [ "${rc}" -eq 0 ]; then
+    GIT_COMMON_DIR="${view}" git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+      -c gc.autoDetach=false --git-dir="${repo}" gc --no-prune --quiet 2>/dev/null || rc=1
+  fi
+  rm -rf "${view}"
+  return "${rc}"
+}
+
 # Reports what it packed and NEVER fails the night: a repository that cannot be packed is copied
 # as it is.
 pack_loose_objects() {
@@ -45,10 +72,7 @@ pack_loose_objects() {
       after=$(( after + loose ))
       continue
     fi
-    # Never by git's own estimate (the automatic mode samples one object directory and packs
-    # nothing here), never detached (git's default: it would rewrite objects while rsync walks
-    # them), never pruning (a run may just have written an object nothing references yet).
-    if ! git -c gc.autoDetach=false --git-dir="${repo}" gc --no-prune --quiet 2>/dev/null; then
+    if ! pack_repo "${repo}"; then
       echo "  git objects: ${repo#"${HOME}/"} could not be packed — snapshotting it as it is" >&2
       after=$(( after + loose ))
       continue

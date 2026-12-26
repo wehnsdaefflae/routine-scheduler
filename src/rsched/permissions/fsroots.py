@@ -16,11 +16,12 @@ from rsched.core import paths, rootresolve
 from rsched.core.paths import expand
 
 #: The credential entries of the instance config dir: the central secret store, the scoped
-#: per-routine ones, the OAuth tokens, the push signing key and the per-machine ssh keys. Each
+#: per-routine ones, the OAuth tokens, the push signing key and the per-machine ssh keys — and the
+#: engine's own git settings, which decide what an unjailed git runs and where it pushes. Each
 #: name belongs to the module that writes the file; `tests/permissions/test_guarded_roots.py` holds
 #: this tuple equal to theirs, so a renamed store cannot become silently grantable.
 CONFIG_DIR_CREDENTIALS = ("secrets.env", "secrets.d", "connections.json", "vapid-private.pem",
-                          ".mounts")
+                          ".mounts", "git-views")
 #: Credential stores outside the instance config dir.
 HOME_CREDENTIALS = ("~/.credentials", "~/.ssh")
 #: The config-dir entries at the DEFAULT config location.

@@ -15,7 +15,7 @@ import { el, skeleton, startTimeTicker, storage, toast, toastError } from "/stat
 import { initHeaderBadges } from "/static/components/chrome/header-badges.js";
 import { initSearchBox } from "/static/components/chrome/search-box.js";
 import { renderSkewBanner } from "/static/components/chrome/skew-banner.js";
-import { initTaskManager } from "/static/components/chrome/task-manager.js";
+import { initLlmActivity } from "/static/components/chrome/llm-activity.js";
 import { mountToc } from "/static/components/chrome/toc.js";
 import { initBrowserDock } from "/static/components/screens/browser-dock.js";
 import { initDesktopDock } from "/static/components/screens/desktop-dock.js";
@@ -183,7 +183,7 @@ window.addEventListener("hashchange", route);
   wireMainNav(document.querySelector(".topbar"));
   initNotifications();
   startPresence();
-  initTaskManager();
+  initLlmActivity();
   // each preview, and its nav link, shows itself only where the instance has such a screen
   initBrowserDock().catch(() => { /* a preview is a nicety, never fatal */ });
   initDesktopDock().catch(() => { /* likewise */ });
