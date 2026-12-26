@@ -91,7 +91,13 @@ function thenScriptText(o) {
     + fullOutput(s.full_output);
 }
 
+/** The note comes first here: below a long file nobody would meet it. */
 function readFileText(o) {
+  const note = elsewhereNote(o).trimStart();
+  return (note ? `${note}\n` : "") + readContentText(o);
+}
+
+function readContentText(o) {
   if (!o.files) return o.error || o.content || "";
   return o.files.map((f) => f.error ? `--- ${f.path} FAILED: ${f.error}`
     : `--- ${f.path} (${f.directory ? "directory listing, entries" : "lines"} `
@@ -226,7 +232,7 @@ function listModelsText(o) {
 }
 
 /** Where a relative path really led, when that was not the working directory. */
-function elsewhereNote(o) {
+export function elsewhereNote(o) {
   const where = [o.resolved_path, o.resolved_src, o.resolved_dst].filter(Boolean);
   return where.length ? `\nresolved outside the working directory: ${where.join(" → ")}` : "";
 }
@@ -256,9 +262,10 @@ const KIND_TEXT = {
   write_util: writeUtilText,
   read_file: readFileText,
   view_image: viewImageText,
-  write_file: (o) => (o.error || `wrote ${o.bytes} bytes → ${o.path}`) + thenScriptText(o),
-  edit_file: (o) => (o.error || `replaced ${o.replacements} occurrence(s) in ${o.path}`)
+  write_file: (o) => (o.error || `wrote ${o.bytes} bytes → ${o.path}`) + elsewhereNote(o)
     + thenScriptText(o),
+  edit_file: (o) => (o.error || `replaced ${o.replacements} occurrence(s) in ${o.path}`)
+    + elsewhereNote(o) + thenScriptText(o),
   delete: (o) => `deleted ${o.type === "dir" ? "directory " : ""}${o.path}${sized(o.bytes_freed)}`
     + elsewhereNote(o),
   move: (o) => `moved ${o.src} → ${o.dst}${sized(o.bytes_moved)}` + elsewhereNote(o),

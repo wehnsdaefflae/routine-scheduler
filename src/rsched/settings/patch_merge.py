@@ -63,7 +63,7 @@ def apply_bindings(server: ServerConfig, raw: dict, updates: dict, *, slug: str)
     if "models" in updates:
         incoming = updates.pop("models")
         dropped = cleared_roles(raw.get("models"), incoming)
-        raw["models"] = validate_models(server, incoming)
+        raw["models"] = validate_models(server, incoming, stored=raw.get("models"))
         for role, model in dropped:
             log_health_event(server.routines_home, "model_role_cleared", routine=slug,
                              run_id="", role=role, model=model,

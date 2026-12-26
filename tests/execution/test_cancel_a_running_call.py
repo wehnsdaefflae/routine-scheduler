@@ -77,11 +77,12 @@ def test_a_cancel_mid_flight_ends_the_call_and_says_who_did_it(tmp_path):
     assert "do not simply run it again" in note
 
 
-def test_a_call_that_finishes_first_is_not_cancelled(tmp_path):
+def test_a_call_that_finishes_first_is_not_cancelled(tmp_path, monkeypatch):
     """A cancel that arrives after the command exited is a non-event: the outcome is the
     command's own. Otherwise a click landing a quarter-second late would rewrite a result that
     already exists.
     """
+    monkeypatch.setattr(process, "ABORT_POLL_S", 20)   # the command ends before the first look
     res = run_jailed([sys.executable, "-c", "print('done')"], env={}, cwd=tmp_path,
                      timeout=30, label="util 'quick'", cancelled=lambda: True)
     assert res.cancelled is False
@@ -106,10 +107,10 @@ def test_what_was_printed_before_the_cancel_is_kept(tmp_path):
     lose exactly the material that explains it. Cancelling to READ that output is a main reason
     a person clicks the ×.
     """
-    cmd = [sys.executable, "-u", "-c",
-           "print('phase one complete', flush=True); import time; time.sleep(30)"]
+    says = "print('phase one complete', flush=True); open('printed', 'w').close()"
+    cmd = [sys.executable, "-u", "-c", f"{says}; import time; time.sleep(30)"]
     res = run_jailed(cmd, env={}, cwd=tmp_path, timeout=30, label="util 'chatty'",
-                     cancelled=_flag(after=0.7))
+                     cancelled=(tmp_path / "printed").exists)
     assert res.cancelled is True
     assert "phase one complete" in res.stdout
 

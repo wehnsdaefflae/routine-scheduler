@@ -26,14 +26,11 @@ RESOURCE_CLASSES = frozenset({"secret", "connection", "machine", "fs-read", "fs-
 #: Never offered "allow forever": a fresh user deletion must always outrank an old grant, so
 #: recreating a deleted util is decided per run.
 NO_FOREVER_CLASSES = frozenset({"recreate"})
-#: Classes whose USE the engine sees as a turn action, so "allow once" is an exact promise:
-#: the next matching action that dispatches spends it.
-TURN_ACTION_CLASSES = frozenset({"action", "util", "runs"})
-#: Every once-grantable class. A secret or an fs root is used inside a subprocess the
-#: engine never sees as a turn, so its "once" is the coarser promise: spent by the next
-#: dispatched action that RECEIVES it. A connection or a machine is a binding no single action
-#: uses up, and `recreate:` is a per-run unlock.
-ONCE_CLASSES = TURN_ACTION_CLASSES | frozenset({"secret", "fs-read", "fs-write"})
+#: Every once-grantable class. For an action or a util the next one that matches spends the
+#: grant. The rest is used inside a subprocess, out of the engine's sight, so its "once" is the
+#: coarser promise: spent by the next dispatched action that RECEIVES it. A connection or a machine
+#: is a binding no single action uses up, and `recreate:` is a per-run unlock.
+ONCE_CLASSES = frozenset({"action", "util", "runs", "secret", "fs-read", "fs-write"})
 #: `grants:` TRUE rows are legal only where no native routine.yaml switch exists.
 TRUE_ROW_CLASSES = frozenset({"secret"})
 

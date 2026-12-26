@@ -20,6 +20,7 @@ from rsched.core.paths import atomic_write, config_file, expand
 from rsched.readmodels.stats.util_calls import snapshot_path, write_util_stats_snapshot
 from rsched.secrets.store import scoped_path, secrets_path
 from rsched.web.system.guides import docs_out_dir
+from run_builders import git_in
 from scripted_endpoint import finish
 from scripted_run import probe, run_scripted
 
@@ -214,3 +215,46 @@ async def test_the_barrier_reaches_asyncio_spawns():
         await asyncio.create_subprocess_exec("python3", "-m", "rsched.cli", "engine-run", "x")
     proc = await asyncio.create_subprocess_exec("bash", "-c", "true")
     await proc.wait()
+
+
+# ---- a commit only in a repository of the test's own -------------------------------------------
+
+
+@pytest.fixture
+def around(tmp_path, monkeypatch):
+    """A repository AROUND the suite's temp dir — a checkout whose worktree holds it — and a
+    test's directory in that temp dir."""
+    outer = tmp_path / "checkout"
+    inside = outer / "tmp" / "test_x0"
+    inside.mkdir(parents=True)
+    git_in(outer, "init", "-q", "-b", "main")
+    monkeypatch.setattr(guard, "_TEMP_ROOTS", (str(outer / "tmp"),))
+    return outer, inside
+
+
+def test_a_commit_into_the_repository_around_the_temp_dir_is_refused(around):
+    outer, inside = around
+    with pytest.raises(guard.ProductionWriteError, match="repository around"):
+        git_in(inside, "commit", "--allow-empty", "-qm", "x")
+    with pytest.raises(guard.ProductionWriteError, match=str(outer)):
+        subprocess.run(["git", "commit", "--allow-empty", "-qm", "x"], cwd=inside, check=False)
+    assert git_in(inside, "log", check=False).returncode != 0      # reading stays allowed
+
+
+def test_a_commit_in_a_repository_of_the_tests_own_passes(around):
+    _outer, inside = around
+    git_in(inside, "init", "-q", "-b", "main")
+    (inside / "sub").mkdir()
+    git_in(inside / "sub", "commit", "--allow-empty", "-qm", "x")
+    assert git_in(inside, "log", "--format=%s").stdout == "x\n"
+
+
+def test_a_write_before_any_redirection_names_the_fixtures_scope(protected, monkeypatch):
+    """A fixture wider than one test runs before `_hermetic_home`, so its config is the real one:
+    the refusal says that, or its reader looks in the test for a fault the fixture has."""
+    with pytest.raises(guard.ProductionWriteError) as exc:
+        (protected / "x").write_text("", encoding="utf-8")
+    assert "scope" not in str(exc.value)
+    monkeypatch.setattr(guard, "_SESSION_CONFIG", os.environ["RSCHED_CONFIG"])
+    with pytest.raises(guard.ProductionWriteError, match="session- or module-scoped fixture"):
+        (protected / "x").write_text("", encoding="utf-8")

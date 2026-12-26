@@ -1,95 +1,112 @@
-"""An answer is sent once, however it is started (components/decisions/answer-form.js)."""
+"""An answer is sent once, however it is started, and the keyboard then goes on to the next card
+that still asks (components/decisions/answer-form.js, views/decisions/answer-order.js)."""
 
 from __future__ import annotations
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
-from ui_helpers import hold_requests, release, until
+from rsched.core.paths import atomic_write_json
+from ui_helpers import bus_event, held_requests, round_trip, until
 
 ANSWER = re.compile(r"/api/questions/q-color/answer$")
+LIST = re.compile(r"/api/questions(\?|$)")
 
 
-def test_a_double_clicked_option_sends_one_answer(ui, ui_page):
+def _click_twice(card):
+    card.get_by_role("button", name="1 · red").dblclick()
+
+
+def _enter_twice(card):
+    box = card.locator('textarea[data-persist="answer-q-color"]')
+    box.fill("teal")
+    box.press("Enter")
+    box.press("Enter")
+
+
+@pytest.mark.parametrize("answer", [_click_twice, _enter_twice])
+def test_an_answer_started_twice_is_sent_once(ui, ui_page, answer):
+    """While one answer is out every control that could send another is dead: the second would be
+    refused as a duplicate, or overwrite the first."""
     ui.seed_question("uir", "q-color", "Which color should the report use?",
                      options=["red", "blue"])
     ui_page.goto(f"{ui.url}/#/questions")
     card = ui_page.locator(".question-item")
     expect(card).to_be_visible()
-    held = hold_requests(ui_page, ANSWER)
-
-    card.get_by_role("button", name="1 · red").dblclick()
-    until(lambda: held, what="the answer POST", page=ui_page)
-    ui_page.wait_for_timeout(400)
-    assert len(held) == 1, f"{len(held)} answer POSTs for one decision"
-    expect(card.get_by_role("button", name="2 · blue")).to_be_disabled()   # all of it waits
-
-    release(ui_page, ANSWER, held)
+    with held_requests(ui_page, ANSWER) as held:
+        answer(card)
+        until(lambda: held, what="the answer POST", page=ui_page)
+        round_trip(ui_page)
+        assert len(held) == 1, f"{len(held)} answer POSTs for one decision"
+        expect(card.get_by_role("button", name="2 · blue")).to_be_disabled()
     expect(card).to_contain_text("answered")
 
 
-def test_enter_pressed_twice_sends_one_answer(ui, ui_page):
-    ui.seed_question("uir", "q-color", "Which color should the report use?")
-    ui_page.goto(f"{ui.url}/#/questions")
-    box = ui_page.locator('textarea[data-persist="answer-q-color"]')
-    expect(box).to_be_visible()
-    held = hold_requests(ui_page, ANSWER)
+def _four_cards(ui, **second):
+    """Four open cards in reading order; `second` is merged into the second one's record."""
+    for i in range(1, 5):
+        ui.seed_question("uir", f"q-{i}", f"Question number {i}?",
+                         extra={"asked": f"2026070{i}-080000", "class": "blocking",
+                                **(second if i == 2 else {})})
 
-    box.fill("teal")
-    box.press("Enter")
-    box.press("Enter")
-    until(lambda: held, what="the answer POST", page=ui_page)
-    ui_page.wait_for_timeout(400)
-    assert len(held) == 1, f"{len(held)} answer POSTs for one answer"
-    release(ui_page, ANSWER, held)
+
+def _box(page, i):
+    return page.locator(f'textarea[data-persist="answer-q-{i}"]')
 
 
 def test_the_arrow_keys_visit_every_open_card_after_one_was_answered(ui, ui_page):
-    """An answered box leaves the ↑/↓ order, which shifts the ones after it: the next press must
-    reach the very next card, not skip one."""
-    for i in range(1, 5):
-        ui.seed_question("uir", f"q-{i}", f"Question number {i}?",
-                         extra={"asked": f"2026070{i}-080000"})
+    """An answered box leaves the order and shifts the ones after it: the next press must reach the
+    very next card, not skip one."""
+    _four_cards(ui)
     ui_page.goto(f"{ui.url}/#/questions")
 
-    def box(i):
-        return ui_page.locator(f'textarea[data-persist="answer-q-{i}"]')
-
-    expect(box(1)).to_be_focused()
-    box(1).fill("one")
-    box(1).press("Enter")
-    expect(box(2)).to_be_focused()
-    box(2).press("ArrowDown")
-    expect(box(3)).to_be_focused()
-    box(3).press("ArrowUp")
-    expect(box(2)).to_be_focused()
+    expect(_box(ui_page, 1)).to_be_focused()
+    _box(ui_page, 1).fill("one")
+    _box(ui_page, 1).press("Enter")
+    expect(_box(ui_page, 2)).to_be_focused()
+    _box(ui_page, 2).press("ArrowDown")
+    expect(_box(ui_page, 3)).to_be_focused()
+    _box(ui_page, 3).press("ArrowUp")
+    expect(_box(ui_page, 2)).to_be_focused()
 
 
-def test_the_arrow_keys_pass_over_a_declined_card(ui, ui_page):
-    """A decline takes the box off the page; left in the order it swallowed one press."""
-    for i in range(1, 5):
-        ui.seed_question("uir", f"q-{i}", f"Question number {i}?",
-                         extra={"asked": f"2026070{i}-080000"})
+#: How a card is settled without its answer box: the control pressed, and the record it needs.
+SETTLED_OTHERWISE = {
+    "decline": ("decline", {}),
+    "defer": ("defer to next run", {"mode": "blocking"}),
+    "apply": ("approve & apply", {"config_patch": {"budgets": {"max_turns": 91}}}),
+}
+
+
+@pytest.mark.parametrize("how", SETTLED_OTHERWISE)
+def test_the_arrow_keys_pass_over_a_card_settled_without_an_answer(ui, ui_page, how):
+    """Declining, deferring or applying a card takes its box off the page while the order still
+    holds it: left there, the box swallows one key press and the reader is stuck."""
+    button, record = SETTLED_OTHERWISE[how]
+    _four_cards(ui, **record)
+    if how == "defer":      # only a parked run's question can be deferred
+        run = ui.seed_run("uir", "20260702-080000", "waiting_user")
+        atomic_write_json(run / "status.json", {
+            "run_id": "uir:20260702-080000", "state": "waiting_user", "turn": 1,
+            "question": {"qid": "q-2", "mode": "blocking", "question": "Question number 2?"}})
     ui_page.goto(f"{ui.url}/#/questions")
-
-    def box(i):
-        return ui_page.locator(f'textarea[data-persist="answer-q-{i}"]')
-
-    expect(box(1)).to_be_focused()
+    expect(_box(ui_page, 1)).to_be_focused()
     # the next list repaints the cards and starts a fresh order: this is about the time before it
-    ui_page.route(re.compile(r"/api/questions(\?|$)"), lambda route: route.abort())
-    ui_page.locator(".question-item", has_text="Question number 2?").locator(
-        "[data-decline]").click()
-    expect(box(2)).to_have_count(0)
-    box(1).focus()
-    box(1).press("ArrowDown")
-    expect(box(3)).to_be_focused()
-    box(3).press("ArrowUp")
-    expect(box(1)).to_be_focused()
-    box(1).fill("one")
-    box(1).press("Enter")
-    expect(box(3)).to_be_focused()
+    ui_page.route(LIST, lambda route: route.abort())
+    ui_page.locator(".question-item", has_text="Question number 2?").get_by_role(
+        "button", name=button, exact=True).click()
+    expect(_box(ui_page, 2)).to_have_count(0)
+
+    _box(ui_page, 1).focus()
+    _box(ui_page, 1).press("ArrowDown")
+    expect(_box(ui_page, 3)).to_be_focused()
+    _box(ui_page, 3).press("ArrowUp")
+    expect(_box(ui_page, 1)).to_be_focused()
+    _box(ui_page, 1).fill("one")
+    _box(ui_page, 1).press("Enter")
+    expect(_box(ui_page, 3)).to_be_focused()
 
 
 def test_a_repaint_during_an_answer_does_not_send_the_focus_to_the_top(ui, ui_page):
@@ -101,14 +118,10 @@ def test_a_repaint_during_an_answer_does_not_send_the_focus_to_the_top(ui, ui_pa
     ui_page.goto(f"{ui.url}/#/questions")
     cards = ui_page.locator(".question-item")
     expect(cards).to_have_count(4)
-    pattern = re.compile(r"/api/questions/q-2/answer$")
-    held = hold_requests(ui_page, pattern)
-    cards.nth(1).get_by_role("button", name="1 · yes").click()
-    until(lambda: held, what="the answer POST", page=ui_page)
-
-    ui.seed_question("uir", "q-5", "Question number 5?", extra={"asked": "20260705-080000"})
-    ui_page.evaluate("""() => window.dispatchEvent(new CustomEvent("rsched-bus",
-        { detail: { event: "run_started" } }))""")
-    expect(cards).to_have_count(5)
-    release(ui_page, pattern, held)
-    expect(ui_page.locator('textarea[data-persist="answer-q-3"]')).to_be_focused()
+    with held_requests(ui_page, re.compile(r"/api/questions/q-2/answer$")) as held:
+        cards.nth(1).get_by_role("button", name="1 · yes").click()
+        until(lambda: held, what="the answer POST", page=ui_page)
+        ui.seed_question("uir", "q-5", "Question number 5?", extra={"asked": "20260705-080000"})
+        bus_event(ui_page, "run_started")
+        expect(cards).to_have_count(5)
+    expect(_box(ui_page, 3)).to_be_focused()

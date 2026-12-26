@@ -277,7 +277,7 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # deleting either field would make the ladder's settings controls save nothing while the page
 # reported success.
 # `do_GET`/`log_message` are `http.server.BaseHTTPRequestHandler` hooks, called by name
-# (`do_<METHOD>`) by the stdlib — tests/daemon/test_postdeploy_status.py serves real sockets with them.
+# (`do_<METHOD>`) by the stdlib — tests/daemon/test_postdeploy_probe.py serves real sockets with them.
 # `frequency` is the third REQUEST-CONTRACT case, on settings/patchmodels.FriendlySpec: the model is
 # `extra="forbid"`, so declaring the field is precisely what lets a caller send the key that
 # SELECTS the cadence — deleting it would make every friendly schedule patch a 422. It is read

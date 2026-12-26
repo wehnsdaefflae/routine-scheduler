@@ -178,7 +178,7 @@ Every reply says whether it is **final**:
 
 The **goals** card shows each goal, its evidence and any objection. It is read-only: you change a goal by saying so. A
 rewind or a branch keeps the goals its history had. `tests/engine/goals/test_goals.py` covers the mechanism, and
-`tests/ui/conversations/test_conversation_goals_card.py` the card.
+`tests/ui/conversations/test_goals_card.py` the card.
 
 ## Artifacts — deliverables in the side panel
 
@@ -256,7 +256,7 @@ wake the parent, whose next reply reads it. A branch can hand back again; its fi
 | `tests/runs/test_branch_lineage.py` | branches of branches |
 | `tests/runs/test_branch_live_state.py` | a branch's state in the rail |
 | `tests/web/conversations/test_handback.py` | the hand-back message |
-| `tests/ui/conversations/test_branch_control.py` | the control on a reply |
+| `tests/ui/conversations/test_reply_controls.py` | the controls on a reply |
 
 ## Flagging a refusal (⚑)
 

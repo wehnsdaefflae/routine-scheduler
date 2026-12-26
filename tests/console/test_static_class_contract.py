@@ -26,7 +26,7 @@ SEVERITY = frozenset({
 ALLOWLIST: dict[str, frozenset[str]] = {
     # A class that exists to be LOCATED, not painted: the browser suite selects on it.
     "a DOM hook the browser suite selects on": frozenset({
-        "activity-panel",    # tests/ui/messages/test_activity_feed.py, test_activity_panel_placement.py
+        "activity-panel",    # tests/ui/messages/test_activity_feed.py
         "att-file",          # tests/ui/transcript/test_transcript_events.py
         "avail-fold",        # tests/ui/routine/test_setup_check.py
         "chg-table",         # tests/ui/shell/test_view_teardown.py, test_bus_budget.py

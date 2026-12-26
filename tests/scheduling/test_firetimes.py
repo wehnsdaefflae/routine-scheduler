@@ -1,6 +1,5 @@
-"""firetimes — when a cron fires, and the one rule croniter does not keep: a fixed wall-clock
-time the clock repeats when daylight saving ends fires ONCE (Vixie cron's rule), while an
-interval cron keeps firing through the repeated hour.
+"""When a cron fires, and the one rule croniter does not keep: a fixed wall-clock time the clock
+repeats when daylight saving ends fires ONCE, while an interval keeps firing through that hour.
 """
 
 from __future__ import annotations
@@ -30,9 +29,8 @@ def _sched(cron: str) -> SimpleNamespace:
 
 
 def test_a_daily_time_the_clock_repeats_fires_once():
-    """02:30 happens at 00:30Z and again at 01:30Z; croniter yields both, and a daily 02:30
-    routine ran twice that night. Only the first occurrence fires — from the scheduler's own
-    `next_fire(now)` at any moment inside the repeated hour too."""
+    """02:30 happens at 00:30Z and again at 01:30Z, and croniter yields both. From any moment
+    inside the repeated hour, too, the next fire is tomorrow's."""
     assert _fires("30 2 * * *", _z(24, 12), 3) == [_z(25, 0, 30), _z(26, 1, 30), _z(27, 1, 30)]
     for now in (_z(25, 0, 30), _z(25, 0, 31), _z(25, 1, 0), _z(25, 1, 29)):
         assert firetimes.next_fire(_sched("30 2 * * *"), now) == _z(26, 1, 30), now
@@ -56,8 +54,7 @@ def test_an_interval_cron_keeps_firing_through_the_repeated_hour(cron, expected)
 
 
 def test_spring_forward_fires_the_skipped_time_at_the_jump():
-    """2026-03-29: 02:00 CET jumps to 03:00 CEST, so 02:30 never happens; it fires at the jump
-    and the day is not lost."""
+    """02:00 jumps to 03:00, so 02:30 never happens: it fires at the jump and the day is not lost."""
     assert _fires("30 2 * * *", _z(28, 12, month=3), 2) == [
         _z(29, 1, month=3), _z(30, 0, 30, month=3)]
 

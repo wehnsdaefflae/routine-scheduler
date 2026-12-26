@@ -1,8 +1,11 @@
-"""A question is BLOCK prose, on every surface that shows one."""
+"""A question is block prose where it is answered, and a one-line preview where it is only
+announced."""
 
 from __future__ import annotations
 
 from playwright.sync_api import expect
+
+from viewports import WIDE
 
 QUESTION = """Straight answer: yes, but here is the honest whole of it.
 
@@ -18,21 +21,20 @@ I built `job_reply.py` to post the reply once you approve the exact text.
 What do you want me to do about the send gap?"""
 
 
-def _seed(ui, qid="q-20260906-063000-1", mode="deferred"):
-    ui.seed_question("uir", qid, QUESTION, mode=mode,
-                     options=["Draft the reply now", "Drop that channel"],
+def _seed(ui, page) -> None:
+    ui.seed_question("uir", "q-table", QUESTION, options=["Draft the reply now", "Drop it"],
                      default="Proceed with today's radar")
-    return qid
+    page.set_viewport_size(WIDE)
 
 
 def test_a_questions_table_renders_as_a_table_on_the_decisions_page(ui, ui_page):
-    _seed(ui)
-    ui_page.set_viewport_size({"width": 1400, "height": 1000})
+    """The operator reads the whole of it before deciding, so a table is a table and not lines of
+    pipes, on the card that carries the answer box."""
+    _seed(ui, ui_page)
     ui_page.goto(f"{ui.url}/#/questions")
     card = ui_page.locator(".question-item").first
     expect(card).to_be_visible()
 
-    # the table is a TABLE, not four lines of pipes
     table = card.locator("table")
     expect(table).to_be_visible()
     expect(table.locator("th").first).to_have_text("fact")
@@ -42,27 +44,12 @@ def test_a_questions_table_renders_as_a_table_on_the_decisions_page(ui, ui_page)
     assert "|---|" not in body                      # the separator row is consumed
     assert "| sent | 17 |" not in body              # …and so is every data row
     assert "**17 applications" not in body          # bold rendered, not literal
-
-
-def test_the_answer_card_renders_the_body_as_a_block(ui, ui_page):
-    """The card carrying the answer box — the one the user reads before deciding. Its label
-    sits on its own line precisely so the body can be a block."""
-    _seed(ui)
-    ui_page.set_viewport_size({"width": 1400, "height": 1000})
-    ui_page.goto(f"{ui.url}/#/questions")
-    expect(ui_page.locator(".question-item").first).to_be_visible()
-    # the answer affordance and the rendered table live in the same card
-    card = ui_page.locator(".question-item").first
-    expect(card.locator("textarea")).to_be_visible()
-    expect(card.locator("table")).to_be_visible()
+    expect(card.locator("textarea")).to_be_visible()    # …on the card that carries the answer box
 
 
 def test_the_routine_page_strip_previews_one_line_and_does_not_break_the_row(ui, ui_page):
-    """The routine page shows the question beside an `answer` button, so it is a PREVIEW: one
-    line, the way a run summary previews on the dashboard. A block body cannot sit in a row —
-    and the full text is one click away, where it is answered."""
-    _seed(ui)
-    ui_page.set_viewport_size({"width": 1400, "height": 1000})
+    """A block body cannot sit in a row beside a button, and the full text is one click away."""
+    _seed(ui, ui_page)
     ui_page.goto(f"{ui.url}/#/routine/uir")
     row = ui_page.locator("[data-open-decisions] .row.spread").first
     expect(row).to_be_visible()

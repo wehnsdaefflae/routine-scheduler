@@ -1,4 +1,6 @@
-"""F604: a library gap the operator ANSWERED stays answered, and the record names what opened it."""
+"""A library gap the operator ANSWERED stays answered for as long as it is the same gap, and its
+record names the commit that opened it, or says that none is known.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +8,7 @@ import pytest
 import yaml
 
 from helpers import util_src
-from library_world import _break_sig, _git, build_world
+from library_world import break_sig, build_world, library_git
 from rsched.daemon.watches.library import LibraryWatch
 from rsched.git import libgit
 from rsched.library import drift
@@ -20,37 +22,29 @@ def world(tmp_path, monkeypatch):
 
 
 def _show(repo, rev: str) -> str:
-    """One revision's full hash — what a record's `trigger` has to name to be checkable."""
+    """One revision's full hash."""
     return libgit.git(repo, "rev-parse", rev).stdout.strip()
 
 
 def _unrelated(lib, name: str = "note.md") -> None:
-    """A library commit about something else entirely — nobody holds this rule, so it breaks
-    nothing. This is the commit that used to resurrect a settled question and be named as its
-    cause.
-    """
+    """A library commit about something else: nobody holds this rule, so it breaks nothing."""
     (lib / "rules" / name).write_text("---\ntags: [x, y, z]\n---\n# rule: x — y\n",
                                       encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", f"rules: add {name}")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", f"rules: add {name}")
 
 
 def _answer(routines, rec) -> None:
-    """What the operator's only answer to a drift card does: settle the gap, drop the record —
-    exactly the pair `web/pending/proposals.discard` performs on a dismissal (pinned below).
-    """
+    """What dismissing a drift card does: settle the gap, drop the record."""
     drift.settle(routines, rec, "drift acknowledged")
     pending.drop(routines, str(rec["id"]))
 
 
-# ---- the keying: identity, not recency -------------------------------------------------------
-
 def test_a_settled_gap_is_not_re_asked_on_the_next_unrelated_change(world):
-    """The defect itself: an answered question came back on the very next library commit."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()                                   # baseline
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     _answer(routines, pending.load_all(routines)[0])
 
@@ -60,13 +54,11 @@ def test_a_settled_gap_is_not_re_asked_on_the_next_unrelated_change(world):
 
 
 def test_a_gap_whose_reason_changes_is_a_new_question(world):
-    """Settled must not mean silenced. The same entity needed for a WIDER reason is a claim the
-    operator has not read, let alone answered.
-    """
+    """Needed for a WIDER reason, the same entity is a claim the operator has not read."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     _answer(routines, pending.load_all(routines)[0])
 
@@ -77,8 +69,8 @@ def test_a_gap_whose_reason_changes_is_a_new_question(world):
     (routines / "holder" / "routine.yaml").write_text(yaml.safe_dump(
         {"description": "t", "permissions": [], "rules": [],
          "capabilities": {"utils": ["sig", "sig2"]}}), encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "sig2: a second caller of the PIN")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "sig2: a second caller of the PIN")
     watch.check()
 
     recs = pending.load_all(routines)
@@ -87,13 +79,11 @@ def test_a_gap_whose_reason_changes_is_a_new_question(world):
 
 
 def test_a_settled_gap_that_closes_is_forgotten_so_it_can_be_asked_again(world, monkeypatch):
-    """A settlement lives exactly as long as its gap — the same invariant the records keep. A gap
-    that closes and later opens again is a new question, not a silence nobody chose.
-    """
+    """A settlement lives as long as its gap; opened again it is a new question."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     _answer(routines, pending.load_all(routines)[0])
     assert len(drift.load(routines)) == 1
@@ -108,16 +98,12 @@ def test_a_settled_gap_that_closes_is_forgotten_so_it_can_be_asked_again(world, 
     assert len(pending.load_all(routines)) == 1      # so it is asked again
 
 
-# ---- the provenance: what OPENED the gap, not what arrived with it ---------------------------
-
 def test_the_record_names_the_commit_that_actually_opened_the_gap(world):
-    """`After library change <head8>` named whatever commit happened to be HEAD when the gap was
-    noticed, and the operator read that as the cause.
-    """
+    """Not whatever commit is HEAD when the gap is noticed: a reader takes it for the cause."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)                                  # this is the cause…
+    break_sig(lib)                                  # this is the cause…
     _unrelated(lib)                                  # …and this is merely the newest commit
     watch.check()
 
@@ -130,13 +116,11 @@ def test_the_record_names_the_commit_that_actually_opened_the_gap(world):
 
 
 def test_a_gap_no_library_commit_touched_says_what_is_known_instead(world):
-    """A gap can open on the ROUTINE's side (a settings change, a util newly held) and be noticed
-    at the next library commit. Naming that commit would be the same false causation, so the
-    record states the library STATE it was found at and says the cause is unknown.
-    """
+    """A gap can open on the routine's side and be noticed at the next library commit. The record
+    then names the state it was found at and says that the cause is unknown."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    _break_sig(lib)                                  # sig needs the PIN before this daemon runs
+    break_sig(lib)                                  # sig needs the PIN before this daemon runs
     watch.check()                                   # first boot: records HEAD, stays quiet
     _unrelated(lib)
     watch.check()
@@ -147,8 +131,6 @@ def test_a_gap_no_library_commit_touched_says_what_is_known_instead(world):
         f"Found at library {head[:8]}; nothing in that change touched the sig util, so the "
         "commit that opened this gap is not known")
 
-
-# ---- the wiring: dismissing a card is what settles its gap -----------------------------------
 
 @pytest.fixture
 def web_server(tmp_path):
@@ -171,9 +153,7 @@ def _queue_drift(srv, *, node: dict, gap: str | None = None, routine: str = "hol
 
 
 def test_dismissing_a_drift_card_settles_the_gap_it_is_about(web_server, client, make_routine):
-    """The card has nothing to materialize, so `dismiss` IS the answer — and it used only to
-    unlink the record, which is why the answer existed nowhere.
-    """
+    """The card has nothing to apply, so dismissing it IS the answer."""
     make_routine(slug="holder")
     node = {"id": "secret:ZULIP_API_KEY", "state": "absent", "severity": "blocks",
             "why": "needed by zulip", "source": {"utils": ["zulip"]}}
@@ -192,12 +172,10 @@ def test_dismissing_a_drift_card_settles_the_gap_it_is_about(web_server, client,
     assert r.json()["notified"] is False
 
 
-def test_dismissing_a_record_from_before_the_settled_store_still_settles_its_gap(
+def test_a_record_that_carries_no_gap_field_still_settles_its_gap(
         web_server, client, make_routine):
-    """Records already on disk must still read: one queued before F604 carries no `gap` field, so
-    the fingerprint is derived from the node it does carry — otherwise the first dismissal after
-    the upgrade settles nothing and the defect survives its own fix.
-    """
+    """Its fingerprint is then derived from the node it does carry, or the dismissal settles
+    nothing."""
     make_routine(slug="holder")
     _queue_drift(web_server, gap=None,
                  node={"id": "util:zulip", "state": "absent", "severity": "blocks",
@@ -212,9 +190,7 @@ def test_dismissing_a_record_from_before_the_settled_store_still_settles_its_gap
 
 
 def test_discarding_an_ordinary_proposal_settles_no_gap(web_server, client):
-    """The settled store is only ever about drift. A discarded creation must leave it untouched,
-    or an unrelated drift report could find itself already "answered".
-    """
+    """The settled store is only ever about drift."""
     pending.queue(web_server, kind="create_routine", routine="routine-improver",
                   run_id="routine-improver:20260827-030000",
                   fields={"slug": "nope2", "name": "N", "instruction": "p",

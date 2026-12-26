@@ -49,7 +49,7 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     # An `allow once` grant is spent by USE, not attempt — a HELD action never reached the
     # executor, and re-emitting it is the confirmation to proceed.
     if not held and (spent := grantoverlay.consume_once_grants(loop, action, obs)):
-        text += grantoverlay.spent_notice(spent, action)
+        text += grantoverlay.spent_notice(loop, spent, action, obs)
     if REPEAT_WARN <= streak < REPEAT_FAIL:
         text += _repeat_warning(loop, streak)
     text += repetition.after(loop, action, obs)   # a cycle, varied failures, a same result

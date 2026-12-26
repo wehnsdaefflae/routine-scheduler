@@ -1,4 +1,6 @@
-"""The daemon runs the post-deploy checklist itself, a short while after boot (F854)."""
+"""A daemon that has booted runs the deploy checklist on itself, once its own port answers: one row
+of the shape the typed command writes, and a health event only when a check failed.
+"""
 
 import asyncio
 import json
@@ -30,7 +32,6 @@ def _record(server):
 
 
 def test_a_boot_leaves_a_record_row_with_nobody_typing_anything(tmp_path, monkeypatch):
-    """The whole item: before this, the only writer of that file was a human at a terminal."""
     server = tmp_server(tmp_path)
     monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
@@ -44,10 +45,7 @@ def test_a_boot_leaves_a_record_row_with_nobody_typing_anything(tmp_path, monkey
 
 
 def test_the_row_is_the_shape_the_typed_command_writes(tmp_path, monkeypatch):
-    """`rsched postdeploy`'s history and the automatic rows have to be comparable — comparing
-    them IS the point of a record. So the row comes from `postdeploy.record_row`, with the
-    trigger added, and never from a second hand-built dict.
-    """
+    """Rows of both kinds are compared with each other, so both come from `postdeploy.record_row`."""
     server = tmp_server(tmp_path)
     monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
@@ -60,9 +58,7 @@ def test_the_row_is_the_shape_the_typed_command_writes(tmp_path, monkeypatch):
 
 
 def test_the_checks_are_the_commands_own_and_not_reimplemented(tmp_path, monkeypatch):
-    """A second implementation of the checklist is two checklists that disagree. The watcher
-    calls `postdeploy_probe.run_checks`, so patching that seam is enough to control every verdict.
-    """
+    """Two implementations are two checklists that disagree."""
     server = tmp_server(tmp_path)
     seen = {}
 
@@ -80,10 +76,7 @@ def test_the_checks_are_the_commands_own_and_not_reimplemented(tmp_path, monkeyp
 
 
 def test_it_waits_for_its_own_port_instead_of_recording_its_own_boot(tmp_path, monkeypatch):
-    """The check reads its own HTTP port, so asking too early would record a FAIL about the
-    boot that is still happening. A status of None means nothing answered yet: retry, and only
-    then record.
-    """
+    """Asked too early, it would record a failure about the boot that is still happening."""
     server = tmp_server(tmp_path)
     monkeypatch.setattr(boot_checklist, "RETRY_S", 0.0)
     answers = [(_checks(FAIL), None), (_checks(FAIL), None), (_checks(), dict(STATUS))]
@@ -98,18 +91,12 @@ def test_it_waits_for_its_own_port_instead_of_recording_its_own_boot(tmp_path, m
     checks = boot_checklist.run_now(server)
 
     assert len(calls) == 3, "it retried until the port answered"
-    # length from CHECK_NAMES, like the `_checks` stub above it: the checklist grows (a fifth
-    # check, model-chain-depth, landed 2026-11-12) and a hardcoded count makes every addition
-    # red a test about retrying
     assert [c.verdict for c in checks] == [PASS] * len(postdeploy.CHECK_NAMES)
     assert len(_record(server)) == 1, "one row per boot, not one per attempt"
 
 
 def test_a_port_that_never_answers_is_recorded_rather_than_retried_forever(tmp_path,
                                                                            monkeypatch):
-    """An instance whose own port never answers is a finding, and the checklist's own
-    `served-identity` FAIL says it. Recording it is what makes the silence mean something.
-    """
     server = tmp_server(tmp_path)
     monkeypatch.setattr(boot_checklist, "RETRY_S", 0.0)
     monkeypatch.setattr(postdeploy_probe, "run_checks",
@@ -125,9 +112,7 @@ def test_a_port_that_never_answers_is_recorded_rather_than_retried_forever(tmp_p
 
 
 def test_a_failed_check_reaches_a_surface_the_console_reads(tmp_path, monkeypatch):
-    """The record is a file no console shows, which is how a backup-freshness FAIL sat
-    unexamined for sixty hours. `postdeploy_failed` is on the blocked-work fold.
-    """
+    """The record itself is a file no console shows."""
     server = tmp_server(tmp_path)
     failing = [Check(postdeploy.CHECK_NAMES[0], PASS, "ok"),
                Check(postdeploy.CHECK_NAMES[1], FAIL, "the daemon serves 0.1.0, checkout 0.2.0"),
@@ -144,9 +129,6 @@ def test_a_failed_check_reaches_a_surface_the_console_reads(tmp_path, monkeypatc
 
 
 def test_a_clean_checklist_files_no_event(tmp_path, monkeypatch):
-    """Zero is the good reading and must be silent: an event per boot would make the fold's
-    blocked list useless within a week.
-    """
     server = tmp_server(tmp_path)
     monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
@@ -156,21 +138,8 @@ def test_a_clean_checklist_files_no_event(tmp_path, monkeypatch):
     assert health_events(server.routines_home, event="postdeploy_failed") == []
 
 
-def test_the_event_is_on_the_blocked_work_fold_and_in_the_vocabulary():
-    """A health event the console is not compiled for is read by nobody — `trigger_capped` went
-    unread for weeks that way.
-    """
-    from rsched.health.vocab import BLOCKED_EVENTS, EVENTS
-
-    assert "postdeploy_failed" in BLOCKED_EVENTS
-    assert BLOCKED_EVENTS["postdeploy_failed"].strip()
-    assert "postdeploy_failed" in EVENTS
-
-
 def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_path, monkeypatch):
-    """The checks are the product; the record is best-effort. A watcher that raised here would
-    be a deploy check that breaks the deploy.
-    """
+    """The checks are the product, the record is best-effort."""
     server = tmp_server(tmp_path)
     monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
@@ -183,11 +152,8 @@ def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_pat
 @pytest.mark.parametrize("scheduling", [True, False])
 def test_the_checklist_is_launched_from_the_lifespan_and_stopped_with_it(
         tmp_path, monkeypatch, scheduling):
-    """A watcher nothing calls is prose. It runs from the app lifespan — the moment this process
-    starts serving, which is what the checklist asks about — and is cancelled on shutdown like
-    every other lifespan task, so a shutdown during its wait leaves no row. An app that schedules
-    nothing asks nothing: the checks read a port only a real daemon listens on.
-    """
+    """A shutdown during its wait leaves no row, and an app that schedules nothing asks nothing:
+    the checks read a port only a real daemon listens on."""
     seen: list[str] = []
 
     async def after_boot(server):

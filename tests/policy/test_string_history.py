@@ -6,9 +6,9 @@ run reads is held to more by `tests/policy/test_model_facing_words.py`.
 
 import ast
 import re
-from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[2] / "src" / "rsched"
+import tree_index
+
 #: A finding or decision id in brackets (`F123` standing alone is the vocabulary of report ids),
 #: or an ISO date.
 MARKER = re.compile(r"\([FDR]\d{1,4}\b|\b20\d\d-\d\d-\d\d\b")
@@ -20,17 +20,16 @@ HELD = {
 }
 
 
-def _markers(text: str) -> int:
+@tree_index.over(tree_index.SRC)
+def _markers(file: tree_index.Parsed) -> int:
     """The markers in the string literals the code uses, docstrings left out."""
-    tree = ast.parse(text)
-    prose = {id(n.value) for n in ast.walk(tree)
+    prose = {id(n.value) for n in file.nodes
              if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
-    return sum(len(MARKER.findall(n.value)) for n in ast.walk(tree)
+    return sum(len(MARKER.findall(n.value)) for n in file.nodes
                if isinstance(n, ast.Constant) and isinstance(n.value, str)
                and id(n) not in prose)
 
 
 def test_no_string_the_code_uses_carries_an_internal_id_or_a_date():
-    found = {str(p.relative_to(SRC)): n for p in sorted(SRC.rglob("*.py"))
-             if (n := _markers(p.read_text(encoding="utf-8")))}
+    found = {p.relative_to(tree_index.SRC).as_posix(): n for p, n in _markers().items() if n}
     assert found == HELD, "say it in words; the id or the date goes in a comment or the commit"

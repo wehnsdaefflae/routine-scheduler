@@ -1,4 +1,5 @@
-"""Every answered decision says WHO reads it and WHEN — or that nobody will (2026-11-09)."""
+"""Every answered decision says WHO reads it and WHEN, or that nobody will.
+"""
 
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -34,9 +35,8 @@ def test_the_reader_of_a_routine_answer(info, lane, own, lane_at, one_shot, want
 
 
 def test_a_clock_the_scheduler_has_not_computed_is_unknown_not_never():
-    """At boot, and in a scheduler-less app, `next_fires` is empty. A routine WITH a cron (or
-    in an unpaused lane) is then unknown: calling it undelivered would hand the operator a
-    decision a run reads tonight."""
+    """At boot the fire table is empty. Calling the answer undelivered then would hand the operator
+    a decision that a run reads tonight."""
     assert routine_pickup(_info(cron="0 3 * * *"), None, own=None, lane_at=None,
                           one_shot=None) is None
     assert routine_pickup(_info(), {"id": "g", "name": "L"}, own=None, lane_at=None,

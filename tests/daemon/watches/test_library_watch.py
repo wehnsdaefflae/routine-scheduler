@@ -1,4 +1,8 @@
-"""The third layer: a library change that arrives with no writer to gate."""
+"""The library watch: a change that arrives as a commit, past every write gate, is read once per new
+HEAD. What it breaks for a routine becomes one decision, withdrawn when the gap closes; a document
+nothing can parse becomes one health event; and nothing it meets reaches the tick.
+"""
+
 from __future__ import annotations
 
 import json
@@ -9,7 +13,9 @@ import pytest
 import yaml
 
 from helpers import util_src
-from library_world import _break_sig, _git, build_world
+from library_world import break_sig, build_world, library_git
+from rsched.daemon.watches import cadence, library
+from rsched.daemon.watches import library_git as head_reads
 from rsched.daemon.watches.library import LibraryWatch
 from rsched.git import libgit
 from rsched.messages import pending
@@ -29,16 +35,12 @@ def test_first_boot_records_head_without_reporting(world):
 
 
 def test_a_commit_that_breaks_a_holder_queues_a_decision(world):
-    """A break is not a notification — it is a decision (expose the secret, or unbind), which
-    the Decisions page already settles on entity ids from the existing vocabulary."""
+    """A break is a decision, expose the secret or unbind, which the Decisions page settles."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()                                   # baseline
 
-    (lib / "utils" / "sig" / "main.py").write_text(util_src("sig", secrets="NEW_PIN"),
-                                                   encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "sig: require a PIN")
+    break_sig(lib)
     watch.check()
 
     recs = pending.load_all(routines)
@@ -50,19 +52,15 @@ def test_a_commit_that_breaks_a_holder_queues_a_decision(world):
 
 
 def test_the_same_gap_is_queued_once_not_once_per_commit(world):
-    """Otherwise a busy library turns one real signal into a list nobody reads."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    (lib / "utils" / "sig" / "main.py").write_text(util_src("sig", secrets="NEW_PIN"),
-                                                   encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "one")
+    break_sig(lib)
     watch.check()
     (lib / "utils" / "sig" / "main.py").write_text(
         util_src("sig", secrets="NEW_PIN") + "# unrelated\n", encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "two")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "two")
     watch.check()
     assert len(pending.load_all(routines)) == 1
 
@@ -72,12 +70,12 @@ def test_a_library_change_that_closes_the_gap_withdraws_its_record(world):
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     assert len(pending.load_all(routines)) == 1
     (lib / "utils" / "sig" / "main.py").write_text(util_src("sig"), encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "sig: the PIN is optional again")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "sig: the PIN is optional again")
     watch.check()
     assert pending.load_all(routines) == []
 
@@ -89,7 +87,7 @@ def test_a_gap_closed_with_the_library_standing_still_is_withdrawn_at_the_next_s
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     (routines / "archived").mkdir()                   # a record for a routine that is gone…
     pending.queue(server, kind="library-drift", routine="archived", run_id="",
@@ -104,7 +102,7 @@ def test_a_gap_that_is_still_open_keeps_its_record_through_the_sweep(world):
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
-    _break_sig(lib)
+    break_sig(lib)
     watch.check()
     LibraryWatch(server).check()
     assert [r["fields"]["entity"] for r in pending.load_all(routines)] == ["holder:secret:NEW_PIN"]
@@ -119,9 +117,7 @@ def test_an_unchanged_head_does_no_work(world):
 
 
 def test_git_reads_go_through_the_one_invoker(world, monkeypatch):
-    """F285: five per-module `_git` copies once drifted on timeout and check semantics, so
-    every git call in the package is `libgit.git`. This watcher spelled its own
-    `subprocess.run(["git", ...])` twice — the exact drift that rule exists to prevent."""
+    """`libgit.git` alone holds the timeout, the kill and the check every git call owes."""
     server, _lib, _routines = world
     seen: list[tuple] = []
     real = libgit.git
@@ -137,8 +133,7 @@ def test_git_reads_go_through_the_one_invoker(world, monkeypatch):
 
 
 def test_a_missing_git_repo_never_reaches_the_tick_guard(world, monkeypatch):
-    """libgit.git does not catch a missing repo or a missing binary; this module must,
-    because `tick`'s catch-all log.exceptions and both are ordinary states here."""
+    """`libgit.git` raises for a missing repository or binary; both are ordinary states here."""
     server, _lib, _routines = world
 
     def boom(home, *args, **kw):
@@ -149,7 +144,6 @@ def test_a_missing_git_repo_never_reaches_the_tick_guard(world, monkeypatch):
 
 
 def test_a_non_git_library_is_a_no_op(tmp_path, monkeypatch):
-    """The watcher must never be the reason a daemon tick fails."""
     monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
     lib, routines = tmp_path / "lib", tmp_path / "routines"
     lib.mkdir()
@@ -161,8 +155,7 @@ def test_a_non_git_library_is_a_no_op(tmp_path, monkeypatch):
 
 
 def test_only_blocking_rows_queue(world):
-    """An interrupt already asks the user at the moment it matters; queueing those too would
-    bury the genuine signal."""
+    """An interrupt asks the user at the moment it matters; queued too, it would bury the signal."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()
@@ -172,22 +165,19 @@ def test_only_blocking_rows_queue(world):
     (routines / "holder" / "routine.yaml").write_text(yaml.safe_dump(
         {"description": "t", "permissions": [], "rules": ["status-page"],
          "capabilities": {"utils": []}}), encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "status-page expects a root")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "status-page expects a root")
     watch.check()
     assert pending.load_all(routines) == []          # the expects: row is an interrupt
 
 
 async def test_head_is_read_on_its_own_interval_not_once_per_tick(world, monkeypatch):
-    """A `rev-parse` is cheap but it is still a FORK, and the scheduler ticks every 5s — 17k
-    subprocesses a day on the loop's shared executor to watch a value that moves a handful of
-    times. The boot check still runs immediately; the next one waits out CHECK_EVERY_S."""
-    from rsched.daemon.watches import cadence, library, library_git
-
+    """A `rev-parse` is a fork, and the scheduler ticks every few seconds; the boot check runs at
+    once."""
     server, _lib, _routines = world
     reads: list[str] = []
-    real_head = library_git.head
-    monkeypatch.setattr(library_git, "head",
+    real_head = head_reads.head
+    monkeypatch.setattr(head_reads, "head",
                         lambda repo: reads.append(str(repo)) or real_head(repo))
     watch = LibraryWatch(server)
     await watch.tick()                       # boot: read
@@ -207,23 +197,20 @@ def _health(routines: Path) -> list[dict]:
 
 
 def _break_converse(lib: Path, routines: Path) -> None:
-    """The real 2026-11-20 damage: the D241 migration rewrote the WORD `subtask` into prose
-    inside the pattern's import list, so `converse.py` stopped parsing. Committed, because the
-    watcher only looks when HEAD moves."""
+    """A pattern whose import list holds prose, so it no longer parses; committed, because the
+    watch looks only when HEAD moves."""
     wdir = lib / "workflows"
     wdir.mkdir(exist_ok=True)
     (wdir / "converse.py").write_text(
         "from routine.actions import (read_file, sequential child run, finish)\n"
         'META = {"name": "Converse", "slug": "converse"}\n', encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "the migration rewrote prose into an import list")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "the migration rewrote prose into an import list")
 
 
 def test_a_library_pattern_that_stopped_parsing_reaches_the_health_stream(world):
-    """`converse.py` is what every conversation is materialized from, so a pattern that does
-    not parse 500s conversation creation for everyone — and the boot seeder restores only a
-    MISSING seed doc, never a corrupted one. For 30 hours on 2026-11-21 nothing anywhere said
-    so: the lint knew, and nothing ran it."""
+    """Every conversation is made from `converse.py`, and the boot seeder restores only a MISSING
+    document, never a corrupted one: nothing else would say why creating one fails."""
     server, lib, routines = world
     watch = LibraryWatch(server)
     watch.check()                                   # first boot: record HEAD
@@ -236,9 +223,8 @@ def test_a_library_pattern_that_stopped_parsing_reaches_the_health_stream(world)
 
 
 def test_the_same_breakage_is_not_refiled_at_every_restart(world):
-    """The cadence of a standing condition, latched ON DISK: the obligation watch's in-memory
-    day latch re-filed 56 rows for 4 routines across 13 restarts on 2026-11-21. A fresh watcher
-    over an unchanged, still-broken library files nothing new."""
+    """The latch is on disk: one kept in memory would file the standing condition again at every
+    start."""
     server, lib, routines = world
     LibraryWatch(server).check()
     _break_converse(lib, routines)
@@ -250,16 +236,14 @@ def test_the_same_breakage_is_not_refiled_at_every_restart(world):
 
 
 def test_a_doc_with_only_style_problems_is_not_reported(world):
-    """The linter reports far more than unreadability, and 13 live docs carry such problems
-    today. Telling the fleet about those would make the signal worthless — only a doc nothing
-    can READ is a fleet condition."""
+    """Only a document nothing can READ is a fleet condition; the linter reports far more."""
     server, lib, routines = world
     LibraryWatch(server).check()
     wdir = lib / "workflows"
     wdir.mkdir(exist_ok=True)
     # parses, but its slug does not match its filename and META is incomplete
     (wdir / "tidy.py").write_text('META = {"name": "T", "slug": "other"}\n', encoding="utf-8")
-    _git(lib, "add", "-A")
-    _git(lib, "commit", "-qm", "a pattern with style problems only")
+    library_git(lib, "add", "-A")
+    library_git(lib, "commit", "-qm", "a pattern with style problems only")
     LibraryWatch(server).check()
     assert [r for r in _health(routines) if r["event"] == "library_doc_unreadable"] == []

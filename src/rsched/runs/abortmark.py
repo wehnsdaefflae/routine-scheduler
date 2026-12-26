@@ -147,5 +147,5 @@ def resolve(run_dir: Path, event: threading.Event | None = None) -> Abort:
     if _SIGNAL["actor"]:
         return Abort(_SIGNAL["actor"], _SIGNAL["reason"])
     if event is not None and event.is_set():
-        return Abort("parent", "the parent run stopped this child-task")
+        return Abort("parent", "the parent run stopped this child run")
     return Abort("unknown", "")

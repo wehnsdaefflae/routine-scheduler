@@ -21,8 +21,8 @@ router = APIRouter()
 
 @router.post("/settings/pause")
 def pause_scheduling(request: Request) -> dict:
-    """Pause, and hold the routine runs active at this click. A run started by hand later is the
-    operator's override and is not held.
+    """Pause, and hold the routine runs active at this click. A pause a drain holds becomes the
+    operator's, so no drain lifts it. A run started by hand later is his override and is not held.
     """
     server = request.app.state.server
     pause_ctl.set_paused(server, True)
@@ -33,6 +33,7 @@ def pause_scheduling(request: Request) -> dict:
 
 @router.delete("/settings/pause")
 def resume_scheduling(request: Request) -> dict:
+    """Lift the pause, a drain's included: a drain still waiting then gives up."""
     pause_ctl.set_paused(request.app.state.server, False)
     return {"ok": True, "paused": False}
 

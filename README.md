@@ -134,7 +134,7 @@ Each of these is off until the operator grants it on the routine's page:
 | `validate [<slug>]` | Check the server config and each routine's config, recipe and setup. |
 | `lint [<target>]` | Lint the shared library: workflow patterns, rules, permissions, reminders, settings patterns and playbooks. |
 | `abort <slug>[:<ts>]` | Abort a run. |
-| `drain`, `postdeploy` | Pause scheduling and wait for running runs before a restart (`drain --resume` lifts the pause); check the live instance after it. |
+| `drain`, `postdeploy` | Pause scheduling and wait for running runs before a restart (`drain --resume` lifts that pause, never your own; `drain --status` says who holds it); check the live instance after it. |
 | `reports --wrongly-settled` | List the reports a routine other than their owner disposed of. Read-only. |
 | `census` | What the instance uses, and never uses, of its action kinds, side fields, config keys and health events. Read-only. |
 | `gate-replay <slug>` | Replay reminder patterns, stage exit checks and rule assists over a routine's archived runs. Read-only. |

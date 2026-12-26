@@ -1,6 +1,8 @@
 """What boot prepares (`config/first_boot.py`, `library/seed_sync.py`): the seed syncs,
 out-of-band library edits, and the config tokens a fresh or hand-copied install must never keep."""
 
+import shutil
+
 import pytest
 import yaml
 
@@ -189,6 +191,7 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     from types import SimpleNamespace
 
     from rsched.cli import daemon, instance
+    from rsched.git import libgit, ownview
 
     lib = tmp_path / "lib"
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
@@ -203,7 +206,14 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
 
+    deleted = tmp_path / "gone"
+    deleted.mkdir()
+    libgit.init_repo(deleted, first_commit="init")
+    view = ownview.open_view(deleted).path
+    shutil.rmtree(deleted)
+
     assert daemon.cmd_daemon(None) == 0
+    assert not view.exists()                    # the boot drops what a deleted repository left
 
 
 def test_a_fresh_instance_boots_with_the_library_whole(tmp_path):

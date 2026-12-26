@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.799.0] — 2026-12-26
+
+### Fixed
+
+- **In a container, `UTC` is UTC again — after a rebuild.** The images' `/etc/localtime` was a
+  link into the zone database, so the compose mount of the host's local time replaced the
+  database's own `Etc/UTC` entry: whatever asked for UTC by name got the host's zone. The three
+  Dockerfiles now ship `/etc/localtime` as a regular file. An existing install rebuilds its
+  images and recreates the containers (`deploy/DOCKER.md`, "Local time"); until then the new
+  postdeploy check `zone-database` fails and says so.
+- An engine-side git works only in the repository rooted at the directory it was given, never
+  in one above it. The action contract survives a small window, an archive and a resume.
+- User and password in a URL a call is given are stripped unless declared, and the password
+  is redacted from captured output. A model missing from the catalog no longer blocks saving
+  the other roles; cost charts name the runs they could not price.
+- The pinned question on a run's page is not repainted by every run state event, so a change
+  just applied no longer shows as still to be approved.
+
+### Changed
+
+- **A drain knows its own pause, and `rsched drain` is the interface an outside tool uses.**
+  `rsched drain` pauses under a holder's name (`--holder NAME`, default `drain`);
+  `--resume` lifts that holder's pause and no other, so the operator's own pause stays until
+  he resumes in the console. `--status` and `--json` answer in one object; exit codes are 0
+  quiet, 1 not quiet, 2 usage. The console's pause notice names the holder and `/api/status`
+  gains `paused_by`. A host tool calls these and imports nothing from the scheduler.
+- **An "allow once" for reading old runs ends with the next command**, and each once-grant's
+  text says what spends it. Answering "root check from now on" signals the live run.
+- The word is "child run" everywhere. The tests of the daemon, scheduling, the fleet layer and
+  the Decisions, conversation, message and a2ui pages are filed by behaviour.
+
 ## [0.798.0] — 2026-12-26
 
 ### Fixed

@@ -1,23 +1,15 @@
-"""Starting a conversation from a playbook SHOWS that playbook's setup pre-filled, and applies
-it only after one explicit confirmation (D313), asserted in the browser because the whole claim
-is about what a person sees and clicks. The operator chose this shape over applying the setup
-silently and over pre-filling only the harmless fields (2026-11-25), which is why the subject
-here is a SHELL-BEARING playbook: its `permissions: [shell]` is shown like everything else, and
-what protects it is the confirmation. Four things live here and nowhere else — the proposal is
-readable before anything is clicked, an unanswered proposal HOLDS the start rather than being
-dropped without a word, a skipped proposal applies NOTHING (the operator's first boundary,
-measured against the config reply #1 boots with), and a confirmed proposal lands exactly the
-ticked settings, with an unticked one left out.
-"""
+"""A playbook's setup is shown pre-filled and applied only after one explicit confirmation: the
+start waits for an answer, a skipped setup applies nothing, and a confirmed one exactly what is
+ticked. Each is read back from the config the first reply starts with."""
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import yaml
 from playwright.sync_api import expect
 
+from conversation_page import empty_playbooks
 from rsched.library import playbooks
 from ui_helpers import open_playbooks
 
@@ -26,27 +18,10 @@ CONFIRM = ".pb-setup-confirm"
 ITEM = ".pb-setup-item"
 
 
-def _library(ui) -> Path:
-    """The fixture console's library home (the `ui` fixture copies the seeded template into
-    `tmp/library` and points `libraries_home` at it)."""
-    return ui.tmp / "library"
-
-
 def _only_playbook(ui, workdir: Path, readdir: Path | None = None) -> Path:
-    """One SHELL-BEARING playbook in a library holding no other, so the cards on the screen are
-    ours and the counts below are not the seed corpus's.
-
-    The setup names the `shell` permission doc and two general rules the seeded library really
-    holds — a slug the library lacks is dropped by the server rather than proposed (the create
-    path refuses an unknown rule), so a seed drift would show here as an absent row instead of
-    a mysterious green.
-    """
-    home = _library(ui)
-    pb = home / "playbooks"
-    pb.mkdir(parents=True, exist_ok=True)
-    for sub in pb.iterdir():
-        if sub.is_dir():
-            shutil.rmtree(sub)
+    """A library whose one playbook asks for the shell and names rules the seeded library really
+    holds: a slug it lacks would be dropped by the server without a word."""
+    home = empty_playbooks(ui)
     assert (home / "permissions" / "shell.md").is_file()           # the subject of the test
     assert (home / "rules" / "ask-policy.md").is_file()
     playbooks.write_playbook(home, "shell-job", main=(
@@ -66,13 +41,8 @@ def _only_playbook(ui, workdir: Path, readdir: Path | None = None) -> Path:
 
 
 def _config(ui, slug: str) -> dict:
-    """The conversation's routine.yaml — what reply #1 actually boots with.
-
-    This is the read-back the acceptance check asks for rather than a convenience: the rules and
-    the folder access a conversation holds are PRE-START (web/conversations/create.py says
-    so in its own words — a rule bound afterwards never governs reply #1, which has already
-    fired). So the effective first-reply settings ARE this file.
-    """
+    """The conversation's routine.yaml: what its first reply starts with, because rules and folder
+    access are settled before it."""
     return yaml.safe_load((ui.conversations / slug / "routine.yaml").read_text(encoding="utf-8"))
 
 
@@ -83,8 +53,8 @@ def _start(ui_page) -> str:
 
 
 def test_picking_a_playbook_shows_its_setup_prefilled_and_unconfirmed(ui, ui_page):
-    """Everything the playbook needs is readable, and every proposed value is TICKED — the
-    pre-fill the operator chose — while the panel says plainly that nothing has been applied."""
+    """Everything it asks for is listed and ticked, the shell too, and the panel says that nothing
+    is applied yet. Before a pick there is no panel to dismiss."""
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
@@ -116,9 +86,8 @@ def test_picking_a_playbook_shows_its_setup_prefilled_and_unconfirmed(ui, ui_pag
 
 
 def test_an_unanswered_setup_holds_the_start(ui, ui_page):
-    """Pressing start while the proposal is neither confirmed nor skipped creates NO
-    conversation: the panel says the start was held and names the two answers, because a
-    conversation started past an unread panel lacks the access its playbook presumes."""
+    """Started past an unread panel, the conversation would lack the access its playbook presumes:
+    no conversation is made and the panel names the two answers."""
     _only_playbook(ui, ui.tmp / "proj")
     ui_page.goto(f"{ui.url}/#/conversations")
     open_playbooks(ui_page)
@@ -132,10 +101,8 @@ def test_an_unanswered_setup_holds_the_start(ui, ui_page):
 
 
 def test_nothing_is_applied_when_the_setup_is_skipped(ui, ui_page):
-    """THE OPERATOR'S FIRST BOUNDARY, measured where it matters: with the proposal SKIPPED
-    rather than confirmed, the conversation starts without the shell permission, without the
-    proposed rules and without the folder access — selecting a playbook writes no grant at all.
-    The playbook itself still seeds the brief, which is what selection has always done."""
+    """The brief is still the playbook's, and no permission, rule or folder came with it: selecting
+    one grants nothing."""
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
@@ -148,12 +115,11 @@ def test_nothing_is_applied_when_the_setup_is_skipped(ui, ui_page):
 
     slug = _start(ui_page)                      # started WITHOUT clicking confirm
     cfg = _config(ui, slug)
-    # the brief DID seed — `playbook: {slug, commit}` is how conversations.py records it
+    # the brief DID seed
     assert (cfg.get("playbook") or {}).get("slug") == "shell-job", cfg
     assert "shell" not in (cfg.get("permissions") or []), cfg
     assert "shell" not in ((cfg.get("capabilities") or {}).get("actions") or []), cfg
-    # the workdir is no config key of its own: it becomes write root #1, so its absence from
-    # the roots is what "the project directory was not applied" actually means
+    # the project directory would be write root #1
     assert str(workdir) not in (cfg.get("fs_write_roots") or []), cfg
     assert str(workdir) not in (cfg.get("fs_read_roots") or []), cfg
     for rule in ("verify-independently",):      # a rule the conversation default does not hold
@@ -161,8 +127,7 @@ def test_nothing_is_applied_when_the_setup_is_skipped(ui, ui_page):
 
 
 def test_deselecting_the_playbook_cancels_the_proposal(ui, ui_page):
-    """The negative control for CANCEL: "start fresh instead" takes the panel away with the
-    selection it described, so there is nothing left to confirm and nothing is applied."""
+    """A setup confirmed and then left behind with its playbook applies nothing either."""
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
@@ -185,13 +150,8 @@ def test_deselecting_the_playbook_cancels_the_proposal(ui, ui_page):
 
 
 def test_confirming_applies_the_ticked_settings_and_leaves_an_unticked_one_out(ui, ui_page):
-    """The positive half AND the second negative control in one flow: after one click the shell
-    permission, the confirmed rules and the write root are what reply #1 boots with — and the
-    READ root unticked before confirming is absent, so an unselected field applies nothing. The
-    read root is the honest subject for that half: the workdir becomes write root #1 by its own
-    rule, so unticking the write root would prove nothing. The capability `shell` requires
-    appears because the SERVER raised it from the held permission doc
-    (resolve_permission_layers), not because the console sent it."""
+    """The unticked field is a READ root, because the project directory becomes a write root by a
+    rule of its own. The capability the shell needs is raised by the server from the permission."""
     workdir, readdir = ui.tmp / "proj", ui.tmp / "refs"
     _only_playbook(ui, workdir, readdir)
     ui_page.goto(f"{ui.url}/#/conversations")
@@ -215,10 +175,8 @@ def test_confirming_applies_the_ticked_settings_and_leaves_an_unticked_one_out(u
     assert "shell" in ((cfg.get("capabilities") or {}).get("actions") or []), cfg
     assert "ask-policy" in (cfg.get("rules") or []), cfg
     assert "verify-independently" in (cfg.get("rules") or []), cfg
-    # the project directory IS write root #1 (conversations.py puts it there), which is the
-    # form the engine reads — there is no `workdir` key in a conversation's config
+    # the project directory IS write root #1: a conversation's config has no `workdir` key
     assert (cfg.get("fs_write_roots") or [])[:1] == [str(workdir)], cfg
-    # THE UNSELECTED FIELD: nothing else in this flow would ever add a read root, so its
-    # absence is evidence about the untick and about nothing else
+    # the unticked field: nothing else in this flow would add a read root
     assert str(readdir) not in (cfg.get("fs_read_roots") or []), cfg
     assert (cfg.get("connections") or {}) == {}, cfg     # no account was ever offered

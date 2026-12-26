@@ -1,6 +1,5 @@
-"""The attachment picker's chips (components/files/file-picker.js) are removable from the keyboard, and a
-file picked beside a routine's brief is FILED before Run now fires the run — so the run it starts
-has the file on disk, and its paths in its opening context, from its first turn."""
+"""The attachment picker (components/files/file-picker.js): its chips are buttons, and a file picked
+beside a routine's brief is on disk before Run now starts the run that reads it."""
 
 from __future__ import annotations
 
@@ -10,6 +9,8 @@ from ui_helpers import until
 
 
 def test_an_attachment_chip_is_a_button_the_keyboard_can_press(ui, ui_page, tmp_path):
+    """Removed from the keyboard, with the focus kept on the chips that are left and not dropped to
+    the page."""
     first, second = tmp_path / "notes.txt", tmp_path / "plan.txt"
     first.write_text("x", encoding="utf-8")
     second.write_text("y", encoding="utf-8")
@@ -28,11 +29,9 @@ def test_an_attachment_chip_is_a_button_the_keyboard_can_press(ui, ui_page, tmp_
 
 
 def test_run_now_files_a_picked_file_before_it_fires_the_run(ui, ui_page, tmp_path):
-    """A screenshot dragged onto a routine's page and fired with Run now must reach the run's
-    OPENING context. `POST /routines/<slug>/run` carries a 300-char brief and no upload, so the
-    page files the pickings through the multipart messages endpoint FIRST: the order is read off
-    the wire, and the file is then found on disk under the routine's own attachments/, which is
-    where the engine resolves the rels it puts in the opening prompt."""
+    """The start of a run carries a short brief and no file, so the page uploads through the
+    messages route FIRST. The order is read off the wire and the file is found where the engine
+    resolves it."""
     shot = tmp_path / "connection.png"
     shot.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
     ui_page.goto(f"{ui.url}/#/routine/uir")

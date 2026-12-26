@@ -133,6 +133,21 @@ def test_a_path_that_led_elsewhere_and_a_riding_script_the_jail_refused_are_said
     assert "exit 126" not in rows[1]["text"]
 
 
+@pytest.mark.parametrize("payload", [
+    {"kind": "write_file", "path": "x.md", "bytes": 3},
+    {"kind": "write_file", "path": "x.md", "error": "read it first"},
+    {"kind": "edit_file", "path": "x.md", "replacements": 1},
+    {"kind": "read_file", "path": "x.md", "content": "1: a"},
+    {"kind": "read_file", "files": [{"path": "x.md", "content": "1: a", "start_line": 1,
+                                     "end_line": 1, "total_lines": 1}]}],
+    ids=["write", "refused-write", "edit", "read", "read-several"])
+def test_a_read_or_write_that_led_elsewhere_says_where(ui, ui_page, payload):
+    """The relative path looks right on the row, so the row names the file really touched."""
+    [plain, led] = _rows(ui, ui_page, [payload, {**payload, "resolved_path": "/data/x.md"}])
+    assert "resolved outside the working directory: /data/x.md" in led["text"]
+    assert "resolved outside" not in plain["text"]
+
+
 def test_a_rule_is_rendered_as_the_prose_it_is(ui, ui_page):
     _rows(ui, ui_page, [{"kind": "read_rule", "name": "r", "held": False, "lines": 1,
                          "content": "Say **why**."}])
@@ -143,6 +158,8 @@ def test_a_rule_is_rendered_as_the_prose_it_is(ui, ui_page):
     ({"kind": "delete", "path": "state/x", "type": "file", "bytes_freed": 3, "removed": True},
      "deleted state/x (3 bytes)"),
     ({"kind": "write_file", "path": "a.md", "bytes": 5}, "wrote 5 bytes to a.md"),
+    ({"kind": "edit_file", "path": "a.md", "replacements": 1, "resolved_path": "/data/a.md"},
+     "replaced 1 occurrence(s) in a.md\nresolved outside the working directory: /data/a.md"),
     ({"kind": "memory_read", "search": "parser", "runs": 1, "hits": []},
      'past runs searched for "parser": 0 hits in 1 run'),
     ({"kind": "util", "name": "fetch", "exit": 126, "jail_refused": "no root"},

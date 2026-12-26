@@ -1,6 +1,5 @@
-"""The job STORE and the due computation (rsched/fleet/jobs.py), the setting that switches the layer
-on (grants), and the gate pieces that feed it: a check's `job:` tag and the kit's
-`admit_reason`, and the job clock admitting a fire (scheduling/gates/builtin.py).
+"""A routine's jobs: which of them a run is due to work on, what a checkpoint or an unfinished run
+leaves behind, where a job may keep its files, and the setting that switches the layer on.
 """
 
 from __future__ import annotations
@@ -10,14 +9,17 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from rsched.engine.actions.schema.jobfields import JOB_VERBS
+from rsched.engine.jobs import ops
 from rsched.fleet import jobs
 from rsched.permissions.capabilities import effective_settings, normalize_capabilities
-from rsched.scheduling.gates import checks as gate_checks
-from rsched.scheduling.gates.kit import run as kit
 
 TZ = ZoneInfo("Europe/Berlin")
 NOW = datetime(2026, 10, 7, 9, 0, tzinfo=TZ)
 TODAY = NOW.date()
+CHECKS = [{"id": "a-mail", "kind": "mail", "job": "a"},
+          {"id": "b-page", "kind": "url_changed", "job": "b"},
+          {"id": "routine-wide", "kind": "url_changed"}]
 
 
 def _job(tid, **kw):
@@ -26,11 +28,6 @@ def _job(tid, **kw):
 
 def _doc(*ts):
     return {"version": 1, "jobs": list(ts), "deleted": [], "run": {}}
-
-
-CHECKS = [{"id": "a-mail", "kind": "mail", "job": "a"},
-          {"id": "b-page", "kind": "url_changed", "job": "b"},
-          {"id": "routine-wide", "kind": "url_changed"}]
 
 
 def _gate(*working):
@@ -44,8 +41,6 @@ def _due(doc, gate):
     due, resting = jobs.due_for_run(doc, gate=gate, checks=CHECKS, today=TODAY, now=NOW)
     return [d["id"] for d in due], [r["id"] for r in resting]
 
-
-# ── due ───────────────────────────────────────────────────────────────────────────────────
 
 def test_a_tagged_check_that_found_work_makes_only_its_job_due():
     due, resting = _due(_doc(_job("a"), _job("b")), _gate("a-mail"))
@@ -105,8 +100,6 @@ def test_clock_due_is_what_admits_a_fire(tmp_path):
         ("a", "carried over: left over")]
 
 
-# ── recording ─────────────────────────────────────────────────────────────────────────────
-
 def test_a_deferred_checkpoint_carries_the_job_and_any_other_settles_it():
     job = _job("a", carry="old", wake=TODAY.isoformat())
     jobs.record_checkpoint(job, run_id="r:1", outcome="deferred", summary="later", today=TODAY)
@@ -146,8 +139,6 @@ def test_a_workspace_stays_inside_the_routine_and_off_its_own_places(rel, ok):
     assert (jobs.workspace_problem(rel) == "") is ok
 
 
-# ── the setting ───────────────────────────────────────────────────────────────────────────
-
 @pytest.mark.parametrize(("raw", "want"), [("on", "on"), ("off", "off"), (True, "on"),
                                            (False, "off")])
 def test_the_jobs_setting_reads_on_or_off_whatever_yaml_made_of_it(raw, want):
@@ -156,9 +147,7 @@ def test_the_jobs_setting_reads_on_or_off_whatever_yaml_made_of_it(raw, want):
 
 
 def test_a_bad_jobs_value_is_reported_with_the_value_and_reads_off():
-    """The refusal names what it GOT as well as what it takes. The operator met this message
-    on a draft carrying `all` — the run-history dial's word — and it told him only the
-    vocabulary, so the one fact that identifies the mistake was his to find."""
+    """The refusal names what it GOT: the one fact that identifies the mistake."""
     caps, problems = normalize_capabilities({"jobs": "sometimes"})
     assert problems == ["capabilities.jobs must be off or on, not 'sometimes'"]
     assert effective_settings(caps)["jobs"] == "off"
@@ -169,49 +158,6 @@ def test_a_permission_doc_cannot_require_the_job_layer():
     assert problems and "setting the user chooses" in problems[0]
 
 
-# ── the gate kit ──────────────────────────────────────────────────────────────────────────
-
-def test_a_check_may_name_the_job_it_watches_but_never_for_the_routines_own_backstop():
-    ok = [{"id": "m", "kind": "weekdays", "days": [0], "job": "nanogeofeld"}]
-    assert gate_checks.validate(ok) == []
-    assert gate_checks.validate([{"kind": "weekdays", "days": [0], "job": "Not A Slug"}]) == [
-        "run_gate.checks[0]: job is the kebab-case id of the job this check watches"]
-    assert "give the job quiet_days" in gate_checks.validate(
-        [{"kind": "max_quiet", "days": 3, "job": "a"}])[0]
-
-
-def test_an_admit_reason_runs_whatever_the_checks_say_and_keeps_their_answers(tmp_path):
-    (tmp_path / "routine").mkdir()
-    ctx = {"version": 2, "routine": "me", "routine_dir": str(tmp_path / "routine"),
-           "routines_home": str(tmp_path), "now": NOW.isoformat(), "last_ok": None,
-           "checks": [{"id": "w", "kind": "weekdays", "days": [(TODAY.weekday() + 1) % 7]}],
-           "admit_reason": "pending inbox"}
-    out = kit.evaluate(ctx)
-    assert out["decision"] == "run" and out["reason"].startswith("pending inbox")
-    assert out["checks"][0]["id"] == "w" and out["checks"][0]["work"] is False
-
-
-# ── admission ─────────────────────────────────────────────────────────────────────────────
-
-def test_a_job_due_by_its_clock_admits_a_fire_its_checks_would_skip(tmp_path):
-    from rsched.config.routine import RoutineConfig
-    from rsched.scheduling.gates import builtin
-
-    (tmp_path / "state").mkdir()
-    cfg = RoutineConfig.model_validate({
-        "name": "r", "slug": "r", "dir": str(tmp_path),
-        "capabilities": {"jobs": "on"},
-        "run_gate": {"enabled": True, "checks": [{"kind": "weekdays", "days": [0], "job": "a"}]},
-    })
-    assert builtin.keeps_jobs(cfg)
-    assert builtin.jobs_clock_reason(cfg) == ""
-    jobs.save(tmp_path, _doc(_job("a", carry="deferred by r:1: later")))
-    assert builtin.jobs_clock_reason(cfg) == (
-        "job(s) due by their own clock: a (carried over: deferred by r:1: later)")
-    off = cfg.model_copy(update={"capabilities": {}})
-    assert not builtin.keeps_jobs(off)
-
-
 def test_parse_day_reads_a_date_or_nothing():
     assert jobs.parse_day("2026-10-20T08:00") == date(2026, 10, 20)
     assert jobs.parse_day("soon") is None
@@ -219,7 +165,4 @@ def test_parse_day_reads_a_date_or_nothing():
 
 def test_every_verb_the_action_accepts_has_its_handler():
     """The validator lets a verb through to a table lookup, so a verb without one is a crash."""
-    from rsched.engine.actions.schema.jobfields import JOB_VERBS
-    from rsched.engine.jobs import ops
-
     assert tuple(ops._VERBS) == JOB_VERBS

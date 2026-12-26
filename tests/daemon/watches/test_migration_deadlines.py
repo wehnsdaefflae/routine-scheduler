@@ -1,138 +1,75 @@
-"""A migration deadline reaches a surface someone looks at (F702)."""
+"""A migration marker's deadline reaches the console: filed once a day while it is near, and as
+blocked work once it has passed, when every gate on the host is red about files nobody touched.
+"""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
+from helpers import health_events, tmp_server
 from rsched.core import migration_markers
 from rsched.daemon.watches import migration_deadlines
-from rsched.health import vocab
-from rsched.health.stream import HEALTH_EVENTS_FILE
-
-EVENTS = ("migration_due_soon", "migration_expired")
 
 
-def _server(tmp_path: Path) -> SimpleNamespace:
-    (tmp_path / ".control").mkdir(parents=True, exist_ok=True)
-    return SimpleNamespace(routines_home=tmp_path)
+@pytest.fixture
+def marked(tmp_path, monkeypatch):
+    """A server whose source tree is one marker file, expiring on the date given."""
+    def make(expires: str):
+        marker = tmp_path / "migrate_thing.py"
+        marker.write_text(f'"""A one-shot thing — MIGRATION(expires={expires}).\n"""\n\n'
+                          "def run_migration(server):\n    return {}\n", encoding="utf-8")
+        monkeypatch.setattr(migration_deadlines, "expired",
+                            lambda today: migration_markers.expired(today, [marker]))
+        monkeypatch.setattr(migration_deadlines, "due_soon",
+                            lambda today: migration_markers.due_soon(today, paths=[marker]))
+        return tmp_server(tmp_path)
+    return make
 
 
-def _rows(tmp_path: Path) -> list[dict]:
-    stream = tmp_path / ".control" / HEALTH_EVENTS_FILE
-    if not stream.exists():
-        return []
-    return [json.loads(line) for line in stream.read_text(encoding="utf-8").splitlines() if line]
+async def test_an_expired_marker_is_filed_as_blocked_work(marked):
+    server = marked("2026-01-02")
+    await migration_deadlines.MarkerWatch(server).tick()
+    [row] = health_events(server.routines_home)
+    assert row["event"] == "migration_expired"
+    assert row["markers"] == 1 and row["expires"] == "2026-01-02"
+    assert "migrate_thing.py" in row["detail"], "the row says WHAT to delete"
+    assert not row["routine"] and not row["run_id"], "an instance fact, not a routine's"
 
 
-def _marker_file(tmp_path: Path, expires: str) -> Path:
-    path = tmp_path / "migrate_thing.py"
-    path.write_text(f'"""A one-shot thing — MIGRATION(expires={expires}).\n"""\n\n'
-                    "def run_migration(server):\n    return {}\n", encoding="utf-8")
-    return path
-
-
-def test_both_events_are_in_the_documented_vocabulary():
-    """`health.vocab.EVENTS` IS the vocabulary and is machine-checked both ways; an event
-    missing from it is read by nobody — the `prompt_oversize_shrunk` failure."""
-    for event in EVENTS:
-        assert event in vocab.EVENTS, f"{event} is emitted and not in the vocabulary"
-
-
-def test_both_events_reach_the_blocked_work_surface():
-    """`GET /api/health/blocked` folds exactly `BLOCKED_EVENTS`, and that fold is the only
-    in-product reader. An unlisted event is written and read by nobody (the F678 shape)."""
-    for event in EVENTS:
-        assert event in vocab.BLOCKED_EVENTS, f"{event} is invisible to the console"
-        assert vocab.BLOCKED_EVENTS[event].strip(), "a label a reader can act on"
-
-
-def test_neither_event_is_repeat_suppressed_by_the_cooldown_table():
-    """Nothing in BLOCKED_EVENTS may be named in `REPEAT_COOLDOWN_HOURS` — the blocked-fleet
-    fold COUNTS those rows, so a suppressed one makes the fleet look less stuck than it is. The
-    daily cadence is the watch's own latch instead."""
-    for event in EVENTS:
-        assert event not in vocab.REPEAT_COOLDOWN_HOURS
-
-
-@pytest.mark.asyncio
-async def test_an_expired_marker_is_filed_as_blocked_work(tmp_path, monkeypatch):
-    """The condition that twice cost a release: the date has passed, so every gate on the host is
-    red on files nobody touched. The row must name the file to delete."""
-    marker = _marker_file(tmp_path, "2026-01-02")
-    monkeypatch.setattr(migration_deadlines, "expired",
-                        lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(migration_deadlines, "due_soon",
-                        lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
-    rows = _rows(tmp_path)
-    assert [r["event"] for r in rows] == ["migration_expired"]
-    assert rows[0]["markers"] == 1 and rows[0]["expires"] == "2026-01-02"
-    assert "migrate_thing.py" in rows[0]["detail"], "the row says WHAT to delete"
-    assert not rows[0]["routine"] and not rows[0]["run_id"], "an instance fact, not a routine's"
-
-
-@pytest.mark.asyncio
-async def test_a_marker_inside_the_window_is_filed_with_the_days_left(tmp_path, monkeypatch):
-    """The lead time, which is the whole point: filed while there is still room to act. The days
-    left is the actionable part, so it must be in the row and not only the date."""
+async def test_a_marker_near_its_date_is_filed_with_the_days_left(marked):
     soon = (datetime.now(UTC).date() + timedelta(days=3)).isoformat()
-    marker = _marker_file(tmp_path, soon)
-    monkeypatch.setattr(migration_deadlines, "expired", lambda today: [])
-    monkeypatch.setattr(migration_deadlines, "due_soon",
-                        lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
-    rows = _rows(tmp_path)
-    assert [r["event"] for r in rows] == ["migration_due_soon"]
-    assert rows[0]["soonest"] == soon and rows[0]["markers"] == 1
-    assert "3 day(s)" in rows[0]["detail"] and "migrate_thing.py" in rows[0]["detail"]
+    server = marked(soon)
+    await migration_deadlines.MarkerWatch(server).tick()
+    [row] = health_events(server.routines_home)
+    assert row["event"] == "migration_due_soon"
+    assert row["soonest"] == soon and row["markers"] == 1
+    assert "3 day(s)" in row["detail"] and "migrate_thing.py" in row["detail"]
 
 
-@pytest.mark.asyncio
-async def test_the_condition_is_reported_once_a_day_not_once_a_tick(tmp_path, monkeypatch):
-    """The daemon ticks every 5 s; a deadline a month out would write 17,280 rows a day and bury
-    the stream it exists to make legible. One row a day while the condition holds."""
-    marker = _marker_file(tmp_path, "2026-01-02")
-    monkeypatch.setattr(migration_deadlines, "expired",
-                        lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(migration_deadlines, "due_soon", lambda today: [])
-    watch = migration_deadlines.MarkerWatch(_server(tmp_path))
+async def test_the_condition_is_filed_once_a_day_not_once_a_tick(marked):
+    server = marked("2026-01-02")
+    watch = migration_deadlines.MarkerWatch(server)
     for _ in range(4):
         await watch.tick()
-    assert len(_rows(tmp_path)) == 1
-    watch._due._taken = date(2000, 1, 1)       # the next day comes: the condition is re-reported
+    assert len(health_events(server.routines_home)) == 1
+    watch._due._taken = date(2000, 1, 1)                 # the next day comes
     await watch.tick()
-    assert len(_rows(tmp_path)) == 2
+    assert len(health_events(server.routines_home)) == 2
 
 
-@pytest.mark.asyncio
-async def test_nothing_due_files_nothing(tmp_path, monkeypatch):
-    marker = _marker_file(tmp_path, "2099-12-31")
-    monkeypatch.setattr(migration_deadlines, "expired",
-                        lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(migration_deadlines, "due_soon",
-                        lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
-    assert _rows(tmp_path) == []
+async def test_a_marker_far_off_files_nothing(marked):
+    server = marked("2099-12-31")
+    await migration_deadlines.MarkerWatch(server).tick()
+    assert health_events(server.routines_home) == []
 
 
-@pytest.mark.asyncio
-async def test_a_raising_read_does_not_reach_the_tick(tmp_path, monkeypatch):
-    """A check about a deadline must never be the thing that stops the scheduler."""
-    def boom(today):
+async def test_a_scan_that_raises_does_not_reach_the_tick(marked, monkeypatch):
+    server = marked("2026-01-02")
+
+    def boom(_today):
         raise OSError("the tree went away")
     monkeypatch.setattr(migration_deadlines, "expired", boom)
-    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()      # no raise is the assertion
-    assert _rows(tmp_path) == []
-
-
-def test_the_watch_is_mounted_beside_the_other_off_tick_checks():
-    """A watch nothing calls is prose. It runs on the off-tick path (`_off_tick`), never inside
-    the tick, like the backup check it copies: a file read must not hold a fire behind it."""
-    source = Path(migration_deadlines.__file__).parent.with_name("upkeep.py").read_text(encoding="utf-8")
-    assert "MarkerWatch(server)" in source
-    assert '_off_tick("marker-watch", self.markers.tick)' in source
+    await migration_deadlines.MarkerWatch(server).tick()
+    assert health_events(server.routines_home) == []

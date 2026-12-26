@@ -1,5 +1,5 @@
-"""Which answers to an access request write the asker's config: the two forever-decisions, and
-nothing else. A decision for now or for one use lives in the answer file, for the run that asked.
+"""Which answers write the asker's config: the two forever-decisions on an access request, a root
+warning's "from now on", and nothing else. A decision for now or for one use lives in the answer file, for the run that asked.
 """
 
 from __future__ import annotations
@@ -7,10 +7,15 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from decision_builders import access_request, bare_conversation, conversation_server
+from decision_builders import (
+    access_request,
+    bare_conversation,
+    conversation_server,
+    pending_question,
+)
 from rsched.core.paths import read_json
 from rsched.git import libgit
-from rsched.permissions import entities
+from rsched.permissions import entities, rootmodes
 from run_builders import mk_run
 from servers import authed_client
 
@@ -82,6 +87,19 @@ def test_a_forever_decision_is_in_the_config_before_the_run_reads_the_answer(ask
     assert change["fields"] == ["grants"]
     assert change["values"] == {"grants": {"secret:NTFY_URL": row}}
     assert read_json(d / "inbox" / "answer-q-1.json")["decision"] == decision
+
+
+def test_a_root_check_set_from_now_on_reaches_the_run_that_is_live(asker):
+    """The run that asked may have ended: whichever is live adopts the mode like any edit of it."""
+    client, d, _rescans = asker
+    pending_question(d, "q-root", type=rootmodes.QTYPE, question="Run it?")
+    run = mk_run(d, "20260105-080000", "running")
+    answer = client.post("/api/questions/q-root/answer",
+                         json={"text": rootmodes.option("any", "general")})
+    assert answer.status_code == 200, answer.text
+    assert yaml.safe_load((d / "routine.yaml").read_text())["root_check"] == "any"
+    change = read_json(run / "control.json")["config_change"]
+    assert (change["fields"], change["values"]) == (["root_check"], {"root_check": "any"})
 
 
 @pytest.mark.parametrize("asker", ["routine"], indirect=True)

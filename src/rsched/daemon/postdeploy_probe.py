@@ -1,5 +1,5 @@
-"""The post-deploy checklist's reads: `/api/status`, the checkout's version, the backup record, the
-owners of the state homes, and every routine's model chain.
+"""The post-deploy checklist's reads: `/api/status`, the checkout's version, the zone database, the
+backup record, the owners of the state homes, and every routine's model chain.
 
 `run_checks` hands them to the pure verdicts in `postdeploy`. Read-only: nothing here restarts,
 repairs or records anything, because each finding needs a different fix and the operator picks it.
@@ -14,7 +14,9 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from rsched.config import ServerConfig, load_routine
 from rsched.config.rolechecks import chain_problems, system_model_problems
@@ -29,6 +31,7 @@ from .postdeploy import (
     model_chain_depth,
     served_identity,
     state_path_ownership,
+    zone_database,
 )
 
 #: How long one status read may take. Short: an instance that does not answer is itself a finding,
@@ -44,6 +47,11 @@ RETRYABLE = frozenset({"timeout", "refused", "server-error"})
 #: How many files the ownership walk looks at: the homes grow without bound and may sit on a network
 #: share. Hitting the cap is reported, never passed over.
 WALK_FILE_CAP = 20000
+
+#: The names of UTC a script or a config spells, and a wall time in each half of the year to read
+#: them at.
+UTC_NAMES = ("UTC", "Etc/UTC")
+SEASONS = (datetime(2026, 1, 15, 12), datetime(2026, 7, 15, 12))  # noqa: DTZ001 — the zone is what is read
 
 
 def read_status(url: str, token: str) -> tuple[dict | None, str]:
@@ -124,6 +132,23 @@ def checkout_version(repo: Path | None) -> str:
         return ""
     m = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
     return m.group(1) if m else ""
+
+
+def utc_offsets(zone: Callable[[str], tzinfo] = ZoneInfo,
+                ) -> dict[str, tuple[timedelta, timedelta] | None]:
+    """What each name of UTC is off by in January and in July in this process's zone database;
+    None for a name it does not have. `zone` is the lookup.
+    """
+    offsets: dict[str, tuple[timedelta, timedelta] | None] = {}
+    for name in UTC_NAMES:
+        try:
+            tz = zone(name)
+        except ZoneInfoNotFoundError:
+            offsets[name] = None
+            continue
+        winter, summer = (tz.utcoffset(at) or timedelta() for at in SEASONS)
+        offsets[name] = (winter, summer)
+    return offsets
 
 
 def daemon_homes(server: ServerConfig) -> list[Path]:
@@ -221,6 +246,7 @@ def run_checks(server: ServerConfig, url: str, source: str, *, wait_s: float = S
     return ([served_identity(url, status, source, why, attempts),
              build_skew(status, checkout_version(server.source_repo),
                         str(server.source_repo or "")),
+             zone_database(utc_offsets()),
              backup_freshness(state, detail),
              state_path_ownership(stats, reference, truncated),
              model_chain_depth(chains, routines, catalog_read)], status)

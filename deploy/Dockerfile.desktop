@@ -122,10 +122,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # novnc websockify — a person's view of each screen, behind the token proxy
 # python3     — runs the broker and browser-auth-proxy.py, the bearer-token door (shared with
 #               the chrome image)
+# tzdata      — the zone database, which the local-time file below is copied from
 ARG CH_VERSION=v53.0
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl iproute2 iptables dnsmasq-base e2fsprogs qemu-utils \
-        virtiofsd novnc websockify python3 gosu procps \
+        virtiofsd novnc websockify python3 gosu procps tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}" \
     && curl -fsSL -o /usr/local/bin/cloud-hypervisor "$base/cloud-hypervisor-static" \
@@ -135,6 +136,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         '13f32ba952e6791fd901f2279be2055fbacc64005f96c42a8e90d58860df84a7  /usr/local/bin/ch-remote' \
         | sha256sum -c - \
     && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote
+
+# A file, never the base's symlink into the zone database: compose mounts the host's local time
+# here, and through the symlink it would replace `UTC`. The engine Dockerfile says more. The guest
+# keeps its symlink: nothing is mounted there, and it sets its zone at boot.
+RUN rm -f /etc/localtime && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
 
 ARG UID=1000
 ARG GID=1000

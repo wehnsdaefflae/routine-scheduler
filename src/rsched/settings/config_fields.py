@@ -27,15 +27,22 @@ from rsched.permissions import fsroots
 from rsched.reminders import curated
 
 
-def validate_models(server: ServerConfig, mapping: dict | None) -> dict:
+def validate_models(server: ServerConfig, mapping: dict | None, *,
+                    stored: dict | None = None) -> dict:
     """Model-role bindings: a known role, a catalog model NAME, and a window that can run a
     turn. REPLACED wholesale, so a blanked role falls back to the instance default. The two
     DECISION roles name a decision model instead (`_decision_role_problem`).
+
+    A role the edit leaves as `stored` has it is kept unjudged: the catalog may have lost that
+    model since, and the edit is about another role.
     """
+    held = stored if isinstance(stored, dict) else {}
     for kind, name in (mapping or {}).items():
         if kind not in ROUTINE_MODEL_ROLES:
             raise HTTPException(400, f"unknown model kind {kind!r} (expected one of "
                                      f"{ROUTINE_MODEL_ROLES})")
+        if name and held.get(kind) == name:
+            continue
         if kind in DECISION_ROLES:
             if wrong := _decision_role_problem(server, kind, name):
                 raise HTTPException(400, wrong)

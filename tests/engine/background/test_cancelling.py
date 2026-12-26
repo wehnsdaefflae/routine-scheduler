@@ -98,7 +98,7 @@ def test_a_cancellation_renders_without_a_childs_number():
     text = format_observation({
         "kind": "kill", "handle": "bg2", "cancelled": True, "background_kind": "util",
         "brief": "websearch", "had_landed": False, "in_flight": [],
-        "note": "`bg2` will NOT deliver its observation and its slot is free."})
+        "note": "`bg2` will NOT deliver its observation."})
     assert "bg2" in text, text
     assert "kill" in text.lower(), text
 

@@ -95,8 +95,10 @@ services:
       - ${RSCHED_HOME:-/home/mark}/telegram-sessions:/home/mark/telegram-sessions
       - ${RSCHED_HOME:-/home/mark}/signal-sessions:/home/mark/signal-sessions
       - ${RSCHED_HOME:-/home/mark}/whatsapp-sessions:/home/mark/whatsapp-sessions
-      # The host's timezone, read-only: local times in logs/cron, and server_tz() reads
-      # /etc/timezone (the /etc/localtime symlink trick doesn't survive a bind mount).
+      # The host's time zone, read-only, in every service that shows local times: /etc/localtime
+      # holds its rules, /etc/timezone its name, which is where server_tz() reads it. The first
+      # needs an image whose /etc/localtime is a regular file: Docker mounts THROUGH a symlink, onto
+      # the zone database's own UTC entry (deploy/DOCKER.md, "Local time").
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
       # Host mounts (USB disks, NAS, sshfs) for the fs-roots picker, which can offer only what this

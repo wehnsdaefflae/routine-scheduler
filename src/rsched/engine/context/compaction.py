@@ -13,6 +13,8 @@ import json
 from rsched.endpoints.window import window_ceiling_tokens
 from rsched.engine.actions.canon import brief_value
 
+from . import contractnote
+
 #: The share of the window a prompt may fill before it is compacted.
 COMPACT_AT_FRACTION = 0.6
 #: The same once the provider demonstrably serves cache hits: carried context is then cheap,
@@ -101,7 +103,8 @@ def clamp_to_cap(messages: list[dict], context_tokens: int, max_output_tokens: i
     Eliding the middle cannot shrink the retained head and tail, and a completion over the
     ceiling fails without a retry. The full text stays in the transcript. The system prompt
     (message 0) is never cut: it holds the recipe's contract, the transcript does not carry it,
-    and cutting it would rewrite the cached prefix from its first byte.
+    and cutting it would rewrite the cached prefix from its first byte. The contract note goes
+    last, because without it a run served with no grammar cannot write a valid action.
     """
     ceiling = window_ceiling_tokens(context_tokens, max_output_tokens)
     if ceiling <= 0:
@@ -111,16 +114,15 @@ def clamp_to_cap(messages: list[dict], context_tokens: int, max_output_tokens: i
     before = estimate_input_tokens(messages)
     if before <= ceiling:
         return None
-    # Largest first, so the fewest messages are touched.
-    order = sorted(range(1, len(messages)),
-                   key=lambda i: len(messages[i]["content"].encode("utf-8")), reverse=True)
+    # Largest first, so the fewest messages are touched. Tiny ones are not worth cutting.
+    sizes = {i: len(messages[i]["content"].encode("utf-8")) for i in range(1, len(messages))}
+    order = sorted((i for i, size in sizes.items() if size > _CLAMP_MIN_BODY),
+                   key=lambda i: (contractnote.is_contract(messages[i]), -sizes[i]))
     trimmed = 0
     for i in order:
         if estimate_input_tokens(messages) <= ceiling:
             break
         body = messages[i]["content"]
-        if len(body.encode("utf-8")) <= _CLAMP_MIN_BODY:
-            break   # every remaining body is tiny — nothing worth cutting is left
         overflow = estimate_input_tokens(messages) - int(ceiling)
         target = max(0, estimate_input_tokens([messages[i]]) - overflow)
         keep = _longest_fitting_prefix(messages[i], target)

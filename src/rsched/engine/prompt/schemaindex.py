@@ -5,8 +5,9 @@ the same object into the prompt pays for the contract twice. What the FLAT schem
 is which fields belong to which kind; `validate.KIND_FIELDS` does, so the prompt carries that
 index and the wire carries the prose. Where the wire enforces nothing — an endpoint whose
 `schema_mode` is `none`, a grammar shed mid-run — the full projection is stated instead: in the
-composed prompt when any member of the serving chain is unenforced, else once, as an appended
-ENGINE NOTE, because the composed prompt is a caching contract and cannot be rewritten.
+composed prompt when any member of the serving chain is unenforced, else as an appended ENGINE
+NOTE, because the composed prompt is a caching contract and cannot be rewritten; it is stated again
+once compaction has taken it.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from collections.abc import Iterable
 
 from rsched.engine.actions.sidefields import SIDE_FIELDS
 from rsched.engine.actions.validate import KIND_FIELDS
+from rsched.engine.context import contractnote
 from rsched.engine.loop import enginenote, turndebris
 from rsched.engine.loop.run_context import RunContext
 
@@ -92,11 +94,10 @@ def wire_enforces(ctx: RunContext) -> bool:
 
 
 def _index_alone(loop) -> bool:
-    """Whether the run has only ever been shown the field index. getattr: a loop without the
-    schema state is one whose prompt carries the full contract.
+    """Whether the field index is all the prompt holds of the contract now. getattr: a loop
+    without the schema state is one whose prompt carries the full contract.
     """
-    return (getattr(loop, "_schema_is_index", False)
-            and not getattr(loop, "_schema_contract_sent", False))
+    return getattr(loop, "_schema_is_index", False) and not contractnote.stated(loop.messages)
 
 
 def turn_needs_the_contract(loop, endpoint: object) -> bool:
@@ -105,24 +106,25 @@ def turn_needs_the_contract(loop, endpoint: object) -> bool:
     Three ways that happens to a run whose prompt holds only the index: the uncensored takeover
     hands the turn to a chain the composer did not weigh; repeat-streak shedding has dropped the
     provider grammar for the rest of the run; the next reply alone runs schema-free. Asked at
-    the head of every turn, and False once the note has been appended — it stays in the prompt.
+    the head of every turn, and False while the prompt still holds the note whole.
     """
     return _index_alone(loop) and bool(getattr(loop, "_schema_off", False)
                                        or getattr(loop, "_shed_schema_turns", 0)
                                        or not carried_on_the_wire(endpoint))
 
 
-def send_the_contract(loop, projection: dict, *, before: int | None = None) -> None:
-    """Append the full projection as an ENGINE NOTE, once per run.
+def send_the_contract(loop, projection: dict, *, before_debris: bool = False) -> None:
+    """State the full projection as an ENGINE NOTE, in place of a copy that was cut.
 
-    `before` places the note ahead of that message index instead of last (`request_contract`).
+    `before_debris` places the note ahead of this turn's debris, not last (`request_contract`).
     """
-    loop._schema_contract_sent = True
+    contractnote.drop(loop.messages)
     enginenote.append(loop, (
         "this turn is served without the structured-output grammar, so the action contract "
         "is stated here in full instead of as the field index in your prompt. It is the same "
         "contract either way — the schema your reply must match:\n\n"
-        + json.dumps(projection, indent=1, ensure_ascii=False)), before=before)
+        + json.dumps(projection, indent=1, ensure_ascii=False)),
+        before=turndebris.head_index(loop) if before_debris else None)
 
 
 def request_contract(loop, endpoint: object, schema: dict | None) -> None:
@@ -134,7 +136,7 @@ def request_contract(loop, endpoint: object, schema: dict | None) -> None:
     turn's debris when there is any, and is appended when there is none.
     """
     if _index_alone(loop) and (schema is None or not carried_on_the_wire(endpoint)):
-        send_the_contract(loop, loop.action_schema, before=turndebris.head_index(loop))
+        send_the_contract(loop, loop.action_schema, before_debris=True)
 
 
 def section(schema: dict, kinds: list[str], ctx: RunContext) -> str:

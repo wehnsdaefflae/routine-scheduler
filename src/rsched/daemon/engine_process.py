@@ -30,6 +30,8 @@ STDERR_TAIL_BYTES = 256 * 1024
 #: was running gets — that group's SIGKILL is left to the backstop `procgroup.terminate` armed, so
 #: an abort landing in a model call, which no signal interrupts, stays a short wait.
 KILL_GRACE_S = 10
+#: How often an abort looks whether the engine is gone.
+KILL_POLL_S = 0.5
 
 _NOTABLE_RE = re.compile(r"\b(?:WARNING|ERROR|CRITICAL)\b|Traceback \(most recent call last\)")
 
@@ -145,8 +147,8 @@ async def abort_process(pid: int | None, started: float | None = None) -> bool:
         os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         return False
-    for _ in range(int(KILL_GRACE_S / 0.5)):
-        await asyncio.sleep(0.5)
+    for _ in range(int(KILL_GRACE_S / KILL_POLL_S)):
+        await asyncio.sleep(KILL_POLL_S)
         if not pid_alive(pid):
             return True
     with contextlib.suppress(ProcessLookupError, PermissionError):

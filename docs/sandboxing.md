@@ -303,17 +303,23 @@ What a run changes in `.git` therefore applies to the git its own commands start
 of its own still runs for a jailed `git commit`. Nothing pushes such a commit at once: it goes to origin
 with the engine's next one.
 
+A view whose repository's directory was deleted is dropped when the daemon starts, its origin with it.
+Under a disk that is not mounted nothing is dropped.
+
 **The origin is the operator's.** It is set by the instance config or under Settings. When one is added or
 changed by hand in a repository, the health event names the command that accepts it, which writes the view's
 `config`. A push to a directory on this machine runs none of that repository's hooks.
 
-Three limits remain:
+Four limits remain:
 
 - The check for symbolic links comes before the call. A command running at that instant could swap one in and have git
   overwrite a file with a commit id, an index or a commit message. It could not have anything executed.
 - Settings in the daemon user's own `~/.gitconfig` still apply. The jail mounts it read-only.
 - This covers `libgit` and the nightly packing in `deploy/backup/trim.sh`. A git that a person starts by hand in a
   routine's repository reads that repository's config and runs its hooks.
+- The merge tool and its gate (`deploy/merge-to-main.py`, `deploy/gate/`) read the scheduler checkout's own config and
+  hooks. A view would add no boundary there: a routine granted that folder can already rewrite the tool itself and
+  the code the daemon runs. Whoever may write the scheduler's checkout is trusted with the instance.
 
 ## Secrets
 
@@ -321,7 +327,8 @@ Only declared secrets reach a command, in every `sandbox:` mode, because this la
 kernel support. A command starts from the daemon's environment. `childenv` removes from it every name
 the instance stores and every name shaped like a credential (`…_TOKEN`, `…_KEY`, `…_PASSWORD` and the
 like, `childenv.credential_name`), and adds back only those on the `secrets:` lines of the util and of
-the utils it calls. Installing a util's or a script's dependencies gets none.
+the utils it calls. Any other variable whose value is a URL with a user or password in it
+(`HTTPS_PROXY=http://user:password@proxy`, `DATABASE_URL`) keeps the URL without them, unless it is declared. Installing a util's or a script's dependencies gets none.
 
 - `NAME@verb` is injected only while that verb runs. The verb is the call's first argument, and a call
   that names none gets none. The observation reports what was withheld.
@@ -356,7 +363,7 @@ Every command also gets `PATH`. Utils and `shell` commands get `GLOBAL_UTILS_HOM
 
 A secret handed to a util or script does not come back through its output: each injected value of eight
 characters or more is replaced by `[secret NAME redacted]` in both streams, before any copy is
-stored. This is a backstop for the accidental print. A value the util transformed first, for example
+stored, and so is the password inside an injected URL. This is a backstop for the accidental print. A value the util transformed first, for example
 into base64, is not caught, so declared-only injection is what limits exposure.
 
 The text of a command is screened separately (`redaction/commandscreen.py`). The recorded copy of a

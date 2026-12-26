@@ -339,7 +339,7 @@ def pid_alive(pid: int) -> bool:
     """Whether `pid` still runs — a zombie (exited, not yet collected by its init) does not."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):   # gone, or gone between the open and the read
         return False
     return not stat.rsplit(") ", 1)[1].startswith("Z")
 

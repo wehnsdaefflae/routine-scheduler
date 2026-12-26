@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from rsched.engine.assists import assist
 from rsched.engine.finish import opentabs, rungs
-from rsched.engine.finish.donothing import grounds_a_finish
 from rsched.engine.models import substitution
 from rsched.engine.observations.outcome import failure_tally_key
 from rsched.engine.prompt import window
@@ -70,10 +69,9 @@ def failures_from(ctx, events: list[dict]) -> dict[str, int]:
     """`{failure key: how many times it failed}` over the events of one guard scope.
 
     A failure is `outcome.failure_tally_key` over a paired `assistant_action` + `observation`
-    of the same TURN; an observation with no action before it is skipped. The live loop's gate
-    (`donothing.grounds_a_finish`) decides what counts, so a held action is not tallied here
-    either. With `ctx` None a declared informational exit counts, as an unreadable source does
-    in the live tally.
+    of the same TURN; an observation with no action before it is skipped. A held action's
+    observation carries no failure, so a hold counts nothing. With `ctx` None a declared
+    informational exit counts, as an unreadable source does in the live tally.
     """
     out: dict[str, int] = {}
     pending: dict[object, dict] = {}
@@ -87,7 +85,7 @@ def failures_from(ctx, events: list[dict]) -> dict[str, int]:
         if ev.get("type") != "observation":
             continue
         action = pending.pop(ev.get("turn"), None)
-        if action is None or not grounds_a_finish(payload):
+        if action is None:
             continue
         if key := failure_tally_key(ctx, action, payload):
             out[key] = out.get(key, 0) + 1

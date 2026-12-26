@@ -1,151 +1,108 @@
-"""Graceful self-restart: the restart state machine, sentinel helpers, and runner/scheduler wiring."""
+"""The daemon's own restart waits: a request keeps everything scheduling, a live run is never
+killed for it, and the exit comes only after a quiet gap with nothing active.
+"""
 
-import asyncio
 import json
+from types import SimpleNamespace
 
-from helpers import server_config
-from rsched.config import RoutineConfig
+import pytest
+
+import rsched.daemon.scheduler as sched_mod
+from daemon_builders import quiet_scheduler, tick_due
+from helpers import tmp_server
 from rsched.daemon import restart
-from rsched.daemon.active_runs import ActiveRun
-from rsched.daemon.events import EventBus
-from rsched.daemon.runner import Runner
-from rsched.daemon.scheduler import Scheduler
+from run_builders import FakeRunner
 
 
-def test_restart_action_state_machine():
-    ra = restart.restart_action
-    assert ra(False, [], False) == "idle"
-    assert ra(False, ["running"], True) == "idle"          # no request → idle
-    # a pending restart NEVER blocks a start: with a run active it keeps scheduling (waits), never drains
-    assert ra(True, ["running"], False) == "wait"
-    assert ra(True, ["running"], True) == "wait"           # active → wait whatever the idle clock says
-    # nothing active → restart ONLY once the idle window has elapsed; before that, keep scheduling
-    assert ra(True, [], True) == "restart"
-    assert ra(True, [], False) == "wait"
-    # a parked run → defer: keep scheduling, never restart out from under a live conversation
-    assert ra(True, ["waiting_user"], False) == "defer"
-    assert ra(True, ["waiting_user"], True) == "defer"     # parked stays defer even past the window
-    assert ra(True, ["running", "paused"], True) == "defer"
-    # a queued run waits for a slot, not for a person: active work to wait for, never "parked"
-    assert ra(True, ["queued"], True) == "wait"
+@pytest.mark.parametrize(("requested", "active", "idle_long_enough", "action"), [
+    (False, [], False, "idle"),
+    (False, ["running"], True, "idle"),
+    (True, ["running"], False, "wait"),
+    (True, ["running"], True, "wait"),            # active: the idle clock does not matter
+    (True, [], False, "wait"),
+    (True, [], True, "restart"),
+    (True, ["waiting_user"], False, "defer"),     # never out from under a live conversation
+    (True, ["waiting_user"], True, "defer"),
+    (True, ["running", "paused"], True, "defer"),
+    (True, ["queued"], True, "wait"),             # waits for a slot, not for a person
+])
+def test_what_a_requested_restart_does(requested, active, idle_long_enough, action):
+    assert restart.restart_action(requested, active, idle_long_enough) == action
 
 
-def test_sentinel_helpers(tmp_path):
-    server = server_config(routines_home=tmp_path)
+def test_a_request_is_a_file_naming_who_asked(tmp_path):
+    server = tmp_server(tmp_path)
     assert restart.restart_requested(server) is False
-    restart.clear_request(server)                            # idempotent when absent
-    p = restart.sentinel_path(server)
-    assert ".control" in str(p)                              # a dot-dir the registry scan ignores
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text('{"reason": "self-audit fixed X"}')
-    assert restart.restart_requested(server) is True
-    restart.clear_request(server)
-    assert restart.restart_requested(server) is False
-
-
-def test_a_request_is_the_sentinel_file_naming_who_asked(tmp_path):
-    server = server_config(routines_home=tmp_path)
+    restart.clear_request(server)                       # nothing to clear is no error
     restart.request(server, via="web-settings")
     assert restart.restart_requested(server) is True
-    assert json.loads(restart.sentinel_path(server).read_text())["via"] == "web-settings"
+    path = restart.sentinel_path(server)
+    assert json.loads(path.read_text())["via"] == "web-settings"
+    assert path.parent.name == ".control"               # a dot-dir the registry scan ignores
+    restart.clear_request(server)
+    path.write_text("dropped by hand, any content")
+    assert restart.restart_requested(server) is True
 
 
-def test_runner_active_states_reads_status(tmp_path):
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    rd = tmp_path / "r" / "runs" / "ts"
-    rd.mkdir(parents=True)
-    (rd / "status.json").write_text(json.dumps({"state": "waiting_user"}))
-    runner.active["routines", "r"] = ActiveRun(slug="r", run_id="r:ts", run_ts="ts", run_dir=rd)
-    assert runner.active_states() == ["waiting_user"]
+@pytest.fixture
+def pending(make_routine, tmp_path, monkeypatch):
+    """A scheduler with a restart requested, over a clock and live run states the test sets.
+    `exits` holds the server each shutdown was handed."""
+    make_routine(slug="ticker")
+    server = tmp_server(tmp_path, create=False)
+    world = SimpleNamespace(server=server, now=100.0, states=[], exits=[], runner=FakeRunner())
+    monkeypatch.setattr(sched_mod, "time", SimpleNamespace(monotonic=lambda: world.now))
+    monkeypatch.setattr(restart, "trigger_shutdown", world.exits.append)
+    world.runner.active_states = lambda: world.states
+    world.sched = quiet_scheduler(server, world.runner)
+    restart.request(server, via="test")
+
+    async def tick(advance=0.0):
+        world.now += advance
+        if go_on := await world.sched._tick_once(SimpleNamespace(time=lambda: 0.0)):
+            await tick_due(world.sched, routines=["ticker"])
+        return go_on
+    world.tick = tick
+    return world
 
 
-def test_fire_refused_while_draining(tmp_path):
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    runner.draining = True
-    d = tmp_path / "x"
-    d.mkdir()
-    cfg = RoutineConfig(slug="x", dir=d, enabled=True)
-    assert asyncio.run(runner.fire(cfg)) is None            # refused, nothing spawned
-    assert runner.active == {}
+async def test_a_restart_comes_only_after_a_whole_idle_window(pending):
+    """The window starts afresh with every run: two runs with a short gap between them must not
+    be cut apart. The exit is handed the server, which is how it leaves the mark the next boot
+    reads."""
+    window = restart.RESTART_IDLE_S
+    pending.states = ["running"]
+    assert await pending.tick()
+    assert await pending.tick(advance=100 * window)
+    pending.states = []
+    assert await pending.tick()                         # only starts the window
+    assert await pending.tick(advance=window - 1)
+    pending.states = ["running"]
+    assert await pending.tick(advance=2)
+    pending.states = []
+    assert await pending.tick()
+    assert await pending.tick(advance=window - 1)
+    assert pending.exits == [] and pending.runner.draining is False
+    assert pending.runner.fired == [("ticker", "schedule")] * 7       # nothing was held back
+
+    assert not await pending.tick(advance=1)
+    assert pending.exits == [pending.server]
+    assert pending.runner.draining is True                             # refuses a racing fire
+    assert restart.restart_requested(pending.server) is False
+    assert not await pending.tick()
+    assert len(pending.exits) == 1 and len(pending.runner.fired) == 7
 
 
-def test_scheduler_keeps_scheduling_then_restarts_when_idle(tmp_path, monkeypatch):
-    """A pending restart never blocks a start (operator, 2026-09-03): with a run active the
-    scheduler keeps firing, and it restarts only once the system is idle."""
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    sched = Scheduler(server, runner, EventBus())
-    triggered = []
-    # F480: the shutdown is handed the server so it can leave the breadcrumb the next boot's
-    # orphan reap reads. Recording the argument is what proves the wiring — a stub that merely
-    # tolerated it would pass just as happily if the daemon stopped marking its exits.
-    monkeypatch.setattr(restart, "trigger_shutdown",
-                        lambda srv=None, reason="": triggered.append(srv))
-    monkeypatch.setattr(restart, "RESTART_IDLE_S", 0)       # fire the instant it is idle
-
-    # no request → normal scheduling, not draining
-    assert sched._maybe_restart() is False and runner.draining is False
-
-    # request arrives with a run still executing → KEEP scheduling (a start is never blocked), no restart
-    p = restart.sentinel_path(server)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("{}")
-    monkeypatch.setattr(runner, "active_states", lambda: ["running"])
-    assert sched._maybe_restart() is False                  # fires still allowed while a restart waits
-    assert runner.draining is False and triggered == []
-
-    # the run finishes → nothing active, idle window elapsed → restart: shutdown signalled, sentinel cleared
-    monkeypatch.setattr(runner, "active_states", list)
-    assert sched._maybe_restart() is True
-    assert triggered == [server]        # the exit was handed the server → it can mark itself
-    assert sched._shutting_down is True
-    assert restart.restart_requested(server) is False
+async def test_a_run_parked_on_a_person_defers_the_restart_for_as_long_as_it_waits(pending):
+    pending.states = ["waiting_user"]
+    for _ in range(3):
+        assert await pending.tick(advance=1000 * restart.RESTART_IDLE_S)
+    assert pending.exits == [] and pending.runner.draining is False
+    assert restart.restart_requested(pending.server) is True
 
 
-def test_scheduler_waits_out_the_idle_window_before_restarting(tmp_path, monkeypatch):
-    """Nothing active but the idle window has not elapsed yet → keep scheduling, do not restart."""
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    sched = Scheduler(server, runner, EventBus())
-    monkeypatch.setattr(restart, "trigger_shutdown",
-                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("restarted before the idle window")))
-    p = restart.sentinel_path(server)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("{}")
-    monkeypatch.setattr(runner, "active_states", list)      # nothing active
-    # the first idle tick only STARTS the clock; the default 10s window has not elapsed → keep scheduling
-    assert sched._maybe_restart() is False
-    assert runner.draining is False
-    assert sched._idle_since is not None
-
-
-def test_scheduler_defers_restart_while_parked(tmp_path, monkeypatch):
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    sched = Scheduler(server, runner, EventBus())
-    monkeypatch.setattr(restart, "trigger_shutdown",
-                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not restart while parked")))
-    p = restart.sentinel_path(server)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("{}")
-    monkeypatch.setattr(runner, "active_states", lambda: ["waiting_user"])
-    # a parked run must not restart (that would restart out from under a live conversation)
-    assert sched._maybe_restart() is False
-    assert runner.draining is False
-
-
-def test_a_background_task_holds_the_drain_like_any_other_run(tmp_path):
-    """A detached task counts as ACTIVE, so the restart waits for it."""
-    server = server_config(routines_home=tmp_path)
-    runner = Runner(server, EventBus())
-    rd = tmp_path / "scrape" / "runs" / "ts"
-    rd.mkdir(parents=True)
-    (rd / "status.json").write_text(json.dumps({"state": "running"}))
-    run = ActiveRun(slug="scrape", run_id="scrape:ts", run_ts="ts", run_dir=rd,
-                    home="background")
-    runner.active["background", "scrape"] = run
-    assert run.background is True   # D247: derived from the home, not a second field
-    assert runner.active_states() == ["running"]
-    assert restart.restart_action(True, runner.active_states(), True) == "wait"
+async def test_no_request_restarts_nothing_however_idle(pending):
+    restart.clear_request(pending.server)
+    for _ in range(3):
+        assert await pending.tick(advance=1000 * restart.RESTART_IDLE_S)
+    assert pending.exits == []

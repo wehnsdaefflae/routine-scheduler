@@ -166,3 +166,21 @@ def test_every_credential_a_compose_service_is_given_is_named_as_one():
     names = {n for spec in services.values() for n in spec.get("environment") or {}}
     assert {n for n in names if childenv.credential_name(n)} == {
         "BROWSER_CDP_TOKEN", "DESKTOP_VM_TOKEN", "DESKTOP_OPERATOR_TOKEN"}
+
+
+def test_a_url_loses_its_password_unless_the_call_declares_the_variable(monkeypatch):
+    """The name says nothing about it, and an undeclared proxy still names its host."""
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
+    url = "http://me:hunter22@proxy:3128"
+    monkeypatch.setenv("HTTPS_PROXY", url)
+    monkeypatch.setenv("PLAIN_URL", "http://proxy:3128")
+    env = childenv.scoped_env(set())
+    assert env["HTTPS_PROXY"] == env["PLAIN_URL"] == "http://proxy:3128"
+    assert childenv.build_environ()["HTTPS_PROXY"] == "http://proxy:3128"
+    declared = childenv.scoped_env({"HTTPS_PROXY"})
+    assert declared["HTTPS_PROXY"] == url
+    assert childenv.injected_secrets(declared)["HTTPS_PROXY"] == url
+    assert "PLAIN_URL" not in childenv.injected_secrets(declared)
+    assert childenv.daemon_only({"HTTPS_PROXY", "PLAIN_URL"}) == {"HTTPS_PROXY": url}
+    assert childenv.scoped_env({"HTTPS_PROXY"}, withhold={"HTTPS_PROXY"})[
+        "HTTPS_PROXY"] == "http://proxy:3128"

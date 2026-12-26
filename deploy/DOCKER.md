@@ -449,6 +449,30 @@ Not Playwright: its Python wheel carries its own Node driver. Node 24 is maintai
 2028; moving to the next LTS is a decision, made in the Dockerfile's tag and `NODE_MAJOR` in
 `tests/deploy/test_deploy_image.py` together.
 
+### Local time
+
+Compose mounts the host's `/etc/localtime` (its zone's rules) and `/etc/timezone` (its name) into the
+engine, `uitest`, `chrome` and `desktop`, so logs, `date` and schedules follow the host. Docker
+resolves a symlink at a mount's destination, and in the Debian base images `/etc/localtime` is one, to
+`/usr/share/zoneinfo/Etc/UTC`. Mounted through it, the host's zone replaces the zone database's UTC
+entry: `ZoneInfo("UTC")`, `TZ=UTC date` and a schedule in `UTC` all give the host's local time, and
+nothing raises an error. So each of the three Dockerfiles replaces the symlink with a regular file
+after its last `apt-get`, and `tests/deploy/test_container_local_time.py` holds them to it.
+
+**An install whose images were built without that step owes one [rebuild](#rebuilding)**: `docker
+compose build`, then `docker compose up -d` to recreate the containers. A code update or a restart
+changes nothing, because the mount is made when a container is created. The engine says which it is:
+the `zone-database` line of `rsched postdeploy`, which the daemon also runs at every start, filing a
+failure as a health event. The other containers are checked by hand, each line ending in `+0000` (July,
+because a host on British time agrees with UTC in winter):
+
+```bash
+for c in rsched rsched-uitest rsched-chrome rsched-desktop; do   # leave out one this host does not run
+  docker exec -e TZ=UTC "$c" date -d 2026-07-15 "+$c %z"
+done
+docker exec rsched date +%z                                      # the host's own offset
+```
+
 ### Bumping a digest
 
 ```bash
@@ -499,6 +523,8 @@ is what `rsched drain` above is for: it pauses scheduling and waits for the in-f
 the recreate interrupts nothing, and it exits non-zero naming what is still running (chain it
 with `&&` and the deploy stops instead of eating a run). Restarting WITHOUT draining is survivable
 but not free: the run is re-opened at the next boot and any child run it had in flight is lost.
+A tool of the host that needs the scheduler quiet for its own work uses the same two commands with
+`--holder <its name>`, and never imports the package (docs/contracts.md, Restarting).
 The browser's profile and tor's state survive the recreate (a bind mount and a named volume). Then:
 
 ```bash
@@ -529,6 +555,7 @@ information and keeps the exit code green, so this is safe to chain after the de
 | --- | --- | --- |
 | `served-identity` | `/api/status` at `--url` (default `http://127.0.0.1:<config port>`) | nothing answered, and the line says which kind of nothing: refused (wrong host, or the container is down), a timeout (up but busy — asked again every 5 s for up to a minute first, since a just-restarted daemon is swamped by reconnecting console tabs), a refused token, a server error, a mistyped url. Nothing below it is a verdict then. **The address and where it came from are printed with every run**, so a session is never about the wrong machine unnoticed |
 | `build-skew` | the version `/api/status` serves vs `__version__` in the checkout, plus the daemon's own `build_skew` | the deploy did NOT relaunch the process. `docker compose up -d` compares the CONFIG, finds no drift because the source is bind-mounted, and no-ops — a green `compose config` and `Container rsched Running` both look like success |
+| `zone-database` | what `UTC` and `Etc/UTC` are off by in January and in July, in the container the command runs in | the host's local time is mounted over the zone database's UTC entry, because the container runs an image built without the step under [Local time](#local-time). Rebuild and recreate |
 | `backup-freshness` | `.rsched-backup-completed` under `$RSCHED_MIRROR` / the default root, via `readmodels/backup_state.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all**, which is equally a FAIL here |
 | `state-path-ownership` | every home the daemon writes (`routines`, `conversations`, `background`, the library, `.config/routine-scheduler`) and the files under them | a path is owned by a uid the daemon cannot write as. One root-owned 0600 file fails its whole home for `backup.sh`, which reads every home as the host user — and a failed home keeps **no snapshot that night** |
 | `model-chain-depth` | every routine's model roles and the server's own pointers, via `rolechecks.chain_problems` | never a FAIL: a NOTE counts the roles with no fallback outside their own failure domain, or says the model catalog could not be read |

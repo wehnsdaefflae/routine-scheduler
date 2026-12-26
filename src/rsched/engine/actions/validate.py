@@ -114,7 +114,7 @@ def normalize_action(obj: dict) -> dict:
     # in an undeclared field the stripping below would delete.
     if (aliased := alias_rewrite(obj)) is not None:
         obj = aliased
-    obj = _unwrapped(obj)
+    obj = unwrapped(obj)
     # a stray narration key beside `say` is folded in, never failed on
     for stray in ("thought", "thinking", "reasoning"):
         if stray in obj:
@@ -150,8 +150,8 @@ def normalize_action(obj: dict) -> dict:
     return fieldshapes.canonical(out)
 
 
-def _unwrapped(obj: dict) -> dict:
-    """The action inside a generic tool-call envelope, or `obj` when it is not one."""
+def unwrapped(obj: dict) -> dict:
+    """The action inside a generic tool-call envelope, or `obj` itself when it is not one."""
     if "kind" not in obj and isinstance(obj.get("action"), dict):   # {"action": {...}}
         obj = obj["action"]
     # only an object STILL without a kind is an envelope (else `util name=report` would read

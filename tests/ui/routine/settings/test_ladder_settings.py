@@ -39,7 +39,7 @@ def test_the_ladder_switch_is_in_limits_and_saves_through_the_one_accept(ui, ui_
     expect(ui_page.locator(".ladder-set", has=height)).to_contain_text("rung height")
 
     # The PROSE of the ROUTINE page's half, pinned in the same breath as the conversation's
-    # (tests/ui/conversations/test_conversation_ladder_card.py). `ladderSwitch` takes a `subject` because one
+    # (tests/ui/conversations/test_ladder_card.py). `ladderSwitch` takes a `subject` because one
     # component now has two homes that supervise different things; this side asserts the default
     # did not follow the new caller, which is the way that change breaks silently.
     card = ui_page.locator(".ladder-set", has=onoff)

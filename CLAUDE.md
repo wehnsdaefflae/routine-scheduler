@@ -292,9 +292,9 @@ Docker (`docker compose up -d`, every compose command bare from the checkout roo
 file set and profiles). Every data home is a bind mount, written as
 `RSCHED_UID`; `deploy/state-paths.sh` is the one inventory `bundle.sh` and `backup.sh` read.
 **`docker compose up -d` never reloads code**: drop the restart sentinel
-`~/routines/.control/restart.request` (the daemon exits at the next quiet gap, never killing a
-run), or bracket an external restart with `rsched drain` … `rsched postdeploy`. Verify every bind
-source exists first — Docker gives up after one failed start. Config:
-`~/.config/routine-scheduler/config.yaml`; web UI on `:8321` with operator + `routine_token`
-bearer auth (`web/auth.ROUTINE_TOKEN_DENIED_READS`). Long form: `docs/contracts.md` § Deploy and
-`deploy/DOCKER.md`.
+`~/routines/.control/restart.request` (the daemon exits at the next quiet gap, never killing a run), or
+bracket an external restart with `rsched drain` … `rsched postdeploy`; an outside tool calls
+`rsched drain --holder NAME`, never imports the package. Verify every bind source exists first — Docker
+gives up after one failed start. Config: `~/.config/routine-scheduler/config.yaml`; web UI on `:8321` with
+operator + `routine_token` bearer auth (`web/auth.ROUTINE_TOKEN_DENIED_READS`). Long form:
+`docs/contracts.md` § Deploy and `deploy/DOCKER.md`.

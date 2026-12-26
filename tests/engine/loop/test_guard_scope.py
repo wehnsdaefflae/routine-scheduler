@@ -376,8 +376,11 @@ def _pair(turn: int, action: dict, **obs) -> list[dict]:
                   *_pair(3, util("fine"), kind="util", exit=0),
                   *_pair(4, util("other"), kind="util", exit=2, error="no such util")],
                  {"util:nope": 2, "util:other": 1}, id="one-count-per-call"),
-    pytest.param(_pair(3, util("nope"), kind="reminder_hold", reminders=[{"id": "rem-1"}]), {},
-                 id="a-held-action-never-ran"),
+    pytest.param([*_pair(3, util("nope"), kind="reminder_hold", reminders=[{"id": "rem-1"}]),
+                  *_pair(4, util("nope"), kind="assist_hold", lines=["why"], assists=["r/a"],
+                         rides="write_file path=x"),
+                  *_pair(5, util("nope"), kind="provenance_hold", key="k", ingested={"turn": 1})],
+                 {}, id="a-held-action-never-ran"),
     pytest.param([_obs(9, kind="util", exit=2, error="boom")], {},
                  id="an-observation-with-no-action"),
 ])
@@ -459,3 +462,29 @@ def test_a_resumed_leg_applies_the_op_an_asked_back_finish_carried():
     assert loop.reminders.replayed == {replay_key("remind", op)}
     resume.rebuild(loop, events)
     assert loop.reminders.replayed == set()
+
+
+def test_an_op_a_finish_applied_stays_applied_when_another_gate_hands_the_finish_back():
+    """Only the asked-back op was withdrawn; re-sent after any other refusal it is a replay."""
+    from rsched.engine.reminders import resume
+    from rsched.engine.reminders.fields import replay_key
+
+    op = {"op": "add", "regex": "^x", "description": "c", "scope": "local"}
+    events = [_act(1, {**finish(), "remind": op}),
+              _obs(1, kind="finish", rejected=True, message="unfinished")]
+    loop = SimpleNamespace(reminders=ReminderState(), assists=AssistState())
+    resume.rebuild(loop, events)
+    assert loop.reminders.replayed == {replay_key("remind", op)}
+
+
+def test_an_action_a_restart_cut_off_labels_nothing():
+    """Its observation was never written, so the next turn's must not be read as its own."""
+    from rsched.engine.reminders import resume
+
+    held = _obs(1, kind="reminder_hold", reminders=[{"id": "rem-1"}])
+    cut_off = _act(2, {**write_file("a"), "remind_feedback": {"id": "rem-1", "label": "did"}})
+    loop = SimpleNamespace(reminders=ReminderState(), assists=AssistState())
+    for after in ([_obs(3, kind="outcome_unknown")],
+                  [_act(2, finish()), _obs(2, kind="finish", rejected=True, message="m")]):
+        resume.rebuild(loop, [_act(1, write_file("a")), held, cut_off, *after])
+        assert loop.reminders.owed == {"rem-1": 1}

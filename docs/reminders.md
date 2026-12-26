@@ -348,7 +348,9 @@ Reported back as a note on the observation, because they need the live store:
 
 Two bounds hold whenever a reminder arrived. A match reads at most 2,000 characters of the target
 (`MATCH_TARGET_CHARS`) and may take at most 50 ms (`MATCH_TIMEOUT_S`), because a pattern that
-backtracks would stall every action; a match cut off counts as not firing. An id that is not a plain
+backtracks would stall every action. That is processor time, so a busy box shortens nothing: an ordinary
+pattern needs well under one. A match cut off counts as not firing and the action runs, because a reminder is
+advice and no permission: holding instead would stop every action over one bad pattern. An id that is not a plain
 `rem-…` id is refused wherever it would become a filename, because the library is written by several
 parties. The library linter applies the same checks to what is already in the curated store.
 

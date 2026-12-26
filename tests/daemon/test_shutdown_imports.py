@@ -80,7 +80,7 @@ class Ready(uvicorn.Server):
     async def startup(self, sockets=None):
         await super().startup(sockets)
         if how == "sigterm":
-            asyncio.get_running_loop().call_later(0.3, signal.raise_signal, signal.SIGTERM)
+            asyncio.get_running_loop().call_later(0.05, signal.raise_signal, signal.SIGTERM)
         else:
             path = restart.sentinel_path(server)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +131,7 @@ def _serve(instance: Path, how: str) -> dict:
     return {**json.loads(record.read_text(encoding="utf-8")), "stderr": done.stderr}
 
 
+@pytest.mark.slow     # serves the real app in a process of its own and waits for its exit
 @pytest.mark.parametrize("how", ["sigterm", "sentinel"])
 def test_an_exit_imports_nothing_for_the_first_time(instance, how):
     """Both ways out: a deploy's SIGTERM under a live run, and the restart sentinel, which the
@@ -152,23 +153,31 @@ def _deferred(module: str, path: Path, known: set[str]) -> set[tuple[str, str]]:
     """(function, package module) of every import a function body defers."""
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
     found = set()
-    for function in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        for node in ast.walk(function):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                base = importlib.util.resolve_name("." * node.level + (node.module or ""),
-                                                   package) if node.level else str(node.module)
-                names = [full if (full := f"{base}.{alias.name}") in known else base
-                         for alias in node.names]
-            else:
-                continue
-            found |= {(f"{module}.{function.name}", name) for name in names if name in known}
+
+    def names(node: ast.Import | ast.ImportFrom) -> list[str]:
+        if isinstance(node, ast.Import):
+            return [alias.name for alias in node.names]
+        base = importlib.util.resolve_name("." * node.level + (node.module or ""),
+                                           package) if node.level else str(node.module)
+        return [full if (full := f"{base}.{alias.name}") in known else base
+                for alias in node.names]
+
+    def visit(node: ast.AST, functions: tuple[str, ...]) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            functions = (*functions, f"{module}.{node.name}")
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            found.update((function, name) for function in functions
+                         for name in names(node) if name in known)
+        elif isinstance(node, ast.expr):
+            return                          # no import inside an expression
+        for child in ast.iter_child_nodes(node):
+            visit(child, functions)
+
+    visit(ast.parse(path.read_text(encoding="utf-8")), ())
     return found
 
 
+@pytest.mark.slow     # waits for a fresh interpreter to import the whole app
 def test_a_built_app_has_loaded_every_module_the_daemon_defers():
     """The branches no exit above takes: an import deferred anywhere in what the daemon loads must
     name a module that building the app already loaded."""

@@ -8,6 +8,7 @@ import pytest
 from request_loops import TS, once_loop
 from rsched.engine.asks.grantoverlay import (
     _USES,
+    DECISION_PHRASES,
     _once_match,
     apply_decision,
     consume_once_grants,
@@ -34,11 +35,9 @@ def test_consume_once_spends_on_use_and_survives_gate_refusals():
     assert loop.ctx.granted_once == set() and loop.ctx.granted_now == set()
     assert "discord" not in loop.grants.utils
     # the notice names the action that consumed the grant…
-    notice = spent_notice(spent, {"kind": "util", "name": "discord"})
+    notice = spent_notice(loop, spent, {"kind": "util", "name": "discord"}, {"exit": 0})
     assert "ONCE-GRANT SPENT" in notice and "util 'discord' call" in notice
-    assert "fs once-grant" not in notice          # …and the fs caveat only where it applies
-    fs_notice = spent_notice({"fs-write:/home/x"}, {"kind": "util", "name": "codemap"})
-    assert "ANY util invocation" in fs_notice
+    assert "whether or not" not in notice          # …and the caveat only where it applies
 
 
 def test_once_match_covers_each_turn_action_class():
@@ -221,3 +220,63 @@ def test_a_relative_path_found_in_the_granted_folder_spends_it(tmp_path):
     eid = f"fs-write:{root}"
     loop = once_loop({eid}, rdir=tmp_path / "r")
     assert _spends(loop, {"kind": "edit_file", "path": "notes.md"}, {}) == {eid}
+
+
+@pytest.mark.parametrize("kind", ["util", "script", "shell"])
+def test_the_next_command_of_any_kind_ends_a_run_history_once_grant(tmp_path, kind):
+    """The jail opens the permitted run directories to every command, and which command read one
+    is out of the engine's sight: `once` is the next command, never the rest of the run."""
+    loop = once_loop({"runs:all"}, rdir=tmp_path)
+    call = {"kind": kind, "name": "tidy"}
+    assert _spends(loop, call, {"declined": True}) == set()
+    assert _spends(loop, call, {"exit": 0}) == {"runs:all"}
+
+
+def test_a_run_read_by_its_absolute_path_ends_the_grant_too(tmp_path):
+    loop = once_loop({"runs:all"}, rdir=tmp_path)
+    own = {"kind": "read_file", "path": f"{tmp_path}/runs/{TS}/state.json"}
+    other = {"kind": "read_file", "path": f"{tmp_path}/runs/20260101-000000/result.md"}
+    assert _spends(loop, own, {}) == set()
+    assert _spends(loop, other, {}) == {"runs:all"}
+
+
+@pytest.mark.parametrize(("name", "refused", "done"), [
+    ("write_util", {"created": True, "selftest_ok": False}, {"created": True, "selftest_ok": True}),
+    ("revise_util", {"created": False, "selftest_ok": False},
+     {"created": False, "selftest_ok": True}),
+    ("write_rule", {"lint_ok": False}, {"written": True}),
+    ("write_rule", {"edit_failed": True}, {"written": True}),
+    ("remove_util", {"callers": ["other"]}, {"removed": True}),
+    ("detach", {"rejected": True}, {"taskid": "t1"})])
+def test_a_call_that_changed_nothing_leaves_the_grant_for_the_corrected_one(name, refused, done):
+    """A selftest or a lint that fails wrote nothing: asking the person again for the fix would
+    make one `allow once` cost two answers."""
+    eid = f"action:{name}"
+    loop = once_loop({eid})
+    call = {"kind": "write_util" if name == "revise_util" else name, "name": "x"}
+    assert _spends(loop, call, refused) == set()
+    assert _spends(loop, call, done) == {eid}
+
+
+@pytest.mark.parametrize("eid", ["runs:all", "fs-write:{root}/proj", "action:write_recipe"])
+def test_the_notice_says_a_command_ends_the_grant_whether_or_not_it_used_it(tmp_path, eid):
+    eid = eid.format(root=tmp_path)
+    loop, call = once_loop({eid}, rdir=tmp_path), {"kind": "shell", "command": "date"}
+    notice = spent_notice(loop, _spends(loop, call, {"exit": 0}), call, {"exit": 0})
+    assert "consumed by this shell command" in notice and "whether or not it used it" in notice
+
+
+def test_the_notice_names_the_riding_script_that_spent_the_grant(routine):
+    loop = once_loop({SECRET}, rdir=routine)
+    write = {"kind": "write_file", "path": "state/x", "then_script": ["fetch"]}
+    obs = {"then_script": {"kind": "script", "exit": 0}}
+    notice = spent_notice(loop, _spends(loop, write, obs), write, obs)
+    assert "consumed by this script 'fetch' call" in notice and "write_file" not in notice
+
+
+def test_what_the_run_is_told_covers_every_kind_of_once_grant():
+    """A run plans its next action on this sentence, so each class whose use the engine cannot
+    see is named with what ends it."""
+    told = DECISION_PHRASES["allow_once"]
+    for word in ("secret", "folder", "runs", "recipe", "ANY util, script or shell command"):
+        assert word in told

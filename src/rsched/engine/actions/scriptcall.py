@@ -73,7 +73,7 @@ def do_script(action: dict, ctx: RunContext) -> dict:
     # Only a GRANTED name of the store is injected; `withheld` reports what was lost.
     withheld = exposure.withheld_for_call(ctx, declared, optional)
     env_secrets = {k: v for k, v in childenv.daemon_only(declared).items()
-                   if exposure.secret_state(ctx, k) != "denied"}
+                   if k not in withheld.names}
     env_secrets |= {k: v for k, v in secret_store.load_secrets().items()
                     if k in declared and exposure.secret_state(ctx, k) == "granted"}
     env_secrets |= {k: v for k, v in extra_secrets(ctx).items() if k in declared}

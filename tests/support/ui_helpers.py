@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -327,3 +328,37 @@ def until(cond: Callable[[], object], *, what: str = "condition", page: object =
         else:
             page.wait_for_timeout(every * 1000)
     pytest.fail(f"{what} did not land within {timeout_s}s")
+
+
+def bus_event(page, event: str, **detail) -> None:
+    """Dispatch `event` on the console's own bus, as its live stream does for a run transition."""
+    page.evaluate("""(detail) => window.dispatchEvent(new CustomEvent('rsched-bus', { detail }))""",
+                  {"event": event, **detail})
+
+
+def round_trip(page) -> None:
+    """Send one request from the page and wait for its answer: whatever the page had started before
+    it has been seen by then, so a count of requests or a look for a toast is final."""
+    page.evaluate("() => fetch('/static/lib/latest.js', { cache: 'no-store' })"
+                  ".then((r) => r.text())")
+
+
+def answer_waiting(ui, qid: str, text: str = "yes", *, slug: str = "uir", **verdict) -> Path:
+    """File the operator's answer where the asking routine's next run reads it, as the answer route
+    leaves it; returns the file. `verdict` is what became of a proposed change."""
+    return atomic_write_json(ui.routine_dir(slug) / "inbox" / f"answer-{qid}.json",
+                             {"qid": qid, "text": text, "source": "web", "ts": "t", **verdict})
+
+
+@contextmanager
+def held_requests(page, pattern):
+    """`hold_requests` for the length of a block: the list of requests held so far, released when
+    the block ends, however it ends. After it every one of them has its answer, so what the page
+    does with a late one can be looked at."""
+    held = hold_requests(page, pattern)
+    try:
+        yield held
+    finally:
+        release(page, pattern, held)
+    for route in held:
+        route.request.response()

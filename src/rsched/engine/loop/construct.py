@@ -224,9 +224,8 @@ def _schema(loop, ctx: RunContext) -> None:
     loop.action_schema = schema_for_kinds(effective_kinds(loop.allowed_tools, ctx.grants),
                                           reminders=bool(ctx.grants and ctx.grants.reminders_on))
     # When the prompt carries only the field index, a turn served with no grammar is handed
-    # the full contract once as an ENGINE NOTE (`serving._contract_if_unenforced`).
+    # the full contract as an ENGINE NOTE (`serving._contract_if_unenforced`).
     loop._schema_is_index = schemaindex.wire_enforces(ctx)
-    loop._schema_contract_sent = False
 
 
 def _window_state(loop, ctx: RunContext) -> None:

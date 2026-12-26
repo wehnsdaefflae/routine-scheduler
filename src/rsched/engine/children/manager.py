@@ -63,7 +63,7 @@ class ChildRuns:
 
     # -- caps + start (shared by both schedulers) -----------------------------------
 
-    def _cap_reason(self, *, noun: str) -> str | None:
+    def _cap_reason(self) -> str | None:
         """Why a new child cannot start now, or None. Budget + depth bound the WHOLE tree
         (parallel and sequential children alike); the parallel cap bounds concurrency.
         """
@@ -71,14 +71,15 @@ class ChildRuns:
         if ctx.sub_counter[0] >= ctx.budgets.max_child_runs:
             # Say the budget is SHARED and never refills, or a child refused at its first start
             # reads its siblings' spend as a fault in its own call.
-            return (f"{noun} budget exhausted — all {ctx.budgets.max_child_runs} are spent. That "
+            return ("child run budget exhausted — "
+                    f"all {ctx.budgets.max_child_runs} are spent. That "
                     f"budget is shared across this run tree (every node's children count "
                     f"against one total, and it never refills), so this is not a fault in your "
                     f"call: do the work here instead of decomposing it")
         if ctx.depth + 1 > ctx.budgets.max_child_depth:
-            return f"max {noun} depth ({ctx.budgets.max_child_depth}) reached"
+            return f"max child run depth ({ctx.budgets.max_child_depth}) reached"
         if (running := self._running()) >= MAX_PARALLEL:
-            return (f"{running} child-tasks already running (parallel cap {MAX_PARALLEL}) — "
+            return (f"{running} child runs already running (parallel cap {MAX_PARALLEL}) — "
                     "wait for or kill one first")
         return None
 
@@ -114,7 +115,7 @@ class ChildRuns:
             return reason
         ctx = self.parent.ctx
         with ctx.sub_lock:
-            if reason := self._cap_reason(noun="child-task"):
+            if reason := self._cap_reason():
                 return reason
             return claim_child(ctx)
 
@@ -247,7 +248,7 @@ class ChildRuns:
                     "error": orphans.no_such_child(self.parent.ctx.run_dir, int(n))}
         if sub.done.is_set():
             return {"kind": "kill", "n": n, "already_finished": True, "status": sub.status}
-        sub.abort_event.set("the parent run killed this child-task")
+        sub.abort_event.set("the parent run killed this child run")
         sub.done.wait(timeout=KILL_JOIN_S)
         return {"kind": "kill", "n": n, "killed": True,
                 "status": sub.status if sub.done.is_set() else "stopping"}

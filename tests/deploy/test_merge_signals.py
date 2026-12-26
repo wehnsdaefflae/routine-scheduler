@@ -44,8 +44,10 @@ sys.exit(tool.main(sys.argv[3:]))
 
 
 #: Signals the tool, then hangs; when it is ended itself, it takes a moment and records whether
-#: the lease was still held.
+#: the lease was still held. Its stderr is discarded: the git that read it is gone by then, and the
+#: shell's own "Terminated" about a call ended in the trap would kill it with SIGPIPE first.
 SIGNAL_AND_HANG = """
+exec 2> /dev/null
 trap 'sleep 0.4; flock -n "$LEASE" true && echo free >> "$SEEN" || echo held >> "$SEEN"; exit 1' TERM
 kill -TERM "$TOOL"
 sleep 20 &

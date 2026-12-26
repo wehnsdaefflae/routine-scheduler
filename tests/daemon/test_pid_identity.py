@@ -1,87 +1,66 @@
-"""D257: a recorded pid is only this run's process while its START TIME still matches."""
-# The operator approved `psutil` for "pid liveness with process create-time for the abort
-# fallback (pid reuse)" and chose the ordering: the dependency was provisioned into
-# `pyproject.toml` and `uv.lock` first, without an importer, because the abort path is reached by
-# the daemon on a hot path and an importer landing ahead of an image refresh would have broken
-# its imports. The image carries psutil now, so this is that increment.
-#
-# WHY A REUSED PID CANNOT SIMPLY BE WAITED FOR. A test cannot make the kernel hand a specific id
-# back on demand — pids are allocated sequentially and the wrap takes the whole range. So reuse is
-# constructed the other way round, which tests exactly the same predicate: the id is held by a
-# LIVE process whose start time is not the one recorded. That is what a reused pid is.
+"""A recorded pid is a run's process only while it names a live PROCESS, outside the daemon's own
+group, whose START TIME matches the one recorded: the abort signals a whole process group, so a
+reused id would mean killing a stranger.
+"""
+# A test cannot make the kernel hand one id out twice, so reuse is built the other way round: a
+# live process whose recorded start time is an earlier one, which is what a reused pid is.
 from __future__ import annotations
 
 import asyncio
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
+from helpers import run_context, server_for
 from rsched.core import pidident
+from rsched.core.paths import read_json
+from rsched.daemon import engine_process
+from rsched.engine.loop import status_snapshot
+from rsched.runs import registry
+
+
+@pytest.fixture
+async def stranger(monkeypatch):
+    """A live process that leads a session of its own, as an engine does."""
+    monkeypatch.setattr(engine_process, "KILL_POLL_S", 0.01)
+    proc = await asyncio.create_subprocess_exec("sleep", "60", start_new_session=True)
+    yield proc
+    if proc.returncode is None:
+        proc.kill()
+    await proc.wait()
 
 
 def _start_from_proc(pid: int) -> float:
     """A process's start time from `/proc` alone: boot time plus field 22 of its stat line, in
     clock ticks — the kernel's own figure, read without the library under test."""
     fields = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1]
-    starttime_ticks = int(fields.split()[19])
     with Path("/proc/stat").open(encoding="utf-8") as fh:
         btime = next(int(ln.split()[1]) for ln in fh if ln.startswith("btime "))
-    return btime + starttime_ticks / float(os.sysconf("SC_CLK_TCK"))
+    return btime + int(fields.split()[19]) / float(os.sysconf("SC_CLK_TCK"))
 
 
-def test_a_processs_start_time_is_read_as_the_kernel_keeps_it():
-    """The stamp has to be the KERNEL's, not an artefact of the library — the whole reuse guard
-    rests on it being unforgeable, so psutil's answer is compared with /proc's own arithmetic."""
+def test_a_start_time_is_read_as_the_kernel_keeps_it():
     mine = pidident.started_at(os.getpid())
     assert mine is not None
-    from_proc = _start_from_proc(os.getpid())
-    assert abs(mine - from_proc) <= pidident.CREATE_TIME_TOLERANCE_S
-    assert mine < time.time() + 1, "a start time is never in the future"
-
-
-def test_the_same_process_is_the_same_process_across_reads():
-    """Two readings of one process must agree within the tolerance, or every live run would be
-    read as a stranger and nothing would ever be abortable."""
-    pid = os.getpid()
-    first = pidident.started_at(pid)
-    assert first is not None
-    time.sleep(0.05)
-    assert pidident.is_same_process(pid, first) is True
+    assert abs(mine - _start_from_proc(os.getpid())) <= pidident.CREATE_TIME_TOLERANCE_S
+    assert mine < time.time() + 1
+    assert pidident.is_same_process(os.getpid(), mine) is True
 
 
 def test_a_pid_whose_process_is_gone_is_not_the_recorded_one():
-    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc = subprocess.Popen(["true"])
     recorded = pidident.started_at(proc.pid)
     proc.wait(timeout=30)
     assert pidident.is_same_process(proc.pid, recorded) is False
 
 
-def test_a_reused_pid_is_refused_rather_than_mistaken_for_the_run(tmp_path):
-    """THE DECISION'S OWN TEST. A recorded pid outlives its process and the kernel reuses ids;
-    what makes the two tellable apart is that the new process started LATER. Here the id is held
-    by a live process and the recorded stamp is an earlier one — which is a reused pid exactly as
-    the abort path meets it."""
-    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-    try:
-        live_start = pidident.started_at(proc.pid)
-        assert live_start is not None
-        # what a status.json written by an EARLIER process with the same id would hold
-        as_recorded = live_start - 60.0
-        assert pidident.is_same_process(proc.pid, as_recorded) is False
-        # and the live process is still itself, so the predicate is not simply refusing
-        assert pidident.is_same_process(proc.pid, live_start) is True
-    finally:
-        proc.kill()
-        proc.wait(timeout=30)
-
-
-def test_an_unrecorded_start_time_is_unknown_and_never_a_refusal():
-    """Every run recorded before this shipped has no stamp, and a `None` answer is what keeps
-    their behaviour exactly as it was: the caller falls back to liveness alone."""
+def test_without_a_stamp_the_answer_is_unknown_never_a_refusal():
+    """A run whose record carries no stamp is judged by liveness alone, so it stays abortable."""
     assert pidident.is_same_process(os.getpid(), None) is None
     assert pidident.recorded_start({}) is None
     assert pidident.recorded_start(None) is None
@@ -94,111 +73,69 @@ def test_no_pid_at_all_is_answered_without_raising():
     assert pidident.started_at(None) is None
     assert pidident.started_at(0) is None
     assert pidident.is_same_process(None, 1.0) is False
-    assert pidident.own_start() is not None
 
 
-def test_the_engine_records_the_stamp_beside_the_pid(make_routine):
-    """The writer's half, driven through a REAL context rather than a stand-in: `status.json`
-    carries `pid_started` for the process that wrote it, so a reader has something to compare —
-    without it the predicate is unreachable in production however well it is tested."""
-    from helpers import run_context, server_for
-    from rsched.core.paths import read_json
-    from rsched.engine.loop import status_snapshot
-
+def test_the_stamp_travels_from_the_engine_to_the_registry(make_routine):
+    """Written beside the pid by the engine, read back through the registry, which is where the
+    command-line abort gets it: lost on either hop, the abort signals by id alone."""
     d = make_routine(slug="pid")
     ctx = run_context(d, "20261206-120000", server=server_for(d))
     status_snapshot.write(ctx)
-
     written = read_json(ctx.run_dir / "status.json")
     assert written["pid"] == os.getpid()
-    assert pidident.recorded_start(written) is not None
     assert abs(written["pid_started"] - pidident.own_start()) <= pidident.CREATE_TIME_TOLERANCE_S
+    info = registry.read_run(ctx.run_dir, "pid")
+    assert (info.pid, info.pid_started) == (written["pid"], written["pid_started"])
 
 
-def test_the_registry_carries_the_stamp_off_disk(tmp_path):
-    """The CLI's abort reads the registry rather than the file, so the stamp has to survive that
-    hop — otherwise `rsched abort` keeps signalling by id alone."""
-    from rsched.runs import registry
-
-    run_dir = tmp_path / "routines" / "r1" / "runs" / "20261206-120000"
-    run_dir.mkdir(parents=True)
-    (run_dir / "status.json").write_text(
-        '{"state": "running", "pid": 4242, "pid_started": 99.5}', encoding="utf-8")
-    info = registry._read_run_fresh(run_dir, "r1")
-    assert info.pid == 4242
-    assert info.pid_started == 99.5
+async def test_an_abort_refuses_a_pid_handed_to_another_process(stranger):
+    earlier = pidident.started_at(stranger.pid) - 60.0
+    assert await engine_process.abort_process(stranger.pid, earlier) is False
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(asyncio.shield(stranger.wait()), 0.05)
 
 
-async def _sleeper():
-    """A live process in a session of its own — what `abort_process` signals the GROUP of.
-
-    asyncio's own spawn rather than `subprocess.Popen`: a blocking spawn inside an async test is
-    ASYNC220, and the thing under test is async anyway.
-    """
-    return await asyncio.create_subprocess_exec(
-        sys.executable, "-c", "import time; time.sleep(30)", start_new_session=True)
+@pytest.mark.parametrize("stamped", [True, False])
+async def test_an_abort_ends_the_recorded_process(stranger, stamped):
+    started = pidident.started_at(stranger.pid) if stamped else None
+    assert await engine_process.abort_process(stranger.pid, started) is True
+    assert await stranger.wait() < 0
 
 
-async def _reap(proc) -> None:
-    if proc.returncode is None:
-        proc.kill()
-    await asyncio.wait_for(proc.wait(), timeout=30)
+async def test_an_abort_never_signals_the_daemons_own_group(monkeypatch):
+    """A stale record may name the daemon or one of its threads; signalling that group would stop
+    the daemon itself."""
+    sent = []
+    monkeypatch.setattr(engine_process.os, "killpg", lambda *call: sent.append(call))
+    assert await engine_process.abort_process(os.getpid()) is False
+    assert sent == []
 
 
-@pytest.mark.asyncio
-async def test_the_abort_refuses_a_pid_the_kernel_handed_to_something_else():
-    """The reader's half, and the failure this closes: `abort_process` SIGTERMs then SIGKILLs the
-    pid's whole process GROUP, so a reused id means signalling a stranger. A live pid whose
-    recorded start time does not match is refused before any signal is sent."""
-    from rsched.daemon import engine_process
+def test_a_thread_id_is_not_a_live_process():
+    """kill(pid, 0) answers for a thread id too: a stale pid since held by one of the daemon's
+    threads would read as a live engine, and its orphan would never be reaped."""
+    tid, started, hold = [], threading.Event(), threading.Event()
 
-    proc = await _sleeper()
+    def work():
+        tid.append(threading.get_native_id())
+        started.set()
+        hold.wait(30)
+
+    worker = threading.Thread(target=work)
+    worker.start()
     try:
-        live_start = pidident.started_at(proc.pid)
-        assert live_start is not None
-        assert await engine_process.abort_process(proc.pid, live_start - 60.0) is False
-        assert proc.returncode is None, "the stranger's process group was never signalled"
+        assert started.wait(30)
+        assert engine_process.pid_alive(os.getpid())
+        assert not engine_process.pid_alive(tid[0])
     finally:
-        await _reap(proc)
+        hold.set()
+        worker.join()
 
 
-@pytest.mark.asyncio
-async def test_an_abort_without_a_stamp_behaves_exactly_as_it_did():
-    """A run recorded before D257 must stay abortable — the stamp narrows what is signalled, it
-    does not add a precondition."""
-    from rsched.daemon import engine_process
-
-    proc = await _sleeper()
-    try:
-        assert await engine_process.abort_process(proc.pid, None) is True
-    finally:
-        await _reap(proc)
-
-
-@pytest.mark.asyncio
-async def test_the_matching_stamp_still_aborts():
-    """And the ordinary case: the recorded process IS the live one, so it is signalled."""
-    from rsched.daemon import engine_process
-
-    proc = await _sleeper()
-    try:
-        assert await engine_process.abort_process(proc.pid, pidident.started_at(proc.pid)) is True
-    finally:
-        await _reap(proc)
-
-
-def test_psutil_is_declared_rather_than_hedged_away():
-    """The dependency is the decision's, not an optional extra: the abort path is the one place
-    where "I cannot tell whether that pid is the process I think it is" must be answerable. A
-    `try: import psutil` fallback in the production path was refused on its merits, so the
-    declaration is what keeps it reachable -- and this asserts the production path actually
-    holds to that, because a fallback and a declaration read identically until one is looked at.
-    """
-    root = Path(__file__).resolve().parents[2]
-    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-    assert "psutil>=6" in pyproject
-    lock = (root / "uv.lock").read_text(encoding="utf-8")
-    assert 'name = "psutil"' in lock
-    source = (root / "src" / "rsched" / "core" / "pidident.py").read_text(encoding="utf-8")
-    assert "except ImportError" not in source
-    assert "\nimport psutil\n" in source
+def test_a_missing_psutil_is_an_import_error_not_a_weaker_answer():
+    """The start-time check is what tells a reused pid apart, so there is no fallback without the
+    library: a daemon that cannot answer must not start."""
+    code = "import sys; sys.modules['psutil'] = None; import rsched.core.pidident"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.returncode == 1 and "psutil" in done.stderr

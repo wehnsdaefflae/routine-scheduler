@@ -47,6 +47,15 @@ def _run(make_routine, scripted, replies, **server):
     return d, ep, status, run_dir, events
 
 
+def test_a_short_run_gets_no_leg_whatever_went_wrong(make_routine, scripted):
+    """It holds too little to look back on: both its actions failed and it still just ends."""
+    _d, ep, status, _run_dir, events = _run(make_routine, scripted, [
+        *TASK_WITH_FAILURES[:2], finish(summary="task done"), finish(summary="a leg's")])
+    assert status == "ok" and len(ep.calls) == 3
+    assert not any(e.get("review_leg") or (e.get("payload") or {}).get("review_leg")
+                   for e in events)
+
+
 def test_a_run_with_failures_gets_a_leg_and_its_note_lands(make_routine, scripted):
     d, _ep, status, run_dir, events = _run(make_routine, scripted, [
         *TASK_WITH_FAILURES, finish(summary="task done"),

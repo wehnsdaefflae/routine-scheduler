@@ -154,7 +154,7 @@ def test_the_child_run_allowance_is_what_this_node_may_still_start(
     ctx.depth, ctx.budgets.max_child_depth, ctx.budgets.max_child_runs = depth, limit, 8
     ctx.sub_counter[0] = used
     assert f"{said} (depth ≤ {limit})" in _budget_line(harness_contract(ctx))
-    admitted = ChildRuns(SimpleNamespace(ctx=ctx))._cap_reason(noun="child-task") is None
+    admitted = ChildRuns(SimpleNamespace(ctx=ctx))._cap_reason() is None
     assert admitted is not said.startswith("no child runs")
 
 

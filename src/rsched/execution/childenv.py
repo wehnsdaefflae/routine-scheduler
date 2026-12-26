@@ -3,7 +3,8 @@ dependency install, an admission check.
 
 Declared-only: a credential reaches a child only when its callable declares it. What the daemon's
 own environment carries is scrubbed by RULE — every key of the secrets store and every name
-shaped like a credential (`credential_name`) — and `STRIP_VARS` go unconditionally. A VERB-bound
+shaped like a credential (`credential_name`) — and `STRIP_VARS` go unconditionally. Any other
+variable goes in without the credentials of the URLs it holds. A VERB-bound
 secret is further withheld from every call that does not run that verb (`utils/verbs.py`). This
 scoping is independent of the jail and applies in every `sandbox:` mode.
 """
@@ -16,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from rsched.permissions.admin import ADMIN_TOKEN_ENV
+from rsched.redaction.urlsecret import without_userinfo
 from rsched.secrets import store
 from rsched.utils import calltree, verbs
 
@@ -84,6 +86,11 @@ def credential_name(name: str) -> bool:
     return name not in _NOT_CREDENTIALS and _CREDENTIAL_WORD.search(name) is not None
 
 
+def _holds_credential(name: str, value: str) -> bool:
+    """Is this variable a credential by its name, or does a URL in its value carry one?"""
+    return credential_name(name) or without_userinfo(value) != value
+
+
 def build_environ() -> dict[str, str]:
     """The environment of a dependency INSTALL, with the uv default. A package's build runs its
     author's code with the network open, so it holds what an undeclared call would: no credential.
@@ -95,6 +102,7 @@ def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = Non
                withhold: set[str] | None = None) -> dict[str, str]:
     """A jailed subprocess's environment: this process's, with ONLY the `declared` credentials.
     One set in the daemon's environment alone, and not in the store, still answers a declaration.
+    An undeclared variable whose URL carries a user or password keeps the URL and loses those.
 
     `extra_secrets` are secrets the engine resolved for this run outside the store (a routine's
     OAuth access tokens, its machine keys); they obey the same rule — injected if declared,
@@ -102,7 +110,8 @@ def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = Non
     vars to scrub anyway: a run's not-granted optional secrets.
     """
     inject = {d.upper() for d in declared} - {w.upper() for w in (withhold or set())}
-    env = {k: v for k, v in os.environ.items() if k.upper() in inject or not credential_name(k)}
+    env = {k: v if k.upper() in inject else without_userinfo(v) for k, v in os.environ.items()
+           if k.upper() in inject or not credential_name(k)}
     for key, value in {**store.load_secrets(), **(extra_secrets or {})}.items():
         if key.upper() in inject:
             env[key] = value
@@ -119,7 +128,7 @@ def daemon_only(declared: set[str]) -> dict[str, str]:
     """
     stored = {k.upper() for k in store.load_secrets()}
     wanted = {d.upper() for d in declared} - stored - set(STRIP_VARS)
-    return {k: v for k, v in os.environ.items() if k.upper() in wanted and credential_name(k)}
+    return {k: v for k, v in os.environ.items() if k.upper() in wanted and _holds_credential(k, v)}
 
 
 def injected_secrets(env: Mapping[str, str],
@@ -128,7 +137,7 @@ def injected_secrets(env: Mapping[str, str],
     redacts from the command's output.
     """
     keys = set(store.load_secrets()) | set(extra_secrets or {})
-    return {k: v for k, v in env.items() if k in keys or credential_name(k)}
+    return {k: v for k, v in env.items() if k in keys or _holds_credential(k, v)}
 
 
 def util_env(home: Path, name: str, extra_secrets: Mapping[str, str] | None = None,

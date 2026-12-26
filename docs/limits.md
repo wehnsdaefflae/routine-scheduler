@@ -51,7 +51,7 @@ its disposition says what closed it.
 
 ## F790's guard is green-only, never seen to fail
 
-- **Not covered:** the assertion that `apply it` is disabled while the edit box of a proposed recipe revision is open has never been observed to fail (`tests/ui/decisions/test_pending_recipe.py`).
+- **Not covered:** the assertion that `apply it` is disabled while the edit box of a proposed recipe revision is open has never been observed to fail (`tests/ui/decisions/test_recipe_card.py`).
 - **Evidence:** the release that added it says so.
 - **Declared:** 0.471.0 (2026-10-28)
 - **Clause:** "is green-only, not red-first"
@@ -191,7 +191,7 @@ The entries below are closed. They stay because their CHANGELOG clause names no 
 ## Closed: `rsched postdeploy` had never run against a live instance
 
 - **Not covered:** the command's one real HTTP read, of `/api/status`, was exercised nowhere.
-- **Evidence:** `tests/daemon/test_postdeploy_status.py` exercises it against real sockets, and the daemon runs the checklist against its own instance at every boot (`rsched/daemon/watches/boot_checklist.py`).
+- **Evidence:** `tests/daemon/test_postdeploy_probe.py` exercises it against real sockets, and the daemon runs the checklist against its own instance at every boot (`rsched/daemon/watches/boot_checklist.py`).
 - **Declared:** 0.445.0 (2026-10-23)
 - **Clause:** "the real HTTP call to `/api/status` is exercised nowhere"
 - **Would matter when:** never again in this form.

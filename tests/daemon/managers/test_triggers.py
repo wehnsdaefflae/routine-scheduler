@@ -1,6 +1,7 @@
-"""Event triggers: the canonical config shape (validate_triggers), the durable event
-spool, and the TriggerManager's coalesce/cooldown/fire pass. FakeRunner mirrors
-tests/daemon/background/test_detached.py — on-disk fixtures, no subprocess, asyncio_mode=auto."""
+"""Webhook events become fires: they wait in a durable spool while the routine runs, the daemon
+drains or their own trigger cools down, and then all of them are ONE run with every payload in
+its inbox. An event nothing can act on is dropped.
+"""
 
 import pytest
 import yaml
@@ -10,6 +11,8 @@ from rsched.config import load_routine
 from rsched.core.ids import now_iso
 from rsched.core.paths import read_json
 from rsched.daemon.managers.triggers import TriggerManager, _event_text
+from rsched.health.stream import HEALTH_EVENTS_FILE
+from rsched.messages import inbox as inbox_mod
 from rsched.runs import registry
 from rsched.scheduling import triggers
 from run_builders import FakeRunner
@@ -29,9 +32,6 @@ def _routine(server, slug="webby", *, trig=None, enabled=True):
         **({"triggers": trig} if trig is not None else {}),
     }), encoding="utf-8")
     return d
-
-
-# -- config shape -----------------------------------------------------------------------
 
 
 def test_validate_triggers_passthrough_and_defaults():
@@ -65,12 +65,7 @@ def test_validate_triggers_reports_and_drops_invalid():
 
 
 def test_a_type_nothing_can_fire_is_unknown_not_reserved():
-    """The vocabulary holds only types that can fire. `imap` and `watch_path` were names
-    reserved for watchers that were never written, and every load of a config naming one
-    emitted a problem line whose only job was to say nothing fires it — so they are gone and
-    such an entry is now an ordinary unknown type: reported and DROPPED, fail closed, like
-    any other word a load does not know.
-    """
+    """Reported and dropped like any other word a load does not know."""
     assert triggers.TRIGGER_TYPES == ("webhook",)
     raw = [{"id": "t-mail", "type": "imap", "host": "imap.example.org"},
            {"id": "t-drop", "type": "watch_path", "path": "~/drop"}]
@@ -88,9 +83,6 @@ def test_load_routine_canonicalizes_triggers(tmp_path):
     assert cfg is not None
     assert [t["id"] for t in cfg.triggers] == ["t-aaaa1111"]
     assert any("without a token" in p for p in problems)
-
-
-# -- the spool --------------------------------------------------------------------------
 
 
 def test_spool_roundtrip(tmp_path):
@@ -127,9 +119,6 @@ def test_describe_triggers_rows(tmp_path):
     assert triggers.describe_triggers(home, "webby", []) == []
 
 
-# -- the manager ------------------------------------------------------------------------
-
-
 async def test_tick_fires_once_and_injects_every_payload(tmp_path):
     server = tmp_server(tmp_path)
     d = _routine(server, trig=[dict(WEBHOOK)])
@@ -152,12 +141,7 @@ async def test_tick_fires_once_and_injects_every_payload(tmp_path):
 
 
 async def test_the_injection_goes_through_the_one_inbox_writer(tmp_path, monkeypatch):
-    """F499: `messages.inbox.file_message` is the ONE writer of the msg-* shape, and `name=`
-    exists for exactly the channels whose filename is a KEY. This manager hand-rolled its
-    own `atomic_write_json(... / "inbox" / f"msg-trig-…")` beside it — the drift the single
-    writer exists to prevent, one `ts` spelling and one uniqueness rule per endpoint."""
-    from rsched.messages import inbox as inbox_mod
-
+    """One writer, one stamp and one uniqueness rule for every message a run reads."""
     server = tmp_server(tmp_path)
     d = _routine(server, slug="fresh", trig=[dict(WEBHOOK)])
     triggers.write_event(server.routines_home, "fresh", trigger_id="t-aaaa1111",
@@ -198,8 +182,7 @@ async def test_tick_coalesces_while_active_and_draining(tmp_path):
 
 
 async def test_cooldown_defers_the_fire(tmp_path):
-    """Cooldown is PER TRIGGER (docs/triggers.md): the trigger's OWN last-fired stamp
-    gates it; a sibling trigger fires regardless of another's window."""
+    """The trigger's OWN last fire opens the window."""
     server = tmp_server(tmp_path)
     _routine(server, trig=[{**WEBHOOK, "cooldown_s": 3600}])
     triggers.write_state(server.routines_home, "webby",
@@ -223,8 +206,8 @@ async def test_cooldown_defers_the_fire(tmp_path):
 
 @pytest.mark.parametrize("row", ["broken", {"last_fired": "2026-01-01T00:00:00", "events": 1}])
 async def test_a_hand_broken_ledger_row_never_silences_the_trigger(tmp_path, row):
-    """The ledger is derived state: a row that is no mapping, or a stamp without an offset,
-    raised on every tick, so the routine's events waited for as long as the file stood."""
+    """The ledger is derived state: a row that is no mapping, or a stamp without an offset, may not
+    hold the routine's events for as long as the file stands."""
     server = tmp_server(tmp_path)
     _routine(server, trig=[{**WEBHOOK, "cooldown_s": 3600}])
     triggers.write_state(server.routines_home, "webby", {"triggers": {"t-aaaa1111": row}})
@@ -252,7 +235,7 @@ async def test_cooldown_is_per_trigger_not_routine_global(tmp_path):
     assert len(remaining) == 1                                 # the cooling one still spooled
 
 
-async def test_stale_events_dropped(tmp_path):
+async def test_events_nothing_can_act_on_are_dropped(tmp_path):
     server = tmp_server(tmp_path)
     d = _routine(server, trig=[dict(WEBHOOK)])
     triggers.write_event(server.routines_home, "webby", trigger_id="t-deleted", payload="x")
@@ -262,19 +245,19 @@ async def test_stale_events_dropped(tmp_path):
     assert runner.fired == []                                  # unknown trigger → dropped
     assert triggers.pending_events(server.routines_home, "webby") == []
     assert not list((d / "inbox").glob("msg-trig-*"))
-    # a disabled routine's events are dropped too (the hook already 404s new ones)
+    # a routine switched off, or retired, has no later run that would drain them
+    _routine(server, slug="done", trig=[dict(WEBHOOK)])
+    triggers.write_event(server.routines_home, "done", trigger_id="t-aaaa1111", payload="x")
+    catalog = registry.scan(server)
+    catalog["done"].retired = True
+    await mgr.tick(catalog)
+    assert triggers.pending_events(server.routines_home, "done") == []
+    triggers.write_event(server.routines_home, "ghost", trigger_id="t-1", payload="x")
     _routine(server, slug="off", trig=[dict(WEBHOOK)], enabled=False)
     triggers.write_event(server.routines_home, "off", trigger_id="t-aaaa1111", payload="x")
     await mgr.tick(registry.scan(server))
     assert runner.fired == []
-    assert triggers.pending_events(server.routines_home, "off") == []
-
-
-async def test_tick_never_raises(tmp_path):
-    server = tmp_server(tmp_path)
-    triggers.write_event(server.routines_home, "ghost", trigger_id="t-1", payload="x")
-    mgr = TriggerManager(server, FakeRunner())
-    await mgr.tick({})                                         # no catalog entry → dropped, no raise
+    assert triggers.slugs_with_events(server.routines_home) == []
 
 
 def test_event_text_shapes():
@@ -287,9 +270,8 @@ def test_event_text_shapes():
 
 
 async def test_crash_replayed_event_lands_exactly_once(tmp_path):
-    """The inbox message filename is DERIVED from the spool event filename - so an event
-    replayed after a crash between inject and unlink OVERWRITES its own message instead of
-    duplicating it (exactly-once delivery across crashes)."""
+    """The message's filename comes from the event's, so one replayed after a crash between the
+    write and the unlink overwrites its own message."""
     server = tmp_server(tmp_path)
     d = _routine(server, trig=[dict(WEBHOOK)])
     evt_path = triggers.write_event(server.routines_home, "webby",
@@ -307,16 +289,12 @@ async def test_crash_replayed_event_lands_exactly_once(tmp_path):
     msgs = list((d / "inbox").glob("msg-trig-*.json"))
     assert len(msgs) == 1, "replay must overwrite its own message, never duplicate"
     assert "the-one-event" in read_json(msgs[0])["text"]
-    assert runner.fired == [("webby", "trigger")] * 2   # it does fire again - delivery is the invariant
+    assert runner.fired == [("webby", "trigger")] * 2   # it does fire again
 
 
 async def test_one_routine_that_raises_never_starves_the_rest_of_the_pass(tmp_path,
                                                                         monkeypatch):
-    """The whole pass sat in one try/except, so a routine whose servicing raised on every tick
-    silenced every routine after it. It is contained per item, and filed in the health stream
-    once — not once per five-second tick — until it next succeeds."""
-    from rsched.health.stream import HEALTH_EVENTS_FILE
-
+    """Filed once, not once per tick, until it next succeeds."""
     server = tmp_server(tmp_path)
     for slug in ("aaa-broken", "zzz-fine"):
         _routine(server, slug=slug, trig=[dict(WEBHOOK)])
@@ -338,19 +316,3 @@ async def test_one_routine_that_raises_never_starves_the_rest_of_the_pass(tmp_pa
     assert runner.fired == [("zzz-fine", "trigger")]
     stream = (server.routines_home / ".control" / HEALTH_EVENTS_FILE).read_text("utf-8")
     assert stream.count('"scheduler_tick_error"') == 1 and "aaa-broken" in stream
-
-
-async def test_a_retired_routine_drops_its_spooled_webhook_events(tmp_path):
-    """The same rule for the webhook path, and the spool is dropped rather than held: a
-    retired routine has no later run to drain it, so keeping the events would hold a spool
-    open forever for a routine that is finished."""
-    server = tmp_server(tmp_path)
-    _routine(server, slug="webby", trig=[dict(WEBHOOK)])
-    triggers.write_event(server.routines_home, "webby", trigger_id=WEBHOOK["id"],
-                         payload="hello")
-    catalog = registry.scan(server)
-    catalog["webby"].retired = True
-    runner = FakeRunner()
-    await TriggerManager(server, runner).tick(catalog)
-    assert runner.fired == []
-    assert triggers.pending_events(server.routines_home, "webby") == []

@@ -13,6 +13,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from dockerfiles import instructions, stages_of
 from rsched.web.app import create_app
 from servers import make_test_server
 
@@ -27,38 +28,6 @@ PIPEFAIL_SHELL = ["/bin/bash", "-o", "pipefail", "-c"]
 #: Node 24 LTS by decision; the next LTS is a decision too, made here and in the
 #: Dockerfile together.
 NODE_MAJOR = "24"
-
-
-def _instructions(path: Path) -> list[tuple[str, str]]:
-    """(KEYWORD, arguments) per instruction, the way Docker's parser reads them: comment lines are
-    dropped — even inside a continued RUN, which these files use — and `\\` continuations joined."""
-    found: list[tuple[str, str]] = []
-    pending = ""
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.endswith("\\"):
-            pending += line[:-1] + " "
-            continue
-        keyword, _, args = (pending + line).partition(" ")
-        found.append((keyword.upper(), args.strip()))
-        pending = ""
-    return found
-
-
-def _stages(path: Path) -> list[dict]:
-    """Each build stage: what its FROM names, the stage's own name, and its instructions."""
-    stages: list[dict] = []
-    for keyword, args in _instructions(path):
-        if keyword == "FROM":
-            words = [w for w in args.split() if not w.startswith("--")]   # --platform=…
-            named = len(words) == 3 and words[1].upper() == "AS"
-            stages.append({"ref": words[0], "name": words[2].lower() if named else None,
-                           "body": []})
-        elif stages:        # an ARG before the first FROM belongs to no stage
-            stages[-1]["body"].append((keyword, args))
-    return stages
 
 
 def _compose() -> dict:
@@ -88,7 +57,7 @@ def test_this_file_checks_every_dockerfile_compose_builds():
 @pytest.mark.parametrize("dockerfile", DOCKERFILES, ids=lambda p: p.name)
 def test_every_base_image_is_pinned_by_digest_and_keeps_its_tag(dockerfile):
     names: set[str] = set()
-    for stage in _stages(dockerfile):
+    for stage in stages_of(dockerfile):
         ref = stage["ref"]
         assert ref.lower() in names or PINNED.match(ref), (
             f"{dockerfile.name}: FROM {ref} — pin it as <name>:<tag>@sha256:<index digest>, the "
@@ -102,7 +71,7 @@ def test_copy_from_names_a_stage_never_an_image(dockerfile):
     """`COPY --from=<image>` pulls that image with no FROM line to pin it — and when a stage is
     deleted, a COPY naming it by an image's name silently pulls that image's `latest`."""
     names: set[str] = set()
-    for stage in _stages(dockerfile):
+    for stage in stages_of(dockerfile):
         for keyword, args in stage["body"]:
             sources = re.findall(r"--from=(\S+)", args) if keyword in ("COPY", "ADD") else []
             unnamed = [s for s in sources if s.lower() not in names and not s.isdigit()]
@@ -134,7 +103,7 @@ def test_every_shell_form_run_is_bash_with_pipefail(dockerfile):
     """SHELL is per STAGE: a new FROM starts again from /bin/sh, so each stage that runs anything
     sets it before its first RUN. An exec-form RUN (a JSON array) runs no shell at all."""
     runs = 0
-    for stage in _stages(dockerfile):
+    for stage in stages_of(dockerfile):
         shell = None
         for keyword, args in stage["body"]:
             if keyword == "SHELL":
@@ -148,7 +117,7 @@ def test_every_shell_form_run_is_bash_with_pipefail(dockerfile):
 
 
 def test_node_is_24_lts_copied_from_the_official_image_and_nowhere_else():
-    stages = _stages(ENGINE)
+    stages = stages_of(ENGINE)
     node = []
     for stage in stages:
         pin = PINNED.match(stage["ref"])
@@ -199,7 +168,7 @@ def test_the_probe_carries_no_credential_and_uses_a_tool_the_image_installs():
     # without --fail curl exits 0 on a 401 or a 500: a probe that cannot fail
     assert test[1] == "curl" and "--fail" in test, test
     installed = set()
-    for keyword, args in _stages(ENGINE)[-1]["body"]:
+    for keyword, args in stages_of(ENGINE)[-1]["body"]:
         if keyword == "RUN":
             for step in args.split("&&"):
                 if "apt-get install" in step:
@@ -294,7 +263,7 @@ def test_a_downloaded_hypervisor_is_verified_and_then_actually_run(dockerfile):
     `claude --version`.
     """
     text = dockerfile.read_text(encoding="utf-8")
-    step = next(args for keyword, args in _instructions(dockerfile)
+    step = next(args for keyword, args in instructions(dockerfile)
                 if keyword == "RUN" and "cloud-hypervisor/releases/download" in args)
     assert "sha256sum -c" in step, f"{dockerfile.name}: the download is never checksum-verified"
     assert "chmod +x" in step, f"{dockerfile.name}: the downloaded binary is never made executable"
@@ -324,9 +293,9 @@ def test_the_engine_image_installs_debians_virtiofsd_and_runs_it():
     hypervisor runs: in this image, never on the host. The engine takes Debian's package, puts it
     on PATH and runs it at build time, so a broken one reds the build rather than the first shared
     root."""
-    final = _stages(ENGINE)[-1]["body"]
+    final = stages_of(ENGINE)[-1]["body"]
     installs = " ".join(args for keyword, args in final if keyword == "RUN")
     assert re.search(r"apt-get install[^&]*\bvirtiofsd\b", installs), "virtiofsd is not installed"
     assert any(keyword == "RUN" and "virtiofsd --version" in args for keyword, args in final), (
         "nothing runs virtiofsd during the build")
-    assert not any(stage["name"] == "virtiofsd-build" for stage in _stages(ENGINE))
+    assert not any(stage["name"] == "virtiofsd-build" for stage in stages_of(ENGINE))

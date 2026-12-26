@@ -87,6 +87,27 @@ def test_an_action_of_a_kind_the_enum_lacks_is_never_dropped(odd):
         EDIT, odd, READ]
 
 
+@pytest.mark.parametrize("envelope", [
+    {"action": EDIT},
+    {"tool": "edit_file", "arguments": {k: v for k, v in EDIT.items() if k != "kind"}},
+    {"name": "edit_file", **{k: v for k, v in EDIT.items() if k != "kind"}},
+], ids=["action", "tool-arguments", "flat"])
+def test_an_action_written_in_an_envelope_beside_another_is_never_dropped(envelope):
+    """The checks unwrap a tool-call envelope, so the reader counts one as the action it holds."""
+    text = json.dumps(envelope)
+    assert reply_actions(Completion(text=text, parsed=READ)) == [EDIT, READ]
+    assert reply_actions(Completion(text=f"{json.dumps(READ)} {text}")) == [READ, EDIT]
+    assert reply_actions(Completion(text=text, parsed=EDIT)) == [EDIT]      # written twice, run once
+    assert reply_actions(Completion(text=json.dumps(EDIT), parsed=envelope)) == [EDIT]
+
+
+@pytest.mark.parametrize("data", [
+    {"name": "report", "size": 3}, {"action": "deploy"}, {"action": {"kind": "folder"}},
+    {"input": {"x": 1}}])
+def test_quoted_data_shaped_like_an_envelope_is_no_action(data):
+    assert reply_actions(Completion(text=json.dumps(data), parsed=READ)) == [READ]
+
+
 def test_a_chained_call_of_an_unknown_kind_is_named_not_executed(make_routine, scripted):
     d = make_routine(slug="chain0")
     ep = scripted([Completion(text="", parsed=write_file("state/a.txt"),

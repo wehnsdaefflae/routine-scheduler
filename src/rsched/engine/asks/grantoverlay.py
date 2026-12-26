@@ -32,10 +32,11 @@ DECISIONS = ("allow_now", "allow_once", "allow_forever", "deny_now", "deny_forev
 DECISION_PHRASES = {
     "allow_now": "allowed for THIS RUN — usable now and for the rest of the run "
                  "(every later reply of a conversation included); a new run re-asks",
-    "allow_once": "allowed for ONE action only — your next matching action spends it, "
-                  "then the engine revokes it; request again if you need another use. "
-                  "For an fs root, ANY util call counts as the matching action (the "
-                  "sandbox mounts granted roots wholesale), so do the file work first",
+    "allow_once": "allowed for ONE action only — the next one that uses it spends it, then "
+                  "the engine revokes it; request again for another use. A secret goes with "
+                  "the next util or script declaring it. A folder, other runs or the recipe "
+                  "also go with ANY util, script or shell command, so do that work in one "
+                  "command, or first",
     "allow_forever": "allowed permanently — recorded in the routine's config (and usable "
                      "now). A util grant enables the NAMED util only: its permission "
                      "doc activates for conduct, but sibling utils and tag classes stay "
@@ -125,8 +126,13 @@ _UNDISPATCHED_KEYS = ("declined", "declined_secrets", "pending_secrets",
 
 
 #: The kinds that run a command in the run's jail. What the jail mounts reaches every one of
-#: them out of the engine's sight, so each RECEIVES a granted root and an unlocked recipe.
+#: them out of the engine's sight, so each RECEIVES a granted root, the opened run directories
+#: and an unlocked recipe.
 _JAILED_KINDS = frozenset({"util", "script", "shell"})
+#: What the observation of an action carries only when it did its work. One that is refused later
+#: than the gates — a lint, a selftest, a caller in the way — changed nothing and used nothing.
+_DONE_KEYS = {"write_util": "selftest_ok", "write_rule": "written", "remove_util": "removed",
+              "detach": "taskid"}
 
 
 def _used_action(name: str, action: dict, obs: dict, ctx) -> bool:
@@ -136,13 +142,12 @@ def _used_action(name: str, action: dict, obs: dict, ctx) -> bool:
     """
     kind = action.get("kind")
     if name in ("write_util", "revise_util"):
-        # `created` is reported only by a write that got as far as its selftest: an earlier
-        # refusal used neither half.
-        return kind == "write_util" and obs.get("created") is (name == "write_util")
+        return (kind == "write_util" and bool(obs.get(_DONE_KEYS["write_util"]))
+                and obs.get("created") is (name == "write_util"))
     if name == "write_recipe":
         return kind in _JAILED_KINDS or (
             kind in _WRITE_KINDS and any(_in_recipe(p, ctx) for p in _paths(action)))
-    return kind == name
+    return kind == name and (name not in _DONE_KEYS or bool(obs.get(_DONE_KEYS[name])))
 
 
 def _in_recipe(path: str, ctx) -> bool:
@@ -184,11 +189,18 @@ def _received_secret(name: str, action: dict, _obs: dict, ctx) -> bool:
     return False
 
 
-def _read_another_run(_name: str, action: dict, _obs: dict, ctx) -> bool:
-    own = f"runs/{ctx.run_ts}/"
-    return action.get("kind") in ("read_file", "view_image") and any(
-        is_runs_path(p) and not p.removeprefix("./").startswith(own)
-        for p in _paths(action))
+def _reached_another_run(_name: str, action: dict, _obs: dict, ctx) -> bool:
+    """A read of another run's tree, or any jailed command: the jail opens the permitted run
+    directories to every one of them.
+    """
+    if action.get("kind") in _JAILED_KINDS:
+        return True
+    if action.get("kind") not in ("read_file", "view_image"):
+        return False
+    home = ctx.routine.dir.resolve()
+    landed = [str(at.relative_to(home)) for p in _paths(action)
+              if (at := _landed(p, home, ctx)) is not None]
+    return any(is_runs_path(rel) and not rel.startswith(f"runs/{ctx.run_ts}/") for rel in landed)
 
 
 #: The file kinds that change what is at a path of their own, `src`/`dst` being `move`'s two.
@@ -223,7 +235,7 @@ _USES: dict[str, Callable[[str, dict, dict, object], bool]] = {
     "secret": _received_secret,
     "fs-read": _reached_root,
     "fs-write": _reached_root,
-    "runs": _read_another_run,
+    "runs": _reached_another_run,
 }
 
 
@@ -261,19 +273,32 @@ def consume_once_grants(loop, action: dict, obs: dict) -> set[str]:
     return spent
 
 
-def spent_notice(spent: set[str], action: dict) -> str:
+def spent_notice(loop, spent: set[str], action: dict, obs: dict) -> str:
     """The engine line appended to the consuming action's observation, so the revocation is
-    learned where it happens. It NAMES the consumer: an unrelated util call can spend an fs
-    once-grant.
+    learned where it happens. It NAMES the consumer, which may be the script riding the action.
     """
-    kind = str(action.get("kind") or "")
-    what = f"util {action.get('name')!r} call" if kind == "util" else f"{kind} action"
+    used = [a for a, o in _dispatched(action, obs)
+            if any(_once_match(eid, a, loop.ctx, o) for eid in spent)]
     note = ""
-    if kind == "util" and any(e.startswith(("fs-read:", "fs-write:")) for e in spent):
-        note = (" An fs once-grant is received by ANY util invocation — to spend it on "
-                "file work, do the file actions BEFORE unrelated util calls.")
-    return (f"\n[ONCE-GRANT SPENT: {', '.join(sorted(spent))} — consumed by this {what}; "
-            f"the grant is now revoked. Request it again if you need another use.{note}]")
+    if any(a.get("kind") in _JAILED_KINDS for a in used) and any(map(_opened_to_all, spent)):
+        note = (" A folder, other runs and the recipe are open to every command, so the next one "
+                "ends the grant whether or not it used it.")
+    return (f"\n[ONCE-GRANT SPENT: {', '.join(sorted(spent))} — consumed by this "
+            f"{' and '.join(map(_named, used))}; the grant is now revoked. Request it again if "
+            f"you need another use.{note}]")
+
+
+def _named(action: dict) -> str:
+    """One consuming action in the notice's words."""
+    kind = str(action.get("kind") or "")
+    if kind in ("util", "script"):
+        return f"{kind} {action.get('name')!r} call"
+    return "shell command" if kind == "shell" else f"{kind} action"
+
+
+def _opened_to_all(eid: str) -> bool:
+    """Is this grant one the jail opens to every command?"""
+    return eid == "action:write_recipe" or eid.startswith(("fs-read:", "fs-write:", "runs:"))
 
 
 def apply_deferred_decisions(loop, deferred_qa: list[dict]) -> None:

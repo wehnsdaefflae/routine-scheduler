@@ -335,10 +335,11 @@ it needs it. The Decisions page shows the decision buttons. The vocabulary is
 - **Allow once** is spent by the first matching action that is dispatched. An action that was
   refused, declined or never reached its target does not spend it. A secret is spent by the next util
   or script call whose `calls:` tree declares it. A filesystem root is spent by the next file action
-  under it, and `action:write_recipe` by the next file action that changes the recipe; either is also
-  spent by the next util, script or shell command, because the sandbox mounts both for every command
-  and the engine cannot see inside one. `action:revise_util` is spent by revising a util and
-  `action:write_util` by creating one. A script riding a write (`then_script`) counts as a script
+  under it, `runs:` by the next read of another run, and `action:write_recipe` by the next file action
+  that changes the recipe. All three are also spent by the next util, script or shell command, because
+  the sandbox opens them to every command and the engine cannot see inside one. `action:revise_util` is
+  spent by revising a util and `action:write_util` by creating one. A write that changed nothing, such
+  as a util that failed its selftest or a rule that failed the lint, spends nothing. A script riding a write (`then_script`) counts as a script
   call. The observation that spent it says so with an `[ONCE-GRANT SPENT: …]` line. An unspent grant
   lasts as long as the run, resumes included.
 - **Deny now** holds for this run.

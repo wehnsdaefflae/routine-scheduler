@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from rsched.execution import childenv
 from rsched.permissions.capabilities import split_util_verb
 from rsched.secrets import store
 from rsched.utils import calltree, library
@@ -56,13 +57,20 @@ def exposable(ctx, needed: set[str], optional: set[str]) -> list[str]:
     return _central(ctx, needed - optional)
 
 
+def _declined(ctx, names: set[str]) -> list[str]:
+    """Those of `names` the user DECLINED, whichever store has the value: the central one, or the
+    daemon's own environment, about which nobody is asked but a decline on record still stands.
+    """
+    supplied = {*_central(ctx, names), *(childenv.daemon_only(names).keys() - _own_secrets(ctx))}
+    return sorted(s for s in supplied if secret_state(ctx, s) == "denied")
+
+
 def declined_secrets(ctx, name: str) -> list[str]:
-    """The exposable secrets util `name` declares that the user DECLINED — for a call the ENGINE
+    """The required secrets util `name` declares that the user DECLINED — for a call the ENGINE
     makes on the run's behalf, which asks nothing but honours a decline already given.
     """
     needs = calltree.util_needs(ctx.server.libraries_home, name)
-    return [s for s in exposable(ctx, needs.secrets, needs.optional)
-            if secret_state(ctx, s) == "denied"]
+    return _declined(ctx, needs.secrets - needs.optional)
 
 
 class Withheld(NamedTuple):
@@ -96,9 +104,9 @@ class Withheld(NamedTuple):
 
 def withheld_for_call(ctx, needed: set[str], optional: set[str]) -> Withheld:
     """Both withholdings for one call's transitive declarations."""
-    return Withheld(
-        tuple(s for s in _central(ctx, optional) if secret_state(ctx, s) != "granted"),
-        tuple(s for s in exposable(ctx, needed, optional) if secret_state(ctx, s) == "denied"))
+    unseen = {s for s in _central(ctx, optional) if secret_state(ctx, s) != "granted"}
+    return Withheld(tuple(sorted(unseen | set(_declined(ctx, optional)))),
+                    tuple(_declined(ctx, needed - optional)))
 
 
 def withheld_for_util(ctx, name: str) -> Withheld:

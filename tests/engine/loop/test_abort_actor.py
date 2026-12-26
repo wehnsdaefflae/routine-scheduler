@@ -38,8 +38,8 @@ def _no_stale_signal():
 @pytest.mark.parametrize(("actor", "reason", "expected", "cause"), [
     ("user", "aborted from the run page",
      "Run aborted by the user — aborted from the run page.", "user_abort"),
-    ("parent", "the parent run killed this child-task",
-     "Run aborted by the parent run — the parent run killed this child-task.", "parent_kill"),
+    ("parent", "the parent run killed this child run",
+     "Run aborted by the parent run — the parent run killed this child run.", "parent_kill"),
     ("signal", "SIGTERM to the engine process",
      "Run aborted by a signal to the engine process — SIGTERM to the engine process.",
      "signal_kill"),
@@ -96,9 +96,9 @@ def test_the_parents_kill_outranks_a_mark_and_the_process_flag(tmp_path):
     """
     abortmark.write(tmp_path, actor="user", reason="the root run's cancel", pid=os.getpid())
     event = abortmark.AbortEvent()
-    event.set("the parent run killed this child-task")
+    event.set("the parent run killed this child run")
     assert abortmark.resolve(tmp_path, event) == abortmark.Abort(
-        "parent", "the parent run killed this child-task")
+        "parent", "the parent run killed this child run")
 
 
 def test_a_stop_without_a_reason_still_names_the_parent(tmp_path):
@@ -108,6 +108,7 @@ def test_a_stop_without_a_reason_still_names_the_parent(tmp_path):
     event.set()
     mark = abortmark.resolve(tmp_path, event)
     assert (mark.actor, mark.unseen_s) == ("parent", None)
+    assert mark.reason == "the parent run stopped this child run"
 
 
 def test_the_first_reason_set_on_an_event_wins():
@@ -115,9 +116,9 @@ def test_the_first_reason_set_on_an_event_wins():
     later (`kill` then `kill_all` both set the same event).
     """
     event = abortmark.AbortEvent()
-    event.set("the parent run killed this child-task")
+    event.set("the parent run killed this child run")
     event.set("parent run finished (ok)")
-    assert event.reason == "the parent run killed this child-task"
+    assert event.reason == "the parent run killed this child run"
     assert event.is_set()
 
 
@@ -252,7 +253,7 @@ def test_a_killed_child_names_its_parent(make_routine, scripted, monkeypatch):
     child, _ = read_events(run_dir / "sub" / "1" / "transcript.jsonl")
     payload = child[-1]["payload"]
     assert payload["summary"].startswith(
-        "Run aborted by the parent run — the parent run killed this child-task.")
+        "Run aborted by the parent run — the parent run killed this child run.")
     assert (payload["actor"], payload["cause"]) == ("parent", "parent_kill")
 
 

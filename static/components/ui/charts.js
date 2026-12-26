@@ -5,7 +5,7 @@
 // the ENTITY — a filter that drops series never repaints the survivors — and is handed out as a
 // `var()`, so a theme switch needs no re-render.
 
-import { fmtNum, fmtUsd } from "/static/lib/format.js";
+import { fmtNum, fmtUsd, plural } from "/static/lib/format.js";
 import { el, svgEl } from "/static/lib/util.js";
 
 // spelled out, so the token check (tests/console/test_stylesheet_tokens.py) can see every one asked for
@@ -22,11 +22,13 @@ export function slugColor(slug) {
   return SERIES_COLORS[h % SERIES_COLORS.length];
 }
 
-/** What a chart can count: `of` a run record, printed by `fmt`. */
+/** What a chart can count: `of` a run record, printed by `fmt`. Where a run may have no such
+ *  figure, `missing` says which do not, as `missingWord`: those are counted beside the sum, never as 0. */
 export const METRICS = {
   runs: { label: "runs", of: () => 1, fmt: (v) => String(Math.round(v)) },
   volume: { label: "context volume", of: (r) => r.tokens_in + r.tokens_out + (r.tokens_cached || 0) + (r.tokens_cache_write || 0), fmt: fmtNum },
-  notional: { label: "notional cost", of: (r) => r.notional || 0, fmt: fmtUsd },
+  notional: { label: "notional cost", of: (r) => r.notional || 0, fmt: fmtUsd,
+              missing: (r) => r.unpriced_runs > 0, missingWord: "unpriced" },
   tokens: { label: "tokens", of: (r) => r.tokens_in + r.tokens_out, fmt: fmtNum },
   tokens_in: { label: "tokens in", of: (r) => r.tokens_in, fmt: fmtNum },
   tokens_out: { label: "tokens out", of: (r) => r.tokens_out, fmt: fmtNum },
@@ -90,13 +92,15 @@ const W = 720, H = 200, L = 46, R = 8, T = 8, B = 22;
 const PLOT_W = W - L - R, PLOT_H = H - T - B;
 const MAX_X_LABELS = 8;
 
+const seriesKey = (run, group) => (group === "none" ? "total" : (run[group] || "unknown"));
+
 /** Sum `rows` per day and series: `{ keys, buckets }`, keys by total and at most MAX_SERIES of them
  *  plus "other". */
 function bucketed(rows, days, group, of) {
   const totals = {};
   const buckets = new Map(days.map((d) => [d, {}]));
   for (const r of rows) {
-    const key = group === "none" ? "total" : (r[group] || "unknown");
+    const key = seriesKey(r, group);
     const v = of(r);
     const b = buckets.get(r.day);
     b[key] = (b[key] || 0) + v;
@@ -151,10 +155,32 @@ function dayBar(bucket, i, { keys, x, y, xw, rounded, colorOf }) {
   return rects;
 }
 
-function seriesLine(key, { days, buckets, x, y, xw, colorOf }) {
-  const points = days.map((d, i) => `${x(i) + xw / 2},${y(buckets.get(d)[key] || 0)}`).join(" ");
-  return svgEl("polyline", { points, fill: "none", stroke: colorOf(key), "stroke-width": 2,
-                             "stroke-linejoin": "round" });
+/** One series as lines, broken at a day whose runs all lack the figure: that day is unknown, not 0. A
+ *  day alone between two such days still shows, as the dot the round cap draws. */
+function seriesLines(key, { days, buckets, unknown, x, y, xw, colorOf }) {
+  const pieces = [[]];
+  days.forEach((d, i) => {
+    const v = buckets.get(d)[key];
+    if (v == null && unknown.has(`${d} ${key}`)) pieces.push([]);
+    else pieces.at(-1).push(`${x(i) + xw / 2},${y(v || 0)}`);
+  });
+  return pieces.filter((points) => points.length).map((points) => svgEl("polyline", {
+    points: (points.length > 1 ? points : [points[0], points[0]]).join(" "),
+    fill: "none", stroke: colorOf(key), "stroke-width": 2,
+    "stroke-linejoin": "round", "stroke-linecap": "round" }));
+}
+
+/** The runs of `rows` that lack the metric's figure: how many per day, how many in all, and which
+ *  series they leave unknown on which day. */
+function lacking(rows, group, keys) {
+  const perDay = {};
+  const unknown = new Set();
+  for (const r of rows) {
+    perDay[r.day] = (perDay[r.day] || 0) + 1;
+    const key = seriesKey(r, group);
+    unknown.add(`${r.day} ${keys.includes(key) ? key : "other"}`);
+  }
+  return { perDay, unknown };
 }
 
 /** The invisible column that raises a day's tooltip from anywhere above or below its mark. */
@@ -175,7 +201,15 @@ export function chartNode(spec, runs, colorOf) {
   if (!rows.length) {
     return el("div", { class: "faint small", style: "padding:18px 4px" }, "no runs in this range");
   }
-  const { keys, buckets } = bucketed(rows, days, spec.group, metric.of);
+  const lacks = metric.missing || (() => false);
+  const left = rows.filter(lacks);
+  const leftOut = (n) => `${plural(n, "run")} ${metric.missingWord}`;
+  if (left.length === rows.length) {
+    return el("div", { class: "faint small", style: "padding:18px 4px" },
+      `no ${metric.label} known in this range · ${leftOut(left.length)}`);
+  }
+  const { keys, buckets } = bucketed(rows.filter((r) => !lacks(r)), days, spec.group, metric.of);
+  const { perDay, unknown } = lacking(left, spec.group, keys);
   const stacked = spec.type !== "line";
   const dayPeak = (d) => {
     const vals = keys.map((k) => buckets.get(d)[k] || 0);
@@ -183,7 +217,7 @@ export function chartNode(spec, runs, colorOf) {
   };
   const yMax = niceCeil(Math.max(...days.map(dayPeak), 1e-9));
   const xw = PLOT_W / days.length;
-  const plot = { days, keys, buckets, colorOf, xw, yMax, fmt: metric.fmt,
+  const plot = { days, keys, buckets, unknown, colorOf, xw, yMax, fmt: metric.fmt,
                  x: (i) => L + i * xw, y: (v) => T + PLOT_H - (v / yMax) * PLOT_H,
                  rounded: spec.group === "none" };
   const tipLines = (d) => {
@@ -191,12 +225,13 @@ export function chartNode(spec, runs, colorOf) {
     const present = keys.filter((k) => b[k]);
     const total = present.reduce((a, k) => a + b[k], 0);
     return [d, ...present.map((k) => `${k}: ${metric.fmt(b[k])}`),
-            ...(present.length > 1 && stacked ? [`total: ${metric.fmt(total)}`] : [])];
+            ...(present.length > 1 && stacked ? [`total: ${metric.fmt(total)}`] : []),
+            ...(perDay[d] ? [leftOut(perDay[d])] : [])];
   };
 
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart-svg", role: "img" });
   svg.append(...axes(plot));
-  if (!stacked) svg.append(...keys.map((k) => seriesLine(k, plot)));
+  if (!stacked) svg.append(...keys.flatMap((k) => seriesLines(k, plot)));
   days.forEach((d, i) => {
     if (stacked) svg.append(...dayBar(buckets.get(d), i, plot));
     svg.append(hoverColumn(i, plot, () => tipLines(d)));
@@ -207,6 +242,9 @@ export function chartNode(spec, runs, colorOf) {
     node.append(el("div", { class: "chart-legend" },
       ...keys.map((k) => el("span", { class: "chart-key" },
         el("span", { class: "chart-swatch", style: `background:${colorOf(k)}` }), k))));
+  }
+  if (left.length) {
+    node.append(el("div", { class: "faint small", "data-left-out": "" }, `+ ${leftOut(left.length)}`));
   }
   return node;
 }

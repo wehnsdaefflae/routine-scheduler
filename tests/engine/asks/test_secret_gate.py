@@ -215,6 +215,27 @@ def test_a_declined_secret_a_script_declares_is_withheld_too(make_routine, scrip
     assert DECLINED not in env and env.get(GRANTED) == STORE[GRANTED]
 
 
+# ---- a decline holds whatever store has the value -------------------------------------------
+
+
+@pytest.mark.parametrize("optional", [False, True], ids=["required", "optional"])
+def test_a_declined_credential_only_the_daemon_holds_is_withheld_from_a_util(
+        make_routine, scripted, calls, monkeypatch, optional):
+    """No store holds it, so nobody is asked about it; a decline on record still stands."""
+    monkeypatch.setattr(secrets_mod, "load_secrets", dict)
+    monkeypatch.setenv(GRANTED, "daemon-value")
+    monkeypatch.setenv(DECLINED, "daemon-value")
+    _declares(monkeypatch, {GRANTED, DECLINED},
+              optional=frozenset({GRANTED, DECLINED} if optional else ()))
+    d = _granting(make_routine, "maildaemon", {DECLINED: False})
+    scripted([MAIL, finish()])
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
+    assert status == "ok" and _of(run_dir, "question") == []
+    assert [c["withhold"] for c in calls] == [{DECLINED}]
+    obs = _util_obs(run_dir)
+    assert (obs["withheld_optional"]["denied"] if optional else obs["withheld_declined"]) == 1
+
+
 # ---- the engine's own call refuses where the run's is withheld from --------------------------
 
 
@@ -236,3 +257,15 @@ def test_the_engines_own_call_refuses_where_the_runs_is_withheld_from(tmp_path, 
     withheld = withheld_for_util(ctx, "vision")
     assert withheld.declined == ("VISION_KEY",) and withheld.names == {"VISION_KEY"}
     assert withheld.note(ctx) == {"withheld_declined": 1}
+
+
+def test_the_engines_own_call_honours_a_decline_of_the_daemons_credential(tmp_path, monkeypatch):
+    from rsched.engine.files import mediaops
+
+    ctx = vision_ctx(tmp_path, monkeypatch, grants={"secret:VISION_KEY": False})
+    monkeypatch.setattr(secrets_mod, "load_secrets", dict)
+    monkeypatch.setenv("VISION_KEY", "daemon-value")
+    ran: list = []
+    monkeypatch.setattr(utils_run, "run_util", lambda *_a, **k: ran.append(k) or described("seen"))
+    assert "declined exposing 1 secret" in mediaops.vision_describe(ctx, "/x.png", "?")
+    assert ran == []

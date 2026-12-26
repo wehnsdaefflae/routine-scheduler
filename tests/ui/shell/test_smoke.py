@@ -6,6 +6,8 @@ import re
 
 from playwright.sync_api import expect
 
+from rsched.config import ServerConfig
+from rsched.scheduling import pause
 from ui_helpers import open_week
 
 
@@ -75,6 +77,19 @@ def test_pause_scheduling_toggle(ui, ui_page):
     ui_page.click("button:has-text('resume scheduling')")
     expect(ui_page.locator("body")).not_to_contain_text("Scheduling is paused")
     expect(ui_page.locator("button:has-text('pause scheduling')")).to_be_visible()
+
+
+def test_the_pause_notice_names_a_drain_and_the_operator_can_take_it_over(ui, ui_page):
+    """A pause a drain holds is lifted by that drain: the notice says whose it is, and the pause
+    button stays, because clicking it is how the operator keeps scheduling paused."""
+    pause.hold(ServerConfig(routines_home=ui.routines), "gateway")
+    ui_page.goto(f"{ui.url}/#/routines")
+    notice = ui_page.locator(".panel.warn")
+    expect(notice).to_contain_text("held by gateway")
+    ui_page.click("button:has-text('pause scheduling')")
+    expect(notice).to_contain_text("not individual pauses")
+    expect(notice).not_to_contain_text("held by")
+    expect(ui_page.locator("button:has-text('pause scheduling')")).to_be_hidden()
 
 
 def test_a_malformed_link_still_routes(ui, ui_page):

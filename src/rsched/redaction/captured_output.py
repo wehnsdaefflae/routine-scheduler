@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Self, TextIO
 
 from .marker import REDACT_MIN_CHARS, redaction
+from .urlsecret import passwords
 
 
 class CapturedOutput(str):
@@ -31,9 +32,13 @@ def _secret_pattern(secrets: Mapping[str, str] | None) -> tuple[re.Pattern[str] 
                                                                dict[str, str], int]:
     """One regex over every redactable value (longest first, so a value containing another is
     replaced whole), the value → name map its replacement reads, and the longest value's
-    length — the read-ahead that keeps a value from straddling the cut.
+    length — the read-ahead that keeps a value from straddling the cut. The password of a URL
+    counts beside the URL, because a program may print it alone.
     """
-    by_value = {v: k for k, v in (secrets or {}).items() if len(v) >= REDACT_MIN_CHARS}
+    given = secrets or {}
+    inside = {p: k for k, v in given.items() for p in passwords(v)}
+    by_value = {v: k for v, k in (*inside.items(), *((v, k) for k, v in given.items()))
+                if len(v) >= REDACT_MIN_CHARS}
     if not by_value:
         return None, {}, 0
     values = sorted(by_value, key=len, reverse=True)

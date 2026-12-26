@@ -519,3 +519,52 @@ def test_an_ignore_rule_kept_in_the_repository_still_holds(tmp_path):
     (repo / ".git" / "info" / "exclude").write_text("private\n", encoding="utf-8")
     (repo / "private").write_text("x\n", encoding="utf-8")
     assert libgit.commit(repo, "x", routines_home=None).status == "clean"
+
+
+# ---- views nobody needs any more --------------------------------------------------------------
+
+
+def _origin_of(repo: Path) -> str:
+    return libgit.origin_in(ownview.open_view(repo).config)
+
+
+def test_a_start_drops_the_view_of_a_deleted_repository_and_no_other(tmp_path):
+    """A repository created later under the same name must not find the old origin."""
+    gone, kept = _repo(tmp_path / "home" / "gone"), _repo(tmp_path / "home" / "kept")
+    for repo in (gone, kept):
+        libgit.set_origin(repo, f"https://example.invalid/{repo.name}.git")
+    dropped = ownview.open_view(gone).path
+    marker = dropped.parent / "repositories-adopted"
+    marker.write_text("", encoding="utf-8")
+    shutil.rmtree(gone)
+    ownview.prune()
+    assert not dropped.exists() and marker.exists()
+    assert _origin_of(kept) == "https://example.invalid/kept.git"
+
+
+@pytest.mark.parametrize("away", ["home", "contents", "git"])
+def test_a_repository_that_may_only_be_out_of_reach_keeps_its_view(tmp_path, away):
+    """Its home is gone, or stands empty as an unmounted mount point does, or only its `.git` is
+    missing: the operator's origin is still there once the repository is back."""
+    home, aside = tmp_path / "home", tmp_path / "aside"
+    repo = _repo(home / "one")
+    libgit.set_origin(repo, "https://example.invalid/one.git")
+    moved = repo / ".git" if away == "git" else home
+    moved.rename(aside)
+    if away == "contents":
+        home.mkdir()
+    ownview.prune()
+    if away == "contents":
+        home.rmdir()
+    aside.rename(moved)
+    assert _origin_of(repo) == "https://example.invalid/one.git"
+
+
+def test_a_view_a_killed_process_left_half_made_goes_and_one_being_made_stays(tmp_path):
+    views = ownview.open_view(_repo(tmp_path / "home" / "one")).path.parent
+    old, fresh = views / ".new-old", views / ".new-fresh"
+    old.mkdir()
+    fresh.mkdir()
+    os.utime(old, (0, 0))
+    ownview.prune()
+    assert not old.exists() and fresh.exists()

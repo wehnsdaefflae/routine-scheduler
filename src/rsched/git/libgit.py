@@ -3,7 +3,8 @@
 Every git call is `git()`; every write is `commit()`, or `writing()` for a multi-step one.
 Writers take a per-repo file lock and stage only their own paths, so one writer's `add` never
 sweeps a sibling's uncommitted file into its commit. No call reads the repository's own config or
-hooks, which a run can write: it works through `ownview`. A git out of time is TERMINATED by
+hooks, which a run can write: it works through `ownview`, and only in the repository ROOTED at the
+directory it is given, never in one further up. A git out of time is TERMINATED by
 process group, never killed outright — git deletes its lockfiles on SIGTERM and cannot after
 SIGKILL. A commit that does not land is never silent: it answers `Commit` and files a health
 event, and an index lock `indexlock` proves stale is removed before the write.

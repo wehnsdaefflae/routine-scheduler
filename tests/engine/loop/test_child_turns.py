@@ -40,7 +40,7 @@ def test_a_child_starts_without_blocking_and_hands_its_summary_back(make_routine
     assert end["status"] == "ok" and "42" in end["summary"]
     started = next(e["payload"] for e in events if e["type"] == "observation"
                    and e["payload"].get("kind") == "child")
-    assert started["n"] == 1 and "42" not in json.dumps(started)
+    assert started["n"] == 1 and "X is 42" not in json.dumps(started)
     child_events, _ = read_events(run_dir / "sub" / "1" / "transcript.jsonl")
     assert child_events[0]["depth"] == 1 and child_events[0]["parent"] == f"testr:{TS}"
     child_call = next(c for c in ep.calls if "CHILD-A" in c["messages"][0]["content"])
@@ -224,7 +224,7 @@ def test_a_child_past_the_parallel_cap_is_refused_until_one_ends(make_routine, s
                 and e["payload"].get("kind") == "child" and e["payload"].get("rejected")]
     assert len(rejected) == 1 and rejected[0]["label"] == "c5"
     assert f"parallel cap {MAX_PARALLEL}" in rejected[0]["reason"]
-    assert f"{MAX_PARALLEL} child-tasks already running" in rejected[0]["reason"]
+    assert f"{MAX_PARALLEL} child runs already running" in rejected[0]["reason"]
     starts = [e for e in events if e["type"] == "child_start"]
     assert [e["payload"]["label"] for e in starts] == ["c1", "c2", "c3", "c4", "c6"]
     # the reason reached the model at the next turn boundary

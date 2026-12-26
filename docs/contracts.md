@@ -1187,14 +1187,33 @@ seconds, not hours. Three things cover it:
 
 1. `rsched drain` **before**: it pauses scheduling, waits for the runs in flight and exits non-zero naming
    what still runs. A run parked on a person is named, not waited for. The pause stays on until
-   `rsched drain --resume`.
-2. `rsched postdeploy` **after**: five checks of the live instance (the build it serves, the build skew, the
-   backup's age, the owner of the state paths, the model chains). It leaves one row in
-   `.control/postdeploy.jsonl`.
+   `rsched drain --resume`. This command is also how a tool outside the package quiesces the
+   scheduler (below).
+2. `rsched postdeploy` **after**: six checks of the live instance (the build it serves, the build skew, what
+   the zone named UTC means there, the backup's age, the owner of the state paths, the model chains). It
+   leaves one row in `.control/postdeploy.jsonl`.
 3. **The shutdown mark**: every graceful exit leaves one (`mark_graceful_exit`), so the next boot can tell a
    restart from a crash and re-opens the runs it cut (`daemon/reap/resume.py`). `RESTART_RESUMES` caps
    that, so a boot loop cannot storm. A crash or an OOM is not resumed here, and a parked run keeps its
    durable question.
+
+**An outside tool that must quiesce the scheduler calls `rsched drain` and `rsched drain --resume`; it
+never imports the package.** Modules move between releases, the command does not
+(`tests/cli/test_drain_interface.py` holds its options, exit codes and JSON keys):
+
+- **Exit codes.** 0 quiet, 1 not quiet (runs still work after `--timeout`, or scheduling was resumed
+  during the wait), 2 usage. `docker exec` also exits 1 when the container is down, so a caller that must
+  tell "not drained" from "could not ask" passes `--json` and looks for the object on stdout.
+- **`--json`.** A drain prints `drained`, `working`, `parked`, `paused_by` and `was_paused`; `--resume` and
+  `--status` print `paused` and `paused_by`. Progress stays on stderr.
+- **`--holder NAME`.** Two tools may drain at once, so each names itself, and gives the same name with
+  `--resume`. The pause ends with its last holder. Without a name the holder is `drain`, which makes a bare
+  drain and a bare resume a pair.
+- **The operator's pause is his.** A drain waits under it and never lifts it. His pause click over a drain's
+  pause makes it his; his resume ends any pause, and a drain still waiting then fails.
+- **A drain that died** leaves its pause. `rsched drain --status` and the console's pause notice name the
+  holder; the same name with `--resume`, or the console, lifts it. A daemon restart changes none of this:
+  the holders are in `.control/pause.holders.json`, beside the sentinel.
 
 A child run does not survive either way. The recovery note reads the dead children's directories and names
 each one's last turn and transcript (`daemon/reap/deadchildren.py`), so the leg reads what is there instead
@@ -1217,5 +1236,8 @@ route is sealed by default; **a new read is open to runs until it is listed**.
 
 **The container keeps the host's time zone** (`rsched/config/timezone.py`): the first usable name of `TZ`,
 `/etc/timezone` and the `/etc/localtime` link, else UTC. A schedule that names no zone runs in that one.
+An image whose service mounts the host's `/etc/localtime` has a regular file there, never the base image's
+symlink: Docker mounts through a symlink, onto the zone database's own `UTC` entry
+(`tests/deploy/test_container_local_time.py`; the `zone-database` check sees a container it happened to).
 
 **The library repository has no settings surface.** The `library-sync` routine manages it.

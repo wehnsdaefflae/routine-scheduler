@@ -283,10 +283,10 @@ may hold the same file name, and `tests/support/` may not hold one twice.
   the ability to ASK which ones they were. `engine-run` is internal
   (daemon-spawned). `drain` and `postdeploy` BRACKET A DEPLOY and are the only two commands that
   are about the instance rather than about its config: drain quiesces the box before the restart
-  (F746), postdeploy checks the box AFTER it (R2428) — served build vs the checkout, backup
-  freshness, state-path ownership, and which instance answered — printing one line per check and
-  appending one row to `.control/postdeploy.jsonl`. Exit 1 means ACT; a NOTE keeps it green. It
-  exists because a deploy session is this project's highest-yield defect detector (nine of
-  2026-10-01's releases say "found while deploying") and was entirely unstructured: the checks are
+  (F746), postdeploy checks the box AFTER it (R2428) — served build vs the checkout, the zone
+  database's UTC entry, backup freshness, state-path ownership, and which instance answered —
+  printing one line per check and appending one row to `.control/postdeploy.jsonl`. Exit 1 means
+  ACT; a NOTE keeps it green. It exists because a deploy session is this project's highest-yield
+  defect detector (nine of 2026-10-01's releases say "found while deploying") and was entirely unstructured: the checks are
   pure functions in `rsched/daemon/postdeploy.py` over inputs `postdeploy_probe.py` reads, so the
   checklist is testable without a live box.

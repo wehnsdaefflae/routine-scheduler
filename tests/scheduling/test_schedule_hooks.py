@@ -1,4 +1,7 @@
-"""A one-shot IS a `schedule`-triggered hook — D152 gap 5, the last unused trigger."""
+"""A one-shot on the hook stream: its arming is a `schedule` hook, each ending a later row about the
+same id, and the stream alone answers what fires next. The spool stays the source: a row that cannot
+be written stops nothing.
+"""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -10,11 +13,7 @@ from rsched.scheduling import schedule_once, scheduleproj
 
 
 def _record(fire_at=None, **over):
-    """One armed-request record. `fire_at` takes a datetime OR an already-formatted string —
-    an earlier version called `.isoformat()` on whatever it was handed, which meant a string
-    argument crashed and a default argument produced a DIFFERENT instant on every call, so two
-    assertions compared two microsecond-apart stamps.
-    """
+    """One armed-request record; `fire_at` is a datetime or an already formatted stamp."""
     if fire_at is None:
         fire_at = datetime.now(UTC) + timedelta(hours=3)
     rec = {"id": "so-abc12345",
@@ -25,10 +24,7 @@ def _record(fire_at=None, **over):
     return rec
 
 
-def test_the_schedule_trigger_finally_has_a_user():
-    """The gap in one assertion: `schedule` was declared and unused, and this is the hook that
-    uses it.
-    """
+def test_an_armed_one_shot_is_a_schedule_hook():
     assert "schedule" in TRIGGERS
     rec = _record()
 
@@ -41,10 +37,7 @@ def test_the_schedule_trigger_finally_has_a_user():
 
 
 def test_the_addressee_is_the_routine_that_will_run_not_the_one_that_armed_it():
-    """A one-shot may target ANOTHER routine (the `schedule_run` action honours that). Reading
-    `requested_by` as the addressee would make a cross-armed one-shot look like a message back
-    to the arming routine.
-    """
+    """One routine may arm another; read the other way it looks like a message back to the armer."""
     hook = scheduleproj.hook_of_request(
         _record(requested_by="scheduler-builder:20261109"), "do-my-taxes")
 
@@ -53,24 +46,9 @@ def test_the_addressee_is_the_routine_that_will_run_not_the_one_that_armed_it():
     assert hook.origin["routine"] == "scheduler-builder:20261109"
 
 
-def test_the_projection_inverts_exactly():
-    """Total over what the projection emits, key for key — what the campaign means by a
-    projection rather than a mirror. A row this cannot invert is a row the stream cannot be
-    trusted for.
-    """
-    rec = _record()
-
-    slug, back = scheduleproj.request_of_hook(
-        scheduleproj.hook_of_request(rec, "freelance-hunter"))
-
-    assert slug == "freelance-hunter"
-    assert back == rec
-
-
 def test_a_request_the_spool_actually_wrote_round_trips(tmp_path):
-    """Against `schedule_once.arm`'s real record, not a hand-built dict: the projection has to
-    invert what the spool stores, including the keys a future field would add.
-    """
+    """Against the record the spool really writes, with every key it stores: a row that cannot be
+    inverted has lost something."""
     server = tmp_server(tmp_path)
     fire_at = datetime.now(UTC) + timedelta(days=2)
     rec = schedule_once.arm(server.routines_home, "uir", fire_at=fire_at,
@@ -83,8 +61,6 @@ def test_a_request_the_spool_actually_wrote_round_trips(tmp_path):
 
 
 def test_arming_puts_the_row_on_the_stream(tmp_path):
-    """The wiring, not just the function: `record_armed` is what the two arming paths call.
-    """
     server = tmp_server(tmp_path)
     rec = _record()
 
@@ -99,10 +75,7 @@ def test_arming_puts_the_row_on_the_stream(tmp_path):
 
 
 def test_each_ending_is_one_later_row_about_the_same_id(tmp_path):
-    """An append-only stream says "this ended" with another row about the same id. All three
-    endings are terminal, which is the mechanism's substance: a one-shot is consumed whichever
-    way it ends, so no row about it is ever owed a later fact.
-    """
+    """The arming row is never edited, so a reader folds the stream before it orders what is left."""
     server = tmp_server(tmp_path)
     scheduleproj.record_armed(server.routines_home, _record(), "uir")
 
@@ -118,7 +91,6 @@ def test_each_ending_is_one_later_row_about_the_same_id(tmp_path):
 
 
 def test_an_event_outside_the_vocabulary_is_refused_not_written(tmp_path):
-    """A vocabulary nothing checks is how `trigger_capped` went unread for weeks."""
     server = tmp_server(tmp_path)
 
     assert scheduleproj.record_event(server.routines_home, hook_id="so-1", event="exploded") == ""
@@ -128,10 +100,7 @@ def test_an_event_outside_the_vocabulary_is_refused_not_written(tmp_path):
 
 def test_a_stream_that_cannot_be_written_never_stops_a_one_shot_being_armed(tmp_path,
                                                                             monkeypatch):
-    """The spool is the SOURCE and this row is a diagnostic. The opposite choice from
-    `reports/ledger.py`, which refuses loudly — there the hook IS the source and a lost row is lost
-    work.
-    """
+    """The spool is the source and this row a diagnostic."""
     server = tmp_server(tmp_path)
     monkeypatch.setattr(hookstore, "append",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("read-only fs")))
@@ -140,9 +109,6 @@ def test_a_stream_that_cannot_be_written_never_stops_a_one_shot_being_armed(tmp_
 
 
 def test_what_is_about_to_fire_is_answerable_from_the_stream_alone(tmp_path):
-    """The question no store could answer before this: the spool answers it per routine (a
-    listing then a read each), the stream now answers it for the INSTANCE in one fold.
-    """
     server = tmp_server(tmp_path)
     now = datetime.now(UTC)
     for i, (slug, hours) in enumerate([("uir", 1), ("do-my-taxes", 30), ("digest", 5)]):
@@ -159,9 +125,7 @@ def test_what_is_about_to_fire_is_answerable_from_the_stream_alone(tmp_path):
 
 
 def test_a_row_with_no_readable_instant_is_left_out_rather_than_read_as_due(tmp_path):
-    """A store must not be able to break a reader, and an unreadable instant must never sort
-    as imminent — the direction every stamp decision in this codebase takes.
-    """
+    """An unreadable instant must never sort as imminent."""
     server = tmp_server(tmp_path)
     scheduleproj.record_armed(server.routines_home, _record(id="so-ok"), "uir")
     scheduleproj.record_armed(server.routines_home,
@@ -176,10 +140,7 @@ def test_a_row_with_no_readable_instant_is_left_out_rather_than_read_as_due(tmp_
 
 
 def test_the_instant_is_compared_as_an_instant_whatever_offset_wrote_it(tmp_path):
-    """`ids.now_iso` writes the host's LOCAL time with its offset, so a string compare against
-    a UTC cutoff moves the window's edge by that offset — the defect `health.stream` compares
-    instants to avoid, not to be repeated here.
-    """
+    """Stamps carry the host's offset, so a comparison of strings moves the window's edge by it."""
     server = tmp_server(tmp_path)
     base = datetime.now(UTC) + timedelta(hours=2)
     scheduleproj.record_armed(
@@ -195,9 +156,7 @@ def test_the_instant_is_compared_as_an_instant_whatever_offset_wrote_it(tmp_path
 
 
 def test_the_spool_file_is_untouched_by_the_projection(tmp_path):
-    """"Wrap first, replace last": the daemon reads the spool and nothing else, so arming must
-    write exactly the bytes it wrote before this module existed.
-    """
+    """The daemon fires from the spool alone, so its record holds exactly what it reads."""
     server = tmp_server(tmp_path)
     fire_at = datetime.now(UTC) + timedelta(hours=6)
 

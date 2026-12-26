@@ -2,6 +2,7 @@
 
 import json
 from argparse import Namespace
+from datetime import timedelta
 
 import pytest
 
@@ -23,6 +24,9 @@ def healthy(monkeypatch, cli_server):
                                              "disk_build": "ca142b06 2026-10-23",
                                              "build_skew": False, "server_tz": "Europe/Berlin",
                                              "active_runs": {}}, ""))
+    # The zone database of the machine the suite runs on is not the subject here.
+    monkeypatch.setattr(postdeploy_probe, "utc_offsets",
+                        lambda: dict.fromkeys(postdeploy_probe.UTC_NAMES, (timedelta(),) * 2))
     # `run_checks` imports `staleness` lazily, so the module attribute IS the seam.
     monkeypatch.setattr("rsched.readmodels.backup_state.staleness",
                         lambda **_: ("ok", "last complete snapshot 2026-10-23T01:12:00+00:00"))

@@ -63,6 +63,8 @@ def save_root_check(request: Request, match: dict, routine_dir: Path, text: str)
     commit_config(request.app.state.server, routine_dir, message)
     changelog.record(routine_dir.parent, routine_dir.name, fields=["root_check"],
                      before=before, after=after, via="root command warning", message=message)
+    # the asker reads the mode off the answer; a later run may be the live one by now
+    _tell_live_run(request, routine_dir, before)
     return {"root_check_saved": mode}
 
 
@@ -89,9 +91,9 @@ def _require_once_grantable(ids: list[str]) -> None:
 
 
 def _tell_live_run(request: Request, routine_dir: Path, before: object) -> None:
-    """Signal a live run every key a forever-decision moved. The decided entity reaches the run
-    through the answer itself; this names the rest of the edit — a `grants:` row adopted live, a
-    capability cascade that waits for the next run.
+    """Signal a live run every key the answer moved. What was decided reaches the asking run
+    through the answer itself; this names the whole edit — a `grants:` row or the root check
+    adopted live, a capability cascade that waits for the next run.
     """
     prev = before if isinstance(before, dict) else {}
     after = read_yaml(routine_dir / "routine.yaml", {})

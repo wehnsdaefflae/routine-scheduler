@@ -174,7 +174,8 @@ The section has two forms:
 
 The `uncensored` chain is not asked, because it is usually served without a schema and would
 otherwise put every routine on the full form. When a turn is about to be served without a grammar and
-the prompt holds only the index, the full projection is appended once:
+the prompt holds only the index, the full projection is appended. It is stated again only when compaction
+has taken it, and the window clamp cuts it after every other message:
 
 ```text
 ENGINE NOTE: this turn is served without the structured-output grammar, so the action contract is stated here in full instead of as the field index in your prompt. It is the same contract either way — the schema your reply must match:
@@ -699,6 +700,9 @@ whether it is worth a turn.
 [ONCE-GRANT SPENT: <ids> — consumed by this <action>; the grant is now revoked. Request it again if you need another use.]
 ```
 
+Where a util, script or shell command ended a grant for a folder, other runs or the recipe, the line ends
+`A folder, other runs and the recipe are open to every command, so the next one ends the grant whether or not it used it.`
+
 An unlabelled reminder is asked about once: `<id> fired and is STILL unlabelled`.
 
 A **repeat** also lifts the grammar for the next reply, because a constrained decoder can be what
@@ -827,7 +831,7 @@ decision is one of:
 
 ```text
 allowed for THIS RUN — usable now and for the rest of the run (every later reply of a conversation included); a new run re-asks
-allowed for ONE action only — your next matching action spends it, then the engine revokes it; request again if you need another use. For an fs root, ANY util call counts as the matching action (the sandbox mounts granted roots wholesale), so do the file work first
+allowed for ONE action only — the next one that uses it spends it, then the engine revokes it; request again for another use. A secret goes with the next util or script declaring it. A folder, other runs or the recipe also go with ANY util, script or shell command, so do that work in one command, or first
 allowed permanently — recorded in the routine's config (and usable now). A util grant enables the NAMED util only: its permission doc activates for conduct, but sibling utils and tag classes stay off, each requestable separately
 declined for this run — work without it and do not re-request it now
 declined permanently — never request it again (the routine page can revisit this)
@@ -1494,7 +1498,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "handle": {
    "type": "string",
-   "description": "kill: a BACKGROUND call's handle (bg1, bg2 … — the one its started observation named) instead of `n`. What it stops depends on the kind: a backgrounded `util`, `script` or `shell` runs as a subprocess, so its whole process group is TERMINATED — the work really stops; a read runs inside the interpreter, which Python gives no way to interrupt, so only the DELIVERY stops and that call runs to its own end unread. Either way the observation never reaches this run, the cap slot frees at once, and what it spent still books against your budget — the result says which of the two happened (`stopped_work`)"
+   "description": "kill: a BACKGROUND call's handle (bg1, bg2 … — the one its started observation named) instead of `n`. What it stops depends on the kind: a backgrounded `util`, `script` or `shell` runs as a subprocess, so its whole process group is TERMINATED — the work really stops; a read runs inside the interpreter, which Python gives no way to interrupt, so only the DELIVERY stops and that call runs to its own end unread. Either way the observation never reaches this run, and what it spent still books against your budget — the result says which of the two happened (`stopped_work`)"
   },
   "all": {
    "type": "boolean",

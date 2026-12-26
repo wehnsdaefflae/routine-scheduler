@@ -61,7 +61,8 @@ def patch_conversation(request: Request, slug: str, patch: ConversationPatch) ->
     if "budgets" in updates:
         raw.setdefault("budgets", {}).update(updates["budgets"])
     if "models" in updates:
-        raw["models"] = validate_models(server, updates["models"])
+        raw["models"] = validate_models(server, updates["models"],
+                                        stored=raw.get("models"))
     if "efforts" in updates:
         raw["efforts"] = validate_efforts(updates["efforts"])
     if "connections" in updates:

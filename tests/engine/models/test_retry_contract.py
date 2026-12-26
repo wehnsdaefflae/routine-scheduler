@@ -40,7 +40,6 @@ def contract_notes(messages):
 
 def prepare(loop, *, index=True):
     loop._schema_is_index = index
-    loop._schema_contract_sent = False
     body = (schemaindex.index(["util", "read_file", "write_file"]) if index
             else schemaindex.full(loop.action_schema))
     loop.messages = [{"role": "user", "content": "kickoff\n" + body}]

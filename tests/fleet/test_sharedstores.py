@@ -1,4 +1,6 @@
-"""SHARED STORES and the notes channel between the routines sharing one (F335)."""
+"""Shared stores: who shares one is read from each routine's own write roots, and the notes a routine
+leaves in a store reach the others that share it.
+"""
 
 from __future__ import annotations
 

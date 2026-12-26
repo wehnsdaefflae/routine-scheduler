@@ -61,7 +61,8 @@ PRUNE_MIN_FIRES = 5
 #: The match target is truncated before matching — far above any real action string.
 MATCH_TARGET_CHARS = 2_000
 #: The longest one pattern may spend on one target: a bounded subject does not bound the time,
-#: and a pattern that backtracks catastrophically would stall every action's hold check.
+#: and a pattern that backtracks catastrophically would stall every action's hold check. The
+#: clock is this process's CPU time, so a busy box costs no pattern its match.
 MATCH_TIMEOUT_S = 0.05
 
 #: The local file's key for the dead-row annotations (`dead.py`), beside `reminders`, `refused`

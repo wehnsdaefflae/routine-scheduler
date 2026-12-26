@@ -58,7 +58,7 @@ def serve_turn_head(loop) -> Serving:
     if (takeover := refusal.takeover_turn(ctx)) is not None:
         serving = Serving([takeover], *takeover)
         hand_over(loop, serving, takeover)
-        _contract_if_unenforced(loop, serving.endpoint)
+        _contract_if_unenforced(loop, serving)
         return serving
     chain = ctx.registry.for_model_chain("main", ctx.routine.models, ctx.routine.efforts)
     if not ctx.configured_model and chain:
@@ -69,7 +69,7 @@ def serve_turn_head(loop) -> Serving:
     member = failover.pick(chain)
     serving = Serving(chain, *member)
     adopt(loop, serving, member)
-    _contract_if_unenforced(loop, serving.endpoint)
+    _contract_if_unenforced(loop, serving)
     return serving
 
 
@@ -108,10 +108,11 @@ def refer_refusal(loop, serving: Serving, refused: str) -> bool:
     return True
 
 
-def _contract_if_unenforced(loop, endpoint) -> None:
-    """Give a run whose prompt holds only the field index the full action contract, the first turn
-    neither the wire nor the prompt states it. The uncensored model is the likeliest to need it:
-    its endpoint often refuses a response format.
+def _contract_if_unenforced(loop, serving: Serving) -> None:
+    """Give a run whose prompt holds only the field index the full action contract, on a turn
+    neither the wire nor the prompt states it, and fit the prompt again around it. The uncensored
+    model is the likeliest to need it: its endpoint often refuses a response format.
     """
-    if schemaindex.turn_needs_the_contract(loop, endpoint):
+    if schemaindex.turn_needs_the_contract(loop, serving.endpoint):
         schemaindex.send_the_contract(loop, loop.action_schema)
+        compact_if_needed(loop, serving.endpoint, serving.ref)

@@ -15,6 +15,7 @@ from rsched.core.actionkinds import KINDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.kindsurface import schema_for_kinds
 from rsched.engine.actions.validate import KIND_FIELDS
+from rsched.engine.context import contractnote
 from rsched.engine.models import serving
 from rsched.engine.prompt import schemaindex
 from rsched.engine.prompt.composer import system_sections
@@ -106,10 +107,11 @@ class _Loop:
     ({"_schema_is_index": True, "_schema_off": True}, "json_schema", True),
     ({"_schema_is_index": True, "_shed_schema_turns": 1}, "json_schema", True),
     ({"_schema_is_index": False}, "none", False),
-    ({"_schema_is_index": True, "_schema_contract_sent": True}, "none", False),
+    ({"_schema_is_index": True, "messages": [{"content": contractnote.OPENING + "\n{}"}]},
+     "none", False),
 ])
 def test_when_a_turn_needs_the_contract_appended(fields, mode, needed):
-    """Only a run that was given the index, on a turn without a grammar, that was not told before."""
+    """Only a run that was given the index, on a turn without a grammar, whose prompt does not hold it."""
     assert schemaindex.turn_needs_the_contract(
         _Loop(**fields), _endpoint(mode)) is needed
 
@@ -123,7 +125,7 @@ def test_the_head_of_a_turn_sends_the_whole_projection_once(make_routine, takeov
     for endpoint in (head, loop.ctx.registry.unc_ep):
         endpoint.schema_mode = "none"
     loop.action_schema = schema_for_kinds(["util", "finish"], reminders=False)
-    loop._schema_is_index, loop._schema_contract_sent = True, False
+    loop._schema_is_index = True
     for _turn in range(2):
         loop.ctx.takeover_left = int(takeover)
         serving.serve_turn_head(loop)

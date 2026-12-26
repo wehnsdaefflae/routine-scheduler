@@ -147,7 +147,7 @@ async def test_resume_asks_the_runner_and_leaves_the_leg_a_note(make_routine, tm
     notes = [p.read_text(encoding="utf-8") for p in (d / "inbox").glob("msg-*.json")]
     assert len(notes) == 1 and "AUTOMATIC RECOVERY" in notes[0]
     # This run had no children, so the note carries no children clause at all — what it says
-    # about them is READ off `run.dir/sub/` (R3644, tests/daemon/reap/test_restart_note_children.py),
+    # about them is READ off `run.dir/sub/` (R3644, tests/daemon/reap/test_dead_children_note.py),
     # never the asserted "any CHILD RUN ... did not survive" this line used to pin.
     assert "did not survive" not in notes[0]
     assert "Re-read the transcript" in notes[0]
@@ -196,6 +196,7 @@ async def test_resume_all_drives_every_row_independently(make_routine, tmp_path)
 class _DrainArgs:
     def __init__(self, *, timeout: int = 0, poll: int = 0, resume: bool = False):
         self.timeout, self.poll, self.resume = timeout, poll, resume
+        self.holder, self.status, self.json = "drain", False, False
 
 
 def test_drain_waits_while_a_run_is_in_flight_and_refuses_to_report_quiet(

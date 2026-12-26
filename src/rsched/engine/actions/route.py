@@ -158,7 +158,7 @@ def _route(loop: EngineLoop, action: dict, ctx: RunContext) -> dict:  # noqa: PL
             return loop.children.start_sequential(action)
         return loop.children.start_parallel(action)
     if kind == "kill":
-        # Two namespaces: `handle` is a background call, `n` a sub-workflow; `validate_action`
+        # Two namespaces: `handle` is a background call, `n` a child run; `validate_action`
         # already refused neither-and-both.
         if str(action.get("handle") or "").strip():
             return loop.background.cancel(str(action["handle"]).strip())

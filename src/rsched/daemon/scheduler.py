@@ -294,6 +294,7 @@ class Scheduler:
             "started": self.started,
             "restart_requested": restart.restart_requested(self.server),
             "paused": pause.paused(self.server),
+            "paused_by": pause.holders(self.server),
         }
 
 

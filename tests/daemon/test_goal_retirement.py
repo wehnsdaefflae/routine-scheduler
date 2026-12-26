@@ -1,17 +1,30 @@
-"""A routine that reaches its FINISH LINE retires itself — without anything writing config."""
+"""A routine that reaches its FINISH LINE stops firing by itself. Retirement is derived from the
+finish line and never written, so editing the line brings the routine back; one proposal asks the
+operator to make it permanent, and a finish line described at creation is a proposal too.
+"""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
 import yaml
 
+from daemon_builders import quiet_scheduler
 from helpers import tmp_server
-from rsched.config import ServerConfig
-from rsched.daemon.events import EventBus
-from rsched.daemon.scheduler import Scheduler
+from lane_builders import lane_routine, m
+from rsched.authoring.scaffold import scaffold
+from rsched.daemon.lane_chains import LaneRunManager
+from rsched.engine.finish import verifier
+from rsched.engine.loop.runtime import run_routine
+from rsched.fleet import lane_runs, lanes
 from rsched.messages import pending
-from rsched.runs import finishline, registry
+from rsched.runs import finishline, registry, retirement
+from rsched.settings import drafts
 from run_builders import FakeRunner
 from scripted_endpoint import finish
+from scripted_run import TS, probe, scripted_server
+from seeded_library import seed_libraries
 
 NOW = "2026-09-05T09:00:00+02:00"
 
@@ -22,44 +35,33 @@ def _goal_met(routine_dir, text="the application is submitted"):
                                                 "status": "met"}]}, now=NOW)
 
 
-# ---- the derived half: nothing is written, and the routine stops firing -------------------------
+# ---- the fire table -------------------------------------------------------------------------
 
-def test_a_routine_whose_finish_line_is_reached_gets_no_fire_table_entry(make_routine, tmp_path):
+
+def test_reaching_the_finish_line_stops_the_fires_and_reopening_it_restores_them(make_routine,
+                                                                                tmp_path):
+    """`enabled` is the operator's switch and stays as it was."""
     d = make_routine(slug="finisher")
-    sched = Scheduler(tmp_server(tmp_path), FakeRunner(), EventBus())
-    sched.rescan()
-    assert "finisher" in sched.next_fires            # ordinary routine, ordinary cron
-
+    sched = quiet_scheduler(tmp_server(tmp_path), FakeRunner())
+    assert "finisher" in sched.next_fires
     _goal_met(d)
     sched.rescan()
     assert "finisher" not in sched.next_fires
-    # and `enabled` was NOT touched — retirement is derived, not a config write
-    assert yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8")).get(
-        "enabled", True) is not False
-
-
-def test_reopening_the_finish_line_puts_the_routine_straight_back(make_routine, tmp_path):
-    d = make_routine(slug="reopened")
-    _goal_met(d)
-    sched = Scheduler(tmp_server(tmp_path), FakeRunner(), EventBus())
-    sched.rescan()
-    assert "reopened" not in sched.next_fires
-
+    assert yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))["enabled"] is True
     finishline.reopen(d)
     sched.rescan()
-    assert "reopened" in sched.next_fires
+    assert "finisher" in sched.next_fires
 
 
 def test_a_done_when_line_never_retires_anything(make_routine, tmp_path):
-    """What one run delivers is re-asked every run; only the finish line ends a routine."""
+    """What one run delivers is asked again of every run; only the finish line ends a routine."""
     d = make_routine(slug="perrun")
     (d / "main.md").write_text("# R\n\n## Done when\n\n- d1 — one increment landed\n",
                                encoding="utf-8")
     run = d / "runs" / "2026-09-04T09-00-00"
     run.mkdir(parents=True)
     (run / "status.json").write_text('{"accounting": ["d1 met: landed"]}', encoding="utf-8")
-    sched = Scheduler(tmp_server(tmp_path), FakeRunner(), EventBus())
-    sched.rescan()
+    sched = quiet_scheduler(tmp_server(tmp_path), FakeRunner())
     assert "perrun" in sched.next_fires
 
 
@@ -74,21 +76,19 @@ def test_the_registry_reports_retired_separately_from_disabled(make_routine, tmp
     assert catalog["off"].retired is False and catalog["off"].cfg.enabled is False
 
 
-# ---- the calendar: no run is involved ------------------------------------------------------------
-
 def test_a_passed_until_date_retires_the_routine_and_the_tick_queues_the_card(make_routine,
                                                                              tmp_path):
+    """No run is there to ask, so the scan queues the proposal, once."""
     d = make_routine(slug="deadline")
     finishline.save(d, {"outcomes": [{"text": "submitted", "judge": "run"}],
                         "until": "2026-01-31"}, now=NOW)
     server = tmp_server(tmp_path)
-    sched = Scheduler(server, FakeRunner(), EventBus())
-    sched.rescan()
+    sched = quiet_scheduler(server, FakeRunner())
     assert "deadline" not in sched.next_fires
     queued = pending.load_all(server.routines_home)
     assert [(q["kind"], q["routine"]) for q in queued] == [("goal-reached", "deadline")]
     assert queued[0]["fields"]["why"] == "its end date 2026-01-31 has passed"
-    sched.rescan()                                   # queue-once: the next tick files nothing
+    sched.rescan()
     assert len(pending.load_all(server.routines_home)) == 1
 
 
@@ -100,9 +100,8 @@ def test_a_date_outcome_whose_day_has_come_is_reached(make_routine, tmp_path):
 
 
 def test_a_date_that_names_no_day_cannot_take_the_catalog_down(make_routine, tmp_path):
-    """`2026-02-30` has the YYYY-MM-DD shape. Kept, `reached` raised on it inside
-    `registry.scan` — the listing every page and the scheduler's tick read — so one routine's
-    hand-edited finish line stopped them all. It now reads as no date at all."""
+    """The value has the shape of a date. Raised on, it would stop the listing every page and the
+    scheduler's tick read, for every routine at once."""
     make_routine(slug="healthy")
     d = make_routine(slug="baddate")
     finishline.path(d).parent.mkdir(parents=True, exist_ok=True)
@@ -116,57 +115,35 @@ def test_a_date_that_names_no_day_cannot_take_the_catalog_down(make_routine, tmp
 def test_a_future_until_leaves_the_routine_running(make_routine, tmp_path):
     d = make_routine(slug="later")
     finishline.save(d, {"outcomes": [], "until": "2999-01-01"}, now=NOW)
-    sched = Scheduler(tmp_server(tmp_path), FakeRunner(), EventBus())
-    sched.rescan()
+    sched = quiet_scheduler(tmp_server(tmp_path), FakeRunner())
     assert "later" in sched.next_fires
 
 
-# ---- lane chains: deliberately off is not a broken chain ----------------------------------------
-
-async def test_a_retired_lane_member_is_skipped_without_counting_as_a_failure(tmp_path):
-    """These used to share the MISSING-member branch and log `outcome: "failed"` — 28 such health
-    events on the live instance, and under `on_failure: stop` a retirement would have become a
-    daily outage of every later member."""
-    from rsched.daemon.lane_chains import LaneRunManager
-    from rsched.fleet import lane_runs, lanes
-
+async def test_a_retired_lane_member_is_a_skip_and_not_a_failure(tmp_path):
+    """Counted as a failure, a retirement would stop every later member of the lane every day."""
     server = tmp_server(tmp_path)
-    for slug in ("first", "second"):
-        d = server.routines_home / slug
-        (d / "inbox").mkdir(parents=True, exist_ok=True)
-        (d / "main.md").write_text("# main\n", encoding="utf-8")
-        (d / "routine.yaml").write_text(yaml.safe_dump({
-            "slug": slug, "name": slug, "enabled": True, "description": "member",
-            "schedule": {"cron": "", "tz": "Europe/Berlin"}}), encoding="utf-8")
-    _goal_met(server.routines_home / "first")
-
-    lane = lanes.create(server.routines_home, name="lane",
-                        members=[{"slug": "first"}, {"slug": "second"}])
+    first = lane_routine(server, "first")
+    lane_routine(server, "second")
+    _goal_met(first)
+    lane = lanes.create(server.routines_home, name="lane", members=[m("first"), m("second")])
     lane_runs.arm(server.routines_home, lane, default_on_failure="stop")
-    fr = FakeRunner()
-    mgr = LaneRunManager(server, fr)
-    catalog = registry.scan(server)
-    await mgr.tick(catalog)      # member 0 is retired → skipped, cursor advances
-    await mgr.tick(catalog)      # member 1 fires
-
-    rec = lane_runs.read(server.routines_home, lane["id"])
-    row = rec["log"][0]
-    assert row["slug"] == "first" and row["outcome"] == "skipped"    # NOT "failed"
-    assert fr.fired == [("second", "lane")]                         # under on_failure=stop
+    runner = FakeRunner()
+    manager, catalog = LaneRunManager(server, runner), registry.scan(server)
+    await manager.tick(catalog)
+    await manager.tick(catalog)
+    row = lane_runs.read(server.routines_home, lane["id"])["log"][0]
+    assert (row["slug"], row["outcome"]) == ("first", "skipped")
+    assert runner.fired == [("second", "lane")]
 
 
-# ---- a run proves it: the proposal and the two decisions that settle it -------------------------
+# ---- a run proves it: the proposal and the two decisions that settle it ----------------------
+
 
 def test_the_finish_that_proves_the_last_outcome_files_one_proposal(make_routine, scripted,
                                                                    monkeypatch):
-    from rsched.engine.finish import verifier
-    from rsched.engine.loop.runtime import run_routine
-    from scripted_run import TS, probe
-    from scripted_run import _server as loop_server
-
     d = make_routine(slug="goalrun")
-    server = loop_server(d)
-    # the verifier makes its own subcall; this test is about the PROPOSAL, not the judge
+    server = scripted_server(d)
+    # the judge's own call is not what is under test
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     finishline.save(d, {"outcomes": [{"text": "the report is published", "judge": "run"}]},
                     now=NOW)
@@ -186,13 +163,8 @@ def test_the_finish_that_proves_the_last_outcome_files_one_proposal(make_routine
 
 def test_a_distance_does_not_retire_and_is_kept_for_the_next_run(make_routine, scripted,
                                                                  monkeypatch):
-    from rsched.engine.finish import verifier
-    from rsched.engine.loop.runtime import run_routine
-    from scripted_run import TS, probe
-    from scripted_run import _server as loop_server
-
     d = make_routine(slug="notyet")
-    server = loop_server(d)
+    server = scripted_server(d)
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     finishline.save(d, {"outcomes": [{"text": "Mark signs it off", "judge": "you"}]}, now=NOW)
     scripted([probe(), {**finish(summary="Drafted."),
@@ -205,11 +177,7 @@ def test_a_distance_does_not_retire_and_is_kept_for_the_next_run(make_routine, s
 
 
 def test_only_one_proposal_however_many_runs_follow(make_routine, tmp_path):
-    """A reached finish line stays reached, so without queue-once every later run files one."""
-    from types import SimpleNamespace
-
-    from rsched.runs import retirement
-
+    """A reached finish line stays reached, so every later run would file one more."""
     d = make_routine(slug="once")
     server = tmp_server(tmp_path)
     _goal_met(d)
@@ -241,8 +209,8 @@ def test_approving_writes_enabled_false_through_the_one_config_writer(api_client
 
 
 def test_declining_reopens_the_finish_line_so_the_routine_runs_again(api_client, make_routine):
-    """Discarding a retirement means "not yet". It HAS to change the finish line — dropping the
-    record alone would leave the routine unscheduled with nothing on the page left to act on."""
+    """Discarding a retirement means "not yet". Dropping the record alone would leave the routine
+    unscheduled with nothing on the page left to act on."""
     c, _tmp = api_client
     d = make_routine(slug="not-yet")
     finishline.save(d, {"outcomes": [{"text": "published", "judge": "run"}]}, now=NOW)
@@ -261,8 +229,8 @@ def test_declining_reopens_the_finish_line_so_the_routine_runs_again(api_client,
 
 
 def test_a_card_the_calendar_raised_cannot_be_declined(api_client, make_routine):
-    """Reopening changes nothing a date decides — declining would drop a card the next tick
-    queues again. The date is changed instead; that save withdraws the card."""
+    """Reopening changes nothing a date decides, so the next scan would queue the card again. The
+    date is changed instead, and that save withdraws the card."""
     c, tmp = api_client
     d = make_routine(slug="dated")
     c.put("/api/routines/dated/finish-line", json={"outcomes": [], "until": "2026-01-31"})
@@ -278,26 +246,19 @@ def test_a_card_the_calendar_raised_cannot_be_declined(api_client, make_routine)
     assert finishline.goal_reached(d) is False
 
 
-# ---- creation: the person's finish line is a pending change -------------------------------------
+# ---- creation -------------------------------------------------------------------------------
 
-def _creation_server(tmp_path):
-    from seeded_library import seed_libraries
 
-    server = ServerConfig()
-    server.routines_home = tmp_path / "routines"
-    server.routines_home.mkdir(parents=True, exist_ok=True)
-    server.libraries_home = tmp_path / "lib"
+@pytest.fixture
+def library_server(tmp_path):
+    server = tmp_server(tmp_path, libraries_home=tmp_path / "lib")
     seed_libraries(server.libraries_home)
     return server
 
 
-def test_the_finish_line_described_at_creation_is_proposed_not_applied(tmp_path):
-    """Pattern values are saved; what is specific to this routine waits under "check the changes
-    i recommend." — the finish line the person described included."""
-    from rsched.authoring.scaffold import scaffold
-    from rsched.settings import drafts
-
-    server = _creation_server(tmp_path)
+def test_the_finish_line_described_at_creation_is_proposed_not_applied(library_server):
+    """It waits with everything else specific to this routine until the person accepts it."""
+    server = library_server
     d = scaffold(server, slug="applier", name="Applier",
                  instruction="Prepare and submit the grant application.",
                  workflow_slug="general-task",
@@ -312,11 +273,8 @@ def test_the_finish_line_described_at_creation_is_proposed_not_applied(tmp_path)
     assert finishline.goal_reached(d) is False
 
 
-def test_a_routine_created_without_a_finish_line_runs_until_switched_off(tmp_path):
-    from rsched.authoring.scaffold import scaffold
-    from rsched.settings import drafts
-
-    server = _creation_server(tmp_path)
+def test_a_routine_created_without_a_finish_line_runs_until_switched_off(library_server):
+    server = library_server
     d = scaffold(server, slug="watcher", name="Watcher", instruction="Watch the feed.",
                  workflow_slug="general-task")
     assert finishline.load(d) == {"outcomes": [], "until": ""}

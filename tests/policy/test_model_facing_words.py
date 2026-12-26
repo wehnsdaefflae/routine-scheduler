@@ -6,15 +6,16 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
+import tree_index
 from rsched.engine.actions.retiredkinds import RETIRED
+from tree_index import SRC
 
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "src" / "rsched"
-DOC = ROOT / "docs" / "prompt-anatomy.md"
+DOC = tree_index.ROOT / "docs" / "prompt-anatomy.md"
 
 #: Kind names an ordinary sentence also uses, so only the spelling of an ACTION counts:
 #: `task` in backticks, or kind=task.
@@ -62,11 +63,11 @@ def _sources() -> list[Path]:
     return sorted(_named_modules() | set((SRC / "engine").rglob("*.py")))
 
 
-def _prose(source: str) -> list[tuple[int, str]]:
+def _prose(nodes: Iterable[ast.AST]) -> list[tuple[int, str]]:
     """`(line, text)` of every string literal that reads as prose. An f-string is one text with
     `{}` for each value; a literal without a space is data (a key, a moment's name).
     """
-    nodes = list(ast.walk(ast.parse(source)))
+    nodes = tuple(nodes)
     skip = {id(n.value) for n in nodes if isinstance(n, ast.Expr)}
     for node in nodes:
         if isinstance(node, ast.JoinedStr):
@@ -87,6 +88,11 @@ def _prose(source: str) -> list[tuple[int, str]]:
     return out
 
 
+@tree_index.over(SRC)
+def _strings(file: tree_index.Parsed) -> list[tuple[int, str]]:
+    return _prose(file.nodes)
+
+
 def _findings(module: str, prose: list[tuple[int, str]]) -> list[str]:
     kept = [text for (mod, text) in EXAMPLES if mod == module]
     found = []
@@ -102,7 +108,7 @@ def _findings(module: str, prose: list[tuple[int, str]]) -> list[str]:
 def test_no_string_a_run_reads_carries_a_retired_word_an_id_or_a_date():
     bad, strings = [], 0
     for path in _sources():
-        prose = _prose(path.read_text(encoding="utf-8"))
+        prose = _strings()[path]
         strings += len(prose)
         bad += _findings(path.relative_to(SRC).as_posix(), prose)
     assert strings >= MIN_STRINGS, f"the scan read only {strings} strings — widen it"
@@ -119,7 +125,7 @@ def test_the_guide_names_the_emitters_outside_the_engine():
 
 @pytest.mark.parametrize(("module", "example"), sorted(EXAMPLES))
 def test_every_kept_example_is_still_in_its_module(module, example):
-    prose = _prose((SRC / module).read_text(encoding="utf-8"))
+    prose = _strings()[SRC / module]
     assert any(example in text for _line, text in prose), "gone from the source — drop the entry"
 
 
@@ -136,7 +142,7 @@ def test_every_kept_example_is_still_in_its_module(module, example):
     '"named otherwise before 0.416.0"',
 ])
 def test_the_scan_catches_each_shape(literal):
-    assert _findings("engine/x.py", _prose(f"SAID = {literal}\n"))
+    assert _findings("engine/x.py", _prose(ast.walk(ast.parse(f"SAID = {literal}\n"))))
 
 
 @pytest.mark.parametrize("source", [
@@ -145,4 +151,4 @@ def test_the_scan_catches_each_shape(literal):
     'SAID = "the task is the instruction; decide what matters"\n',
 ])
 def test_the_scan_leaves_what_no_run_reads_and_ordinary_words(source):
-    assert _findings("engine/x.py", _prose(source)) == []
+    assert _findings("engine/x.py", _prose(ast.walk(ast.parse(source)))) == []

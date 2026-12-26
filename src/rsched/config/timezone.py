@@ -20,8 +20,8 @@ def server_tz() -> str:
     """The server's IANA zone name, from the first source naming a zone `ZoneInfo` loads: the
     TZ env var, /etc/timezone, the /etc/localtime symlink — else 'UTC'. Never raises.
 
-    /etc/timezone comes before the symlink because Docker mounts through the image's symlink,
-    leaving a stale symlink NAME over correct zone data. A source that names no loadable zone
+    /etc/timezone comes before the symlink because it follows the host into a container, where a
+    symlink of the image's own would name the image's zone. A source that names no loadable zone
     (a POSIX rule string, a typo, a path outside any `zoneinfo/`) falls through.
     """
     for read in (_tz_env, _etc_timezone, _localtime_link):

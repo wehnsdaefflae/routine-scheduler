@@ -27,7 +27,7 @@ def test_the_cap_refusal_says_the_budget_is_shared_by_the_whole_tree(make_routin
 
     mgr = manager.ChildRuns(SimpleNamespace(ctx=ctx))
 
-    reason = mgr._cap_reason(noun="child run")
+    reason = mgr._cap_reason()
     assert reason and "exhausted" in reason
     assert "shared" in reason and "tree" in reason, (
         f"the refusal says only {reason!r} — a child that started nothing cannot tell that "

@@ -9,20 +9,22 @@ FAIL says so; NOTE is for what he should see and need not act on, and never move
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 #: The three verdicts a line can carry.
 PASS, NOTE, FAIL = "PASS", "NOTE", "FAIL"
 
 SERVED_IDENTITY = "served-identity"
 BUILD_SKEW = "build-skew"
+ZONE_DATABASE = "zone-database"
 BACKUP_FRESHNESS = "backup-freshness"
 STATE_PATH_OWNERSHIP = "state-path-ownership"
 MODEL_CHAIN_DEPTH = "model-chain-depth"
 
 #: The checklist in reading order: what answered, whether it is the build that was deployed, then
 #: the standing conditions. `postdeploy_probe.run_checks` and deploy/DOCKER.md list the same ones.
-CHECK_NAMES = (SERVED_IDENTITY, BUILD_SKEW, BACKUP_FRESHNESS, STATE_PATH_OWNERSHIP,
-               MODEL_CHAIN_DEPTH)
+CHECK_NAMES = (SERVED_IDENTITY, BUILD_SKEW, ZONE_DATABASE, BACKUP_FRESHNESS,
+               STATE_PATH_OWNERSHIP, MODEL_CHAIN_DEPTH)
 
 #: The record, under the routines home: one JSON row per checklist run, typed or at boot.
 RECORD_FILE = ".control/postdeploy.jsonl"
@@ -133,6 +135,35 @@ def build_skew(status: dict | None, checkout_version: str, checkout: str = "") -
     return Check(BUILD_SKEW, PASS,
                  f"the daemon serves {served} at build {booted}, and its checkout{at} is the same "
                  "build — the deploy landed")
+
+
+def zone_database(offsets: dict[str, tuple[timedelta, timedelta] | None]) -> Check:
+    """Does the zone named UTC mean UTC where this ran? `offsets` holds what each of its names is
+    off by in January and in July, None for a name the zone database does not have.
+
+    Both seasons, because a host zone can agree with UTC in one of them.
+    """
+    wrong = [f"`{name}` reads {_signed(pair[0])} in January and {_signed(pair[1])} in July"
+             for name, pair in offsets.items() if pair and any(pair)]
+    if wrong:
+        return Check(ZONE_DATABASE, FAIL,
+                     f"{'; '.join(wrong)} — the local-time bind mount landed on the zone "
+                     "database's own UTC entry, so whatever asks for UTC by name in this container "
+                     "gets the host's local time. Rebuild the images and recreate the containers: "
+                     'deploy/DOCKER.md, "Local time"')
+    missing = [f"`{name}`" for name, pair in offsets.items() if pair is None]
+    if missing:
+        return Check(ZONE_DATABASE, NOTE,
+                     f"not determined — the zone database here has no {' and no '.join(missing)}")
+    return Check(ZONE_DATABASE, PASS,
+                 f"{' and '.join(f'`{name}`' for name in offsets)} mean UTC here, in January and "
+                 "in July")
+
+
+def _signed(offset: timedelta) -> str:
+    """An offset as `+02:00`."""
+    minutes = round(offset.total_seconds() / 60)
+    return f"{'-' if minutes < 0 else '+'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
 
 
 def backup_freshness(state: str, detail: str) -> Check:

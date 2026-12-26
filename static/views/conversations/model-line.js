@@ -12,11 +12,13 @@ const SELECT = { class: "tight", style: "width:auto;padding:3px 6px" };
  *  role left out is a role DELETED: what this line does not offer is carried through.
  *
  *  The tool-call role is only chosen when a conversation is created, and seeded from main otherwise. A
- *  stored one that differs from main was chosen and stays; one that equals it goes on following main. */
-function modelsToSave(stored, picked) {
+ *  stored one that differs from main was chosen and stays; one that equals it goes on following main.
+ *  A main the catalog lost is kept where it is stored and seeds nothing: the server takes no new use. */
+function modelsToSave(stored, picked, catalog) {
   const models = {};
   const chosenTool = stored.tool_call && stored.tool_call !== stored.main ? stored.tool_call : "";
-  const roles = { ...picked, tool_call: chosenTool || picked.main,
+  const seed = !picked.main || catalog.includes(picked.main) ? picked.main : stored.tool_call;
+  const roles = { ...picked, tool_call: chosenTool || seed,
                   decision_media: stored.decision_media };
   for (const [role, name] of Object.entries(roles)) if (name) models[role] = name;
   return models;
@@ -64,21 +66,13 @@ export function modelLine(detail, { slug, isLive }) {
               decision: decision ? decision.value : stored.decision },
     efforts: { main: mainEffort.value, uncensored: uncensoredEffort.value } });
 
-  // The models as last saved. The server refuses a map that names a model its catalog lost, so such a
-  // map is sent only when a pick changed it: a new effort must not fail for a model nobody touched.
-  let savedNames = JSON.stringify(picked().models);
-  const known = new Set([...catalog, "off", ...decisions.map((m) => m.name)]);
-
   async function save({ models: names, efforts: levels }) {
-    const models = modelsToSave(stored, names);
+    const models = modelsToSave(stored, names, catalog);
     // replaced whole as well; the tool-call effort is set at creation and carried through
     const efforts = Object.fromEntries(Object.entries(
       { ...levels, tool_call: detail.efforts?.tool_call }).filter(([, level]) => level));
-    const sendModels = JSON.stringify(names) !== savedNames
-      || Object.values(models).every((name) => known.has(name));
     const saved = await api(`/api/conversations/${slug}`,
-      { method: "PATCH", body: { ...(sendModels ? { models } : {}), efforts } });
-    savedNames = JSON.stringify(names);
+      { method: "PATCH", body: { models, efforts } });
     if (isLive() && detail.run_id) {
       for (const kind of ["main", "uncensored"]) {
         // a name the catalog lost cannot be switched to, and would take the effort down with it

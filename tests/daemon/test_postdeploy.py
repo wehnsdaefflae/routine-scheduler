@@ -1,13 +1,17 @@
-"""`rsched postdeploy` — the checklist a deploy session never had (R2428, rsched/daemon/postdeploy.py)."""
+"""The checklist run after a deploy: what each check says of what it was shown, that anything it
+could not establish is a note and never a pass, and that only a FAIL moves the exit code.
+"""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from rsched.daemon import postdeploy_probe
 from rsched.daemon.postdeploy import (
     CHECK_NAMES,
     FAIL,
+    NO_ANSWER,
     NOTE,
     PASS,
     Check,
@@ -15,11 +19,13 @@ from rsched.daemon.postdeploy import (
     backup_freshness,
     build_skew,
     exit_code,
+    model_chain_depth,
     record_row,
     served_identity,
     state_path_ownership,
     summary_line,
 )
+from rsched.readmodels import backup_state
 
 NOW = datetime(2026, 10, 23, 3, 0, tzinfo=UTC)
 
@@ -30,14 +36,12 @@ def _status(**over) -> dict:
             "build_skew": False, "server_tz": "Europe/Berlin", "active_runs": {}, **over}
 
 
-# ---- the deploy that did not relaunch: what is SERVED vs what we built --------------------
+# ---- what is served, against what was built -------------------------------------------------
 
 
 def test_a_daemon_serving_an_older_version_than_the_checkout_is_the_deploy_that_never_landed():
-    """The commonest silent failure. `docker compose up -d` compares the CONFIG, finds no drift
-    because the source is bind-mounted, and no-ops — so a green `compose config` and a `Container
-    rsched Running` both look like success and say nothing about what is live.
-    """
+    """The commonest silent failure: `docker compose up -d` compares the config, finds no drift
+    because the source is bind-mounted, and starts nothing."""
     check = build_skew(_status(version="0.443.0"), "0.444.0", "/home/mark/git-repos/rsched")
 
     assert check.verdict == FAIL
@@ -46,10 +50,7 @@ def test_a_daemon_serving_an_older_version_than_the_checkout_is_the_deploy_that_
 
 
 def test_the_daemons_own_skew_verdict_is_read_and_not_recomputed():
-    """`/api/status` already carries `build_skew` (web/system/skew, F696): the server is the only
-    party holding both the stamp it booted with and the checkout's stamp NOW. A second
-    implementation here would be a second thing to keep true.
-    """
+    """The server alone holds both the stamp it booted with and the checkout's stamp now."""
     check = build_skew(_status(build_skew=True, disk_build="deadbeef 2026-10-23"), "0.444.0")
 
     assert check.verdict == FAIL
@@ -64,10 +65,7 @@ def test_a_version_match_with_both_stamps_known_is_the_only_pass():
 
 
 def test_a_deployment_with_no_git_stamp_is_a_note_and_says_what_it_cannot_see():
-    """`skew.stamps_skewed` is deliberately false whenever either stamp is unknown — "no
-    stamp must never read as a skew". That hole is the version axis's reason for existing, and
-    what it cannot cover must be SAID rather than passed over.
-    """
+    """Without a stamp the server never reports a skew, so the check must say what it cannot cover."""
     check = build_skew(_status(build="", disk_build=""), "0.444.0")
 
     assert check.verdict == NOTE
@@ -82,23 +80,18 @@ def test_an_unreadable_checkout_version_still_reports_the_served_one():
 
 
 def test_an_instance_that_did_not_answer_is_not_a_skew_finding_too():
-    """One defect, one finding: `served-identity` already holds "nothing answered", and saying it
-    twice in one run teaches nobody anything (`rolechecks.chain_problems`' own rule).
-    """
+    """One defect, one finding: the identity check already says that nothing answered."""
     check = build_skew(None, "0.444.0")
 
     assert check.verdict == NOTE
     assert "served-identity" in check.detail
 
 
-# ---- F602: nineteen nights, and the ABSENCE of the indicator was the defect ----------------
+# ---- the backup ---------------------------------------------------------------------------
 
 
 def test_a_backup_record_that_cannot_be_read_at_all_fails_and_never_passes():
-    """THE specimen. The cause was not a broken indicator; it was the absence of one — a grep for
-    `rsched-backup` over src/ and static/ returned zero hits, so nothing could tell a healthy
-    instance from an unbacked one, and nineteen nights passed.
-    """
+    """An absent record is how a backup that never runs looks, so it must not read as healthy."""
     check = backup_freshness("unknown", "no readable .rsched-backup-completed under any root")
 
     assert check.verdict == FAIL
@@ -129,11 +122,7 @@ def test_an_unrecognised_state_from_the_watch_is_a_note_and_not_a_false_pass():
 
 @pytest.mark.parametrize(("age_days", "verdict"), [(1, PASS), (19, FAIL)])
 def test_the_real_backup_watch_verdict_drives_the_check(tmp_path, age_days, verdict):
-    """Wired to the real module, not to a copy of its logic: `backup_state.staleness` is the ONE
-    reader of backup state. 19 days is the real outage, 2026-09-12 to 2026-10-01.
-    """
-    from rsched.readmodels import backup_state
-
+    """Driven through `backup_state.staleness`, the one reader of the backup's stamp."""
     root = tmp_path / "share"
     root.mkdir()
     when = NOW - timedelta(days=age_days)
@@ -145,24 +134,18 @@ def test_the_real_backup_watch_verdict_drives_the_check(tmp_path, age_days, verd
 
 
 def test_a_host_with_no_backup_root_mounted_reaches_the_absence_finding(tmp_path):
-    """The end of the F602 path, through the real reader: no stamp anywhere → `unknown` → FAIL."""
-    from rsched.readmodels import backup_state
-
     state, detail = backup_state.staleness(now=NOW, roots=[tmp_path / "not-mounted"])
 
     assert state == "unknown"
     assert backup_freshness(state, detail).verdict == FAIL
 
 
-# ---- 0.373.1: one root-owned file fails its whole home ------------------------------------
+# ---- who owns the state --------------------------------------------------------------------
 
 
 def test_a_root_owned_file_inside_a_correctly_owned_home_is_named_with_its_uid():
-    """The 0.373.1 shape exactly: the root-run cliproxy sidecar wrote one 0600 file as root in a
-    home whose own directory was perfectly owned. `backup.sh` reads every home as the host user,
-    so that one file failed its home — and a failed home keeps NO snapshot at all, every night
-    from the sidecar's 2026-09-14 login on.
-    """
+    """The backup reads every home as the host user, so one unreadable file costs the snapshot of
+    the whole home, every night."""
     stats = [PathStat("/home/mark/routines", exists=True, uid=1000),
              PathStat("/home/mark/.config/routine-scheduler/cliproxy/auth.json",
                       exists=True, uid=0)]
@@ -175,10 +158,7 @@ def test_a_root_owned_file_inside_a_correctly_owned_home_is_named_with_its_uid()
 
 
 def test_a_home_that_does_not_exist_yet_is_a_note_and_not_a_failure():
-    """`STATE_PATHS_OPTIONAL`'s whole reason for being a separate list: state that exists only
-    once a feature has been used is a fresh install, not a broken one. A post-deploy check that
-    went red on one is a check that gets run once.
-    """
+    """State that appears only once a feature is used is a fresh install, not a broken one."""
     check = state_path_ownership([PathStat("/home/mark/routines", exists=True, uid=1000),
                                  PathStat("/home/mark/background", exists=False)], 1000)
 
@@ -187,9 +167,7 @@ def test_a_home_that_does_not_exist_yet_is_a_note_and_not_a_failure():
 
 
 def test_a_clean_but_bounded_walk_reports_that_it_was_bounded():
-    """A pass the walk did not earn is the failure mode this whole item is about: a check that
-    stopped at its file cap and said PASS would be a clean bill over an unknown remainder.
-    """
+    """Stopped at its file cap, a walk that said PASS would vouch for what it never looked at."""
     clean = [PathStat("/home/mark/routines", exists=True, uid=1000)]
 
     assert state_path_ownership(clean, 1000).verdict == PASS
@@ -205,14 +183,12 @@ def test_ownership_is_not_checked_when_the_reference_uid_is_unknown():
     assert "could not be determined" in check.detail
 
 
-# ---- 0.374.0: "I was looking at the wrong machine" ----------------------------------------
+# ---- which instance answered ---------------------------------------------------------------
 
 
 def test_the_instance_that_answered_is_printed_with_the_provenance_of_its_address():
-    """A deploy script drove the wrong host's Docker daemon and built ~5.2 GB locally. The cure
-    is not cleverness: it is printing WHICH box answered, and where the address came from,
-    before any verdict.
-    """
+    """Which box answered, and where its address came from, before any verdict: a deploy driven at
+    the wrong host otherwise looks like a good one."""
     status = _status(active_runs={"routines/a": "a:1", "routines/b": "b:1"})
     check = served_identity("http://127.0.0.1:8321", status, "config bind/port")
 
@@ -229,6 +205,21 @@ def test_nothing_answering_fails_and_disclaims_every_verdict_below_it():
     assert "nothing below is a verdict" in check.detail
 
 
+def test_each_kind_of_silence_is_worded_as_its_own_next_move():
+    """A busy daemon is waited for; a port nobody listens on is the wrong host or a dead one."""
+    busy = served_identity("http://127.0.0.1:8321", None, "config bind/port", "timeout", 7)
+    down = served_identity("http://127.0.0.1:8321", None, "config bind/port", "refused", 7)
+
+    assert busy.verdict == down.verdict == FAIL
+    assert "in 7 attempts" in busy.detail and "up but busy" in busy.detail
+    assert "right host" not in busy.detail
+    assert "nothing is listening" in down.detail and "right host" in down.detail
+    for detail in (busy.detail, down.detail):
+        assert detail.startswith("no answer from http://127.0.0.1:8321 (config bind/port)")
+        assert "nothing below is a verdict" in detail
+    assert set(NO_ANSWER) >= set(postdeploy_probe.RETRYABLE)
+
+
 def test_a_payload_that_is_not_an_rsched_status_says_so_rather_than_passing():
     check = served_identity("http://127.0.0.1:8321", {"ok": True}, "--url")
 
@@ -236,13 +227,45 @@ def test_a_payload_that_is_not_an_rsched_status_says_so_rather_than_passing():
     assert "different service" in check.detail
 
 
-# ---- the UI: the exit code's meaning, the summary, the record -----------------------------
+# ---- whether the fleet's model roles can fail over -----------------------------------------
+
+
+def test_a_fleet_that_can_fail_over_passes_and_says_how_many_routines_it_read():
+    check = model_chain_depth([], 26, True)
+    assert (check.name, check.verdict) == ("model-chain-depth", PASS)
+    assert "26 routine(s)" in check.detail
+
+
+def test_roles_that_cannot_fail_over_are_a_note_naming_them():
+    """Each problem comes through as worded, evidence included, or nobody could act on it. A note,
+    because whether this instance's providers leave anywhere else to go is the operator's
+    judgement."""
+    problems = [f"routine-{i}: models.main 'Sonnet' has no reachable fallback" for i in range(5)]
+
+    check = model_chain_depth(problems, 26, True)
+
+    assert check.verdict == NOTE
+    assert "5 role(s) across 26 routine(s)" in check.detail
+    assert "routine-0: models.main 'Sonnet' has no reachable fallback" in check.detail
+    assert "(+2 more)" in check.detail, "three shown, the rest counted — not one line per role"
+
+
+def test_an_unreadable_catalog_is_reported_as_such_and_never_as_a_clean_bill():
+    """A role whose model is not in the catalog is skipped, so a catalog that failed to load gives
+    zero problems, which looks exactly like a healthy fleet."""
+    check = model_chain_depth([], 0, False)
+
+    assert check.verdict == NOTE
+    assert check.verdict != PASS
+    assert "could not be read" in check.detail
+    assert "reads exactly like a healthy fleet" in check.detail
+
+
+# ---- the session's output ------------------------------------------------------------------
 
 
 def test_only_a_fail_moves_the_exit_code():
-    """The exit code means exactly one thing: the operator must act before he walks away. A
-    command that goes red over a home a fresh install has not created is one nobody runs twice.
-    """
+    """The exit code means one thing: act before walking away."""
     notes = [Check("a", PASS, ""), Check("b", NOTE, ""), Check("c", PASS, "")]
 
     assert exit_code(notes) == 0
@@ -264,31 +287,8 @@ def test_a_clean_session_says_there_is_nothing_to_act_on():
     assert "nothing to act on" in summary_line([Check("served-identity", PASS, "")])
 
 
-def test_a_verdict_line_leads_with_the_verdict_so_a_column_of_them_scans():
-    line = Check("build-skew", FAIL, "the daemon serves 0.443.0").line()
-
-    assert line.startswith("FAIL  build-skew")
-    assert line.endswith("the daemon serves 0.443.0")
-
-
-def test_the_record_row_keeps_every_verdict_by_name():
-    """One row per session — the trace a deploy session used to leave nowhere. Keyed by check
-    NAME so a row stays readable when the checklist grows.
-    """
-    checks = [Check("served-identity", PASS, "answered"), Check("build-skew", FAIL, "skewed")]
-
-    row = record_row("2026-10-23T03:00:00+00:00", "http://127.0.0.1:8321", _status(), checks)
-
-    assert row["ts"] == "2026-10-23T03:00:00+00:00"
-    assert row["version"] == "0.444.0" and row["build"] == "ca142b06 2026-10-23"
-    assert row["verdicts"] == {"served-identity": PASS, "build-skew": FAIL}
-    assert row["details"]["build-skew"] == "skewed"
-    assert row["exit"] == 1
-    assert "ACT: build-skew" in row["summary"]
-
-
 def test_a_whole_session_renders_exactly_this_block():
-    """The operator-visible output, pinned BYTE-FOR-BYTE — because this output is the product."""
+    """Byte for byte, because this output is the product: the verdict leads, so a column scans."""
     checks = [served_identity("http://127.0.0.1:8321", _status(), "config bind/port"),
               build_skew(_status(version="0.443.0"), "0.444.0", "/home/mark/git-repos/rsched"),
               backup_freshness("ok", "last complete snapshot 2026-10-23T01:12:00+00:00"),
@@ -307,6 +307,20 @@ def test_a_whole_session_renders_exactly_this_block():
         "daemon writes as\n"
         "4 checks: 3 PASS · 1 FAIL — ACT: build-skew")
     assert exit_code(checks) == 1
+
+
+def test_the_record_row_keeps_every_verdict_by_name():
+    """Keyed by check NAME, so a row stays readable when the checklist grows."""
+    checks = [Check("served-identity", PASS, "answered"), Check("build-skew", FAIL, "skewed")]
+
+    row = record_row("2026-10-23T03:00:00+00:00", "http://127.0.0.1:8321", _status(), checks)
+
+    assert row["ts"] == "2026-10-23T03:00:00+00:00"
+    assert row["version"] == "0.444.0" and row["build"] == "ca142b06 2026-10-23"
+    assert row["verdicts"] == {"served-identity": PASS, "build-skew": FAIL}
+    assert row["details"]["build-skew"] == "skewed"
+    assert row["exit"] == 1
+    assert "ACT: build-skew" in row["summary"]
 
 
 def test_a_row_for_an_instance_that_never_answered_still_records_the_session():

@@ -1,4 +1,6 @@
-"""The console reads the backup watch's KEPT verdict; only the daemon reads the share (2026-11-21)."""
+"""The console answers from the backup verdict the watch KEEPS, never from the share, whose read can
+hang; and a verdict that is missing, too old or lost to a failed check is unknown, not fresh.
+"""
 
 from __future__ import annotations
 
@@ -43,7 +45,6 @@ async def test_the_checker_answers_from_the_kept_verdict(tmp_path, monkeypatch, 
 
 
 async def test_the_request_path_never_reads_the_share(tmp_path, monkeypatch):
-    """The whole point: once a verdict is kept, a request must not touch a stamp."""
     server = tmp_server(tmp_path)
     _single_root(monkeypatch, _stamp(tmp_path / "share", datetime.now(UTC)))
     watch = backup.BackupWatch(server)
@@ -88,8 +89,8 @@ def test_no_verdict_yet_is_unknown_not_fresh(tmp_path):
 
 
 async def test_an_old_verdict_ages_out_to_unknown(tmp_path, monkeypatch):
-    """A wedged share holds the check's thread and `_off_tick` starts no second one, so the last
-    verdict stops being refreshed. Past VERDICT_MAX_AGE_S it must stop being served."""
+    """A wedged share holds the check's thread, and no second one is started, so the last verdict
+    is never refreshed."""
     server = tmp_server(tmp_path)
     _single_root(monkeypatch, _stamp(tmp_path / "share", datetime.now(UTC)))
     watch = backup.BackupWatch(server)
@@ -119,8 +120,7 @@ async def test_a_check_that_raised_clears_the_verdict(tmp_path, monkeypatch):
 
 
 async def test_the_stamps_are_read_off_the_event_loop(tmp_path, monkeypatch):
-    """The tick used to call `staleness()` on the loop itself, every 5 s: an sshfs read there
-    holds every request and every fire behind it."""
+    """A read of a network mount can hang, and on the loop it would hold every request and fire."""
     server = tmp_server(tmp_path)
     seen: list[threading.Thread] = []
 

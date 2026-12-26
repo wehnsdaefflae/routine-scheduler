@@ -28,8 +28,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #                       neither CDP nor VNC authenticates anything of its own, and the engine
 #                       container is one docker network away
 # procps              — the entrypoint's process supervision
+# tzdata              — the zone database, which the local-time file below is copied from
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg procps \
+        ca-certificates curl gnupg procps tzdata \
     && install -d -m 755 /etc/apt/keyrings \
     && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
         | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
@@ -41,6 +42,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xvfb xauth x11-utils x11vnc novnc websockify dbus-x11 python3 gosu \
         fonts-liberation fonts-noto-color-emoji fonts-unifont \
     && rm -rf /var/lib/apt/lists/*
+
+# A file, never the base's symlink into the zone database: compose mounts the host's local time
+# here, and through the symlink it would replace `UTC`. The engine Dockerfile says more.
+RUN rm -f /etc/localtime && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
 
 # uid/gid match the host owner of the bind-mounted profile, so a person can still read and back
 # up what the browser writes — the same rule the engine image follows.

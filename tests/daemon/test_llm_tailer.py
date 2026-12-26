@@ -1,5 +1,6 @@
-"""tail_llm_sidecar: the daemon-side reader that turns an engine run's llm-tasks.jsonl into
-TaskCenter records. Uses the transcript's partial-line-safe read_events; drains on cancel."""
+"""The daemon forwards each record an engine appends to its run's LLM sidecar while the run lives,
+and once more what was written just before it ended; nothing it meets there ends the tail.
+"""
 
 from __future__ import annotations
 
@@ -7,103 +8,80 @@ import asyncio
 import contextlib
 import json
 
+import pytest
+
 import rsched.daemon.llm_tailer as tailer_mod
-from rsched.daemon.llm_tailer import tail_llm_sidecar
+from daemon_builders import until
 
 
-def test_tail_drains_records_as_they_are_appended(tmp_path, monkeypatch):
-    """Each record must arrive while the tail RUNS, before anything cancels it. Asserting
-    only after the cancel let the cancel-time drain deliver both, so a poll loop that never
-    read a thing past its first pass passed too."""
-    monkeypatch.setattr(tailer_mod, "POLL_S", 0.02)
-    got: list[dict] = []
-    path = tmp_path / "llm-tasks.jsonl"
+@pytest.fixture
+async def tail(tmp_path, monkeypatch):
+    """A tail over an empty sidecar: its file, the records it delivered, how many polls it has
+    finished, and a way to stop it."""
+    class Tail:
+        def __init__(self) -> None:
+            self.path, self.got, self.polls = tmp_path / "llm-tasks.jsonl", [], 0
 
-    async def delivered(n: int) -> list[tuple]:
-        for _ in range(100):                         # ~2 s: a hundred polls' worth
-            if len(got) >= n:
-                break
-            await asyncio.sleep(0.02)
-        return [(r["id"], r["phase"]) for r in got]
+        async def polled(self) -> None:
+            """Return once a poll that began after this call is over."""
+            seen = self.polls
+            await until(lambda: self.polls >= seen + 2)
 
-    async def scenario():
-        path.write_text('{"id": "a", "phase": "started"}\n')
-        task = asyncio.create_task(tail_llm_sidecar(tmp_path, got.append))
-        try:
-            assert await delivered(1) == [("a", "started")]
-            _append(path, '{"id": "a", "phase": "finished"}\n')  # append while the tailer runs
-            assert await delivered(2) == [("a", "started"), ("a", "finished")]
-        finally:
+        async def stop(self) -> None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
-    asyncio.run(scenario())
+        def append(self, data: bytes) -> None:
+            with self.path.open("ab") as stream:
+                stream.write(data)
+
+    it = Tail()
+    real = asyncio.sleep
+
+    async def pause(_seconds):
+        it.polls += 1
+        await real(0.001)
+    monkeypatch.setattr(tailer_mod, "asyncio", type("A", (), {
+        "sleep": staticmethod(pause), "to_thread": staticmethod(asyncio.to_thread)}))
+    task = asyncio.create_task(tailer_mod.tail_llm_sidecar(tmp_path, it.got.append))
+    it.task = task
+    yield it
+    await it.stop()
 
 
-def test_final_drain_catches_records_written_before_cancel(tmp_path, monkeypatch):
-    monkeypatch.setattr(tailer_mod, "POLL_S", 5.0)   # long poll → only the finally-drain can catch it
-    got: list[dict] = []
-    path = tmp_path / "llm-tasks.jsonl"
-    path.write_text("")
-
-    async def scenario():
-        task = asyncio.create_task(tail_llm_sidecar(tmp_path, got.append))
-        await asyncio.sleep(0.05)                    # first (empty) read done; now in the long sleep
-        _append(path, '{"id": "z", "phase": "finished"}\n')
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
-
-    asyncio.run(scenario())
-    assert any(r["id"] == "z" for r in got)
+def _line(rid, phase, **extra) -> bytes:
+    return (json.dumps({"id": rid, "phase": phase, **extra}, ensure_ascii=False) + "\n").encode()
 
 
-def test_a_torn_multibyte_write_does_not_end_the_tail(tmp_path, monkeypatch):
-    """A record read while its write is still landing can stop inside a multi-byte character
-    (the `·` of "Compaction · archival"), and the strict UTF-8 read raises on it. The offset has
-    not moved, so the next poll reads the record whole — the tail must outlive that poll. It
-    used to die there, and its exception then rewrote the run's own outcome (Runner._supervise).
-    """
-    monkeypatch.setattr(tailer_mod, "POLL_S", 0.02)
-    got: list[dict] = []
-    path = tmp_path / "llm-tasks.jsonl"
-    whole = (json.dumps({"id": "a", "phase": "started", "purpose": "Compaction · archival"},
-                        ensure_ascii=False) + "\n").encode()
-    cut = whole.index("·".encode()) + 1                # inside the two-byte middle dot
-    path.write_bytes(whole[:cut])
-
-    async def scenario():
-        task = asyncio.create_task(tail_llm_sidecar(tmp_path, got.append))
-        await asyncio.sleep(0.1)                      # polls that met the torn record
-        assert not task.done()
-        _append_bytes(path, whole[cut:])
-        await asyncio.sleep(0.1)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
-
-    asyncio.run(scenario())
-    assert [r["id"] for r in got] == ["a"]
+async def test_records_arrive_while_the_run_lives(tail):
+    await tail.polled()                                 # no file yet is no error
+    tail.append(_line("a", "started"))
+    await until(lambda: len(tail.got) == 1)
+    tail.append(_line("a", "finished"))
+    await until(lambda: len(tail.got) == 2)
+    assert [r["phase"] for r in tail.got] == ["started", "finished"]
 
 
-def test_missing_sidecar_never_crashes(tmp_path):
-    async def scenario():
-        task = asyncio.create_task(tail_llm_sidecar(tmp_path, lambda r: None))
-        await asyncio.sleep(0.02)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
-
-    asyncio.run(scenario())  # no file present → clean no-op
-
-
-def _append(path, line):
-    """Sync append helper — keeps blocking file IO out of the async test bodies."""
-    with path.open("a", encoding="utf-8") as f:
-        f.write(line)
+async def test_what_an_engine_wrote_last_is_delivered_on_the_way_out(tail, monkeypatch):
+    """The run ends between two polls, so its final records are read by nothing else."""
+    await tail.polled()
+    monkeypatch.setattr(tailer_mod.asyncio, "sleep", lambda _s: asyncio.Event().wait())
+    await asyncio.sleep(0.01)
+    tail.append(_line("z", "finished"))
+    await tail.stop()
+    assert [r["id"] for r in tail.got] == ["z"]
 
 
-def _append_bytes(path, data: bytes):
-    with path.open("ab") as f:
-        f.write(data)
+async def test_a_record_read_mid_character_is_read_whole_later(tail):
+    """A read during a write can stop inside a multi-byte character, on which a strict read
+    raises: the tail outlives that poll, and the record arrives once."""
+    whole = _line("a", "started", purpose="Compaction · archival")
+    cut = whole.index("·".encode()) + 1
+    tail.append(whole[:cut])
+    await tail.polled()
+    assert tail.got == [] and not tail.task.done()
+    tail.append(whole[cut:])
+    await until(lambda: tail.got)
+    await tail.polled()
+    assert [r["purpose"] for r in tail.got] == ["Compaction · archival"]

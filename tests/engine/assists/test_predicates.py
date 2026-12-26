@@ -172,14 +172,20 @@ def test_words_that_question_the_results_are_told_from_an_ordinary_instruction(t
 
 
 def test_each_message_is_read_once_including_the_ones_boot_delivered(tmp_path, monkeypatch):
-    """The first look reads what boot delivered; a later one reads only what was said since."""
-    texts = ["do you even send out applications?"]
-    monkeypatch.setattr("rsched.engine.goals.goals.transcript_events", lambda run_dir: [])
+    """The first look reads what boot delivered; a later one reads only what was said since, and
+    opens the transcript only when somebody spoke."""
+    texts, reads = ["do you even send out applications?"], []
+    monkeypatch.setattr("rsched.engine.goals.goals.transcript_events",
+                        lambda run_dir: reads.append(run_dir) or [])
     monkeypatch.setattr("rsched.engine.goals.personwords.person_texts",
                         lambda events, brief="": list(texts))
     ctx = SimpleNamespace(user_replies=1, run_dir=tmp_path, brief="")
     s = SimpleNamespace(ctx=ctx, loop=SimpleNamespace(assists=AssistState()))
     assert predicates.outcome_questioned(s)          # boot's message, at the first look
     assert not predicates.outcome_questioned(s)      # nobody spoke since: no reread
+    assert len(reads) == 1
     ctx.user_replies, texts[:] = 2, [*texts, "thanks, carry on"]
     assert not predicates.outcome_questioned(s)      # the new words are ordinary
+    ctx.user_replies, texts[:] = 3, [*texts, texts[0]]
+    assert predicates.outcome_questioned(s)          # asked again: these words are new
+    assert len(reads) == 3

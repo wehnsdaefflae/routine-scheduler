@@ -1,7 +1,12 @@
-"""TaskCenter: the daemon's live registry of LLM work. Records fold into processes + tasks,
-publish bus events, reconcile via snapshot(), and prune after a linger."""
+"""The daemon's live registry of model calls: records fold into processes and their tasks, every
+change is published, and nothing outlives its use. A finished call lingers and goes; one whose
+process ended, or that ran past any plausible call, is closed as an error, or it would stay
+listed as running for as long as the daemon lives.
+"""
 
 from __future__ import annotations
+
+import pytest
 
 import rsched.daemon.llm_tasks as m
 from rsched.daemon.llm_tasks import DaemonSink, TaskCenter
@@ -19,6 +24,13 @@ def _rec(id, phase, **extra):
     return {"id": id, "phase": phase, "endpoint": "e", "model": "m", "purpose": "p", **extra}
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(m.time, "monotonic", lambda: now[0])
+    return now
+
+
 def test_ingest_tracks_status_and_publishes():
     bus = FakeBus()
     tc = TaskCenter(bus)
@@ -29,13 +41,6 @@ def test_ingest_tracks_status_and_publishes():
     assert bus.events[1]["status"] == "done"
     tasks = tc.snapshot()["tasks"]
     assert len(tasks) == 1 and tasks[0]["status"] == "done" and tasks[0]["usage"] == {"in": 1, "out": 2}
-
-
-def test_failed_status():
-    tc = TaskCenter(FakeBus())
-    tc.ingest(_rec("t1", "started"))
-    tc.ingest(_rec("t1", "failed", error="boom"))
-    assert tc.snapshot()["tasks"][0]["status"] == "error"
 
 
 def test_ingest_without_id_is_ignored():
@@ -51,14 +56,12 @@ def test_open_close_process_and_snapshot():
     assert bus.events[0]["event"] == "llm_process" and bus.events[0]["phase"] == "opened"
     procs = tc.snapshot()["processes"]
     assert procs[0]["id"] == "create:abc" and procs[0]["closed"] is False
-    assert "closed_at" not in procs[0]  # internal field stripped from the public snapshot
+    assert "closed_at" not in procs[0]
     tc.close_process("create:abc")
     assert bus.events[-1]["phase"] == "closed"
 
 
-def test_terminal_task_pruned_after_linger(monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_terminal_task_pruned_after_linger(clock):
     tc = TaskCenter(FakeBus())
     tc.ingest(_rec("t1", "finished"))
     assert len(tc.snapshot()["tasks"]) == 1
@@ -66,9 +69,7 @@ def test_terminal_task_pruned_after_linger(monkeypatch):
     assert tc.snapshot()["tasks"] == []
 
 
-def test_closed_process_removed_once_children_terminal(monkeypatch):
-    clock = [0.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_closed_process_removed_once_children_terminal(clock):
     tc = TaskCenter(FakeBus())
     tc.open_process("p1", kind="wizard", label="L")
     tc.ingest(_rec("t1", "started", process_id="p1"))
@@ -80,28 +81,23 @@ def test_closed_process_removed_once_children_terminal(monkeypatch):
     assert not any(p["id"] == "p1" for p in tc.snapshot()["processes"])
 
 
-def test_close_process_orphans_in_flight_children(monkeypatch):
-    # a run/subprocess killed mid-call leaves a `started` record with no `finished`; closing
-    # its process must orphan that child so it (and the process) prune instead of leaking.
-    clock = [1000.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_close_process_orphans_in_flight_children(clock):
+    """A run killed in the middle of a call leaves a `started` record nothing will finish."""
     tc = TaskCenter(FakeBus())
     tc.open_process("p1", kind="run", label="r")
-    tc.ingest(_rec("t1", "started", process_id="p1"))   # still in flight
-    tc.close_process("p1")                               # e.g. aborted mid-call
+    tc.ingest(_rec("t1", "started", process_id="p1"))
+    tc.close_process("p1")
     orphan = next(iter(tc.tasks.values()))
     assert orphan["status"] == "error" and orphan["error"]
     clock[0] += m.LINGER_S + 1
     snap = tc.snapshot()
-    assert snap["tasks"] == [] and snap["processes"] == []   # both pruned, no leak
+    assert snap["tasks"] == [] and snap["processes"] == []
 
 
-def test_task_cap_evicts_oldest_terminal(monkeypatch):
-    clock = [0.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_task_cap_evicts_oldest_terminal(clock):
     tc = TaskCenter(FakeBus())
     for i in range(m.MAX_TASKS + 50):
-        clock[0] += 0.001  # keep them inside the linger window so time-pruning doesn't fire
+        clock[0] += 0.001      # far inside the linger window
         tc.ingest(_rec(f"t{i}", "finished"))
     assert len(tc.tasks) <= m.MAX_TASKS
 
@@ -120,46 +116,31 @@ def test_daemon_sink_marshals_onto_loop():
     assert tc.snapshot()["tasks"][0]["id"] == "t1"
 
 
-# --- D157-C: a task stuck `running` must not be unprunable for the daemon's lifetime ----------
-# The operator chose option C: "both, plus the counter: B for the cause, A as the backstop for
-# every other path, and the group row says what is happening ('24 running') instead of encoding
-# it ('0/24')." F572 measured the leak: `_prune` drops a task only when `done_at` is set, and
-# `done_at` is set only by a finished/failed record or by close_process(). A task whose owning
-# process never closes — a background archival in a long-lived conversation is the observed case
-# — is therefore retained for as long as the daemon runs. Six abandoned `Compaction · archival`
-# threads were visible in one conversation's panel.
-
-def test_running_task_past_the_ceiling_is_abandoned(monkeypatch):
-    """A: the age backstop — every path, not just the ones we can name."""
-    clock = [1000.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_running_task_past_the_ceiling_is_abandoned(clock):
+    """The backstop for every call nobody closes."""
     tc = TaskCenter(FakeBus())
     tc.ingest(_rec("t1", "started"))
     clock[0] += m.MAX_RUNNING_S - 1
-    assert tc.snapshot()["tasks"][0]["status"] == "running", "still plausibly in flight"
+    assert tc.snapshot()["tasks"][0]["status"] == "running"
     clock[0] += 2
     task = tc.snapshot()["tasks"][0]
-    assert task["status"] == "error", "past the ceiling it is not in flight any more"
+    assert task["status"] == "error"
     assert "abandoned" in (task.get("error") or "").lower()
     clock[0] += m.LINGER_S + 1
-    assert tc.snapshot()["tasks"] == [], "and then it prunes like any terminal task"
+    assert tc.snapshot()["tasks"] == []
 
 
-def test_age_backstop_never_touches_a_live_call(monkeypatch):
-    """The other half: the backstop must not reap work that IS in flight."""
-    clock = [1000.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_a_late_answer_is_still_an_answer(clock):
+    """It answered late, but it answered."""
     tc = TaskCenter(FakeBus())
     tc.ingest(_rec("t1", "started"))
     clock[0] += m.MAX_RUNNING_S + 10
-    tc.ingest(_rec("t1", "finished"))          # it answered, late but honestly
+    tc.ingest(_rec("t1", "finished"))
     assert tc.snapshot()["tasks"][0]["status"] == "done"
 
 
-def test_an_abandoned_call_carries_its_cause_and_prunes(monkeypatch):
-    """B: the cause — an abandoning caller says so, instead of leaving the task to age out."""
-    clock = [1000.0]
-    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+def test_an_abandoned_call_carries_its_cause_and_prunes(clock):
+    """Whoever abandons a call says why, so the task need not age out."""
     bus = FakeBus()
     tc = TaskCenter(bus)
     tc.ingest(_rec("t1", "started"))

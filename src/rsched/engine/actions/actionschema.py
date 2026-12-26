@@ -338,7 +338,7 @@ ACTION_SCHEMA: dict = {
                                   "read runs inside the interpreter, which Python gives no way "
                                   "to interrupt, so only the DELIVERY stops and that call runs "
                                   "to its own end unread. Either way the observation never "
-                                  "reaches this run, the cap slot frees at once, and what it "
+                                  "reaches this run, and what it "
                                   "spent still books against your budget — the result says "
                                   "which of the two happened (`stopped_work`)"},
         "all": {"type": "boolean",

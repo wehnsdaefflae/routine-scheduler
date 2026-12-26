@@ -1,4 +1,6 @@
-"""D324 — ONE guard owns what a 404 means on the pending band, and every card on it obeys. F986 shipped the distinction on one card: the route answers 404 exactly when the row has left the pending store, so the click can only ever be refused and the band must reload instead of handing the control back. Five sibling cards kept treating every non-2xx identically, which is five places the predicate could drift; the operator ruled for a single shared helper (`static/views/decisions/band-card.js`) that all of them call. Under test is the behaviour on EACH surface — the row is deleted behind the rendered card's back, the click lands, and the card leaves rather than re-enabling — plus the other half of the distinction, that a failure which is not a missing row still hands the control back."""
+"""One guard owns what a failed click means on the cards of the pending band
+(views/decisions/band-card.js): a 404 says the row has left the store, so the card goes; any other
+failure hands the control back."""
 
 from __future__ import annotations
 
@@ -31,15 +33,16 @@ CARDS = {
         "outcomes": [{"id": "g1", "text": "the mirror is complete", "judge": "run",
                       "met": True, "met_run": "uir:20260905-080000", "disputed": ""}],
         "until": "", "why": "every outcome of its finish line is reached"},
-        # "not yet" rather than "retire it": retiring opens a confirm dialog first, so that
-        # click never reaches the route at all. Both gestures go through the same `act`, so
-        # the one that posts directly is the one that exercises the guard.
+        # not "retire it", which asks for a confirmation before it posts anything
         "[data-goal]", "not yet"),
     "owed": ("owed-obligation", {
         "routine": "uir", "id": "b17", "from_run": "uir:1", "text": "video 1 is approved",
         "quote": "approve it", "remains": "the new cut needs your listen",
         "since": "2026-10-26", "waits_since": "2026-11-10", "days": 24},
         "[data-owed]", "still wanted"),
+    "recipe": ("recipe-revision", {
+        "lines": ["main.md — tighten step 2"], "run_id": "uir:20260827-030000"},
+        "[data-recipe]", "apply it"),
     "unowned": ("unowned-report", {
         "report": "R2044", "title": "nobody owns deploying the Steward kit", "from": "uir",
         "to": "", "days": 23, "suggest": ["uir"]},
@@ -50,10 +53,10 @@ PID = "pc-20260827-030000-aaaaaa"
 
 
 def _seed(ui, kind, fields):
-    d = ui.routines / ".control" / "pending-creations"
-    d.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(d / f"{PID}.json", {
-        "id": PID, "kind": kind, "routine": "uir", "run_id": "",
+    if kind == "recipe-revision":           # applied by resuming the run that proposed it
+        ui.seed_run("uir", "20260827-030000", "finished")
+    atomic_write_json(ui.routines / ".control" / "pending-creations" / f"{PID}.json", {
+        "id": PID, "kind": kind, "routine": "uir", "run_id": fields.get("run_id", ""),
         "created_at": "2026-08-27T03:00:00+02:00",
         "summary": "uir proposed this and it is the operator's to decide",
         "fields": fields})
@@ -64,15 +67,13 @@ def _seed(ui, kind, fields):
              "since": "2026-10-26", "from_run": "uir:1",
              "remains": "the new cut needs your listen", "waits": "operator",
              "waits_since": "2026-11-10"}]})
-    return PID
 
 
-@pytest.mark.ui
 @pytest.mark.parametrize("name", sorted(CARDS))
 def test_a_card_whose_row_left_the_store_leaves_on_every_surface(ui, ui_page, name):
-    """The guard's whole claim, once per card: the row goes behind the rendered card's back —
-    discarded in another tab, or consumed by the run it belonged to — and nothing re-renders the
-    band on its own, so the card can only go if the failed click itself reloads it."""
+    """The row went behind the card's back, in another tab or with the run it belonged to. A click
+    the server can only ever refuse is not one to hand back, so the failed click reloads the band.
+    """
     kind, fields, where, button = CARDS[name]
     _seed(ui, kind, fields)
     ui_page.goto(f"{ui.url}/#/questions")
@@ -87,20 +88,19 @@ def test_a_card_whose_row_left_the_store_leaves_on_every_surface(ui, ui_page, na
     expect(ui_page.locator("#toast")).to_contain_text("no longer there")
 
 
-@pytest.mark.ui
-def test_a_failure_that_is_not_a_missing_row_still_hands_the_control_back(ui, ui_page):
-    """The other half, and the reason the guard is not a blanket: a 500 says nothing about
-    whether the row is still there — it is, and the retry is legitimate — so that click behaves
-    as it always did, with a toast and the control usable again."""
-    kind, fields, where, button = CARDS["creation"]
+@pytest.mark.parametrize(("name", "verb"), [("creation", "materialize"), ("recipe", "revise")])
+def test_a_failure_that_is_not_a_missing_row_hands_the_control_back(ui, ui_page, name, verb):
+    """A server error says nothing about whether the row is still there: it is, and the retry is
+    legitimate."""
+    kind, fields, where, button = CARDS[name]
     _seed(ui, kind, fields)
     ui_page.route(
-        "**/api/pending-creations/*/materialize",
+        f"**/api/pending-creations/*/{verb}",
         lambda route: route.fulfill(status=500, content_type="application/json",
-                                    body=json.dumps({"detail": "the scaffold blew up"})))
+                                    body=json.dumps({"detail": "it blew up on the way"})))
     ui_page.goto(f"{ui.url}/#/questions")
     ui_page.get_by_role("button", name=button).click()
 
-    expect(ui_page.locator("#toast")).to_contain_text("the scaffold blew up")
+    expect(ui_page.locator("#toast")).to_contain_text("it blew up on the way")
     expect(ui_page.locator(where).first).to_have_count(1)
     expect(ui_page.get_by_role("button", name=button)).to_be_enabled()

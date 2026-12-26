@@ -92,24 +92,24 @@ class Repo(NamedTuple):
 
 
 def locate(home: Path) -> Repo | None:
-    """The repo containing `home`, or None outside any repo. A `.git` FILE (a linked worktree)
-    is followed to the git dir it names — that is where the worktree's own index and its lock
-    live.
+    """The repo ROOTED at `home`, or None. A repo further up is somebody else's: a run can delete
+    its own `.git`, and the engine must not then write into whatever tree its directory lies in.
+    A `.git` FILE (a linked worktree) is followed to the git dir it names — that is where the
+    worktree's own index and its lock live.
     """
-    cur = Path(home).resolve()
-    for d in (cur, *cur.parents):
-        dot = d / ".git"
-        if dot.is_dir():
-            return Repo(d, dot)
-        if dot.is_file():
-            try:
-                text = dot.read_text(encoding="utf-8").strip()
-            except OSError:
-                return None
-            if not text.startswith("gitdir:"):
-                return None
-            return Repo(d, (d / text.removeprefix("gitdir:").strip()).resolve())
-    return None
+    root = Path(home).resolve()
+    dot = root / ".git"
+    if dot.is_dir():
+        return Repo(root, dot)
+    if not dot.is_file():
+        return None
+    try:
+        text = dot.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    return Repo(root, (root / text.removeprefix("gitdir:").strip()).resolve())
 
 
 def inspect(home: Path) -> IndexLock | None:

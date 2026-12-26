@@ -69,7 +69,8 @@ def library_doc_detail(request: Request, kind: str, slug: str) -> dict:
     content = docs.read_doc(home, slug)
     if content is None:
         raise HTTPException(404, f"no {kind[:-1]} {slug!r}")
-    out: dict = {"slug": slug, "content": content, "log": libgit.git_log(home, f"{slug}.md")}
+    out: dict = {"slug": slug, "content": content,
+                 "log": libgit.git_log(server_of(request).libraries_home, f"{kind}/{slug}.md")}
     if kind == "permissions":
         out["requires"] = _declared_requires(content)
     return out
@@ -89,8 +90,9 @@ def put_library_doc(request: Request, kind: str, slug: str, body: DocBody) -> di
         raise HTTPException(422, "; ".join(problems))
     require_digest(request, kind, slug, content, body.impact_digest)
     docs.write_doc(home, slug, content.rstrip() + "\n")
-    libgit.commit(home, f"edit {kind[:-1]} {slug} via web", paths=[f"{slug}.md"],
-                  routines_home=server_of(request).routines_home)
+    server = server_of(request)
+    libgit.commit(server.libraries_home, f"edit {kind[:-1]} {slug} via web",
+                  paths=[f"{kind}/{slug}.md"], routines_home=server.routines_home)
     return {"ok": True}
 
 
@@ -111,8 +113,9 @@ def delete_library_doc(request: Request, kind: str, slug: str) -> dict:
     if not path.is_file():
         raise HTTPException(404, f"no {kind[:-1]} {slug!r}")
     path.unlink()
-    libgit.commit(home, f"delete {kind[:-1]} {slug} via web", paths=[f"{slug}.md"],
-                  routines_home=server_of(request).routines_home)
+    server = server_of(request)
+    libgit.commit(server.libraries_home, f"delete {kind[:-1]} {slug} via web",
+                  paths=[f"{kind}/{slug}.md"], routines_home=server.routines_home)
     return {"ok": True}
 
 

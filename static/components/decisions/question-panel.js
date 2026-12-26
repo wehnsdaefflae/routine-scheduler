@@ -12,12 +12,19 @@ const PANEL_TAGS = {
   "command-approval": "[root command]",
 };
 
+const painted = new WeakMap();   // box -> the question its panel was made from
+
 /** The panel for `q`: prompt, expiry, the config proposal when it carries one, and the answer form.
- *  Renders into `box`, replacing what is there; no question clears it.
+ *  Renders into `box`, replacing what is there; no question clears it. The one that already stands
+ *  there stays: a run states its question again in every state event, and painting it anew would
+ *  show a change applied here as still to be approved.
  *
  *  The apply control sits ABOVE the form because answering never applies a patch, and answering
  *  resumes the run, which clears this panel. */
 export function questionPanel(box, q, { onAnswered } = {}) {
+  const asked = q ? JSON.stringify(q) : "";
+  if (asked && box.firstChild && painted.get(box) === asked) return;
+  painted.set(box, asked);
   box.replaceChildren();
   if (!q) return;
   const form = answerForm(q, {

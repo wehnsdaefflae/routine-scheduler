@@ -81,7 +81,6 @@ class EngineLoop:
     grants: GrantPolicy
     action_schema: dict
     _schema_is_index: bool
-    _schema_contract_sent: bool
     # --- the conversation and the turn state ---
     messages: list[dict]
     turn_records: list[dict]

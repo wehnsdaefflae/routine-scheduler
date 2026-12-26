@@ -107,7 +107,33 @@ def test_a_failed_selftest_installs_and_commits_nothing(make_routine, scripted, 
     assert len(written) == 1 and written[0].startswith(ul.STAGING_PREFIX)
     wu = _write_util_observation(run_dir)
     assert wu["selftest_ok"] is False and "boom" in wu["output"]
+    assert wu["reverted"] is True
     assert "selftest FAILED" in ep.calls[1]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("failure", ["fails", "raises"])
+def test_a_failed_selftest_leaves_no_staged_util_behind(make_routine, scripted, monkeypatch,
+                                                        failure):
+    """On a real library: the throwaway copy goes with the attempt, however it ended."""
+    staged = []
+
+    def selftest(home, name, **_k):
+        staged.append(home / "utils" / name)
+        assert (staged[-1] / "main.py").is_file()
+        if failure == "raises":
+            raise OSError("the box ran out of memory")
+        return False, "AssertionError: boom"
+
+    monkeypatch.setattr(ur, "selftest", selftest)
+    d = make_routine(slug="wustage")
+    server = scripted_server(d, util_authoring="never")
+    scripted([{"say": "Write it.", "kind": "write_util", "name": "adder",
+               "content": util_src("adder")}, finish(status="partial", summary="no util")])
+    status, run_dir = run_routine(d, server, run_ts=TS)
+    assert status == "partial" and len(staged) == 1
+    left = {p.name for p in (server.libraries_home / "utils").iterdir()}
+    assert not any(n.startswith(ul.STAGING_PREFIX) for n in left) and "adder" not in left
+    assert not _write_util_observation(run_dir).get("selftest_ok")
 
 
 def test_a_long_selftest_log_keeps_its_end(make_routine, scripted, monkeypatch):

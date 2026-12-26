@@ -20,8 +20,9 @@ has no effect.
    service's `environment:`, in the host's own `docker-compose.override.yml`
    (see `deploy/DOCKER.md`).
 3. Run `docker compose up -d`. The configuration changed, so it recreates the container, which ends every
-   running run: run `rsched drain` first and `rsched drain --resume` afterwards. The restart sentinel does
-   not do it, because the container it relaunches keeps its old environment.
+   running run: run `rsched drain` first and `rsched drain --resume` afterwards, which leaves a pause you
+   set yourself in place. The restart sentinel does not do it, because the container it relaunches keeps
+   its old environment.
 
 **The Secrets store does not feed the daemon's environment.** A token saved only under Settings →
 Secrets enables nothing.

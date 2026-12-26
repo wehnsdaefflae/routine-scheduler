@@ -1,4 +1,5 @@
-"""The daily owed-work sweep files `answer_undelivered` for an answer NO run will read."""
+"""The daily owed-work sweep files `answer_undelivered` for an answer that NO run will read.
+"""
 
 import json
 import os

@@ -224,7 +224,7 @@ def announce_started_children(loop) -> None:
     """The `spawn` hook point (engine/assists/points.py) — `child-exit`'s twin at the other end of a
     child's life, fired once per child at the first boundary after it started.
 
-    No message of its own (the spawn observation is already in the prompt): the fire site
+    No message of its own (the child's start observation is already in the prompt): the fire site
     only. The `brief` is read off the child's loop, which IS the record of what it was asked.
     """
     for sub in loop.children.children.values():

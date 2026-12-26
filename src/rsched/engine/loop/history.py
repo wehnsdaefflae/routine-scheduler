@@ -15,6 +15,7 @@ from collections.abc import Iterable
 
 from rsched.core.paths import resolve_rel
 from rsched.endpoints.usage import fold_usage
+from rsched.engine.context import contractnote
 from rsched.engine.context.compaction import turn_record
 from rsched.engine.observations.render import format_observation, tails_of
 from rsched.messages import channels
@@ -106,6 +107,7 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
             pending_children.clear()
         # header / question / answer / compaction / error / child_start stay out of the prompt
     flush_children()   # a crash between _collect and the next turn still delivers the result
+    contractnote.keep_last(messages)
     return messages, last_turn, records
 
 

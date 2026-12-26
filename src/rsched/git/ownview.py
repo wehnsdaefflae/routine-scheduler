@@ -15,6 +15,7 @@ import hashlib
 import os
 import shutil
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,9 @@ from . import indexlock
 
 #: The directory beside `config.yaml` that holds the views.
 VIEWS_DIR = "git-views"
+#: What a view is called until it is whole, and the age past which nobody is still making it.
+_UNFINISHED = ".new-"
+_UNFINISHED_S = 3600
 #: The engine's hooks directory: git runs `post-commit` from here, always the current text.
 HOOKS_DIR = repo_root() / "deploy"
 #: Holds the `git` that git's own children resolve to (its header says why).
@@ -87,8 +91,8 @@ class View:
 
 
 def open_view(home: Path) -> View:
-    """The view of the repository containing `home`, made on first use. Raises `RefusedError`
-    outside any repository, where `.git` leads git somewhere other than its own repository, and
+    """The view of the repository rooted at `home`, made on first use. Raises `RefusedError`
+    where none is, where `.git` leads git somewhere other than its own repository, and
     where the view cannot be made.
     """
     repo = indexlock.locate(home)
@@ -128,6 +132,31 @@ def forget(home: Path) -> None:
     must not hand its origin on.
     """
     shutil.rmtree(_path_of(Path(home).resolve() / ".git"), ignore_errors=True)
+
+
+def prune() -> None:
+    """Drop every view whose repository's directory is gone, and what a killed `_create` left.
+    A view holds the operator's origin, so gone means that the directory's own parent is there
+    and holds something: under an unmounted disk nothing is known.
+    """
+    with contextlib.suppress(OSError):
+        for path in _views_home().iterdir():
+            if path.is_symlink() or not path.is_dir():
+                continue
+            if path.name.startswith(_UNFINISHED):
+                stale = time.time() - path.stat().st_mtime > _UNFINISHED_S
+            else:
+                stale = _is_gone(path)
+            if stale:
+                shutil.rmtree(path, ignore_errors=True)
+
+
+def _is_gone(path: Path) -> bool:
+    try:
+        root = (path / "HEAD").readlink().parent.parent
+        return not os.path.lexists(root) and any(root.parent.iterdir())
+    except OSError:
+        return False
 
 
 def _path_of(common: Path) -> Path:
@@ -206,7 +235,7 @@ def _create(path: Path, common: Path) -> None:
     one; whichever process is second keeps the first one's.
     """
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    made = Path(tempfile.mkdtemp(dir=path.parent, prefix=".new-"))
+    made = Path(tempfile.mkdtemp(dir=path.parent, prefix=_UNFINISHED))
     try:
         (made / "config").write_text(_CONFIG, encoding="utf-8")
         (made / "info").mkdir()

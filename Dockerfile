@@ -132,6 +132,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # uv, from its pinned stage
 COPY --from=uv-dist /uv /uvx /bin/
 
+# /etc/localtime as a FILE of its own. The base has a symlink to the zone database's Etc/UTC, and
+# Docker follows a symlink at a bind mount's destination: compose's mount of the host's local time
+# would land on that entry and make `UTC` mean the host's zone. After the last apt-get, because
+# installing tzdata makes the symlink again.
+RUN rm -f /etc/localtime && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
+
 # A non-root user whose uid/gid match the host owner of the bind mounts (default 1000), so the
 # engine's commits + run files stay host-owned and the claude CLI never runs as root.
 ARG UID=1000

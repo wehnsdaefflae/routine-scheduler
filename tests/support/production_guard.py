@@ -1,4 +1,6 @@
-"""The sandbox floor under the whole suite: no test may touch the LIVE instance's data."""
+"""The sandbox floor under the whole suite: no test may touch the LIVE instance's data, start this
+package's CLI, or commit into a repository that is not its own.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +8,8 @@ import builtins
 import io
 import os
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -38,6 +42,14 @@ def _instance_paths() -> tuple[Path, ...]:
 _PROTECTED = _instance_paths()
 _EXACT = frozenset(str(p) for p in _PROTECTED)
 _PREFIXES = tuple(f"{p}{os.sep}" for p in _PROTECTED)
+#: The config the environment named before any fixture ran: while it still does, no test's own
+#: redirection is in force.
+_SESSION_CONFIG = os.environ.get("RSCHED_CONFIG")
+#: Where the suite's repositories may lie; the session's own temp root joins at the start.
+_TEMP_ROOTS: tuple[str, ...] = (os.path.realpath(tempfile.gettempdir()),)
+#: The git commands that move a branch.
+_MOVES_A_BRANCH = frozenset({"am", "cherry-pick", "commit", "merge", "pull", "rebase", "reset",
+                             "revert", "update-ref"})
 _WRITE_MODES = frozenset("wxa+")
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
@@ -76,7 +88,16 @@ def _check(op: str, target: object, base: str | None = None) -> None:
         raise ProductionWriteError(
             f"{op}: {path} is inside the LIVE instance's data. A test must never write "
             "there — point the code under test at tmp_path (the `_hermetic_home` fixture "
-            "does this for `~`), or stub the write.")
+            "does this for `~`), or stub the write." + _scope_note())
+
+
+def _scope_note() -> str:
+    """What to look at when no test's redirection is in force; empty while one is."""
+    if os.environ.get("RSCHED_CONFIG") != _SESSION_CONFIG:
+        return ""
+    return (" No test's redirection is in force: a session- or module-scoped fixture runs before "
+            "`_hermetic_home`, so it must set RSCHED_CONFIG to a temp dir itself (`library_template` "
+            "in tests/ui/conftest.py does).")
 
 
 #: Programs that run ANOTHER program named further along their argv. `uv run rsched …` is how
@@ -113,10 +134,40 @@ def _refuse_cli(argv: object) -> None:
             "PRODUCTION config. Call the function under test directly, or stub the spawn.")
 
 
+def _refuse_foreign_commit(argv: object, cwd: object) -> None:
+    """Refuse a git that would move a branch of a repository outside the suite's temp dirs. Git
+    walks up: in a test directory that is no repository, it works in the checkout around it.
+    """
+    if not isinstance(argv, (list, tuple)) or not argv or Path(str(argv[0])).name != "git":
+        return
+    at, verb = Path(str(cwd or Path.cwd())), ""
+    words = iter(str(a) for a in argv[1:])
+    for word in words:
+        if word == "-C":
+            at = at / next(words, "")
+        elif word == "-c":
+            next(words, "")
+        elif not word.startswith("-"):
+            verb = word
+            break
+    if verb not in _MOVES_A_BRANCH:
+        return
+    at = at.resolve()
+    repo = next((d for d in (at, *at.parents)
+                 if (d / ".git").exists() or (d / "HEAD").is_file()), None)
+    if repo is not None and not any(repo.is_relative_to(root) for root in _TEMP_ROOTS):
+        raise ProductionWriteError(
+            f"git {verb} in {at} would change {repo}, a repository around the test's temp dir. "
+            "Make the directory a repository of its own first (`git init`), or fix the code that "
+            "ran git in a directory that is none.")
+
+
 @pytest.fixture(autouse=True, scope="session")
-def _no_production_writes():
-    """Install both rules for the whole session (see this module's docstring)."""
+def _no_production_writes(tmp_path_factory):
+    """Install the rules for the whole session (see this module's docstring)."""
     mp = pytest.MonkeyPatch()
+    mp.setattr(sys.modules[__name__], "_TEMP_ROOTS",
+               (*_TEMP_ROOTS, str(tmp_path_factory.getbasetemp().resolve())))
     real_open, real_io_open, real_os_open = builtins.open, io.open, os.open
 
     def guarded_open(file, mode="r", *args, **kwargs):
@@ -167,6 +218,7 @@ def _no_production_writes():
 
     def guarded_popen(self, args, *rest, **kwargs):
         _refuse_cli(args)
+        _refuse_foreign_commit(args, kwargs.get("cwd"))
         return real_popen(self, args, *rest, **kwargs)
 
     mp.setattr(subprocess.Popen, "__init__", guarded_popen)

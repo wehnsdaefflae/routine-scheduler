@@ -107,11 +107,19 @@ def test_a_pattern_that_stopped_compiling_never_fires_rather_than_raising():
 
 def test_a_catastrophic_pattern_is_cut_off_and_does_not_fire():
     """Every action passes the hold check, so a pattern that backtracks without end is
-    stopped at `MATCH_TIMEOUT_S` and reads as not firing."""
-    slow = reminder(regex=r"^(a+)+$")
-    started = time.monotonic()
-    assert slow.matches("a" * 40 + "!") is False
-    assert time.monotonic() - started < store.MATCH_TIMEOUT_S * 40
+    stopped at `MATCH_TIMEOUT_S` of processor time and reads as not firing."""
+    slow = reminder(regex=r"(a|aa)+$")
+    started = time.process_time()
+    assert slow.matches("a" * 60 + "!") is False
+    spent = time.process_time() - started
+    assert store.MATCH_TIMEOUT_S * 0.9 < spent < store.MATCH_TIMEOUT_S * 10
+
+
+def test_a_long_action_leaves_an_ordinary_pattern_far_from_the_cut_off():
+    """The cut-off ends runaways only: a wide pattern over the longest target takes a fraction."""
+    started = time.process_time()
+    reminder(regex=r"^shell: .*\brm\b.*-rf").matches("shell: " + "x y/" * store.MATCH_TARGET_CHARS)
+    assert time.process_time() - started < store.MATCH_TIMEOUT_S / 2
 
 
 def test_a_pattern_is_searched_in_the_actions_rendering():

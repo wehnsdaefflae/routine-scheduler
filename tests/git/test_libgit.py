@@ -306,3 +306,36 @@ def test_ensure_library_still_creates_one_over_a_populated_but_never_used_dir(tm
     library.ensure_library(lib)
     assert (lib / ".git").is_dir()
     assert (lib / "permissions" / "memory.md").exists()
+
+
+# ---- only the repository rooted at the directory given ---------------------------------------
+
+
+def _inside_another_repo(tmp_path: Path) -> tuple[Path, Path]:
+    """An operator's own repository, and a managed directory in it that is no repository."""
+    outer = tmp_path / "outer"
+    managed = outer / "routines" / "r"
+    managed.mkdir(parents=True)
+    (outer / "mine.txt").write_text("x\n", encoding="utf-8")
+    git_in(outer, "init", "-q", "-b", "main")
+    git_in(outer, "add", "-A")
+    git_in(outer, "commit", "-qm", "the operator's")
+    (managed / "notes.md").write_text("a run's file\n", encoding="utf-8")
+    return outer, managed
+
+
+def test_a_directory_without_a_repository_never_commits_into_the_one_around_it(tmp_path):
+    """A run can delete its own `.git`, and a home can lie in a repository of the operator's:
+    either way the commit would put the run's files on the operator's branch."""
+    outer, managed = _inside_another_repo(tmp_path)
+    assert libgit.commit(managed, "run", routines_home=None).status == "unversioned"
+    with libgit.writing(managed, routines_home=None) as writer:
+        assert writer.commit("run").failed
+    assert _git(outer, "log", "--format=%s").split("\n")[:-1] == ["the operator's"]
+    assert _git(outer, "status", "--porcelain", "-uall").strip() == "?? routines/r/notes.md"
+
+
+def test_no_engine_git_answers_for_the_repository_around_a_directory(tmp_path):
+    _outer, managed = _inside_another_repo(tmp_path)
+    assert libgit.git(managed, "status", "--porcelain").returncode == 128
+    assert libgit.git_log(managed) == []

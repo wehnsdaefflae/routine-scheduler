@@ -20,6 +20,7 @@ from rsched.endpoints.base import Completion
 from . import kindaliases
 from .canon import canon
 from .sidefields import FILED_FIELDS
+from .validate import unwrapped
 
 #: Fields that narrate an action rather than define it: two objects equal but for these are one
 #: action written twice, which runs once with no note — telling the model a duplicate "did not
@@ -51,11 +52,23 @@ def _is_action(obj: object) -> TypeGuard[dict]:
             or isinstance(obj.get("say"), str))
 
 
+def _action_in(obj: object) -> dict | None:
+    """The action `obj` is, or holds in a tool-call envelope the checks would unwrap; else None.
+    Data often has a `name` or a `tool`, so an envelope with no inner object must be narrated.
+    """
+    if not isinstance(obj, dict) or "kind" in obj:
+        return obj if _is_action(obj) else None
+    inner = unwrapped(obj)
+    enclosed = any(isinstance(v, dict) for v in obj.values())
+    held = _is_action(inner) and (enclosed or isinstance(inner.get("say"), str))
+    return inner if held else None
+
+
 def written_actions(text: str) -> list[dict]:
     """The action objects a reply's TEXT carries, in order: every JSON object that is an
-    action (`_is_action`). Scans every top-level `{` with the JSON decoder and skips past each
-    object it reads, so an action quoted inside another action's string (a `content` holding
-    JSON) is never counted as a second one.
+    action or an envelope holding one (`_action_in`). Scans every top-level `{` with the JSON
+    decoder and skips past each object it reads, so an action quoted inside another action's
+    string (a `content` holding JSON) is never counted as a second one.
     """
     found: list[dict] = []
     pos = 0
@@ -65,14 +78,14 @@ def written_actions(text: str) -> list[dict]:
         except json.JSONDecodeError:
             pos = start + 1
             continue
-        if _is_action(obj):
-            found.append(obj)
+        if (action := _action_in(obj)) is not None:
+            found.append(action)
         pos = end
     return found
 
 
 def _defining(action: dict) -> dict:
-    return {k: v for k, v in action.items() if k not in NARRATION_FIELDS}
+    return {k: v for k, v in unwrapped(action).items() if k not in NARRATION_FIELDS}
 
 
 def _distinct(actions: list[dict]) -> list[dict]:
@@ -88,9 +101,8 @@ def reply_actions(completion: Completion) -> list[dict]:
     """Every distinct action `completion` carried, in reply order — never empty. The engine
     runs element 0; the rest are reported back unexecuted.
 
-    A text-only reply with no action-kind object falls back to `extract_json` (a reply whose
-    one object is an envelope `normalize_action` unwraps, or none at all), so a reply that
-    parses today still parses, and one that does not still raises SchemaViolation.
+    A text-only reply that carries no action falls back to `extract_json`: the checks name what
+    is wrong with the object it holds, and a reply without one raises SchemaViolation.
     """
     text = completion.text or ""
     written = written_actions(text)

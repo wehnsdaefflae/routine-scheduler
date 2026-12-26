@@ -131,7 +131,7 @@ class RunContext(RunMetering):
     denied_now: set[str] = field(default_factory=set)
     grant_args: dict = field(default_factory=dict)
     # The subset of granted_now armed as allow-once: revoked from BOTH sets once the next
-    # matching action lands (grantoverlay.consume_once_grants). Only TURN_ACTION_CLASSES.
+    # matching action lands (grantoverlay.consume_once_grants). Only `entities.ONCE_CLASSES`.
     granted_once: set[str] = field(default_factory=set)
     # Machine shares actually mounted under mnt/<name>/ (proven at provisioning) and why each
     # missing one is missing — CAPABILITIES reports these, never config alone.

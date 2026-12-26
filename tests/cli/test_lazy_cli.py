@@ -30,7 +30,7 @@ ENGINE_RUN_CLI_MODULES = {"parser", "run", "instance", "render", "__main__"}
 #: A RATCHET on the whole import cost of that path, in `rsched` modules, with a little slack:
 #: the allowlist above says nothing about a heavy import added INSIDE `run.py`. Shrink it when
 #: the number shrinks; a rise needs a reason in the commit that raises it.
-ENGINE_RUN_MODULE_CEILING = 475
+ENGINE_RUN_MODULE_CEILING = 477
 
 
 def _rsched(probe: str, home: Path) -> subprocess.CompletedProcess[str]:

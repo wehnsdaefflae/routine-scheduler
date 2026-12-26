@@ -31,14 +31,20 @@ function noModelNotice() {
     el("span", { class: "muted" }, " to create or run routines."));
 }
 
-function pausedNotice(onResume) {
+/** The pause, who holds it, and the way back. `by` is `paused_by` of /api/status: the operator
+ *  alone, or the tools that drain the scheduler before a restart. */
+function pausedNotice(by, onResume) {
   const resume = el("button", { class: "btn small primary", onclick: () => act(resume, onResume) },
     "▶ resume scheduling");
   return el("div", { class: "panel warn", style: "margin:12px 0" },
     el("strong", {}, "⏸ Scheduling is paused — "),
-    el("span", { class: "muted" },
-      "active routines pause after their current turn; no scheduled, triggered or one-shot runs fire, and a scheduled fire skipped while paused is not made up. Resume releases this global hold, not individual pauses. “▶ run now” still works. "),
+    el("span", { class: "muted" }, heldByOperator(by) ? "active routines pause after their current turn; no scheduled, triggered or one-shot runs fire, and a scheduled fire skipped while paused is not made up. Resume releases this global hold, not individual pauses. “▶ run now” still works. "
+      : `held by ${by.join(", ")}, which lifts it after a restart or an update. Runs in progress go on; no scheduled, triggered or one-shot runs fire, and a scheduled fire skipped while paused is not made up. “Pause scheduling” keeps it paused after that; resume ends it now, and a tool still waiting for quiet gives up. “▶ run now” still works. `),
     resume);
+}
+
+function heldByOperator(by) {
+  return by.includes("operator");
 }
 
 /** The week strip in its fold, closed until asked for and then remembered per browser. */
@@ -151,9 +157,11 @@ export async function render(view) {
     }
     painted = read;
     latest = { routines, lanesData, llmReady: status.llm_ready !== false };
-    pauseBtn.hidden = Boolean(status.paused);   // the notice has the way back
+    // A daemon older than this page does not say who: read it as the operator's.
+    const by = status.paused_by || ["operator"];
+    pauseBtn.hidden = status.paused && heldByOperator(by);   // the notice has the way back
     banner.replaceChildren(...(latest.llmReady ? [] : [noModelNotice()]),
-      ...(status.paused ? [pausedNotice(() => setPaused(false))] : []));
+      ...(status.paused ? [pausedNotice(by, () => setPaused(false))] : []));
     if (routines.length) controls.show();
     paintLanesBar(latest);
     join();
