@@ -23,6 +23,16 @@ records in its own memory which one worked):
   page's markers);
 - the capacity reads (free disk, a quota, a rate limit).
 
+The recipe built from this pattern is the shortest prose that makes its control flow executable, 400
+lines at most. A fact a run can look up (a path, an id, a decided question) belongs in state or
+config, not in a paragraph every run reads again. One stage per source turns into one paragraph per
+source, so the sources are named in state.
+
+The completion criteria live in main.md's `## Done when` and nowhere else: a stage says how its step
+is done and names the line it serves by number. A stage is split out only when it is long enough to
+pay for the read: one a run enters conditionally (a periodic duty that is usually not due) or one
+that carries real procedure.
+
 This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
 engine actions, following the control flow below (its branches, loops and error handling).
 Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
@@ -60,7 +70,7 @@ META = {
                    "work, so no run gate. Not for a queue that ends when empty "
                    "(drain-a-work-queue), nor for a project with a counterparty "
                    "(steward-a-project).",
-    "version": 3,
+    "version": 8,
     "tags": ["operations", "daily", "operator", "presence", "sync"],
     "includes": ["audit-coverage", "verify-independently", "make-failure-visible",
                  "feedback-loop"],
@@ -75,6 +85,19 @@ META = {
 PHASES = ["bootstrap", "steady"]
 
 # What one finished run leaves behind: one line per outcome, naming the step that produces it.
+#
+# Every line here, and every outcome measure the routine declares, can be met by a run that succeeds
+# and missed by one that fails. Ask what a perfect run would read; if that fails the line, the line
+# is the defect: an open question it waits on, a reply the principal forbade. A daily routine breaks
+# this in three ways:
+#   - A line keyed to the run's own clock: an effect that lands after midnight never reads "zero days
+#     since". Measure elapsed time from the moment the effect landed, recorded with the effect.
+#   - A verdict on a cumulative total that began before the routine: it carries debt that is not the
+#     routine's. A verdict covers the routine's own life and moves in both directions; a lifetime
+#     total or a catch-up gap is context beside it.
+#   - A window anchored on the newest datum: once its source goes quiet it returns the same number for
+#     ever and looks stable. Anchor every window on the run's own date, say what the measure reads
+#     when the window is empty, and let at least one measure depend on the routine's own acts.
 DONE_WHEN = [
     "d1 · drain_completed — everything that completed since the last run is taken in, verified and "
     "cleared at its source",
@@ -182,7 +205,11 @@ def todays_duty(inputs):
 
     For each item on the watch list that has something new, the step that acquires it; for the
     day's presence, the reads and writes the voice calls for; for the dated page, the refit and
-    the rollover."""
+    the rollover.
+
+    A duty whose window has not opened yet is still today's duty. The run waits for the window and
+    does the step, or says that the fire time is wrong and proposes a later one to the principal. It
+    never defers the step to the next fire, which would meet the same closed window."""
 
 
 def check_capacity(step):

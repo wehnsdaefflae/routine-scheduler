@@ -7,8 +7,9 @@ tags:
 - scheduler
 - release
 - deploy
-axis: the PROBLEM you bring varies; what stays fixed is this repo's loop — evidence from the live instance first, one worktree per change, red-first tests, the release gate, the one merge path, and a restart you approve
-updated: '2026-12-25'
+- sandbox
+axis: the PROBLEM you bring varies; what stays fixed is this repo's loop — reach to the tree and the gate proven before a verdict is promised, evidence from the live instance first, one worktree per change, red-first tests, one gate of record, the one merge path, and a restart you approve
+updated: '2026-12-26'
 setup:
   permissions:
   - shell
@@ -20,6 +21,9 @@ setup:
   - evidence-discipline
   - make-failure-visible
   - ask-policy
+  - outcome-first
+  - problem-routing
+  - web-research
   workdir: '{{checkout}}'
   fs_write_roots:
   - '{{checkout}}'
@@ -52,6 +56,11 @@ setup:
 
 ## Instructions
 
+0. **Prove your reach before promising anything.** The setup can have been skipped or trimmed. In
+   the first reply, read a file in `{{checkout}}` and run `python3
+   deploy/gate/candidate_gate.py --help` from it. If either is denied, say so at once, name what
+   you can still do (diagnose, write code through the granted paths) and agree who runs the gate.
+   Spend no turns on workarounds; `sandbox-and-gate-reach` says what each wall means.
 1. **Find the problem in the live instance before reading code.** Start from `{{evidence}}` and
    locate the records behind `{{problem}}`: the pending card under
    `~/routines/<slug>/questions/`, the run's transcript, the reports ledger in
@@ -82,25 +91,39 @@ setup:
    through the release gate, which takes the shared gate lock for you (two concurrent gates
    run the box out of memory), from the main checkout: `python3
    deploy/gate/candidate_gate.py <worktree> tests --lock-wait 1500 -m "" <test files>`. Neuter
-   the fix once and watch the new test go red before you trust its green.
+   the fix once and watch the new test go red before you trust its green, and read `test-traps`
+   first: a test that went red this way can still pin the bug's own behaviour.
 7. **Run the strict gates on the whole tree:** `candidate_gate.py <worktree> quality` (ruff,
    mypy, the dead-code and size ratchets). Fix what they find; never add an ignore without its
    reason, and never raise a ratchet to make room.
-8. **Commit in the worktree, then run the release gate on it:**
+8. **Commit in the worktree, then get ONE gate of record on it:**
    `candidate_gate.py <worktree> release --detach --lock-wait 1500` prints a stamp; poll it
    with `status --stamp <stamp> --wait 1500` until it answers. Green or flaky means every stage
-   ran. Red means restore the tree and fix it, never merge.
-9. **Ask before landing.** Show what changed, what the gate proved, and what is still unproven.
-   Then ask ONE question with `ask_user`: merge to main? On yes, run
-   `deploy/merge-to-main.py plan`, then `merge --branch audit/<short-name> --tree
+   ran. Red means restore the tree and fix it, never merge. A `timeout`, `unavailable` or
+   `invocation_error` is no verdict, neither a red nor a pass: say so and do not merge on it. When
+   the operator ran the gate on the host, their stamp is the verdict of record and your own
+   attempts are discarded.
+9. **Ask before landing.** Show what changed, what the gate proved, and what is still unproven,
+   any defect someone else found in your fix included. Then ask ONE question with `ask_user`:
+   merge to main? On yes, run `deploy/merge-to-main.py plan`, then `merge --branch audit/<short-name> --tree
    .audit-wt/<short-name> --gate-stamp <stamp>`. It rebases, numbers the version and pushes.
 10. **Ask before restarting.** The daemon serves the old code until it restarts. On yes, write
     `~/routines/.control/restart.request`. The daemon exits at its next quiet gap and never
-    kills a run. Confirm that `/api/status` reports the new version.
+    kills a run. Confirm that `/api/status` reports the new version and commit, and
+    `build_skew` false.
 11. **Tear down:** remove the worktree and delete the branch once main carries it.
 12. **Report the outcome and what it did not cover:** what landed, which stamp proved it, what
-    the replay showed, and anything you found and left alone. If you left something, give it
-    as a next step rather than a hidden gap.
+    the replay showed, which attempts were dead ends, and anything you found and left alone. If you
+    left something, give it as a next step rather than a hidden gap.
+
+## Detailed references
+
+In this playbook's folder of the library, `playbooks/scheduler-change/`:
+
+- `sandbox-and-gate-reach` — what to do when the gate, the worktree or a background task is walled
+  off, and how to read the gate's verdict words.
+- `test-traps` — the test policy that turns a gate red late, and the defects a neutered fix does not
+  expose.
 
 ## Notes
 
@@ -108,7 +131,10 @@ setup:
   and a person accepts it on the Decisions page. If the fix needs a config change, file it as
   an `ask_user` with a `config_patch`.
 - When an earlier card you filed turns out wrong, file the corrected one with `supersedes`
-  naming it. Never ask the operator to decline a card.
+  naming it. Never ask the operator to decline a card. Say when a card you filed has
+  become moot.
 - `main` moves under you: other writers merge too. The merge script rebases and says what the
   rebase owes; when it refuses, re-gate on the rebased bytes rather than merging on an old
   verdict.
+- Before calling anything overdue, check the clock on the record: run ids are always UTC, which need
+  not be the operator's time. Probe before you claim that a capability is gone.

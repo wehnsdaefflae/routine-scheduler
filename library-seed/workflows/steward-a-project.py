@@ -30,6 +30,11 @@ records in its own memory which one worked):
 - whatever the project's own work needs (a document compiler, the project's data tree, a bound
   machine for an experiment).
 
+The recipe built from this pattern is the shortest prose that makes its control flow executable, 400
+lines at most. A fact a run can look up (a path, an id, a decided question) belongs in state or
+config, not in a paragraph every run reads again. The phases are named in PHASES and the rules for a
+channel are written once, never restated per phase.
+
 This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
 engine actions, following the control flow below (its branches, loops and error handling).
 Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
@@ -70,9 +75,9 @@ META = {
                    "building and waiting; a run gate skips quiet waiting days. Not for a corpus "
                    "of many opportunities (curate-and-act), nor for keeping a codebase healthy "
                    "with no counterparty (maintain-a-codebase).",
-    "version": 4,
+    "version": 10,
     "tags": ["stewardship", "project", "decisions", "feedback-loop", "obligations",
-             "correspondence", "finish-line"],
+             "correspondence", "finish-line", "principal-owned-items"],
     "includes": ["feedback-loop", "interface-craft", "write-as-the-principal", "correspondence",
                  "verify-independently", "work-order"],
     "tools": None,          # None = every action kind the routine's capabilities allow
@@ -101,13 +106,18 @@ DONE_WHEN = [
     "to its gate with the principal's go asked",
     "d4 · execute — every backlog item this building run took is verified, with what was left at "
     "the boundary named",
-    "d5 · ask_decisions — every decision only the principal can make is asked: a blocking one the "
+    "d5 · route_to_principal — every item that is the principal's own act has a durable row with its "
+    "source, its date and owner: principal",
+    "d6 · reconcile_source — for every source this run mined the count closes: each item found is "
+    "done, gated, in the backlog, dated in the register, on the principal's rows or declined with a "
+    "reason, and any difference is named",
+    "d7 · ask_decisions — every decision only the principal can make is asked: a blocking one the "
     "moment the run met it, every other one in the one batched ask before the finish",
-    "d6 · curate_state — the current-truth file, the backlog and the obligations register say "
+    "d8 · curate_state — the current-truth file, the backlog and the obligations register say "
     "where the project stands",
-    "d7 · write_gate_state — state/gate.json holds the watch list, every open obligation with its "
+    "d9 · write_gate_state — state/gate.json holds the watch list, every open obligation with its "
     "due date, the decisions still unanswered and whether the next fire has work",
-    "d8 · close_out — the deliverable is verified against its primary source and the principal is "
+    "d10 · close_out — the deliverable is verified against its primary source and the principal is "
     "told where everything lives",
 ]
 
@@ -149,6 +159,11 @@ def main():
     direction = ingest_answers()                # FIRST: what the principal decided and said
     signal = gather_signal()                    # every channel, before anything is called quiet
     closing = []                                # decisions that wait for the one batched ask
+
+    for item in signal.principal_owned:         # his own acts: a transfer, never a deletion
+        route_to_principal(item)
+    for source, items in signal.mined:          # the count closes per source, or is named
+        reconcile_source(source, items)
 
     for obligation in due_obligations():        # before any discretionary work
         try:
@@ -249,7 +264,35 @@ def gather_signal():
     silence. Read the calendar and the shared drives too. Every document a message references is
     retrieved, stored once and indexed. Advance each channel's marker only past what was
     processed. A channel that could not be read is named as unknown and never counts as quiet.
-    Mirror actionable items into the backlog and dated ones into the obligations register."""
+    Mirror actionable items into the backlog and dated ones into the obligations register.
+
+    Mining a source for what it obliges takes four questions: what did the principal promise, what
+    was he asked, what did he ask that nobody answered (an absent answer leaves nothing to match
+    on), and who moves next — read to the end of an exchange, where the counterpart may already have
+    offered the next step. Write all four down per source; an item that is the principal's goes
+    through route_to_principal(), never into prose alone."""
+
+
+def route_to_principal(item):
+    """Hand an item to the principal with a receipt, the only way his items leave this routine.
+
+    Write a durable row in the obligations register: the item, its source in locatable form (a
+    message id, a transcript timestamp, a document line), its date if it has one, and `owner:
+    principal`. Then name each open row in one line of the finish summary ("waiting on you: reply to
+    the invitation, event Friday").
+
+    "His own act" is an owner, never a terminal state. The terminal states are done, gated on the
+    principal, queued with a wake date, and declined with a reason. An undone task of the routine
+    shows as a missing deliverable; an item handed over without a receipt has nobody watching it."""
+
+
+def reconcile_source(source, items):
+    """Close the count on a mined source before the run ends: every item found is accounted for.
+
+    Each is done this run, gated on the principal, in the backlog, dated in the obligations
+    register, on the principal's rows or declined with its reason. Name any difference in the finish
+    summary. This is the only check that catches an item the plan never contained: every other one
+    verifies work the run chose to do."""
 
 
 def due_obligations():

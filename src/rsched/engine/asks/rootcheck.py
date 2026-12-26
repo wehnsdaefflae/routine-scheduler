@@ -30,7 +30,8 @@ from .protocol import handle_ask
 from .replies import is_approval
 
 #: The `remote` verbs that run code on the box or move files to or from it, each as the login.
-GATED_VERBS = frozenset({"exec", "submit", "push", "pull"})
+#: Every alias the util accepts belongs here, or it is a way past the check.
+GATED_VERBS = frozenset({"exec", "run", "submit", "push", "pull"})
 #: Kinds that only talk to the operator or steer the run itself: never rated, even in `any`.
 EXEMPT_KINDS = frozenset({"finish", "ask_user", "report", "wait", "children", "do_nothing",
                           "goal", "kill"})
@@ -139,7 +140,7 @@ def gated_call(action: dict) -> tuple[str, str] | None:
     else:
         cwd = _flag(args, "--cwd")
         line = (f"cd {cwd}; " if cwd else "") + (_flag(args, "--command") or " ".join(args[2:]))
-    return machine, (line if verb == "exec" else f"[{verb}] {line}")
+    return machine, (line if verb in ("exec", "run") else f"[{verb}] {line}")
 
 
 def describe(action: dict) -> str:

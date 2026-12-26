@@ -37,7 +37,7 @@ META = {
     "when_to_use": "Conversations only — the Conversations tab materializes this pattern into "
                    "each new conversation. Not for scheduled routines: there is no schedule, "
                    "and the reply cycle assumes a user who reads the answer and writes back.",
-    "version": 6,
+    "version": 10,
     # "meta" keeps it out of child-pattern lists and wizard suggestions — a conversation
     # harness assumes a present user; it is materialized ONLY by the Conversations tab.
     "tags": ["conversation", "interactive", "assistant", "meta"],
@@ -46,6 +46,10 @@ META = {
 }
 
 PHASES = ["conversation"]   # a conversation has no cross-run milestones — it is one open thread
+
+# None on purpose: what a reply owes is set by the user's own goals, accounted at every finish, so
+# a fixed per-run contract would be answered twice or invented.
+DONE_WHEN = None
 
 
 def main():
@@ -56,6 +60,7 @@ def main():
         return reply(answer(message))    # cheap; NEVER redo work already in this conversation
     keep_goals(message)                  # what they asked for, in their words — before the work
     result = work(working_plan(message), message)
+    artifacts()                          # a deliverable that is more than a chat answer
     return reply(result, new_topic=(kind == "new-topic"))
 
 
@@ -177,9 +182,12 @@ def work(plan, message):
       completes (you relay it then). Give it a COMPLETE self-contained brief — it cannot ask you
       blocking questions — then finish the reply ("started it — I'll report back") and do NOT
       wait. Its live status is in state/background.json.
-    - Ask (ask_user, blocking) when a decision is genuinely the user's and the work cannot
-      proceed without it — they are usually present. Anything that can wait goes in the reply
-      instead, and into the plan's open-decisions list."""
+    - A decision only the user can make is an ask_user with options, filed during the work and
+      blocking: one per open point, each carrying its choices. They are usually present, so the
+      answer arrives inside this reply cycle and the work goes on. A decision parked in the reply's
+      prose is listed nowhere and costs a whole cycle. Only what is not decidable now is told
+      instead: a blocker out of everyone's reach, or a question the work's own result must frame.
+      The plan's open-decisions list keeps both."""
 
 
 def artifacts():
@@ -209,8 +217,9 @@ def reply(result, new_topic=False):
 
     The summary is the MESSAGE the user reads in the chat — direct, conversational markdown
     grounded in this cycle's observations. Include: what you did or found, artifact filenames if
-    any, checkpoint commits if any, where the plan now stands if there is one, and open
-    questions. If new_topic, make the summary's FIRST line exactly
+    any, checkpoint commits if any, and where the plan now stands if there is one. A decision the
+    user must make is not summary content: it was asked during the work. If new_topic, make the
+    summary's FIRST line exactly
     `[new-topic] <a short title for the suggested new conversation>` and answer on the lines
     below — the UI turns that marker into a one-click fork button. Do NOT ask 'anything else?'
     filler, and do NOT tail a reply with defensive 'if this still isn't what you meant…' hedging —

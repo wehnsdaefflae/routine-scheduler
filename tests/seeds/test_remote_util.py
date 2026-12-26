@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -87,7 +89,7 @@ def test_the_public_key_line_carries_opensshs_own_fingerprint(remote):
 
 def test_an_unreachable_host_is_dialed_once_not_once_per_key_type(remote, monkeypatch):
     """Each key type is negotiated over a connection of its own, but a host that cannot be
-    dialed is unreachable for all three."""
+    dialed is unreachable for them all."""
     dials = []
 
     def refuse(address, timeout):
@@ -98,6 +100,91 @@ def test_an_unreachable_host_is_dialed_once_not_once_per_key_type(remote, monkey
     with pytest.raises(remote.RemoteError, match=r"could not reach gpu\.lan:22: .*refused"):
         remote.cmd_scan_host("gpu.lan", 22)
     assert dials == [("gpu.lan", 22)]
+
+
+def _server_with_an_rsa_key(monkeypatch, *, refused: type[Exception] = EOFError) -> list[str]:
+    """paramiko over a server whose one host key is RSA, signed with SHA-2 alone; every other key
+    type ends in `refused`. Returns the key types asked for."""
+    asked = []
+
+    def transport(_sock):
+        options = SimpleNamespace(key_types=())
+
+        def start(timeout):
+            asked.extend(options.key_types)
+            if options.key_types != ("rsa-sha2-512",):
+                raise refused
+
+        return SimpleNamespace(
+            get_security_options=lambda: options, start_client=start, close=lambda: None,
+            get_remote_server_key=lambda: SimpleNamespace(get_name=lambda: "ssh-rsa",
+                                                          get_base64=lambda: "AAAA"))
+
+    monkeypatch.setitem(sys.modules, "paramiko", SimpleNamespace(
+        Transport=transport, SSHException=type("SSHException", (Exception,), {})))
+    monkeypatch.setattr("socket.create_connection", lambda address, timeout: None)
+    return asked
+
+
+@pytest.mark.parametrize("refused", [EOFError, ValueError])   # ValueError: unknown to paramiko
+def test_a_host_with_only_an_rsa_key_is_scanned_by_its_modern_name(remote, monkeypatch, refused):
+    asked = _server_with_an_rsa_key(monkeypatch, refused=refused)
+    assert remote.cmd_scan_host("h", 22)["host_key"] == "ssh-rsa AAAA"
+    assert asked == ["ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384",
+                     "ecdsa-sha2-nistp521", "rsa-sha2-512"]
+
+
+def test_a_reachable_host_with_no_key_to_pin_says_what_was_asked(remote, monkeypatch):
+    _server_with_an_rsa_key(monkeypatch)
+    monkeypatch.setattr(remote, "SCANNED_KEY_TYPES", ("ssh-ed25519", "ssh-rsa"))
+    with pytest.raises(remote.RemoteError, match=r"no host key .*in order: ssh-ed25519, "
+                                                 r"ssh-rsa\. .*REACHABLE"):
+        remote.cmd_scan_host("h", 22)
+
+
+# ------------------------------------------------------------------------ the command line ---
+
+def _called(monkeypatch, capsys, remote, *argv: str) -> tuple[int, str, str]:
+    monkeypatch.setattr(sys, "argv", ["remote", *argv])
+    code = remote.main()
+    said = capsys.readouterr()
+    return code, said.out, said.err
+
+
+def _bound(monkeypatch, **entry) -> None:
+    monkeypatch.setenv("RSCHED_MACHINES", json.dumps([{"name": "box", "host": "h", **entry}]))
+
+
+def test_run_is_exec_under_another_name(remote, monkeypatch, capsys):
+    _bound(monkeypatch)
+    _answers(monkeypatch, remote, "hi\n")
+    ran = _called(monkeypatch, capsys, remote, "run", "box", "--command", "echo hi", "--json")
+    assert ran == _called(monkeypatch, capsys, remote, "exec", "box", "--command", "echo hi",
+                          "--json")
+    assert (ran[0], json.loads(ran[1])["command"]) == (0, "exec")
+
+
+def test_a_call_naming_no_verb_shows_every_verb(remote, monkeypatch, capsys):
+    code, out, err = _called(monkeypatch, capsys, remote)
+    assert (code, out) == (2, "")
+    for verb in ("list", "exec", "submit", "status", "logs", "cancel", "queue", "push", "pull",
+                 "scan-host", "pubkey", "test"):
+        assert f"gu remote {verb}" in err
+    assert "error: a command is required" in err
+
+
+@pytest.mark.parametrize(("token", "state", "code"), [
+    ("exit=0", "done", 0), ("exit=137", "done", 137), ("running", "running", None),
+    ("queued", "queued", None), ("nojob", "nojob", None)])
+def test_status_prints_one_json_object_with_or_without_the_flag(remote, monkeypatch, capsys,
+                                                                token, state, code):
+    _bound(monkeypatch)
+    _answers(monkeypatch, remote, token + "\n")
+    for flag in ([], ["--json"]):
+        exit_code, out, _err = _called(monkeypatch, capsys, remote, "status", "box", "--job",
+                                       "j1", *flag)
+        payload = json.loads(out)
+        assert (exit_code, payload["state"], payload["exit"]) == (0, state, code)
 
 
 # --------------------------------------------------------------------- running one command ---
@@ -202,6 +289,37 @@ def test_the_queue_is_reported_in_the_order_the_box_gave(remote, monkeypatch):
     sub = remote.cmd_submit(machine, "true", "", "", deadline_h=1.0, est_min=5)
     assert (sub["holder"], sub["position"], sub["ahead"]) == ("voice", 1, 0)
     assert [t["job"] for t in sub["queue"]] == ["v1", "f2", "f3"]
+
+
+def test_a_submit_reports_a_deadline_nothing_enforces(remote, monkeypatch):
+    """Where jobs start at once there is no wrapper to end one, and the payload says so."""
+    _answers(monkeypatch, remote, "")
+    before = datetime.now(UTC)
+    out = remote.cmd_submit(remote.Machine(name="box"), "true", "", "", deadline_h=2.5)
+    assert (out["deadline_hours"], out["deadline_enforced"]) == (2.5, False)
+    granted = datetime.fromisoformat(out["deadline"]) - before
+    assert timedelta(hours=2.5) <= granted < timedelta(hours=2.6)
+
+
+@pytest.mark.parametrize("hours", [0, -1, -0.5, float("nan")])
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_a_deadline_that_can_never_be_met_is_refused(remote, monkeypatch, hours, exclusive):
+    shipped = _answers(monkeypatch, remote, "")
+    with pytest.raises(remote.RemoteError, match="--deadline-hours must be positive"):
+        remote.cmd_submit(remote.Machine(name="box", exclusive=exclusive), "true", "", "",
+                          deadline_h=hours)
+    assert shipped == []
+
+
+@pytest.mark.parametrize("hours", [float("inf"), 1e12])
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_a_deadline_past_the_calendar_is_refused_before_anything_starts(remote, monkeypatch,
+                                                                        hours, exclusive):
+    shipped = _answers(monkeypatch, remote, "")
+    with pytest.raises(remote.RemoteError, match="--deadline-hours is out of range"):
+        remote.cmd_submit(remote.Machine(name="box", exclusive=exclusive), "true", "", "",
+                          deadline_h=hours)
+    assert shipped == []
 
 
 def test_a_machine_that_is_not_exclusive_has_no_queue(remote):

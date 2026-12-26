@@ -19,6 +19,8 @@ task's paid fallback. Needs OPENROUTER_VISION_KEY in Secrets — a deliberately 
 from the endpoints' OPENROUTER_API_KEY (which is stripped from util environments so utils
 can't silently bill the orchestrator's key). Every request fits inside the deadline the call was
 given (RSCHED_UTIL_TIMEOUT_S), fallback included, so a failure is reported rather than cut off.
+An answer without text is a failure too (exit 1, naming the finish_reason), never an empty result:
+a reasoning model cut off at --max-tokens leaves its answer in `reasoning`, which is returned.
 --selftest is offline."""
 
 from __future__ import annotations
@@ -128,16 +130,44 @@ def ask(model: str, prompt: str, parts: list[dict[str, Any]], key: str, max_toke
     if resp.status_code != 200:
         failure = RateLimited if resp.status_code == 429 else RuntimeError
         raise failure(f"HTTP {resp.status_code} from {model}: {resp.text[:300]}")
-    data = resp.json()
+    return read_answer(model, resp.json())
+
+
+def read_answer(model: str, data: dict[str, Any]) -> dict[str, Any]:
+    """The provider's reply as {model, text, usage}. `text` is never empty: an answer that did
+    not arrive raises, so a caller cannot take it for "nothing to see"."""
     try:
-        text = data["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError) as exc:
+        choice = data["choices"][0]
+        message = choice["message"]
+        text = (message.get("content") or "").strip()
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise RuntimeError(
             f"malformed response from {model}: {json.dumps(data)[:300]}") from exc
     usage = data.get("usage") or {}
-    return {"model": model, "text": text.strip(),
-            "usage": {"in": usage.get("prompt_tokens", 0),
-                      "out": usage.get("completion_tokens", 0)}}
+    out_tokens = usage.get("completion_tokens", 0)
+    if not text:
+        text = _from_reasoning(model, message)
+    if not text:
+        finish = choice.get("finish_reason") or choice.get("native_finish_reason") or "?"
+        raise RuntimeError(
+            f"{model} returned NO text while billing {out_tokens} completion tokens "
+            f"(finish_reason={finish!r}). The answer was lost, not empty. "
+            "If finish_reason is 'length' the reply hit --max-tokens: raise it "
+            "(--max-tokens 4096) or pick a non-reasoning model with --model.")
+    return {"model": model, "text": text,
+            "usage": {"in": usage.get("prompt_tokens", 0), "out": out_tokens}}
+
+
+def _from_reasoning(model: str, message: dict[str, Any]) -> str:
+    """What a reasoning model wrote before the token cap ended it, "" when it wrote nothing."""
+    for name in ("reasoning", "reasoning_content"):
+        said = message.get(name)
+        if isinstance(said, str) and said.strip():
+            print(f"note: {model} returned its answer in `{name}` rather than `content` "
+                  "(a reasoning model truncated at the token cap) — forwarding it",
+                  file=sys.stderr)
+            return said.strip()
+    return ""
 
 
 def deadline_s() -> float:
@@ -183,7 +213,7 @@ def run(sources: list[str], prompt: str, task: str, override: str | None,
 
 
 def selftest() -> int:
-    """A smoke test of what is built before the network: the model, the parts and the body."""
+    """What runs either side of the network: the model, the parts, the body and the reply."""
     assert models_for("ocr") == TASKS["ocr"]
     assert models_for("ocr", "my/model") == ("my/model", "my/model")
     image = part_for("shot.png", data=b"png")
@@ -191,6 +221,21 @@ def selftest() -> int:
     assert part_for("doc.pdf", data=b"%PDF")["type"] == "file"
     content = build_body("m/x", "what is this?", [image], 512)["messages"][0]["content"]
     assert content == [{"type": "text", "text": "what is this?"}, image]
+
+    def reply(**message: str) -> dict[str, Any]:
+        return {"choices": [{"message": {"content": "", **message}, "finish_reason": "length"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 2048}}
+
+    assert read_answer("m/x", reply(content=" a cat ")) == {
+        "model": "m/x", "text": "a cat", "usage": {"in": 10, "out": 2048}}
+    assert read_answer("m/x", reply(reasoning="a blue square"))["text"] == "a blue square"
+    try:
+        read_answer("m/x", reply())
+    except RuntimeError as exc:
+        assert "NO text while billing 2048" in str(exc), exc
+        assert "'length'" in str(exc), exc
+    else:
+        raise AssertionError("an empty answer must be a failure")
     print("selftest: ok", file=sys.stderr)
     return 0
 

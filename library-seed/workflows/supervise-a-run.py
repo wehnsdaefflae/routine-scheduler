@@ -27,9 +27,11 @@ becomes a disadvantage in information.
 # engine fixes for a rung before it starts.
 from routine.params import (
     DISPATCH,        # dict — what travelled up: the goal verbatim, the interval's `say` lines,
-                     #        the action-kind histogram, repetition signals, the Done-when lines
-                     #        and finish line, the budget meter, and the worker's own three
-                     #        answers under `worker_says` (kept separate, never merged in)
+                     #        the action-kind histogram, repetition signals, the budget meter,
+                     #        `stopping` (ONE list: the Done-when lines, then the finish line if
+                     #        the recipe has one), and the worker's own three answers under
+                     #        `worker_says` (kept separate, never merged in). Judge what is
+                     #        missing by the keys the dispatch carries, not by the names used here
     RUNG,            # int  — which rung this is (1 reads the worker, 2 reads rung 1's verdicts,
                      #        3 reads the trend across rung 2's)
     TURN_INTERVAL,   # int  — `n`, the ceiling on `next_rung_in`: a rung may shorten its own next
@@ -49,7 +51,7 @@ META = {
                    "pattern when a routine's ladder is enabled and an escalation is due (the "
                    "routine's `ladder:` setting, docs/architecture.md). Named here so the recipe "
                    "a rung runs on says what a rung is.",
-    "version": 2,
+    "version": 3,
     "tags": ["oversight", "ladder", "judgement", "meta"],
     "includes": ["evidence-discipline", "verify-independently"],
     "tools": ["read_file", "finish"],

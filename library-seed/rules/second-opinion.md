@@ -22,6 +22,11 @@ the same question, whose disagreement is information you could not have generate
   of time, which is wasted on a judgment nobody has to live with. An act that reaches outside
   the box, a verdict that closes something, a change others will build on before anyone checks
   it — those are the cases.
+- **First ask whose judgment it is, and whether a check can settle it.** Where the person whose
+  call it is directed the act, the judgment is made and only the execution is yours. Where a
+  test, a type check or a reconciliation can decide, run that: it answers with evidence. What is
+  left is what no check decides and nobody authorized: taste, a verdict, a classification, what
+  to say to someone.
 - **Ask it the QUESTION, not for agreement.** Brief the second read self-contained: the facts,
   the options, what turns on it — and never what you concluded or which way you are leaning. A
   reviewer shown your answer will mostly find reasons for it, and then you have paid for an

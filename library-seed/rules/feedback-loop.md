@@ -27,6 +27,18 @@ nobody uses scores itself healthy because it ran.
 - **Measure use, not publishing.** Each run, read the signal the routine exists to produce —
   replies, votes, feedback, acted-on advice — against zero and against earlier runs, apart from
   whether the publish succeeded.
-- **Say it once when the room is empty.** After a sustained stretch with no real engagement,
-  ask the user once whether to keep, change or drop what goes unused. Record that you asked;
-  ask again only after engagement returns and lapses. Never present around the gap.
+- **Report the verdict every run, as an age.** Put it on its own labelled line in the report to
+  the user: the input when there was one, otherwise the date of the last real one and how long
+  ago that was. "Nothing new" is true of a dead channel and a thriving one alike; only the age
+  tells them apart. Where your own activity writes into what you measure, discount it and say
+  you did.
+- **Say it once when the room is empty.** Count the consecutive runs without real engagement and
+  carry the count in your record. At the first one, fix the number at which you will ask and
+  record it beside the count; when it is reached, ask in that run, once, whether to keep, change
+  or drop what goes unused. Record that you asked; reset the count and ask again only after
+  engagement returns and lapses. Never present around the gap.
+- **Any response you wait on and cannot compel has a threshold.** A counterparty who does not
+  write back, a source that stays empty: count the runs and fix the number, or name the dated
+  obligation that sets it. Judging afresh each run whether it has been long enough waits forever
+  while every run looks patient. Where you can replace what you wait on — a source, a supplier,
+  a channel — the due act is another route, tried before you ask the user.

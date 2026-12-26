@@ -20,9 +20,11 @@ records in its own memory which one worked):
 - read access to each source: a mailbox read without marking anything, a provider's listing
   endpoint with its key, a feed or page fetch;
 - where judging an item means testing it, a way to exercise it (a model endpoint, a sandbox);
-- ONE delivery channel: the run's finish summary (its Work part carries the output, a long one
-  stays a file the summary names), a message to the principal, or the scheduling capability that
-  arms a one-shot run of another routine;
+- ONE way the output reaches the principal, fixed when the routine is set up: the run's finish
+  summary he reads himself, with nothing sent (its Work part carries the output, a long one stays a
+  file the summary names), a message to him, or the scheduling capability that arms a one-shot run of
+  another routine. Never both the summary and a message every run. A channel he declined stays
+  declined: write to him then only when a run is blocked or needs a decision from him;
 - where readers vote on or answer the output, a read of that feedback.
 
 This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
@@ -37,7 +39,7 @@ from routine.params import (
     SOURCES,        # list[dict] — each source: what it is, how it is read, and how "new" is recognized there (an unread flag from a known sender list, an id set, a timestamp)
     MARKERS,        # str        — the state file holding each source's processed marker
     JUDGEMENT,      # str        — what judging one new item means here (extract + deduplicate, test against a criterion, match a watch rule) and the verdicts it can return
-    OUTPUT,         # dict       — the one output a run delivers: its form (digest, watchlist, message), where it lives, the channel that carries it to the principal
+    OUTPUT,         # dict       — the one output a run delivers: its form (digest, watchlist, message), where it lives, and how it reaches the principal: the channel that carries it, or the artefact he opens himself (then nothing is sent per run)
     DISPATCH,       # dict       — optional: for items that carry a date, the worker routine to arm and how long before the date it fires ({} when the output is a report only)
     RECHECK_AFTER,  # str        — the interval after which a run is due even when no source the gate can read changed (the floor for sources the gate cannot see)
 )
@@ -60,8 +62,8 @@ META = {
                    "the sources; quiet days are normal and a run gate can skip them. Not for a "
                    "corpus the principal picks from and acts on (curate-and-act), nor for "
                    "answering the mail itself (answer-a-mailbox).",
-    "version": 3,
-    "tags": ["watch", "monitor", "digest", "diff", "delivery"],
+    "version": 8,
+    "tags": ["watch", "monitor", "digest", "diff", "delivery", "principal-owned-items"],
     "includes": ["audit-coverage", "feedback-loop"],
     "tools": None,          # None = every action kind the routine's capabilities allow
 }
@@ -82,9 +84,10 @@ DONE_WHEN = [
     "result: its new items, unchanged against its recorded fingerprint, or unreadable with the "
     "error",
     "d3 · judge — every new item and every item an earlier run left unjudged carries a verdict, "
-    "or the recorded reason it cannot be judged yet",
-    "d4 · deliver — the output carrying this run's verdicts reached the principal through "
-    "OUTPUT's channel",
+    "or the recorded reason it cannot be judged yet; an item whose next move is the principal's "
+    "carries owner: principal with its source and date and appears in the output",
+    "d4 · deliver — the output carrying this run's verdicts reached the principal the way OUTPUT "
+    "names",
     "d5 · read_back — the delivered output was read back as its reader gets it",
     "d6 · dispatch — every dated item inside the dispatch window has its worker run armed and is "
     "recorded as handled",
@@ -188,7 +191,14 @@ def read_source(source):
     recorded (a count plus a hash of the sorted ids, a Last-Modified plus a length, the set of
     unread ids from the sender list). A source that keeps a local mirror is synced before it is
     read. New items are those past the marker plus anything below it that was never processed.
-    Raise Unreadable on any failure to read — an unread source is not an empty one."""
+    Raise Unreadable on any failure to read — an unread source is not an empty one.
+
+    The fingerprint covers the state the watch exists to detect. A deadline, a price, an
+    availability or a status is often composed where a saved copy cannot show it: in the reader's
+    client, by a separate call, per session. Name per source where the watched state lives (the
+    rendered text, the interface the page calls, a field in the response), read it there and
+    fingerprint that beside the bytes. A byte fingerprint is evidence only about what the server
+    composes."""
 
 
 def still_unjudged():
@@ -223,7 +233,22 @@ def judge(item):
     the raw material would flood the context or is content the main model should not read (probe
     outputs, a multi-megabyte listing), the test runs inside the routine's own script, which
     returns only the verdict. Categorizing is not done here: build_output assigns categories in
-    one judgment over the whole batch."""
+    one judgment over the whole batch.
+
+    "Not this routine's work" disposes of nothing. An item whose next move is the principal's
+    carries `owner: principal` with its source and its date and appears in this run's output. The
+    terminal states are: delivered, dispatched to a worker with a wake date, on the principal's
+    rows, declined with a recorded reason, and parked.
+
+    Parked is for an item blocked outside this routine. It is a field on the item, never a sentence
+    in the summary, and holds the reason and what would lift it (`parked: "the vendor has not
+    launched it; re-probe when its notice clears"`). A run clears it the moment the blocker lifts.
+    Without the field the item stays pending for ever.
+
+    Mining a source for what it obliges takes four questions: what did the principal promise, what
+    was he asked, what did he ask that nobody answered (an absent answer leaves nothing to match
+    on), and who moves next — read to the end of an exchange, where the counterpart may already have
+    offered the next step."""
 
 
 def room_to_deliver():
@@ -243,11 +268,13 @@ def build_output(verdicts, feedback):
 
 
 def deliver(output):
-    """Deliver the output through the ONE channel OUTPUT names; put its link before the principal.
+    """Deliver the output the ONE way OUTPUT names; put its link before the principal.
 
     Writing a file is not the principal learning it changed: the summary names it, and when
     OUTPUT says it reaches him by message, sending that message is part of this step. An output
-    that cannot be delivered makes the run partial, with the undelivered output named."""
+    that was not delivered is named in the summary. The run is `partial` only when the obstacle is one
+    it cannot remove (the channel is down, a credential is missing); when its own doing left the
+    output undelivered, it is `ok` with the shortfall stated."""
 
 
 def read_back(output):
@@ -290,4 +317,9 @@ def write_gate_state(readings):
     Per source the fingerprint this run read, the count of items still unjudged, the earliest date
     a recorded item enters the dispatch window and the date RECHECK_AFTER falls due. A source this
     run could not read is written as unknown, so the gate admits the next fire. The gate only reads
-    this file and the run is its only writer; the gate script itself is not this step's work."""
+    this file and the run is its only writer; the gate script itself is not this step's work.
+
+    The unjudged count leaves out parked items. A count no run can bring to zero admits every fire
+    while the gate looks configured. The same holds for a declarative check over this state: a
+    `missing_field` test gates only while the runs drain the store it reads; over an append-only one
+    it is always true. Report such a count as a defect."""

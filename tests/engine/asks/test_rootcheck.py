@@ -83,6 +83,7 @@ def _made(ctx, *actions):
 @pytest.mark.parametrize(("args", "expect"), [
     (["exec", "m", "--command", "ls /"], ("m", "ls /")),
     (["exec", "m", "--command=whoami", "--cwd", "/etc"], ("m", "cd /etc; whoami")),
+    (["run", "m", "--command", "ls /"], ("m", "ls /")),
     (["submit", "m", "--command", "make"], ("m", "[submit] make")),
     (["push", "m", "--src", "a", "--dest", "/etc/b"], ("m", "[push] push (SFTP) a → /etc/b")),
     (["status", "m", "--job", "x"], None),

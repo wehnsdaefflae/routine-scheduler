@@ -5,12 +5,12 @@
 
 usage:
   gu remote list [--json]                                    # the machines this routine can reach
-  gu remote exec MACHINE --command CMD [--cwd DIR] [--timeout S] [--json]
+  gu remote exec MACHINE --command CMD [--cwd DIR] [--timeout S] [--json]  (alias: run)
                                                              # run CMD, WAIT, return stdout/stderr/exit
   gu remote submit MACHINE --command CMD [--cwd DIR] [--notify-webhook URL]
                    [--deadline-hours H] [--est-minutes N] [--json]
                                                              # start a DETACHED job -> a job id
-  gu remote status MACHINE --job ID [--json]                 # done | running | queued | stopped | pending | nojob
+  gu remote status MACHINE --job ID [--json]                 # done (plus `exit`) | running | queued | stopped | pending | nojob
   gu remote logs MACHINE --job ID [--tail BYTES] [--tail-lines N] [--json]
                                                              # the job's stdout + stderr so far
   gu remote cancel MACHINE --job ID [--json]                 # terminate the job's process group
@@ -45,10 +45,11 @@ session — `nohup CMD > log 2>&1 < /dev/null &` — or, for anything longer tha
 use `submit`, which is detached by construction and keeps a durable log. When a process is
 still holding the pipes as the shell exits, the result says so on stderr instead of hanging.
 
-`status` answers `state` plus `exit` (the code, once `done`). `queued` is waiting for its turn on
-an exclusive machine: the command has not run. `stopped` is a job whose processes are gone
-without an exit code, and `ran` says whether the command had started. `pending` is a job
-directory whose launch is not visible yet.
+`status` answers with one JSON object, `--json` or not: `state`, plus `exit` (the code once
+`done`, else null). `queued` is waiting for its turn on an exclusive machine: the command has not
+run, so a poller keeps waiting. `stopped` is a job whose processes are gone without an exit code,
+and `ran` says whether the command had started. `pending` is a job directory whose launch is not
+visible yet.
 
 Long jobs (CPU or GPU): `submit` then poll `status`, or pass `--notify-webhook <url>` and let
 the job POST the routine's own trigger URL on completion (no polling).
@@ -95,7 +96,8 @@ killed and its ticket dropped, which is the only self-healing a detached job can
 leaves no live process to heartbeat. NOTHING BLOCKS: the submitting run gets its job id
 immediately and should spend itself on work that does not need this machine. `queue MACHINE`
 reads the box's live tickets, `queue MACHINE --cancel ID` drops one (terminating its job if it
-had started). A machine that is not exclusive launches on submit.
+had started). A machine that is not exclusive launches on submit, and there nothing ends a job at
+its deadline: the answer reports the one asked for, with `deadline_enforced: false`.
 
 The queue lives ON THE BOX, under the machine's job root, so it survives a scheduler restart and
 a human can read it: `.rsched-queue/tickets/` is what waits or runs, `.rsched-queue/round/` the
@@ -132,6 +134,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+#: What a call naming no verb prints: the docstring's own usage block, so the two cannot drift.
+USAGE = __doc__[__doc__.index("usage:"):__doc__.index("\ncalls:")]
+
 # paramiko is imported only by the functions that open a connection or read a key, so
 # --selftest and the tests of everything else need no third-party package.
 if TYPE_CHECKING:
@@ -145,6 +150,10 @@ QUEUE_POLL_S = 5             # how often a waiting job re-checks whether its tur
 #: The keys of a ticket this util reports, and the scheduler mirrors. The box's own bookkeeping
 #: (the process group, the start stamp) stays on the box.
 TICKET_KEYS = ("holder", "job", "submitted", "deadline_s", "est_min", "state")
+#: Host-key algorithms asked for when scanning, preferred first. An RSA key is offered under its
+#: SHA-2 names: servers refuse `ssh-rsa`, which signs with SHA-1, unless they are old.
+SCANNED_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384",
+                     "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")
 #: Every shipped command starts with this: a non-interactive SSH shell sources no profile, so
 #: a tool in the user's own ~/.local/bin (`uv`, `gu`) would not be found.
 PATH_PREFIX = 'export PATH="$HOME/.local/bin:$PATH"; '
@@ -827,7 +836,16 @@ def cmd_exec(machine: Machine, command: str, timeout: int, cwd: str) -> dict[str
 
 def cmd_submit(machine: Machine, command: str, cwd: str, webhook: str, *,
                deadline_h: float = DEFAULT_DEADLINE_H, est_min: int = 0) -> dict[str, Any]:
-    """Start a detached job; on an exclusive machine, queue one."""
+    """Start a detached job; on an exclusive machine, queue one. Only the queue enforces the
+    deadline, so elsewhere the payload says that it does not.
+    """
+    if not deadline_h > 0:           # NaN too
+        raise RemoteError(f"--deadline-hours must be positive, got {deadline_h!r}: a non-positive "
+                          "wall-clock allowance can never be honoured.")
+    try:                             # before the launch: a failure after it loses the job's id
+        deadline = datetime.now(timezone.utc) + timedelta(hours=deadline_h)
+    except OverflowError as exc:
+        raise RemoteError(f"--deadline-hours is out of range: {deadline_h!r}") from exc
     jobid = uuid.uuid4().hex[:16]
     script = build_job_script(command, jobid, cwd, webhook)
     payload = {"command": "submit", "machine": machine.name, "job": jobid,
@@ -835,7 +853,8 @@ def cmd_submit(machine: Machine, command: str, cwd: str, webhook: str, *,
     if machine.exclusive:
         return payload | _submit_queued(machine, jobid, script, deadline_h, est_min)
     _submitted(ask(machine, build_launcher(machine.job_dir(jobid), jobid, script)))
-    return payload
+    return payload | {"deadline_hours": deadline_h, "deadline": deadline.isoformat(),
+                      "deadline_enforced": False}
 
 
 def _submitted(answer: tuple[int, str, str]) -> str:
@@ -1115,20 +1134,24 @@ def cmd_scan_host(host: str, port: int) -> dict[str, Any]:
     """The host key a server offers, for pinning: the one verb that verifies none. Each key type
     needs a connection of its own, but a host that cannot be dialed fails at once.
     """
-    for keytype in ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"):
+    for keytype in SCANNED_KEY_TYPES:
         try:
             sock = socket.create_connection((host, port), timeout=15)
         except OSError as exc:
             raise RemoteError(f"could not reach {host}:{port}: {exc}") from exc
         if line := _offered_key(sock, keytype):
             return {"command": "scan-host", "host": host, "port": port, "host_key": line}
-    raise RemoteError(f"{host}:{port} answered, but offered no host key this util can pin "
-                      "(ed25519, ecdsa-nistp256, rsa)")
+    raise RemoteError(
+        f"{host}:{port} answered, but offered no host key this util can pin. "
+        f"Asked for, in order: {', '.join(SCANNED_KEY_TYPES)}. "
+        "The host is REACHABLE (the TCP connect succeeded) — this is an algorithm "
+        "mismatch, not an unreachable machine: check the server's HostKeyAlgorithms "
+        "and that it has a host key of one of these types")
 
 
 def _offered_key(sock: socket.socket, keytype: str) -> str:
-    """The server's host key of ONE type, as "type base64", or "" when it has none. Closes the
-    socket.
+    """The server's host key of ONE type, as "type base64", or "" when it has none (or this
+    paramiko cannot ask for the type, a ValueError). Closes the socket.
     """
     import paramiko
 
@@ -1139,7 +1162,7 @@ def _offered_key(sock: socket.socket, keytype: str) -> str:
         transport.start_client(timeout=15)
         key = transport.get_remote_server_key()
         return f"{key.get_name()} {key.get_base64()}"
-    except (OSError, EOFError, paramiko.SSHException):
+    except (OSError, EOFError, ValueError, paramiko.SSHException):
         return ""
     finally:
         if transport is not None:
@@ -1263,7 +1286,7 @@ def build_parser() -> argparse.ArgumentParser:
         return sp
 
     leaf("list", help="machines this routine can reach")
-    sp = leaf("exec", help="run a command and wait")
+    sp = leaf("exec", aliases=["run"], help="run a command and wait")
     sp.add_argument("--command", required=True)
     sp.add_argument("--timeout", type=int, default=default_exec_timeout(),
                     help="SSH I/O deadline in seconds (defaults to this call's own action "
@@ -1276,7 +1299,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--notify-webhook", default="", dest="webhook")
     sp.add_argument("--deadline-hours", type=float, default=DEFAULT_DEADLINE_H, dest="deadline_h",
                     help="wall-clock allowance on an exclusive machine (default 6): past it the "
-                         "job is killed and its queue ticket dropped")
+                         "job is killed and its queue ticket dropped. Elsewhere it is only reported")
     sp.add_argument("--est-minutes", type=int, default=0, dest="est_min",
                     help="how long you expect the job to take - shown to whoever is waiting")
     sp = leaf("queue", help="an exclusive machine's job queue")
@@ -1310,7 +1333,7 @@ def dispatch(args: argparse.Namespace, machines: dict[str, Machine]) -> dict[str
         return cmd_scan_host(args.host, args.port)
     machine = pick(machines, args.machine)
     match args.op:
-        case "exec":
+        case "exec" | "run":         # argparse hands the alias on as it was typed
             return cmd_exec(machine, args.command, args.timeout, args.cwd)
         case "submit":
             return cmd_submit(machine, args.command, args.cwd, args.webhook,
@@ -1343,6 +1366,16 @@ def selftest() -> int:
     os.environ["RSCHED_MACHINES"] = '[{"name":"g","host":"h"},{"host":"nameless"}]'
     os.environ["RSCHED_MACHINE_KEYS"] = '{"g":"PEM"}'
     assert load_machines() == {"g": Machine(name="g", host="h", key="PEM")}, load_machines()
+    assert build_parser().parse_args(["run", "g", "--command", "true"]).op == "run"
+    assert "gu remote scan-host HOST" in USAGE, USAGE
+    assert "rsa-sha2-512" in SCANNED_KEY_TYPES, "the name an RSA-only host answers to"
+    try:
+        cmd_submit(Machine(name="g"), "true", "", "", deadline_h=0)
+    except RemoteError as exc:
+        assert "must be positive" in str(exc), exc
+    else:
+        raise AssertionError("a deadline that can never be met must be refused")
+    assert decode_status("exit=3") == {"state": "done", "exit": 3}
     assert decode_status("queued") == {"state": "queued", "exit": None, "started": False}
     with tempfile.TemporaryDirectory() as home:
         def sh(command: str) -> str:
@@ -1376,8 +1409,11 @@ def main() -> int:
     if args.selftest:
         return selftest()
     if not args.op:
-        parser.error("a command is required (list | exec | submit | status | logs | cancel | "
-                     "queue | push | pull | scan-host | pubkey | test)")
+        # not parser.error(): its generated usage line names no verb
+        print(f"{USAGE}\nerror: a command is required (list | exec [alias: run] | submit | "
+              "status | logs | cancel | queue | push | pull | scan-host | pubkey | test)",
+              file=sys.stderr)
+        return 2
     try:
         payload = dispatch(args, load_machines())
     except RemoteError as exc:

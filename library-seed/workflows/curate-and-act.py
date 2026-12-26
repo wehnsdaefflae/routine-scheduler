@@ -24,6 +24,12 @@ records in its own memory which one worked):
   principal), held only for the verbs the act needs;
 - a writing check for drafts that go out under the principal's name.
 
+The recipe built from this pattern is the shortest prose that makes its control flow executable, 400
+lines at most. A fact a run can look up (a path, an id, a decided question) belongs in state or
+config, not in a paragraph every run reads again. Many channels feed one corpus, so the channels are
+named in state as a source map, and the sign-off and outward-act contract is written once for all of
+them.
+
 This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
 engine actions, following the control flow below (its branches, loops and error handling).
 Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
@@ -61,7 +67,7 @@ META = {
                    "submits. Every fire is due, so no run gate. Not for a watch that only "
                    "reports (watch-and-report), nor for one project with a counterparty "
                    "(steward-a-project).",
-    "version": 5,
+    "version": 6,
     "tags": ["radar", "corpus", "decisions", "verification", "applications", "sign-off"],
     "includes": ["audit-coverage", "feedback-loop", "interface-craft", "write-as-the-principal",
                  "correspondence", "verify-independently"],

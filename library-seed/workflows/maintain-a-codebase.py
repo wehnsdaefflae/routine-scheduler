@@ -67,7 +67,7 @@ META = {
                    "campaign. Not for one project with a counterparty and a finish line "
                    "(steward-a-project), nor for a shared library of rules or utils curated from "
                    "usage (curate-a-library).",
-    "version": 4,
+    "version": 6,
     "tags": ["code", "maintenance", "repository", "tests", "deploy", "campaign"],
     "includes": ["change-scope", "make-failure-visible", "work-order", "verify-independently",
                  "audit-coverage", "git-checkpoint"],
@@ -254,7 +254,12 @@ def sweep(rules):
     machine what a machine can settle (parsing, link reachability, the test suite, dependency
     audits) and read the source for the rest. Before proposing a deletion, check every reference
     to it — configuration, indexes and server rules reference files a text search of the code
-    misses."""
+    misses.
+
+    One pass asks what the artefact lacks, not what is wrong with it. Every other pass compares the
+    thing with itself, so its findings converge on local polish. Name, against the artefact's
+    purpose, what it cannot do at all, and carry each absence to the principal as a proposal, never
+    as a build: what the thing should newly be is his to decide."""
 
 
 def triage(queue, snapshot, findings):
@@ -353,7 +358,14 @@ def update_findings(start, applied, pushed):
     content proposals. Write state files with the file actions or the routine's own scripts: a
     write made through a shell command is invisible to the checks that read the run's actions. A
     file under state/ is one a later run reads, under a stable name overwritten in place; a helper
-    written for one run is deleted before finishing."""
+    written for one run is deleted before finishing.
+
+    A helper owes its caller two things. Its ordinary output fits one observation: what the engine's
+    cap cuts off spills to a file every run then pages, so the helper budgets its own output, marks
+    where it clipped and offers a flag for the full text. And its exit code means what it says: a
+    non-zero exit that is an answer is declared with `informational-exits:` in the helper's header
+    and prints the one call to make next. A run that reaches for a spill file or repeats a call that
+    succeeded has found a defect in the helper."""
 
 
 def write_gate_state(snapshot):

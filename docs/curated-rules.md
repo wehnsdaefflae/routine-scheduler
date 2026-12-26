@@ -42,10 +42,13 @@ moved here.
 
 ### From this project's own record
 
+The clauses every rule gained after its first version come from here too: each generalizes a correction
+or a failure observed while the rule was held, without naming whose it was.
+
 | rule | what it answers |
 |---|---|
 | `feedback-loop` (absorbs `engagement-accountability`, `feedback-implementation-gate`) | Recurring complaints about published pages, across unconnected projects: feedback already answered was still listed, a question offered only answers that did not fit it, and publishes that rebuilt their payload lost the `feedback_cursor` that marks what was read. |
-| `write-as-the-principal` (absorbs `ai-writing-tells`) | Eleven tone corrections in three routines that already held the earlier rule, and explicit requests for first person, brevity and a voice learned from edits. The rule states the principle; the `outbound-mail` permission names the checking tools. |
+| `write-as-the-principal` (absorbs `ai-writing-tells`) | Eleven tone corrections in three routines that already held the earlier rule, and explicit requests for first person, brevity and a voice learned from edits. A detector's score is no gate: rewriting to chase one left the text reading as machine-written. The rule states the principle; the `outbound-mail` permission says the checking tools are optional. |
 | `correspondence` (absorbs `email-thread-continuation`, `outbound-followthrough`) | A thread was called silent that had been answered on another channel: sent-folder mail missed, a voice message missed, shared threads never read. |
 | `ask-policy` (absorbs `suggestion-discipline`) | Twelve corrections about access and do-it-yourself steps, and requests for options with short reasoning and a recommendation. |
 | `problem-routing` | Work that was routed without being closed was routed again at every triage. Its `unclosed-delivered-report` assist reads whether a hand-off was answered (F492). |

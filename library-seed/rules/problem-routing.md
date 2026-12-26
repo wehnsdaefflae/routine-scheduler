@@ -31,10 +31,25 @@ looks diligent; it parks the work behind the one you were meant to save.
   not; reply either way before you finish, because a hand-off nobody answered is lost. A reply
   that ends the exchange says so. A closure you receive needs nothing back.
 - **File what the user owns; never narrate it.** A grant, a credential or a choice only they can
-  make reaches them as a decision they can answer, saying what it unblocks and what happens if
-  it goes unanswered. A ledger line or a summary paragraph reaches nobody.
+  make reaches them, in the run that hit it, as a decision they can answer: the options, what it
+  unblocks and what happens if it goes unanswered. A blocker you cannot resolve yourself is
+  always such a decision. A finding, a ledger line, a status or a summary paragraph reaches
+  nobody.
+- **Saying you will route it is not routing it.** Only the filed item discharges a hand-off you
+  announced, in the same run. Before you finish, check your own words for each one you promised:
+  file it, or say that you dropped it and why.
+- **Handing an item over does not close it.** An owner is not a terminal state: keep the item on
+  a register of yours, with its source and date, and name every open row where you report. Where
+  one source held several items — a message, a meeting, a list — account for each before you
+  finish.
 - **One live thread per problem per owner.** Before filing, look at what you already have open
-  to that owner: reply to it or fold into it rather than filing again. Routing someone else's
-  row means taking it over, not mentioning it.
+  to that owner, this run's filings included: reply to it or fold into it rather than filing
+  again. Routing someone else's row means taking it over, not mentioning it; so does continuing
+  a row of your own that went out incomplete. Folding your own row settles it; a row handed to
+  you is closed by your reply. When nothing can dispose of a row you caused, say so where you
+  report, with the reason, and never count it as moved.
+- **A claim you filed stays yours until it is true.** When a later observation refutes what you
+  reported, take that row over and correct it before you finish: its owner cannot know, and will
+  act on the premise or spend a run disproving it.
 - **Recurrence is a finding about ownership.** A problem bouncing between owners, or the same
   class arriving at you again and again, says the ownership map is wrong. Say so.

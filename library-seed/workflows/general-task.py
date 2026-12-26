@@ -2,6 +2,11 @@
 
 Orient, do the instruction's work in verified steps, keep the state the next run reads.
 
+The recipe built from this pattern is the shortest prose that makes its control flow executable, 400
+lines at most. A fact a run can look up (a path, an id, a decided question) belongs in state or
+config, not in a paragraph every run reads again. A review that asks for a shorter recipe counts
+apart what this pattern wrote and what the routine's own runs added.
+
 This file is a PATTERN, not a program: the orchestrator never executes it, it acts it out in
 engine actions, following the control flow below (its branches, loops and error handling).
 Decomposition turns the pattern into the routine's own recipe (main.md + stages/).
@@ -30,7 +35,7 @@ META = {
                    "/ maintain something on a schedule, tend a long-running goal, run a periodic "
                    "check. Use it when the instruction says WHAT to deliver and the HOW is "
                    "ordinary tool work.",
-    "version": 21,
+    "version": 35,
     "tags": ["general", "research", "tool-use"],
     "includes": ["ask-policy", "web-research", "decision-record"],
     "tools": None,          # None = every action kind is allowed
@@ -90,7 +95,7 @@ def main():
                 continue                        # can't proceed now; move to the next item
 
     recheck()                                   # more is often due once this pass lands — look before finishing
-    own_tooling()                               # a helper this run wrote is indexed in the recipe
+    own_tooling()                               # a helper this run wrote is indexed in the recipe, or the next run cannot find it
     update_state()                              # what a later run reads; phase only at a milestone
     return finish("ok", "what was delivered, decisions taken, open ends")
 
@@ -119,7 +124,25 @@ def own_tooling():
     only when a run thinks to look. Name the CAPABILITY and the shape of the request, never a
     tool's whole flag list. A usage rejection is evidence the recipe is stale: confirm the
     current form from the tool itself and fix the step, so the next run inherits a call that
-    works."""
+    works.
+
+    A helper's ordinary output fits one observation. What the engine's cap cuts off spills to a file
+    every run then pages, so the fix is in the helper, never a caution to the run: a budget per
+    record, a mark where it clipped, a flag for the full text, and the index naming the budgeted
+    call.
+
+    A step says what its script demands. When a script judges the step's work, the step lists the
+    criteria it refuses on; when the step reads or writes a path, the step names the path. Otherwise
+    every run learns them by being refused.
+
+    A prohibition is worth only the call it points at. When you forbid a way of getting at
+    something, name the call that replaces it and check that it answers the question the runs were
+    asking; their action records show whether they obeyed. An order is worth only the data some call
+    puts in front of the run: "judge anything older than seven days" needs a call that reports the
+    age. Make the call the step already names report it, reconcile there data stored in two shapes,
+    and treat an absent value as unknown: only a recorded zero is evidence. A requirement's proof of
+    compliance lands on a surface the run can write (the finish summary, a state file, a script's
+    output); one whose surface is gone is retired."""
 
 
 def bootstrap():
@@ -135,7 +158,12 @@ def pick_work():
 
     Prefer finishing in-progress work; guard standing obligations first. Draw new items from
     SOURCES since SINCE_MARKER. Take everything that is genuinely due — this is a work LIST, not a
-    token gesture."""
+    token gesture.
+
+    A recurring step whose last two or three results were the same is a finding about its form. Do
+    it once more if it is due and, in the same run, put one decision to the principal with the
+    readings, how often it repeated and a different approach to try; or park it with the date it
+    went quiet."""
 
 
 def recheck():
@@ -166,11 +194,32 @@ def execute(item):
 def verify(result):
     """Confirm what was produced.
 
-    Read it back, check the exit code, count the results, see the test pass."""
+    Read it back, check the exit code, count the results, see the test pass.
+
+    An outcome measure that does not move is a suspect too, not only the work. Ask what would change
+    the number and whether anything in this routine can. It cannot when no step sets the status it
+    counts, when a throttle or a gate defers the work behind it, when its window opens only at a
+    later date, or when its label names what the source cannot tell apart. Then make the number
+    settable, name the dated reason in the completion criteria, or say what it really counts.
+
+    The routine's own outcome script can destroy its reading: one is recorded only when every
+    declared measure is a number. So it prints every declared id every run, zero included, never a
+    partial object. A `count` measure is a running total unless its label says otherwise; one that
+    falls is not counting a total.
+
+    A measure is declared together with what computes it, in one change and in this order: the step
+    that records its input, the script that prints its id, the contract entry. Declared first, it
+    discards the readings of every other measure. The same order holds for a measure proposed for
+    another routine's contract.
+
+    At least one measure counts what the principal receives (the reply, the interview, the
+    decision), not what the routine emitted: a count of its own activity reads zero when a healthy
+    subject needed nothing and reads well while nothing comes back. Where the good result is the
+    absence of something, declare that absence as a level to be held low."""
 
 
 def batches(work):
-    """Split large work into disjoint chunks for parallel sub-workflows (one prompt each)."""
+    """Split large work into disjoint chunks for parallel child runs (one prompt each)."""
 
 
 def collect_children():
@@ -178,7 +227,12 @@ def collect_children():
 
     Every child hands back a summary, plus any files it wrote into its own artifacts/ — the
     engine copies those to artifacts/from-sub-<n>/ and names them when the child finishes. Read
-    what you need from there before finishing; a child's context is gone once it exits."""
+    what you need from there before finishing; a child's context is gone once it exits.
+
+    A helper the deliverable's own documentation names is part of the deliverable. Only artifacts/
+    comes back, so a checker or a generator a child describes is written where the deliverable
+    lives, at a path the brief names; otherwise the document says what was checked and names no
+    script."""
 
 
 def update_state():

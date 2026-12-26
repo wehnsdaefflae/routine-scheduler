@@ -26,6 +26,7 @@ def provider(monkeypatch):
     class Provider:
         def __init__(self):
             self.statuses, self.asked, self.timeouts = [], [], []
+            self.choice = {"message": {"content": " a cat "}}
 
         def post(self, url, *, json, headers, timeout):
             assert headers == {"Authorization": "Bearer test-key"}
@@ -33,7 +34,7 @@ def provider(monkeypatch):
             self.timeouts.append(timeout)
             status = self.statuses.pop(0) if self.statuses else 200
             return httpx.Response(status, json={
-                "choices": [{"message": {"content": " a cat "}}],
+                "choices": [self.choice],
                 "usage": {"prompt_tokens": 7, "completion_tokens": 2}})
 
     it = Provider()
@@ -77,6 +78,26 @@ def test_local_files_are_embedded_by_type(vision, tmp_path):
         vision.part_for(str(tmp_path / "notes.txt"))
     with pytest.raises(ValueError, match="not a file"):
         vision.part_for(str(tmp_path / "absent.png"))
+
+
+@pytest.mark.parametrize("field", ["reasoning", "reasoning_content"])
+def test_an_answer_left_in_the_reasoning_is_returned(vision, provider, capsys, field):
+    """A reasoning model cut off at the token cap leaves `content` empty or out."""
+    provider.choice = {"message": {field: " a blue square "},
+                       "finish_reason": "length"}
+    assert vision.run(["https://x.test/a.png"], "p", "ui", None, 64)["text"] == "a blue square"
+    assert f"returned its answer in `{field}`" in capsys.readouterr().err
+
+
+def test_an_answer_with_no_text_is_a_failure_that_says_why(vision, provider, monkeypatch, capsys):
+    provider.choice = {"message": {"content": "", "reasoning": " "}, "finish_reason": "length"}
+    monkeypatch.setattr(sys, "argv", ["vision", "https://x.test/a.png", "--prompt", "p",
+                                      "--json"])
+    assert vision.main() == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "NO text while billing 2 completion tokens (finish_reason='length')" in err
+    assert "--max-tokens" in err
 
 
 def test_a_rate_limited_model_is_followed_by_its_fallback(vision, provider):

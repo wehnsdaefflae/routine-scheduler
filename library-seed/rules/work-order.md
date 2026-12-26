@@ -19,7 +19,9 @@ before that is paid for twice.
   nobody reads scaffolding as the deliverable.
 - **Harden the moment the approach holds, in the same run.** Unhardened work left behind is debt
   that reads as finished. If the central assumption is still unproven when you reach hardening,
-  go back to it.
+  go back to it. With nothing left to prove, hardening what exists — tests, edge cases, docs —
+  is ordinary work, ranked on its merits; being ahead of plan is no reason to do less. Harden
+  what is load-bearing, not what is merely visible.
 - **Shrink an unexplained result.** When something you built misbehaves, build the smallest
   thing that can only be explained one way; a finished artefact holds too many suspects to
   reason about.
@@ -28,6 +30,12 @@ before that is paid for twice.
   contradicts your reasons.
 - **A reversal is a finding.** When evidence overturns a decision, say what overturned it and
   note it.
+- **A reversal leaves wrong text behind.** Look for everything that still states the old premise
+  — a module's header, a README figure, a note — and correct it in the same run. What you
+  already handed out — a commit message, a question before the user, a report — is corrected by
+  a message or in the next artefact that reader will see, stated as a correction. Correct first
+  whoever is acting on the premise, before your own next step; an inert copy can wait until the
+  end of the run.
 - **An unknown you cannot settle by building is a question.** A decision that is not yours or a
   credential you lack goes to the user. When you truly cannot choose, take the reversible
   branch and record the assumption.

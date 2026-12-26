@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.795.0] — 2026-12-26
+
+### Security
+
+- **`gu remote run` is risk-rated like `gu remote exec`.** A run that holds a root login has its
+  remote commands rated before they are sent; the `run` alias of the same verb was missing from
+  the rated verbs, so a command sent through it was never rated. The live library carries that
+  alias.
+
+### Changed
+
+- **The seeds hold what the live library learned.** The seed rules, workflows and the
+  `scheduler-change` playbook carry every general obligation their live copies gained; the
+  `remote`, `vision` and `websearch` util seeds carry every verb, flag and repair of theirs
+  (`remote run`, deadline checks and newer host-key types; an answer salvaged from reasoning;
+  query relaxation with labels, and a failing exit when nothing was found). Nothing bound to
+  one instance entered a seed. The sync stays add-only: an installed library is not changed.
+- `remote submit` refuses an out-of-range `--deadline-hours` before anything is shipped, where
+  it used to fail after the job had started and lose its id. `websearch` no longer reads its
+  own answer as relaxed when the query held extra spaces.
+- The `outbound-mail` permission seed no longer orders every draft through named checking
+  utils; the writing rule calls a detector score no gate.
+- The `shell` permission says what the jail refuses under a granted write root.
+
 ## [0.794.0] — 2026-12-26
 
 ### Security

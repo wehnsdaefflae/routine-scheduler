@@ -58,8 +58,9 @@ META = {
                    "reply service for a recurring kind of request), with drafts the principal "
                    "can veto before they go. Quiet days are the norm and a run gate can skip "
                    "them. Not for watching a mailbox only to report on it (watch-and-report).",
-    "version": 3,
-    "tags": ["mail", "correspondence", "filtering", "triage", "outbox"],
+    "version": 4,
+    "tags": ["mail", "correspondence", "filtering", "triage", "outbox",
+             "principal-owned-items"],
     "includes": ["write-as-the-principal", "correspondence", "audit-coverage", "change-scope"],
     "tools": None,          # None = every action kind the routine's capabilities allow
 }
@@ -83,7 +84,8 @@ DONE_WHEN = [
     "filter, whose previous version is kept",
     "d4 · open_thread — every new counterpart has its opening move drafted in its own thread",
     "d5 · advance_thread — every reply in a running thread has its next move drafted, or is named "
-    "with what it waits on",
+    "with what it waits on; a thread waiting on the principal carries owner: principal, the "
+    "message id and the date it turns urgent",
     "d6 · update_threads — THREADS holds each thread's stage and message ids",
     "d7 · write_gate_state — state/gate.json holds how far the scan reached per folder and what "
     "the next run must pick up",
@@ -97,7 +99,13 @@ class NeedsDecision(Exception):
 
 class Waiting(Exception):
     """A thread's next move needs the principal or the counterpart first — it is skipped this run
-    and stays open in THREADS."""
+    and stays open in THREADS.
+
+    The two waits are recorded apart. A counterpart's reply arrives in a watched folder and the next
+    scan finds it. Nothing arrives to remind anyone of a wait on the principal, so its thread row
+    carries `owner: principal`, the message id and the date it turns urgent, and the finish summary
+    names each open one in a line. That holds for mail only he can answer too: declining to write it
+    is right, dropping it is not."""
 
 
 def main():
