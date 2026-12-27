@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.4.0] — 2026-12-27
+
+### Added
+
+- **A run gate records what each check cost, and says when one is nearing its deadline.** Until
+  now a check taking 44 s of a 45 s deadline and one taking 0.3 s looked identical in every
+  record, right up to the fire that was lost: `fau` measured one identical build at 193 s on a
+  network store against 3 s on local disk, a 64x penalty it could never see from inside. Every
+  check row now carries `elapsed_s` where the row is built — the routine's own script among
+  them — and it survives the gate-history projection, which is a whitelist that silently drops
+  a key nobody named. A check whose slowest ask took at least half the gate's `timeout_s`
+  becomes a `gate-slow:<id>` note on the routine's setup page, built the way the never-idle
+  note is, and a line in the run's NEXT FIRE'S GATE block. A fire recorded before checks were
+  timed reads as untimed, never as instant. (D350)
+
+### Fixed
+
+- **An artifact page can hand a file back.** The console renders an artifact in a sandboxed
+  iframe, and the sandbox blocked the ordinary download idiom, so an interactive artifact could
+  lose a user's whole editing session. Downloads are granted at the three frames that hold the
+  reader's own work — the artifact viewer, a `.live.html` document and the new-tab wrapper —
+  and deliberately NOT to a ```live fence drawn into a chat reply, which holds a spec the
+  console rendered rather than anything of the reader's: a reply cannot make the browser save a
+  file. No frame gained `allow-same-origin`. The guidance now states what an artifact page may
+  do at runtime, measured rather than assumed: `localStorage` THROWS there (the frame has an
+  opaque origin), `navigator.clipboard` exists but is refused, and a gesture-backed copy plus
+  the now-working download are the sanctioned way to hand work back. (D352)
+
 ## [1.3.0] — 2026-12-27
 
 ### Fixed
