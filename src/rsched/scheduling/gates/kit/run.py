@@ -4,14 +4,18 @@ Run as `python -I run.py '<context json>'` inside the jail `gates/prepare.py` bu
 keeps this directory off the import path, so the entry puts it there itself. argv[1] is
 `{version: 2, routine, routine_dir, routines_home, libraries_home, now, last_ok: {run_id,
 started, ended, fingerprints} | null, checks, admit_reason?, source?}`; stdout is `{version: 1,
-decision, reason, checks: [{id, kind, work, reason, fingerprint?}], source?}`, `source` echoed
-untouched. An `admit_reason` already decided "run": the checks then only say WHICH have work.
+decision, reason, checks: [{id, kind, work, reason, elapsed_s, fingerprint?}], source?}`,
+`source` echoed untouched. `elapsed_s` is what that one check cost of the gate's deadline:
+nothing else times a gate, so without it a check at 44 s of a 45 s deadline and one at 0.3 s
+read alike until the fire is lost. An `admit_reason` already decided "run": the checks then
+only say WHICH have work.
 """
 
 from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -62,6 +66,7 @@ def evaluate(ctx: dict) -> dict:
             continue                       # the custom predicate runs in its own jail
         cid = str(check.get("id") or f"c{i + 1}")
         row: dict = {"id": cid, "kind": kind}
+        started = time.perf_counter()
         try:
             work, reason, fingerprint = CHECKS[kind]({**check, "id": cid}, ctx)
         except UnknownError as exc:
@@ -69,7 +74,11 @@ def evaluate(ctx: dict) -> dict:
         except Exception as exc:
             work, reason, fingerprint = _unreadable(
                 check, row, f"{type(exc).__name__}: {exc}")
-        row.update(work=bool(work), reason=reason[:300])
+        # Timed whatever it answered: a check that spends the deadline failing is exactly the
+        # one worth seeing, and the clock is monotonic so a wall-clock step cannot make it
+        # negative.
+        row.update(work=bool(work), reason=reason[:300],
+                   elapsed_s=round(time.perf_counter() - started, 3))
         if fingerprint:
             row["fingerprint"] = fingerprint
         results.append(row)

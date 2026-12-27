@@ -202,10 +202,11 @@ def overhead_nodes(server: ServerConfig, cfg: RoutineConfig) -> list[dict]:
 
 
 def gate_nodes(server: ServerConfig, cfg: RoutineConfig) -> list[dict]:
-    """The routine's own gate checks that never let a fire skip (`measures/gate_yield`): one
-    that answered "work" on every ask, and one that could not be READ on any — the same symptom
-    with the opposite cause. Each row carries the count and the check's newest reason, usually
-    the diagnosis, and the remedy `edit_gate`.
+    """The routine's own gate checks that cost it something (`measures/gate_yield`): one that
+    answered "work" on every ask, and one that could not be READ on any — the same symptom with
+    the opposite cause — and one whose slowest ask came within `near_deadline` of the gate's
+    own `timeout_s`, which nothing else in the record would ever show. Each row carries its
+    figure and the check's newest reason, usually the diagnosis, and the remedy `edit_gate`.
 
     A NOTE: the gate costs seconds per fire and fails nothing, and the work it admits may be
     real. Skipped for a conversation, a routine that starts no run, and one with no gate on.
@@ -231,7 +232,15 @@ def gate_nodes(server: ServerConfig, cfg: RoutineConfig) -> list[dict]:
                  "an unreadable check admits every fire by ignorance, which reads exactly "
                  "like finding work; fix the query or drop the check",
                  {"kind": "edit_gate", "check": c["id"]}, {"gate": c["id"]})
-            for c in reading["always_unknown"]]
+            for c in reading["always_unknown"]] + [
+            node(f"gate-slow:{c['id']}", "near-deadline", NOTE,
+                 f"its gate check {c['id']} ({c['kind']}) spent {c['slowest']:.1f}s of the "
+                 f"gate's {gate.timeout_s}s deadline on its slowest ask",
+                 "a check this close to the deadline loses the whole fire the day it slows "
+                 "down: past it no check is asked at all and the fire is ADMITTED unjudged, "
+                 "costing a run",
+                 {"kind": "edit_gate", "check": c["id"]}, {"gate": c["id"]})
+            for c in gate_yield.near_deadline(reading["checks"], gate.timeout_s)]
 
 
 def script_nodes(cfg: RoutineConfig) -> list[dict]:

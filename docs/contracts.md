@@ -808,6 +808,12 @@ test, by the engine, or stands because of a failure it prevents.
     rather than failing the fire. `run_gate.run_written: false` switches this off.
   - A check that found work every time it was asked has never saved a fire;
     `rsched/measures/gate_yield.py` names it on the setup surface.
+  - **Every check is timed, and a check near the deadline is named.** The kit records `elapsed_s` on
+    each check's row in `gate.json`, and `gate_yield.near_deadline` names one whose slowest ask spent
+    half the gate's own `timeout_s` or more — as a note on the setup surface and in the run's NEXT
+    FIRE'S GATE block. The margin is a fraction, not seconds, because deadlines run from 1 s to 300 s.
+    Past the deadline no check is asked at all and the fire is admitted unjudged, so the cost is a
+    whole run, and nothing else in the record would show it coming.
 
 ### Messages, hooks and decisions
 

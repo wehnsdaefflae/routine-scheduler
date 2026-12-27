@@ -67,6 +67,13 @@ def _standing(cfg: RoutineConfig) -> list[str]:
                f"was unreadable on all {c['asked']} asks, so every one of those fires was "
                f"admitted by ignorance — newest: {c['last']}")
               for c in r["always_unknown"]]
+    # The same predicate the setup surface uses, so the run and the operator cannot be told
+    # two different things about one check's cost.
+    lines += [(f"  A routine check close to the gate's deadline: {c['id']} ({c['kind']}) spent "
+               f"{c['slowest']:.1f}s of the {cfg.run_gate.timeout_s}s deadline on its slowest "
+               "ask — past the deadline no check is asked at all and the fire is admitted "
+               "unjudged")
+              for c in gate_yield.near_deadline(r["checks"], cfg.run_gate.timeout_s)]
     return lines
 
 

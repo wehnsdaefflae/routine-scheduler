@@ -1,17 +1,20 @@
 """What a routine's gate has done over its last fires, and who is told: a check that always finds
-work, one that could never be read, and fires whose gate decided nothing, each named apart because
-each has another remedy.
+work, one that could never be read, one that came within reach of the gate's own deadline, and
+fires whose gate decided nothing, each named apart because each has another remedy.
 """
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from rsched.config import RoutineConfig
 from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json
 from rsched.engine.prompt import gate_digest
 from rsched.measures import gate_yield
+from rsched.runs.gate_history import verdict
 from rsched.scheduling.gates import next_gate
 from rsched.setup.routine import gate_nodes
 
@@ -118,6 +121,91 @@ def test_the_digest_tells_the_run_about_both(tmp_path):
     block = gate_digest.section(_cfg(tmp_path, FLOOR))
     assert "issues (http) was unreadable on all 5 asks" in block
     assert "1 fires whose gate decided nothing at all" in block
+
+
+# ---- what each check COST ---------------------------------------------------------------------
+
+def _slow(d, took, *, n=1, kind="url_changed", timeout=30):
+    """`n` fires whose one check answered after `took` seconds. Returns a gate of `timeout`s."""
+    for i in range(n):
+        _fire(d, f"2026120{i}-060000", "skip", [
+            {"id": "feed", "kind": kind, "work": False, "reason": "unchanged",
+             "elapsed_s": took}])
+    return RunGateConfig(enabled=True, checks=[FLOOR], timeout_s=timeout)
+
+
+def test_the_projection_carries_what_a_check_cost_to_its_readers(tmp_path):
+    """The read model projects each check row through a WHITELIST, so a key it does not name
+    reaches NO reader however faithfully the gate recorded it. `elapsed_s` is the only way a
+    reader learns a check's own cost, so it must survive the projection."""
+    _fire(tmp_path, "20261201-060000", "skip", [
+        {"id": "feed", "kind": "url_changed", "work": False, "reason": "unchanged",
+         "elapsed_s": 21.5}])
+    [row] = verdict(tmp_path / "runs" / "20261201-060000")["checks"]
+    assert row["elapsed_s"] == 21.5
+
+
+def test_a_fire_recorded_before_checks_were_timed_reads_as_untimed_not_as_instant(tmp_path):
+    """0.0 would claim the check was instant, which is the one reading that hides a slow check
+    for good; a negative figure is no measurement either, the kit's clock being monotonic."""
+    _fire(tmp_path, "20261201-060000", "skip", [
+        {"id": "old", "kind": "dates", "work": False, "reason": "not yet"},
+        {"id": "bad", "kind": "dates", "work": False, "reason": "not yet", "elapsed_s": -3},
+        {"id": "text", "kind": "dates", "work": False, "reason": "not yet", "elapsed_s": "9"}])
+    assert [c["elapsed_s"] for c in verdict(tmp_path / "runs" / "20261201-060000")["checks"]] == [
+        None, None, None]
+    assert gate_yield.reading(tmp_path)["checks"][0]["slowest"] is None
+
+
+def test_a_checks_cost_is_read_off_its_slowest_ask_not_its_average(tmp_path):
+    """The gate is lost by its WORST ask: an average over twenty fires hides the one that will."""
+    _fire(tmp_path, "20261201-060000", "skip", [
+        {"id": "feed", "kind": "url_changed", "work": False, "reason": "u", "elapsed_s": 0.4}])
+    _fire(tmp_path, "20261202-060000", "skip", [
+        {"id": "feed", "kind": "url_changed", "work": False, "reason": "u", "elapsed_s": 19.0}])
+    [row] = gate_yield.reading(tmp_path)["checks"]
+    assert (row["asked"], row["slowest"]) == (2, 19.0)
+
+
+@pytest.mark.parametrize(("took", "timeout", "named"), [
+    (19.0, 30, True),            # past half the deadline
+    (15.0, 30, True),            # exactly the margin
+    (14.0, 30, False),
+    (0.6, 1, True),              # the margin is a FRACTION: the same 0.6s on a 1s deadline…
+    (0.6, 300, False),           # …says nothing at all on a 300s one
+])
+def test_near_the_deadline_is_a_fraction_of_the_gates_own_deadline(tmp_path, took, timeout,
+                                                                   named):
+    """Deadlines in this fleet run from 1s to 300s, so any fixed count of seconds is either
+    silent on the short gates or shouting on the long ones."""
+    gate = _slow(tmp_path, took, timeout=timeout)
+    checks = gate_yield.reading(tmp_path)["checks"]
+    assert bool(gate_yield.near_deadline(checks, gate.timeout_s)) is named
+
+
+def test_the_setup_surface_names_a_check_that_comes_near_the_deadline(tmp_path):
+    """The operator reads this page, not gate.json: a check at 44s of a 45s deadline and one at
+    0.3s are identical in every other field the record carries."""
+    gate = _slow(tmp_path, 22.0, timeout=30)
+    server = SimpleNamespace(routines_home=tmp_path.parent, conversations_home=None)
+    cfg = RoutineConfig(slug="r", dir=tmp_path, run_gate=gate)
+    [node] = gate_nodes(server, cfg)
+    assert node["id"] == "gate-slow:feed" and node["severity"] == "note"
+    assert "22.0s of the gate's 30s deadline" in node["why"]
+    assert node["fix"] == {"kind": "edit_gate", "check": "feed"}
+    # a quick check is nobody's business
+    fast = RoutineConfig(slug="r", dir=tmp_path,
+                         run_gate=RunGateConfig(enabled=True, checks=[FLOOR], timeout_s=300))
+    assert gate_nodes(server, fast) == []
+
+
+def test_the_digest_tells_the_run_what_its_slowest_check_costs(tmp_path):
+    """The run writing the next fire's gate decides which checks to keep, so it is told the same
+    figure by the same predicate — two readers cannot drift apart on one check's cost."""
+    gate = _slow(tmp_path, 22.0, timeout=30)
+    block = gate_digest.section(RoutineConfig(slug="r", dir=tmp_path, run_gate=RunGateConfig(
+        enabled=True, checks=[FLOOR], timeout_s=gate.timeout_s)))
+    assert "feed (url_changed) spent 22.0s of the 30s deadline on its slowest ask" in block
 
 
 def test_the_run_is_asked_for_the_next_fires_gate_only_where_it_can_take_effect(tmp_path):

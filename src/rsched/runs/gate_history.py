@@ -17,14 +17,32 @@ from rsched.core.paths import read_json
 REASON_MAX = 300
 
 
+def _seconds(raw: object) -> float | None:
+    """What a check cost, or None when the record does not say.
+
+    None, never 0.0: a fire recorded before the kit timed its checks has no figure at all, and
+    0.0 would claim the check was instant — the one reading that hides a slow check for good.
+    A negative figure is no measurement either; the kit's clock is monotonic, so it can only
+    come from a hand-written record.
+    """
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    return float(raw) if raw >= 0 else None
+
+
 def _project(raw: object) -> dict | None:
     """One gate.json as a verdict, or None when the file names no decision.
 
     Per check a reader gets which check it was, what kind of question it asks, whether it found
-    work, whether it could be READ at all (`unknown`), and the sentence it said so in. `unknown`
-    is kept because an unreadable check answers `work` by default: dropped, an admission by
-    ignorance reads as an admission by work. The gate's own bookkeeping (`fingerprints`, the
-    next fire's baseline) is projected away.
+    work, whether it could be READ at all (`unknown`), what it COST (`elapsed_s`), and the
+    sentence it said so in. `unknown` is kept because an unreadable check answers `work` by
+    default: dropped, an admission by ignorance reads as an admission by work. `elapsed_s` is
+    kept because this projection is the only way a reader reaches a check's own cost, and a
+    check nearing the gate's deadline is invisible in every other field it carries. The gate's
+    own bookkeeping (`fingerprints`, the next fire's baseline) is projected away.
+
+    This list is a WHITELIST: a key the kit writes and this does not name reaches no reader at
+    all, silently. `tests/scheduling/gates/test_gate_history.py` fails when one is dropped.
     """
     if not isinstance(raw, dict) or not raw.get("decision"):
         return None
@@ -32,6 +50,7 @@ def _project(raw: object) -> dict | None:
     rows = [
         {"id": str(c.get("id") or ""), "kind": str(c.get("kind") or ""),
          "work": bool(c.get("work")), "unknown": bool(c.get("unknown")),
+         "elapsed_s": _seconds(c.get("elapsed_s")),
          "reason": str(c.get("reason") or "")[:REASON_MAX]}
         for c in (checks if isinstance(checks, list) else []) if isinstance(c, dict)
     ]

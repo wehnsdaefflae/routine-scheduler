@@ -32,6 +32,21 @@ def test_every_check_needs_a_baseline_or_reports_work(tmp_path, routine):
     assert "nothing to compare against" in one(out)["reason"]
 
 
+def test_every_row_says_what_that_check_cost_of_the_deadline(tmp_path, routine, monkeypatch):
+    """Nothing else times a gate: a check at 44s of a 45s deadline and one at 0.3s are identical
+    in every other field the row carries, right up to the fire that is lost. A check that RAISED
+    is timed too — one that spends the deadline failing is exactly the one worth seeing."""
+    def slow(_check, _ctx):
+        raise RuntimeError("the mailbox refused the login")
+
+    monkeypatch.setitem(kit.CHECKS, "max_quiet", slow)
+    ticks = iter([100.0, 100.25])
+    monkeypatch.setattr(kit.time, "perf_counter", lambda: next(ticks))
+    row = one(kit.evaluate(kit_context(tmp_path, [{"kind": "max_quiet", "days": 3}])))
+    assert row["work"] is True and row["unknown"] is True
+    assert row["elapsed_s"] == 0.25
+
+
 def test_max_quiet_is_a_backstop(tmp_path, routine):
     fresh = kit.evaluate(kit_context(tmp_path, [{"kind": "max_quiet", "days": 3}],
                                  last_ok=ok_since(24)))

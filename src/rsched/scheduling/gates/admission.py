@@ -11,6 +11,7 @@ Every decision of an enabled gate is written to the run's `gate.json`.
 from __future__ import annotations
 
 import asyncio
+import time
 
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.ids import now_iso
@@ -83,10 +84,14 @@ async def decide(run: GatedRun, cfg: RoutineConfig, server: ServerConfig, reason
     run_written = meta.get("source", {}).get("kind") == "run"
     if wants_script and not run_written and not (
             decisions and decisions[-1]["decision"] == "run"):
+        started = time.perf_counter()
         res = await ask(run, cfg, server, reason, "script")
+        # The kit times its own checks; the predicate's row is built here, so its share of the
+        # deadline is measured here or nowhere.
         meta.setdefault("checks", []).append(
             {"id": "script", "kind": "script", "work": res["decision"] == "run",
-             "reason": res["reason"][:300]})
+             "reason": res["reason"][:300],
+             "elapsed_s": round(time.perf_counter() - started, 3)})
         decisions.append(res)
     if not decisions:
         raise GateError("the gate is enabled but lists no checks")

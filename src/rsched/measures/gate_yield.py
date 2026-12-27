@@ -23,6 +23,11 @@ MIN_ASKS = 5
 #: rather than one bad morning. Lower than MIN_ASKS on purpose: "it always found work" is a
 #: judgement about a working check, "it could not be read at all" names a broken one.
 MIN_UNKNOWN_ASKS = 3
+#: How much of the gate's own deadline one check may spend before it is worth saying. A
+#: FRACTION, not a count of seconds: deadlines in this fleet run from 1 s to 300 s, so any
+#: fixed figure is either silent on the short ones or shouts on the long ones. Half the
+#: deadline leaves a check one doubling of its own cost before the fire is lost unjudged.
+NEAR_DEADLINE = 0.5
 
 _RUN_DIR = re.compile(r"\d{8}-\d{6}")
 
@@ -54,6 +59,23 @@ def _verdicts(routine_dir: Path) -> tuple[list[dict], int]:
     return out, errored
 
 
+def near_deadline(checks: list[dict], timeout_s: float) -> list[dict]:
+    """The rows of `checks` whose SLOWEST ask spent `NEAR_DEADLINE` of the gate's deadline.
+
+    The one definition of "near deadline", so the setup surface and the digest cannot drift
+    apart on it. Judged on `slowest`, not on an average: the gate is lost by its worst ask,
+    and an average over 20 fires hides the one that will.
+
+    A check with no timing at all (`slowest` None — every record of it predates the kit timing
+    its checks) is not named: nothing was measured, and a finding without a measurement behind
+    it is a guess. A deadline of zero or less names no fraction and so claims nothing.
+    """
+    if timeout_s <= 0:
+        return []
+    return [c for c in checks
+            if c.get("slowest") is not None and c["slowest"] >= NEAR_DEADLINE * timeout_s]
+
+
 def reading(routine_dir: Path) -> dict:
     """`{judged, skipped, before_checks, errored, run_written: {fires, skipped}, checks,
     never_idle, always_unknown, last_source, last_rejected}` — the last two from the newest fire
@@ -62,7 +84,10 @@ def reading(routine_dir: Path) -> dict:
     `before_checks` counts fires a built-in reason or the baseline admitted with no check
     asked, and `errored` fires whose gate decided nothing at all (a deadline, a cancellation).
     `checks` is one row per ROUTINE check asked in the window, `{id, kind, asked, work, unknown,
-    last}` (`last` the newest reason it gave); `never_idle` is the subset asked at least
+    slowest, last}` (`last` the newest reason it gave, `slowest` the most seconds any one ask of
+    it cost, None where no record of it was timed — what `near_deadline` judges, with the
+    caller's own `timeout_s`, which this reading does not know); `never_idle` is the subset
+    asked at least
     `MIN_ASKS` times that answered work every time — never the `max_quiet` backstop, whose
     "no work" is the normal answer and whose "work" is the one it exists to give, and never one
     that was merely UNREADABLE every time, which is `always_unknown` and wants the opposite
@@ -87,10 +112,14 @@ def reading(routine_dir: Path) -> dict:
         for c in v["checks"]:
             row = rows.setdefault((c["id"], c["kind"]), {
                 "id": c["id"], "kind": c["kind"], "asked": 0, "work": 0, "unknown": 0,
-                "last": c["reason"]})
+                "slowest": None, "last": c["reason"]})
             row["asked"] += 1
             row["work"] += bool(c["work"])
             row["unknown"] += bool(c.get("unknown"))
+            # the WORST ask, not the mean: one ask over the deadline loses that fire whatever
+            # the other nineteen cost
+            if (took := c.get("elapsed_s")) is not None:
+                row["slowest"] = took if row["slowest"] is None else max(row["slowest"], took)
     checks = list(rows.values())
     never_idle = [c for c in checks if c["kind"] != "max_quiet"
                   and c["asked"] >= MIN_ASKS and c["work"] == c["asked"]]

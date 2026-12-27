@@ -225,6 +225,12 @@ There is no gate retry and no model anywhere in the path.
 | file | content |
 |---|---|
 | `gate.json` | `decision` (`run`, `skip`, `bypass`, `error`), its reason, each check's answer, the `fingerprints` the next fire compares against, and `source`: whose checks were asked |
+
+A check's answer is `{id, kind, work, reason, elapsed_s}`, with `fingerprint` where the kind leaves one
+and `unknown: true` where it could not be read. `elapsed_s` is what that one check cost of the deadline,
+measured around the check itself. Nothing else times a gate: without it a check taking 44 s of a 45 s
+deadline and one taking 0.3 s read alike in every record, right up to the fire that is lost. A fire
+recorded before the kit timed its checks carries no figure, and reads as untimed rather than as instant.
 | `gate-stderr.txt` | what the checks or the predicate wrote to stderr |
 | `status.json`, `result.md` | for a skip: `state: finished`, `outcome: skipped`, and the reason |
 
@@ -242,6 +248,13 @@ was asked and how often it found work. The findings are notes on the
 |---|---|---|
 | `gate:<id>` | asked at least 5 times, work every time | while this check stands no fire is ever skipped: narrow or drop it |
 | `gate-unknown:<id>` | asked at least 3 times, unreadable every time | the check is broken, which looks exactly like a busy one: fix or drop it |
+| `gate-slow:<id>` | its slowest ask spent half the gate's `timeout_s` or more | one doubling of its own cost and the gate misses the deadline, so the fire is admitted unjudged and costs a whole run |
+
+`near_deadline` in `measures/gate_yield.py` is the one definition of the last, shared by the setup
+surface and the digest. The margin is a FRACTION of the gate's own `timeout_s` (`NEAR_DEADLINE`, half),
+not a count of seconds, because deadlines here run from 1 s to 300 s. It judges each check's SLOWEST ask
+in the window, since the gate is lost by its worst one; a check no record of which was timed is not
+named at all.
 
 `max_quiet` is never named by the first, since "no work" is its normal answer. A written gate's checks
 have ids of that run's own, so those fires get only a skip count.

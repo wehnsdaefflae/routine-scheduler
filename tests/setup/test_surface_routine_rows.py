@@ -116,13 +116,17 @@ def test_a_conversation_is_asked_for_nothing_a_recipe_owes(rig, monkeypatch):
     folder until the folder lies in the conversations' home."""
     monkeypatch.setattr(overhead_reading, "reading", lambda *_a: {"over": True, "median": 0.5})
     monkeypatch.setattr(overhead_reading, "describe", lambda _r: "half of every run")
-    monkeypatch.setattr(gate_yield, "reading", lambda _d: {"always_unknown": [], "never_idle": [
-        {"id": "inbox", "kind": "pending_inbox", "asked": 9, "last": "one waits"}]})
+    monkeypatch.setattr(gate_yield, "reading", lambda _d: {
+        "always_unknown": [], "checks": [
+            {"id": "inbox", "kind": "pending_inbox", "asked": 9, "slowest": 0.2,
+             "last": "one waits"}],
+        "never_idle": [
+            {"id": "inbox", "kind": "pending_inbox", "asked": 9, "last": "one waits"}]})
     chat = rig.server.routines_home.parent / "conversations" / "chat-1"
     (chat / "runs" / "20260101-000000").mkdir(parents=True)
     (chat / "runs" / "20260101-000000" / "result.md").write_text("done", encoding="utf-8")
     (chat / "main.md").write_text(PHASES, encoding="utf-8")
-    held = {"dir": chat, "run_gate": SimpleNamespace(enabled=True)}
+    held = {"dir": chat, "run_gate": SimpleNamespace(enabled=True, timeout_s=30)}
     assert {n["id"] for n in rig.read(**held)["nodes"]} == {
         "state:phase", "recipe:outcome", "recipe:overhead", "gate:inbox"}
     rig.server.conversations_home = chat.parent
