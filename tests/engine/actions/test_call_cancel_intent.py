@@ -204,7 +204,7 @@ def test_a_shell_command_carries_the_cancel_flag_through(tmp_path):
                           grants=None, read_roots=list, write_roots=list, depth=0,
                           granted_now=frozenset(), grant_args={},
                           note_compression=lambda metrics: None,
-                          aborted=lambda: False, root_run_dir=run_dir, turn=2)
+                          aborted=lambda: False, root_run_dir=run_dir, run_dir=run_dir, turn=2)
     obs = do_shell({"kind": "shell", "command": "sleep 30"}, ctx)
     assert obs["exit"] == process.CANCEL_EXIT
     assert obs["cancelled"] is True
