@@ -192,8 +192,7 @@ def is_refusal(ctx, text: str) -> bool:
                and screened.probability < FLAG_THRESHOLD)
     verdict = None if cleared else _classify(ctx, reply)
     if screened is not None:
-        screening.compare(ctx, site="refusal", question=_SCREEN_QUESTION, evidence=reply,
-                          chat_verdict=verdict, screened=screened)
+        screening.record(ctx, screened, site="refusal", chat_verdict=verdict)
     return bool(verdict)
 
 

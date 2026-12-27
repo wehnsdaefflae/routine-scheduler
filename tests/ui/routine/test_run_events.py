@@ -32,7 +32,7 @@ def _open(ui, page) -> list[str]:
 EVENTS = {
     "its own run starts": ("run_started", RUN, {"", "messages"}),
     "its own run ends": ("run_finished", RUN,
-                         {"", "messages", "surface", "settings", "finish-line", "claim-screen"}),
+                         {"", "messages", "surface", "settings", "finish-line"}),
     "another routine's run ends": ("run_finished", "uir2:20260714-070000", set()),
     "a question elsewhere": ("run_state", RUN, set()),
 }
@@ -41,9 +41,8 @@ EVENTS = {
 @pytest.mark.parametrize("name", EVENTS)
 def test_a_run_event_reads_only_what_it_can_have_changed(ui, ui_page, name):
     """A run's start moves the status and drains the inbox; only its end can close a setup row,
-    land what it proposed, report on the finish line or add a pair to the claim screen's
-    measurement; and another routine's run moves nothing here. Each reads the routine's detail once
-    at most."""
+    land what it proposed or report on the finish line; and another routine's run moves nothing
+    here. Each reads the routine's detail once at most."""
     event, run_id, wanted = EVENTS[name]
     read = _open(ui, ui_page)
     bus_event(ui_page, event, run_id=run_id)

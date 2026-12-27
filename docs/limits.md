@@ -141,11 +141,11 @@ its disposition says what closed it.
 
 ## The `decide` models have no person-labelled eval set
 
-- **Not covered:** `rsched judge-evals` measures the claim judge only. The decision models are compared with the chat judge, never with a person.
-- **Evidence:** `rsched/engine/models/screening.py` records the comparison with the chat model.
+- **Not covered:** `rsched judge-evals` measures the claim judge only. The decision models' answers are compared with a chat model's at the refusal screen alone, and never with a person's.
+- **Evidence:** `rsched/engine/models/screening.py` records the refusal screen's answer beside the chat model's.
 - **Declared:** 0.701.0 (2026-12-09)
 - **Clause:** "the `decide` models have no person-labelled eval set of their own"
-- **Would matter when:** a decision model is switched, or is trusted to skip the judge more often.
+- **Would matter when:** a decision model is switched, or the threshold at which it clears a refusal is moved.
 - **Disposition:** undecided. It needs a set of cases a person can label, which the recorded comparisons could supply.
 
 ## Recipe changes cannot be judged while rules are revised daily

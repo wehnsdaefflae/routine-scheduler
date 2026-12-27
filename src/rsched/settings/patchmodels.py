@@ -142,7 +142,6 @@ class RoutinePatch(BaseModel):
     rules: list[str] | None = None          # general-rule slugs — REPLACE wholesale
     improve: bool | None = None             # the routine-improver's passes
     chain_actions: bool | None = None       # whether a reply's actions chain
-    screen_claims: StrictBool | None = None    # may the decision model answer for the judge
     pattern: str | None = None              # the settings pattern followed; `""` follows none
     shared_reminders: list[str] | None = None   # shared reminder ids — REPLACE wholesale
     deliberation: str | None = None         # TUNING: a `DELIBERATION_LEVELS` stop

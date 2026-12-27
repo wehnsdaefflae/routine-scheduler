@@ -36,8 +36,8 @@ export const REMIND_CONFIRM_OPTIONS = [
   ["never", "on — fully autonomous (regex-checked)"],
 ];
 // `own_fields` is the knobs whose reach is the routine's own run; `never` adds every field that is not
-// sealed. The sealed ones (its authority, models, grants, bindings, claim screen and root check) ask
-// at every level.
+// sealed. The sealed ones (its authority, models, grants, bindings and root check) ask at every
+// level.
 export const CONFIG_CONFIRM_OPTIONS = [
   ["always", "on — every config change it proposes is your decision"],
   ["own_fields", "on — it applies its OWN budgets, efforts, effort level, retention & the "

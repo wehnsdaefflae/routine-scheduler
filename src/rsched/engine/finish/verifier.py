@@ -16,8 +16,6 @@ from typing import TYPE_CHECKING, Any
 from rsched.core.schema_guard import SchemaViolation, extract_json
 from rsched.engine.context.compaction import digest_line
 
-from . import claim_screen
-
 if TYPE_CHECKING:
     from rsched.config.models import ModelRef
     from rsched.endpoints.base import Completion
@@ -184,27 +182,15 @@ def refuted(loop: Any, claims: list[dict], summary: str) -> list[dict]:
     """The claims (`[{id, text}]`) the run's own record does not support, as `[{id, text,
     evidence}]` — empty when there is nothing to check, when every claim stands, or when the
     check could not run at all. Never raises: a verifier that can break a run is worse than no
-    verifier.
-
-    The decision-model screen runs FIRST and, for a routine it may answer for, replaces the
-    judge call when every claim clears its threshold (`claim_screen`). A claim may carry a
-    `hint` (`hinted`), read by the judge under that claim.
+    verifier. A claim may carry a `hint` (`hinted`), read by the judge under that claim.
     """
     if not claims:
         return []
     ctx = loop.ctx
-    tail_text = tail(loop)
-    screen = claim_screen.ask(ctx, claims, summary, tail_text)
-    if claim_screen.may_skip_judge(ctx, [screen.get(str(c["id"])) for c in claims]):
-        log.info("finish: the claim screen answered for the prose judge (%s, %d claim(s))",
-                 ctx.routine.slug, len(claims))
-        claim_screen.record(ctx, claims, summary, tail_text, set(), screen=screen,
-                            judge_skipped=True)
-        return []
     try:
         endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models,
                                                ctx.routine.efforts)
-        verdicts, completion = ask(endpoint, ref, claims, summary, tail_text, actions(loop),
+        verdicts, completion = ask(endpoint, ref, claims, summary, tail(loop), actions(loop),
                                    purpose="finish · verify claims")
     except Exception as exc:
         # fail-open, loudly: whatever went wrong, the run's word stands and the log says why
@@ -219,11 +205,7 @@ def refuted(loop: Any, claims: list[dict], summary: str) -> list[dict]:
                     % (completion.stop_reason or "unreported") if completion.is_empty()
                     else "answered without a verdict list")
         return []
-    out = refutations(verdicts, claims)
-    # the screen's probabilities are handed over rather than asked for a second time
-    claim_screen.record(ctx, claims, summary, tail_text, {str(c["id"]) for c in out},
-                        screen=screen or None, judge_skipped=False)
-    return out
+    return refutations(verdicts, claims)
 
 
 def challenge_message(items: list[dict]) -> str:

@@ -75,8 +75,6 @@ CLASSIFICATION: dict[str, tuple[str, str]] = {
     "chain_actions": (NEXT_RUN, ("a run already going composed its prompt under the old "
                                  "contract: the harness prose tells it whether its actions "
                                  "chain, so the switch reaches the NEXT run")),
-    "screen_claims": (NEXT_RUN, ("the check on a finish's claims reads the config composed at "
-                                 "boot, so a run already going is checked as it started")),
     "workflow": (NEXT_RUN, "the recipe was decomposed into the prompt at boot"),
     "pattern": (NEXT_RUN, ("a reference: which library pattern this routine's settings are read "
                            "against — the settings themselves are this routine's own")),

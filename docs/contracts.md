@@ -647,10 +647,8 @@ test, by the engine, or stands because of a failure it prevents.
   - A stage may declare `outputs:` in its frontmatter (`engine/finish/exitchecks.py`): written this run, a
     key in a state file, or a script that exits 0. A failure spends the line's one challenge without a
     model call.
-  - The judge (`engine/finish/verifier.py`) fails open everywhere. A decision model answers in its place only
-    where the routine's `screen_claims` allows it and the live measurement admits it
-    (`measures/decision_shadow.py`): never from a list or a figure kept in code. A re-asserted verdict
-    stands, recorded as `disputed`.
+  - The judge (`engine/finish/verifier.py`) checks every finish that claims a `met`, in one call, and
+    fails open everywhere. A re-asserted verdict stands, recorded as `disputed`.
   - A check refutes a claim only when it **knows** the output is missing. A declaration it cannot read
     goes to the judge untouched.
   - `binding: true` is the one power a sensor has and the judge has not: a re-asserted `met` over a

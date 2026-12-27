@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0] — 2026-12-27
+
+### Removed
+
+- **The claim screen is gone: the prose judge checks every finish of every routine.** The
+  per-routine setting `screen_claims`, its panel under Models, the route
+  `GET /api/routines/{slug}/claim-screen` and the comparison of a decision model with the judge
+  at a finish are removed. Measured on a live instance the screen would have spared the judge at
+  about one finish in twenty; one rule for every routine is worth more than that. An existing
+  install loses the key from each `routine.yaml` at its first boot (a one-shot migration that
+  expires 2027-02-01): run `rsched validate` after that boot, not before. Every routine's config
+  hash moves once. The refusal screen is unchanged and still records its comparisons in
+  `.control/decision-shadow.jsonl`; nothing in the scheduler reads that stream.
+
 ## [1.1.0] — 2026-12-27
 
 ### Changed

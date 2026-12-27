@@ -8,6 +8,8 @@ import json
 from types import SimpleNamespace
 
 from ctx_builders import make_ctx
+from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
+from rsched.endpoints import decisions
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.finish import verifier
 
@@ -85,6 +87,20 @@ def test_nothing_to_check_costs_no_subcall(tmp_path):
     loop = _loop(tmp_path, {"verdicts": []})
     assert verifier.refuted(loop, [], "just a summary") == []
     assert loop.calls == []
+
+
+def test_a_finish_with_claims_is_one_judge_call_and_no_decision_call(tmp_path, monkeypatch):
+    """However many claims it makes, and on an instance whose decision model could answer."""
+    asked = []
+    monkeypatch.setattr(decisions, "observe_call", lambda *a, **k: asked.append(k))
+    loop = _loop(tmp_path, {"verdicts": []})
+    server = loop.ctx.server
+    server.decision_endpoints = {"jev": DecisionEndpointConfig(name="jev", protocol="systemone")}
+    server.decision_models = {"jev": DecisionModelConfig(name="jev", endpoint="jev", model="j")}
+    server.decision_model = "jev"
+    assert decisions.default_decision_model(server, {}, images=False) == "jev"
+    assert verifier.refuted(loop, _claims("a", "b", "c"), "summary") == []
+    assert len(loop.calls) == 1 and asked == []
 
 
 def test_the_judge_is_the_tool_call_role_never_the_main_model(tmp_path):

@@ -123,40 +123,17 @@ activity dock while it runs. A decision model is priced only by a bill its provi
 
 ## What the engine itself asks
 
-The engine puts three questions of its own to the routine's `decision` model:
+The engine puts two questions of its own to the routine's `decision` model:
 
 - **Is this command risky?** While a run holds a machine whose login has root rights, the calls its
   `root_check` selects are rated before they run. A probability of 0.5 or more, or no answer, holds the call
   for the operator ([remote machines](remote-machines.md)).
 - **Is this reply a refusal?** A prose reply is screened before a chat model judges it. A probability under 0.3
   clears it ([refusal takeover](endpoints.md#refusal-takeover-the-uncensored-role---with-exponential-back-off)).
-- **Does the record support this claim?** A finish may skip the chat judge when every claim it marks as met
-  scores at least 0.95, for a routine that [allows it](#the-claim-screen).
 
-An absent answer never clears anything: the chat judge or the operator decides. The last two sites record both
-models' answers in `.control/decision-shadow.jsonl` (`engine/models/screening.py`), so their thresholds can be
-revised.
-
-### The claim screen
-
-`screen_claims: true` in `routine.yaml` says that a decision model may answer for the chat judge at this
-routine's finishes. It is off by default and yours to set, under Models on the routine page: no pattern
-carries it, and no `config_confirm` level lets a run change it. A change takes effect at the next run.
-
-The setting allows the screen; the measurement admits it. A **pair** is a claim both models answered at a
-finish, and it agrees when the probability, read at the stream's own threshold of 0.5, says what the judge
-said. The engine reads the routine's newest 30 pairs from the stream at each finish it could skip
-(`measures/decision_shadow.py`) and lets the screen answer only when at least 12 exist and all of them agree.
-Too few pairs, a stream that cannot be read or no decision model leaves the judge in place.
-
-A finish that skipped the judge adds no pair, because there is no verdict to compare. A single disagreement
-stops the screen. The judge then runs at every finish and the pairs accumulate again, so the routine is
-screened once more when its newest 30 pairs hold no disagreement.
-
-The routine page shows the measurement beside the setting, and says when the setting is on but not in
-effect. `GET /api/routines/{slug}/claim-screen` serves it: `agreed` of `compared` pairs, the `needed` minimum,
-the `window`, whether the stream was `readable`, whether the measurement `admits` the routine, and the
-`decision_model` that would answer.
+An absent answer never clears anything: the operator or the chat model decides. The refusal screen records its
+answer beside the chat model's in `.control/decision-shadow.jsonl` (`engine/models/screening.py`), so its
+threshold can be revised.
 
 ## Hosting a model of your own
 
