@@ -230,3 +230,27 @@ def test_edit_mode_is_one_rule_for_both_library_kinds():
         "x = 1\ny = 3\nx = 1\n", "")
     assert anchor_edit(text, {"anchor": "x = 1", "replacement": "x = 0", "all": True},
                         **kw)[0] == "x = 0\ny = 2\nx = 0\n"
+
+
+def test_an_anchor_refusal_says_where_and_not_only_how_much():
+    """A refused anchor edit names the LINES, so one retry fixes the call: an ambiguous anchor
+    lists the lines it matched (cut at NAMED_LINES, with the remainder counted) and a missing one
+    names the closest line there is, or says plainly that nothing resembles it — a caller told
+    only a count can do nothing but guess a longer anchor and spend another turn, which is the
+    cost measured across the fleet at about one memory_write in ten."""
+    from rsched.engine.actions import anchoredit
+    from rsched.engine.actions.anchoredit import anchor_edit
+
+    kw = {"current": "the note", "verbatim_from": "<read>", "whole": "'content'"}
+    text = "x = 1\ny = 2\nx = 1\n"
+    ambiguous = anchor_edit(text, {"anchor": "x = 1"}, **kw)[1]
+    assert "occurs 2×" in ambiguous and "at line(s) 1, 3" in ambiguous
+    many = "\n".join(["dup"] * (anchoredit.NAMED_LINES + 3))
+    crowded = anchor_edit(many, {"anchor": "dup"}, **kw)[1]
+    assert f"at line(s) 1, 2, 3, 4, 5 and {3} more" in crowded
+    near = anchor_edit(text, {"anchor": "y  =  2"}, **kw)[1]
+    assert "copy it VERBATIM" in near and "the closest line is 2" in near and "'y = 2'" in near
+    far = anchor_edit(text, {"anchor": "qqqqqqqqqqqq"}, **kw)[1]
+    assert "no line in it resembles" in far
+    assert anchoredit.occurrence_lines(text, "x = 1") == [1, 3]
+    assert anchoredit.nearest_line(text, "   ") is None

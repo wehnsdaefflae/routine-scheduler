@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.6.0] — 2026-12-28
+
+### Fixed
+
+- **A refused anchor edit says WHERE, not only how much.** `memory_write`, `write_util` and
+  `write_rule` share one anchor rule, and its two refusals named a count and nothing else: a
+  caller told "anchor occurs 21× in the note" could only guess a longer anchor and spend another
+  turn, which is worst on exactly the long notes where a repeat happens. Measured across the
+  fleet over ten days: 25 of 241 `memory_write` calls (10.4%) were refused this way, in 14
+  routines, with no run-side remedy — the callers were already copying the anchor from a fresh
+  read. An ambiguous anchor now names the lines it matched (the first five, with the remainder
+  counted), and one that matched nothing names the closest line in the text, or says plainly
+  that nothing resembles its first line. The comparison is made against the anchor's opening
+  line alone, because a multi-line anchor that fails usually fails there and matching the whole
+  of it against single lines would find nothing. (R4339)
+
 ## [1.5.0] — 2026-12-27
 
 ### Changed
