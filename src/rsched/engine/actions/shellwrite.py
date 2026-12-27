@@ -1,15 +1,30 @@
-"""Which shell commands may have WRITTEN, and the record that says one did.
+"""Which shell commands WROTE, and the record that says one did.
 
 Every write protection lives in the FILE-action gate, which a `bash -c` redirect never calls.
-Which writes a shell line performs is undecidable, so nothing here refuses — the mechanism is
-ACCOUNTABILITY: a write-shaped command carries an `ungated_write` marker on its observation and
-files ONE `ungated_write` health event per run, naming the span that matched. The marker is
-conservative in one direction only: a hit claims "this may have written", never "this did not".
+Nothing here refuses — the mechanism is ACCOUNTABILITY: a command that wrote carries an
+`ungated_write` marker on its observation and files ONE `ungated_write` health event per run.
+
+What a shell line WILL write is undecidable, and seven rounds of pattern-narrowing on the
+command's text never converged — the share of rows that named a read ended higher than it
+began. What a command DID write is not undecidable: the engine already owns the jail, so the
+writable trees are known paths — the granted roots AND the routine's own directory, where the
+file-action gate does its most particular refusing. They are walked before the command and
+after it, and the row is filed for what the difference names.
+
+Two bounds this observation has, both deliberate:
+
+* It sees those trees, not the host. A command may also write to jail scratch
+  (`/tmp`, `/var/tmp`) or — with the jail off — anywhere else it can reach, and no row is
+  filed. Scratch that no grant covers is nothing for an audit to open a run over; a write
+  outside every granted root with the jail off is a real blind spot, and the jail is what
+  closes it.
+* A root too large to walk within the entry cap degrades that command's marker to CONSERVATIVE
+  ("may have written") rather than being silently skipped.
 """
 
 from __future__ import annotations
 
-import re
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,101 +33,127 @@ from rsched.health import stream as health_stream
 
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from rsched.engine.loop.run_context import RunContext
+    from rsched.sandbox.sandbox import SandboxPolicy
 
-#: Command shapes that may WRITE. Conservative by design: a hit means "may have written,
-#: and no file-action gate saw it". Flagging reads would make the marker noise, so the list
-#: stays at the shapes that write in their ordinary use.
-_WRITE_SHAPES = (
-    # Redirect + append. The target is part of the MATCH so the record's span names what was
-    # written; the trailing run is optional, so which commands match is unchanged — a bare `>`
-    # still flags, and `>>` is one shape rather than two.
-    r">>?\s*[^\s&|;<>]*",
-    r"\b(?:tee|dd|truncate|install)\b",
-    # A write COMMAND, only in command position — a bare `\bln\b` matched Python's `for ln in`
-    # and narration's "touch", and the one-per-run latch then named a read. Command position =
-    # the start, after a separator / line break, after a RUNNER (`sudo`, `time`, `env`,
-    # `nohup`, `xargs`, `find -exec`) or a shell keyword, with the runner's own flags allowed
-    # in between (`xargs -0 -r rm -f`). `tok=` is an assignment, never an invocation.
-    # `-exec` has no leading `\b`: both ` ` and `-` are non-word, so `\b-exec` never matches.
-    (r"(?:^|[\n;&|(`{]|\b(?:sudo|time|env|nohup|xargs|then|do|else)\s|-exec\s)"
-     r"(?:\s*-{1,2}[\w-]+)*\s*"
-     r"(?:cp|mv|rm|rmdir|mkdir|ln|touch|chmod|chown)(?:\s|$)(?!=)"),
-    # A multi-token shape's scan stops at every SEPARATOR, `&` included: reading past `&&`
-    # joins two commands into one that was never run.
-    r"\bsed\b[^|;&]*\s-i",                  # in-place sed only; a filtering sed is a read
-    # `git stash list|show` are read-only; every other verb here writes in every form.
-    (r"\b(?:patch|git)\b[^|;&]*"
-     r"\b(?:apply|checkout|reset|commit|add|restore"
-     r"|stash(?!@)(?!\s+(?:list|show)\b))\b"),
-    # An interpreter running an INLINE program (`-c`/`-e`, stdin `-`, or a heredoc) that
-    # writes; the needle is a WRITE verb, not merely `open`, since `json.load(open(p))` reads.
-    # `&` bounds the span up to the FLAG only — the program body after it may contain `&&`.
-    # The verb must be CALLED: an uncalled one is a grep pattern, a string literal or a dict
-    # key, and cannot write whatever else the program does. It matters beyond the noise because
-    # the health row latches on a run's FIRST write-shaped command, so a read matching here
-    # sends an auditor to a turn that wrote nothing while the real write sits later in the run.
-    (r"\b(?:python3?|perl|ruby|node)\b[^|;&]*?(?:(?<![\w-])-[ce]\b|(?<![\w-])-\s|<<).*?"
-     r"(?:\b(?:write\w*|unlink|rmtree|makedirs|mkdir|rename|replace|dump)\s*\("
-     r"|open\([^),]*,\s*['\"][^'\"]*[wax])"),
-)
-_WRITE_RE = re.compile("|".join(_WRITE_SHAPES), re.DOTALL)
+#: Entries one scan may stat before it gives up and says so. Measured on this fleet's largest
+#: granted root — a 30k-entry git repo — one walk costs ~900 ms cold and ~150 ms warm; typical
+#: roots (~6k entries) cost ~360 ms cold and ~38 ms warm. A command pays two walks, so the
+#: steady-state cost is ~75-300 ms per `shell` action, against a `bash -c` round trip. The cap
+#: is far above any ordinary root: it bounds the pathological one, not the usual one.
+ENTRY_CAP = 200_000
 
-#: A quoted span — the one place a `>` is TEXT rather than a redirect. Only the `>` inside it is
-#: blanked, never the span's words: `python -c "open('x','w')"` must still flag on `open`.
-_QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
-
-#: `>=`, `->` and `=>` are COMPARISONS and arrows, never redirects — blanked before the shape
-#: test. So is a `>` whose whole right-hand side is a NUMBER — `if len(v)>4300:`, a slice
-#: `[…>1]`, an f-string's `{x:>8}` — because a redirect writes a PATH and a bare number is not
-#: one; a multi-line inline program is not a quoted span (`_QUOTED` stops at the newline), so
-#: nothing else would blank them. The digits must not run on into a name, so `>9.json` and
-#: `>2.log` still flag.
-_COMPARISON = re.compile(r"->|=>|>=|>(?=\d+(?![\w.-]))")
+#: How many changed paths the health row names before it counts the rest.
+NAMED = 3
 
 
-def _matched(command: str) -> re.Match[str] | None:
-    """The write shape this command matches, searched on the neutralised text.
+class Snapshot:
+    """What the granted write roots held at one moment, and whether that is the whole of it."""
 
-    One search, two readers: the boolean the marker needs and the span the health row names.
+    __slots__ = ("complete", "entries")
+
+    def __init__(self, entries: dict[str, tuple[int, int]], complete: bool) -> None:
+        self.entries = entries
+        #: False when a root hit `ENTRY_CAP`: the comparison can no longer say "nothing
+        #: changed", only "nothing changed in what was seen".
+        self.complete = complete
+
+
+def scan(policy: SandboxPolicy, skip: Path | None = None) -> Snapshot:
+    """The writable trees as they are now: every path under them with its mtime and size.
+
+    `skip` is the ONE subtree left out — the run's own directory. Two reasons, and both are
+    about saying something true. The engine writes that run's own record (`transcript.jsonl`,
+    `status.json`) on every turn, and a `shell` call may be BACKGROUNDED, so those writes land
+    between this command's two scans and would be read as its own. And a write there is not
+    ungated to begin with: the file actions refuse nothing in the run's own directory, so no
+    gate was walked past.
+
+    Symlinks are not followed: a link's own mtime changes when the link is rewritten, and
+    following one would walk a tree no grant covers.
     """
-    stripped = re.sub(r"\d?>&\d|\d?>\s*/dev/null", " ", command)
-    stripped = _COMPARISON.sub(" ", stripped)
-    stripped = _QUOTED.sub(lambda m: m.group(0).replace(">", " "), stripped)
-    return _WRITE_RE.search(stripped)
+    entries: dict[str, tuple[int, int]] = {}
+    complete = True
+    for root in _roots(policy):
+        complete = _walk(root, entries, skip) and complete
+    return Snapshot(entries, complete)
 
 
-def marks_a_write(command: str) -> bool:
-    """Whether this shell command's SHAPE suggests it wrote something.
+def _roots(policy: SandboxPolicy) -> list[Path]:
+    """Every tree a shell command of this run may write: the grants AND the routine's own
+    directory.
 
-    Stream plumbing and text are neutralised before the test, or nearly every defensive command
-    would flag:
+    The own directory belongs in the walk, not outside it. It is where the file-action gate
+    does its most particular refusing — `routine.yaml`, the recipe, the memory seal, the run
+    records — and a `bash -c` redirect is precisely what walks past that gate. A scan that
+    skipped it would answer "nothing was written" for the writes the signal exists to name.
 
-    * `>/dev/null`, `2>/dev/null` and `2>&1` — stripped whole (the fd is optional).
-    * `>=`, `->` and `=>` — blanked (comparisons in inline Python).
-    * `>` followed by a bare NUMBER (`if len(v)>4300:`, `[…>1]`, `{x:>8}`) — blanked: a redirect
-      writes a path, and a number that does not run on into a name is not one. `>9.json` and
-      `>2.log` keep flagging.
-    * a `>` INSIDE a quoted string (`grep -n "a > b"`) — blanked in place. Only the `>`, never
-      the span's words: `python3 -c "open('x','w')"` still flags on the write-mode open.
-
-    NOT neutralised, deliberately: a bare `>` against a NAME outside quotes still flags —
-    telling that from a redirect would need a shell parser, and the marker errs toward flagging.
+    Nested roots are dropped so a path under two of them is walked once.
     """
-    return _matched(command) is not None
+    roots = list(policy.write_roots)
+    if policy.own_dir is not None:
+        roots.append(policy.own_dir)
+    kept: list[Path] = []
+    for root in sorted(set(roots), key=lambda p: len(p.parts)):
+        if not any(parent == kept_root for kept_root in kept for parent in root.parents):
+            kept.append(root)
+    return kept
 
 
-def writing_span(command: str) -> str:
-    """The text that MADE this command write-shaped, condensed to one line.
+def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None = None) -> bool:
+    """Fill `entries` from `root`; False if the entry cap was reached before the walk ended.
 
-    A long command's write shape can sit past any recorded prefix, so the span is what an
-    auditor needs to judge the row in one look. It cannot leak what the command does not
-    contain, so it is screened by whatever screened the command. Empty for a command no shape
-    matched.
+    An unreadable directory is skipped rather than raised: the scan is accounting, and a
+    permission error inside a granted root must not cost the run its turn.
     """
-    match = _matched(command)
-    if match is None:
-        return ""
-    return " ".join(match.group(0).split())[:120]
+    stack = [root]
+    while stack:
+        current = stack.pop()
+        if skip is not None and current == skip:
+            continue
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    if len(entries) >= ENTRY_CAP:
+                        return False
+                    try:
+                        stat = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    entries[entry.path] = (stat.st_mtime_ns, stat.st_size)
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(Path(entry.path))
+        except OSError:
+            continue
+    return True
+
+
+def changed_paths(before: Snapshot, after: Snapshot) -> list[str]:
+    """Every path the command added, removed or rewrote, sorted.
+
+    A rewrite is a changed (mtime, size) pair. Two writes within one filesystem timestamp tick
+    that leave the size equal are invisible to it — which is why a capped scan says so rather
+    than claiming the command wrote nothing.
+    """
+    names = set(before.entries) | set(after.entries)
+    return sorted(name for name in names
+                  if before.entries.get(name) != after.entries.get(name))
+
+
+def wrote(before: Snapshot, after: Snapshot) -> bool:
+    """Whether this command wrote inside the granted roots, or the scan cannot say it did not."""
+    return bool(changed_paths(before, after)) or not (before.complete and after.complete)
+
+
+def _detail(turn: int, command: str, paths: list[str], complete: bool) -> str:
+    """The health row's words: what was written, bounded, and whether the scan saw all of it."""
+    if not complete and not paths:
+        return (f"turn {turn}: shell command whose writable roots were too large to walk, so "
+                f"whether it wrote is unknown — {command[:200]}")
+    named = ", ".join(paths[:NAMED])
+    rest = f" and {len(paths) - NAMED} more" if len(paths) > NAMED else ""
+    unsure = "" if complete else " (the roots were too large to walk whole)"
+    return (f"turn {turn}: shell command wrote past every file-action gate{unsure} — "
+            f"wrote {named}{rest} — {command[:200]}")
 
 
 def already_filed(routines_home: Path, run_id: str) -> bool:
@@ -131,7 +172,8 @@ def already_filed(routines_home: Path, run_id: str) -> bool:
         return False
 
 
-def record_ungated_write(ctx: RunContext, command: str) -> None:
+def record_ungated_write(ctx: RunContext, command: str, before: Snapshot,
+                         after: Snapshot) -> None:
     """File the run's `ungated_write` health event, once per run: an audit needs WHICH RUN to
     open, and the per-call detail is already in that run's transcript.
 
@@ -145,7 +187,6 @@ def record_ungated_write(ctx: RunContext, command: str) -> None:
     health_log.log_health_event(
         home, "ungated_write",
         routine=ctx.routine.slug, run_id=run_id,
-        detail=f"turn {ctx.turn}: shell command whose shape may have written, "
-               f"seen by no file-action gate — wrote-shaped on `{writing_span(command)}` "
-               f"— {command[:200]}",
+        detail=_detail(ctx.turn, command, changed_paths(before, after),
+                       before.complete and after.complete),
         turn=ctx.turn or None)

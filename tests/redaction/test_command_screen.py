@@ -112,7 +112,7 @@ def test_the_ungated_write_health_row_is_screened_too(shell_ctx):
                     "command": f"echo '{PASSWORD}' > out.txt"}, shell_ctx)
     assert obs["ungated_write"] is True
     rows = health_events(shell_ctx.server.routines_home, event="ungated_write")
-    assert rows, "the write-shaped command files one row per run"
+    assert rows, "the command that wrote files one row per run"
     assert PASSWORD not in rows[0]["detail"]
     assert redaction(PASSWORD_NAME) in rows[0]["detail"]
 

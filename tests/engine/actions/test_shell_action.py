@@ -1,5 +1,5 @@
 """The `shell` action: who is offered it, what a command's ending reads as, the jail it runs in, and
-the mark a write-shaped command leaves on its observation and in the health stream."""
+the mark a command that WROTE leaves on its observation and in the health stream."""
 
 from pathlib import Path
 
@@ -280,7 +280,7 @@ def test_the_runs_abort_is_not_a_signal_either(shell_ctx, tmp_path):
     assert not health_events(tmp_path / "rhome", event="util_killed")   # no KERNEL-KILL event
 
 
-# ---- a write-shaped command says so: the shell passes no file-action gate ----------------------
+# ---- a command that wrote says so: the shell passes no file-action gate ----------------------
 
 
 def test_a_write_shaped_command_is_marked_as_an_ungated_write(shell_ctx):
@@ -291,8 +291,18 @@ def test_a_write_shaped_command_is_marked_as_an_ungated_write(shell_ctx):
 
 
 def test_the_marker_fires_on_the_paths_the_file_gate_would_have_refused(shell_ctx):
-    """The cases that matter most: the four things `write_gate` exists to refuse."""
-    for command in ("cat x >> .memory/INDEX.md",
+    """The cases that matter most: the things `write_gate` exists to refuse, each one actually
+    carried out — the marker answers what a command WROTE, so a command that tried and failed
+    is a command that wrote nothing.
+    """
+    routine_dir = shell_ctx.routine.dir
+    (routine_dir / ".memory").mkdir(exist_ok=True)
+    (routine_dir / ".memory" / "INDEX.md").write_text("i\n")
+    (routine_dir / "runs" / "20260101-000000").mkdir(parents=True, exist_ok=True)
+    (routine_dir / "stages").mkdir(exist_ok=True)
+    (routine_dir / "stages" / "orient.md").write_text("a\n")
+    (routine_dir / "state" / "old").mkdir(parents=True, exist_ok=True)
+    for command in ("echo x >> .memory/INDEX.md",
                     "echo y > runs/20260101-000000/transcript.jsonl",
                     "printf z > routine.yaml",
                     "tee main.md < /dev/null",
@@ -302,12 +312,70 @@ def test_the_marker_fires_on_the_paths_the_file_gate_would_have_refused(shell_ct
         assert obs.get("ungated_write") is True, f"not marked: {command!r}"
 
 
+def test_a_gated_write_that_failed_is_not_marked(shell_ctx):
+    """The signal's whole value is that a row means a write happened. A redirect into a
+    directory that does not exist writes nothing, and the old shape classifier filed a row for
+    it anyway — one of the ways its rate of false rows climbed with every narrowing.
+    """
+    obs = dispatch({"kind": "shell", "command": "cat x >> no/such/dir/out.txt"}, shell_ctx)
+    assert obs["exit"] != 0
+    assert "ungated_write" not in obs
+
+
 def test_a_read_only_command_is_not_marked(shell_ctx):
     """The marker has to be worth reading, so it must not fire on every command."""
     for command in ("ls state", "cat state/x 2>/dev/null; true", "grep -c . main.md || true",
                     "git status --short", "wc -l main.md", "echo 'x > y'", 'grep "a > b" m'):
         obs = dispatch({"kind": "shell", "command": command}, shell_ctx)
         assert "ungated_write" not in obs, f"falsely marked: {command!r}"
+
+
+def test_a_command_that_only_reads_is_not_marked_however_write_shaped_it_looks(shell_ctx):
+    """F1098: the rows that made the signal untrustworthy. Every command here was flagged by
+    the shape classifier and wrote nothing — five of seven rows on the audit night of
+    2026-12-24. Reading what a command DID write is what tells them from a real write, and no
+    shape list can.
+    """
+    dispatch({"kind": "shell", "command": "echo seed > state/seed.txt"}, shell_ctx)
+    for command in (
+            # a `>` inside an inline program that only reads
+            """python3 -c "print(open('state/seed.txt').read() > '')" """,
+            # a grep whose PATTERN is write-shaped
+            "grep -r 'tee ' state || true",
+            # a redirect to jail scratch, which no grant covers
+            "echo repro > /tmp/f1098-repro.json",
+            # an sqlite read whose output goes to scratch
+            "cat state/seed.txt > /tmp/f1098-copy.txt",
+            # a git verb the shape list calls a write, reading only
+            "git stash list",
+    ):
+        obs = dispatch({"kind": "shell", "command": command}, shell_ctx)
+        assert "ungated_write" not in obs, f"falsely marked: {command!r}"
+
+
+def test_the_runs_own_record_is_not_read_as_the_commands_write(shell_ctx):
+    """The engine writes `transcript.jsonl` and `status.json` on every turn, and a `shell` call
+    may be BACKGROUNDED — so those writes land between the two scans. Were the run's own
+    directory walked, every backgrounded command would file a row for the engine's bookkeeping.
+    Nothing is gated there either: the file actions refuse nothing inside it.
+    """
+    run_dir = shell_ctx.run_dir
+    run_dir.mkdir(parents=True, exist_ok=True)
+    obs = dispatch({"kind": "shell",
+                    "command": f"echo turn >> {run_dir}/transcript.jsonl"}, shell_ctx)
+    assert obs["exit"] == 0
+    assert "ungated_write" not in obs
+
+
+def test_a_write_no_shape_list_would_have_caught_is_marked(shell_ctx):
+    """The other direction, which is why narrowing shapes could never converge: a write the
+    classifier's list does not name is still a write, and the scan sees it.
+    """
+    obs = dispatch(
+        {"kind": "shell",
+         "command": "python3 -c \"import pathlib; pathlib.Path('state/q.txt').write_bytes(b'x')\""},
+        shell_ctx)
+    assert obs.get("ungated_write") is True
 
 
 def _rows(ctx) -> list[dict]:
@@ -321,9 +389,9 @@ def test_an_ungated_write_reaches_the_health_stream(shell_ctx):
     assert len(rows) == 1, rows
     assert rows[0]["routine"] == "sheller"
     assert rows[0]["run_id"] == shell_ctx.run_id   # the row's job is to name the run to open
-    assert "state/audited.txt" in rows[0]["detail"]
-    assert "> state/audited.txt" in rows[0]["detail"], (
-        "the row names the span that fired, so a long command's shape is readable in the row")
+    assert "state/audited.txt" in rows[0]["detail"], (
+        "the row names what was WRITTEN, so an auditor can judge it without rerunning anything")
+    assert "wrote" in rows[0]["detail"]
 
 
 def test_a_runs_many_writes_file_one_row(shell_ctx):

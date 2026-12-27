@@ -4,8 +4,8 @@ hatch, gated by the `shell` capability.
 The command is handed NO store secret, so no call-time secret gate applies. It is the one
 handler whose ARGUMENT is a command line, so two records are kept at this seam: the copy of the
 command that reaches the observation is screened of every credential this instance stores (what
-RUNS is what the run wrote), and a write-shaped command is marked, because no file-action gate
-saw what it wrote (`shellwrite.py`).
+RUNS is what the run wrote), and a command that wrote inside the granted write roots is marked,
+because no file-action gate saw what it wrote (`shellwrite.py`).
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ from rsched.redaction import commandscreen
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes
 
+from . import shellwrite
 from .callend import note_if_killed
-from .shellwrite import marks_a_write, record_ungated_write
 
 
 def do_shell(action: dict, ctx: RunContext) -> dict:
@@ -28,10 +28,10 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
     is) and how the call ended.
 
     No advisory tail, unlike `util`'s: a non-zero exit here is usually the ANSWER (`grep -q`,
-    `test -f`, a failing suite), not a mistake to correct. Nothing refuses a write — which
-    writes a shell line performs is undecidable — so `ungated_write` says "may have written",
-    never "did not". A credential the instance does NOT hold is matched by no screen and stays
-    verbatim in the record.
+    `test -f`, a failing suite), not a mistake to correct. Nothing refuses a write; the granted
+    write roots are walked either side of the command, so `ungated_write` says what changed
+    rather than what the command's text looked like. A credential the instance does NOT hold is
+    matched by no screen and stays verbatim in the record.
     """
     command = str(action.get("command") or "")
     cwd = work_dir(ctx)
@@ -39,10 +39,14 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
         candidate = expand(raw)
         cwd = candidate if candidate.is_absolute() else (work_dir(ctx) / candidate)
     policy = sandbox.policy_for_ctx(ctx)   # the jail AND the dead-root note
+    # What the writable trees held, less this run's own record — the engine writes that on
+    # every turn and a backgrounded command spans turns (`shellwrite.py`).
+    before = shellwrite.scan(policy, skip=ctx.run_dir)
     result = shellrun.run_shell(
         command, policy=policy, libraries_home=ctx.server.libraries_home, cwd=cwd,
         timeout=int(action.get("timeout_s") or shellrun.SHELL_DEFAULT_TIMEOUT_S),
         aborted=ctx.aborted, cancelled=cancelled_for_turn(ctx))
+    after = shellwrite.scan(policy, skip=ctx.run_dir)
     out, err, code = result["stdout"], result["stderr"], int(result["exit"])
     recorded = commandscreen.screened(command)
     killed = note_if_killed(ctx, "shell", recorded[:60], code)
@@ -50,10 +54,10 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
            **command_output(ctx, "shell", out, err, code),
            **killed, **jail_notes(policy, out, err, code)}
     obs["truncated"] = obs["truncated"] or result["truncated"]
-    if marks_a_write(command):
+    if shellwrite.wrote(before, after):
         # no gate saw this write, so the record (and one health event) is all there is
         obs["ungated_write"] = True
-        record_ungated_write(ctx, recorded)
+        shellwrite.record_ungated_write(ctx, recorded, before, after)
     if str(cwd) != str(work_dir(ctx)):
         obs["cwd"] = str(cwd)
     if result["timed_out"]:

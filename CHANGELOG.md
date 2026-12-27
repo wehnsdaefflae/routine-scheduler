@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.5.0] — 2026-12-27
+
+### Changed
+
+- **`ungated_write` now says what a shell command WROTE, instead of guessing from its text.**
+  The marker read the command's shape, and seven rounds of narrowing that shape (F718, F730,
+  F855, F864, F981, F983, F1052) never converged: on the night of 2026-12-24 five of seven rows
+  named commands that only read — a worse rate than the signal's first day, because each round
+  removed one false shape rather than changing the question. What a shell line WILL write is
+  undecidable; what it DID write is not. The engine already owns the jail, so the trees a
+  command may write — the granted roots and the routine's own directory, where the file-action
+  gate does its most particular refusing — are walked before the command and after it, and a
+  row is filed for the paths that changed. The health row names them, so an auditor judges it
+  without reopening the run. `marks_a_write` and `writing_span` are gone with the 205 lines of
+  shape pins that held them; the event keeps its name, its payload and its one row per run.
+  Two bounds are stated where they are relied on: a write to jail scratch (`/tmp`) is not
+  marked, because no grant covers it; and the run's OWN directory is left out of the walk,
+  because the engine writes that run's record on every turn and a `shell` call may be
+  backgrounded — without that, every backgrounded command would file a row for the engine's
+  own bookkeeping. Measured cost of the observation: ~38 ms warm on a typical root and ~150 ms
+  on a 30k-entry repo, paid twice per `shell` action.
+
 ## [1.4.0] — 2026-12-27
 
 ### Added

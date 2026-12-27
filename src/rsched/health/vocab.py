@@ -344,10 +344,11 @@ EVENTS: dict[str, Event] = {
         "across its finished children, an upper bound on the one that died.",
         fields=("kind", "util", "signal", "children_vm_hwm_kb")),
     "ungated_write": Event(
-        "A run holding `shell` ran a command whose SHAPE may have written, past every "
-        "file-action gate (`engine/actions/shellwrite`). ONE row per run — it answers which "
-        "run to open — with `turn` the first such turn and detail the command's head. Nothing "
-        "was prevented, so it is not blocked work.",
+        "A run holding `shell` ran a command that WROTE inside its writable trees, past every "
+        "file-action gate (`engine/actions/shellwrite`). The trees are walked either side of "
+        "the command, so the row names what changed rather than what the text looked like. "
+        "ONE row per run — it answers which run to open — with `turn` the first such turn. "
+        "Nothing was prevented, so it is not blocked work.",
         fields=("turn",)),
     "prompt_oversize_shrunk": Event(
         "A composed prompt exceeded the model's window and the window guard shrank the run's "

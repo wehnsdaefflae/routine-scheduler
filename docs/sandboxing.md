@@ -274,10 +274,19 @@ not noticed.
 ### A `shell` write is marked
 
 Which files a shell line writes cannot be decided in general, so nothing tries to refuse one by
-reading it. Instead `engine/actions/shellwrite.py` recognises the shape of a write and the observation
-carries `ungated_write`, meaning "may have written". The first such command of a run also files one
-`ungated_write` health event naming the routine, the run and the turn. Nothing was blocked, so it does not
-count as blocked work. Writes a util or a script makes carry no such mark.
+reading it — and reading the command's text to GUESS proved no better: seven rounds of narrowing the
+shapes left most rows naming commands that only read. So `engine/actions/shellwrite.py` observes instead.
+The trees a command of this run may write — its granted write roots and the routine's own directory — are
+walked before the command and after it, and the observation carries `ungated_write` when any path was
+added, removed or rewritten. The first such command of a run also files one `ungated_write` health event
+naming the routine, the run, the turn and what was written. Nothing was blocked, so it does not count as
+blocked work. Writes a util or a script makes carry no such mark.
+
+Two bounds follow from observing rather than guessing. A write to jail scratch (`/tmp`, `/var/tmp`) is not
+marked, because no grant covers it and no audit opens a run over it; and with the jail off a command can
+write outside every known tree, where the walk does not see it — the jail is what closes that. A tree too
+large to walk within the scan's entry cap degrades that command's marker to "may have written", which the
+row says in those words.
 
 ### How far back a run may read its own runs
 
