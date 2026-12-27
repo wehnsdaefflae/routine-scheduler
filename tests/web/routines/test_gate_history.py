@@ -91,10 +91,15 @@ def _rows_for(client, slug):
 
 def test_the_verdict_is_bounded_and_leaks_no_gate_bookkeeping(gated):
     """`fingerprints` is the gate's own baseline, meaningless to a reader and unbounded in width,
-    so only the named fields cross the wire."""
+    so only the named fields cross the wire.
+
+    `elapsed_s` is among them because this projection is the only way a reader reaches what a
+    check COST, and a check nearing the gate's deadline is invisible in every other field it
+    carries (D350). It is None for a fire recorded before the kit timed its checks.
+    """
     gate = _rows(gated)[SKIP_TS]["gate"]
     assert set(gate) == {"decision", "fire_reason", "reason", "checks", "source", "rejected"}
-    assert set(gate["checks"][0]) == {"id", "kind", "work", "unknown", "reason"}
+    assert set(gate["checks"][0]) == {"id", "kind", "work", "unknown", "reason", "elapsed_s"}
 
 
 def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gated, tmp_path):
