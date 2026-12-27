@@ -3,9 +3,10 @@
 # does not open on the "first start of the panel" question). The home disk persists across
 # container restarts and image upgrades, so the marker is written last: a copy cut short is redone.
 set -euo pipefail
-HOME_DIR=/home/mark
+user="$(cat /etc/rsched-user)"
+HOME_DIR="$(getent passwd "$user" | cut -d: -f6)"
 if [ ! -e "$HOME_DIR/.desktop-initialized" ]; then
     cp -a /etc/skel/. "$HOME_DIR"/
-    chown -R mark:mark "$HOME_DIR"
+    chown -R "$user:" "$HOME_DIR"
     touch "$HOME_DIR/.desktop-initialized"
 fi

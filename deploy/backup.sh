@@ -2,7 +2,7 @@
 # Back up the rsched state as DATED SNAPSHOTS: a local tier, then an off-box mirror of it. Safe to
 # run on a schedule.
 #
-#   deploy/backup.sh [BACKUP_ROOT]        # the LOCAL tier's root; default: DEFAULT_ROOT below
+#   deploy/backup.sh [BACKUP_ROOT]        # the LOCAL tier's root; default: RSCHED_BACKUP_LOCAL
 #   deploy/backup.sh --help               # the layout, what is kept, and how to restore
 #
 # Every run writes <root>/snapshots/<YYYY-MM-DD>, in which each file unchanged since the newest
@@ -18,14 +18,10 @@
 # the night: a Permission denied names a file some container wrote as another uid.
 #
 # This file holds the settings and the local tier. deploy/state-paths.sh is the inventory, shared
-# with bundle.sh; deploy/backup/ holds the rest: attempts.sh (the log of what each attempt cost),
-# trim.sh (fewer files to copy), snapshots.sh (a root, its promotion and retention) and offbox.sh.
+# with bundle.sh; deploy/backup/ holds the rest: settings.sh (where this instance's tiers go),
+# attempts.sh (the log of what each attempt cost), trim.sh (fewer files to copy), snapshots.sh (a
+# root, its promotion and retention) and offbox.sh.
 set -euo pipefail
-
-# The local tier comes first because a local disk finishes in minutes while a network share may not
-# finish at all; the off-box one follows because a disk in this box does not survive losing the box.
-DEFAULT_ROOT=/mnt/usb500/rsched-backup
-DEFAULT_MIRROR_ROOT=/mnt/sshd_volume1/rsched-backup
 
 # Two runs never overlap. BACKUP_LOCK moves the lock; the test suite always does, since the
 # container it runs in shares this /tmp.
@@ -40,6 +36,9 @@ HARDLINK_ALARM_RATIO="${HARDLINK_ALARM_RATIO:-4}"
 HARDLINK_ALARM_FLOOR_KB="${HARDLINK_ALARM_FLOOR_KB:-1048576}"   # 1 GiB
 
 DEPLOY_DIR="$(dirname "${BASH_SOURCE[0]}")"
+# shellcheck source=deploy/backup/settings.sh
+source "${DEPLOY_DIR}/backup/settings.sh"
+read_backup_settings || exit 78          # EX_CONFIG
 # shellcheck source=deploy/state-paths.sh
 source "${DEPLOY_DIR}/state-paths.sh"
 # shellcheck source=deploy/backup/attempts.sh
@@ -53,15 +52,22 @@ source "${DEPLOY_DIR}/backup/offbox.sh"
 
 usage() {
   cat <<EOF
-usage: deploy/backup.sh [BACKUP_ROOT]        (default: ${DEFAULT_ROOT})
+usage: deploy/backup.sh [BACKUP_ROOT]        (default: ${RSCHED_BACKUP_LOCAL:-none configured})
 
-TWO TIERS, in this order:
-  1. the LOCAL disk  ${DEFAULT_ROOT}
-     the nightly snapshot. BACKUP_ROOT names this tier when given.
-  2. the OFF-BOX copy  ${DEFAULT_MIRROR_ROOT}
+Where the tiers go is in ${BACKUP_SETTINGS_FILE},
+which deploy/backup.instance.example documents; a variable of the environment wins over it.
+
+TWO TIERS, in this order: a local disk finishes in minutes while a network share may not finish at
+all, and a disk in this box does not survive losing the box.
+  1. the LOCAL disk  ${RSCHED_BACKUP_LOCAL:-(RSCHED_BACKUP_LOCAL is not set)}
+     the nightly snapshot. BACKUP_ROOT names this tier when given; with neither, none is taken.
+  2. the OFF-BOX copy  ${RSCHED_MIRROR-(RSCHED_MIRROR is not set)}
      brought up to date FROM the newest local snapshot, after that one is complete and stamped, so
      its slowness or failure never fails or delays the local tier. It is what survives losing this
-     box. MIRROR_ROOT moves it; SKIP_OFFBOX=1, or an empty MIRROR_ROOT, runs the local tier alone.
+     box. MIRROR_ROOT moves it, and the file's ssh settings then do not apply; SKIP_OFFBOX=1, or an
+     empty MIRROR_ROOT or RSCHED_MIRROR, runs the local tier alone. With neither variable set the
+     night FAILS after its local snapshot, so that a tier nobody configured is never mistaken for
+     one that ran.
      MIRROR_SSH=user@host sends it over ssh sessions instead of writing to a mounted share, which
      on sshfs costs one round trip per file. MIRROR_SSH_ROOT is then the root as that host spells
      it, and MIRROR_SSH_KEY names the identity.
@@ -126,7 +132,14 @@ case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   -*)        usage >&2; exit 2 ;;
 esac
-ROOT="${1:-${DEFAULT_ROOT}}"
+ROOT="${1:-${RSCHED_BACKUP_LOCAL:-}}"
+if [ -z "${ROOT}" ]; then
+  echo "NO BACKUP TARGET — RSCHED_BACKUP_LOCAL is not set, so this run took NO snapshot. Set it in" >&2
+  echo "                   ${BACKUP_SETTINGS_FILE} (deploy/backup.instance.example shows how)." >&2
+  begin_attempt local
+  end_attempt refused "" "RSCHED_BACKUP_LOCAL is not set: no target is configured"
+  exit 78
+fi
 # Absolute, because --link-dest reads a relative DIR against the DESTINATION, not the cwd.
 case "${ROOT}" in /*) ;; *) ROOT="${PWD}/${ROOT}" ;; esac
 
@@ -278,15 +291,22 @@ fi
 
 prune_snapshots "${ROOT}" "${TODAY}"
 
-# The off-box tier. RSCHED_MIRROR is the name the unit and readmodels/backup_state use. An EXPLICIT
-# empty MIRROR_ROOT means "local tier only", so this asks whether it is set, not whether it is empty.
-if [ -z "${MIRROR_ROOT+set}" ]; then
-  MIRROR_ROOT="${RSCHED_MIRROR:-${DEFAULT_MIRROR_ROOT}}"
-fi
-if [ -z "${MIRROR_ROOT}" ] || [ "${MIRROR_ROOT}" = "${ROOT}" ]; then
+# The off-box tier. RSCHED_MIRROR is the name the settings and readmodels/backup_state use. An EXPLICIT
+# empty value of either means "local tier only", so this asks whether it is set, not whether it is
+# empty: a tier nobody configured fails the night, or losing the settings would drop it in silence.
+if [ -z "${MIRROR_ROOT+set}" ] && [ -n "${RSCHED_MIRROR+set}" ]; then MIRROR_ROOT="${RSCHED_MIRROR}"; fi
+status=0
+if [ -n "${MIRROR_ROOT+set}" ] && { [ -z "${MIRROR_ROOT}" ] || [ "${MIRROR_ROOT}" = "${ROOT}" ]; }; then
   echo "off-box mirror: not configured (MIRROR_ROOT empty) — local tier only"
 elif [ "${SKIP_OFFBOX:-0}" != "0" ]; then
   echo "off-box mirror: skipped (SKIP_OFFBOX=${SKIP_OFFBOX})"
+elif [ -z "${MIRROR_ROOT+set}" ]; then
+  echo "NO OFF-BOX TARGET — RSCHED_MIRROR is not set, so nothing left this box. The LOCAL snapshot" >&2
+  echo "                    ${TODAY} is complete. Set it in ${BACKUP_SETTINGS_FILE}," >&2
+  echo "                    or set it to nothing there to run the local tier alone." >&2
+  begin_attempt offbox
+  end_attempt refused "" "RSCHED_MIRROR is not set: no off-box target is configured"
+  status=78
 elif [ -n "${MIRROR_SSH}" ]; then
   echo "off-box mirror → ${MIRROR_SSH}:${MIRROR_SSH_ROOT:-${MIRROR_ROOT}} (rsync over ssh)"
   mirror_offbox_ssh "${MIRROR_SSH_ROOT:-${MIRROR_ROOT}}" "${TODAY}" || true
@@ -296,3 +316,4 @@ else
 fi
 
 echo "done."
+exit "${status}"

@@ -123,6 +123,7 @@ const LINES = {
     `root check: ${{ any: "every tool call", off: "off" }[mode] || "remote commands"}`,
   models: (byRole) => pairs(byRole, "system default"),
   efforts: (byRole) => pairs(byRole, "provider default"),
+  screen_claims: (on) => (on ? "claims may be screened" : "the prose judge checks every claim"),
   deliberation: (level) => String(level || "standard"),
   // a rung height nobody is watching under is noise, so the off state says only that
   ladder: (l) => (l?.enabled ? `supervised, at most ${l.rung_height ?? 3} rungs` : "not supervised"),

@@ -7,13 +7,13 @@ from pathlib import Path
 
 import yaml
 
+from compose_files import COMPOSE, DEFAULT_ENV, binds, resolved
 from deploy_state_builders import DEPLOY, LISTS, archive_files, instance_home, inventory, run_bundle
 
 REPO = Path(__file__).resolve().parents[2]
-COMPOSE = REPO / "docker-compose.yml"
-#: How the compose file spells the host's data root; every data bind is relative to it.
-HOME_VAR = "${RSCHED_HOME:-/home/mark}"
-#: …and the uid:gid those homes belong to: the host user backup.sh and bundle.sh run as.
+#: The host's data root, every data bind's source is under it.
+HOST_HOME = DEFAULT_ENV["HOME"]
+#: The uid:gid those homes belong to, as compose spells it: the host user backup.sh and bundle.sh run as.
 INSTANCE_UID, INSTANCE_GID = "${RSCHED_UID:-1000}", "${RSCHED_GID:-1000}"
 
 
@@ -21,22 +21,12 @@ def _binds() -> list[dict]:
     """Every bind mount of every compose service: its HOME-relative source (None when the
     source is not under RSCHED_HOME), target, whether it is read-only, and whether Docker
     creates a missing source (the short syntax always does)."""
-    binds = []
-    for service, spec in yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"].items():
-        for vol in spec.get("volumes", []):
-            if isinstance(vol, str):
-                # the variable carries a ':' of its own, so it goes before the split
-                src, dst, *mode = vol.replace(HOME_VAR, "@HOME@").split(":")
-                src, read_only, creates = src.replace("@HOME@", HOME_VAR), "ro" in mode, True
-            else:
-                src, dst, read_only = vol["source"], vol["target"], vol.get("read_only", False)
-                creates = vol.get("bind", {}).get("create_host_path", True)
-            if not src.startswith(("/", HOME_VAR)):
-                continue                                     # a named volume
-            rel = src.removeprefix(HOME_VAR + "/") if src.startswith(HOME_VAR) else None
-            binds.append({"service": service, "home_rel": rel, "target": dst,
-                          "read_only": read_only, "creates": creates})
-    return binds
+    return [{"service": service,
+             "home_rel": b["source"].removeprefix(HOST_HOME + "/")
+                         if b["source"].startswith(HOST_HOME + "/") else None,
+             "target": b["target"], "read_only": b.get("read_only", False),
+             "creates": b.get("bind", {}).get("create_host_path", True)}
+            for service, spec in resolved(DEFAULT_ENV)["services"].items() for b in binds(spec)]
 
 
 def _covered(rel: str, roots: list[str]) -> bool:
@@ -44,26 +34,27 @@ def _covered(rel: str, roots: list[str]) -> bool:
 
 
 def _entrypoint_dirs() -> list[str]:
-    """The directories docker-entrypoint.sh hands to the runtime user before dropping root."""
+    """The directories docker-entrypoint.sh hands to the runtime user before dropping root, relative
+    to the container's home."""
     text = (DEPLOY / "docker-entrypoint.sh").read_text(encoding="utf-8")
     loop = re.search(r"^for d in (.*?); do$", text, re.MULTILINE | re.DOTALL)
     assert loop, "docker-entrypoint.sh no longer has its `for d in …; do` ownership loop"
-    return re.findall(r'"([^"]+)"', loop.group(1))
+    return re.findall(r'"\$HOME/([^"]+)"', loop.group(1))
 
 
 def test_the_entrypoint_hands_every_writable_bind_to_the_runtime_user():
     """Docker creates a missing bind source root-owned, so a home the engine writes is unusable to
     uid 1000 until the entrypoint chowns it; one its list misses is dead on arrival on a fresh
     host."""
-    owned = set(_entrypoint_dirs())
+    owned = {f"/home/operator/{rel}" for rel in _entrypoint_dirs()}
     missing = [b["target"] for b in _binds()
-               if b["service"] == "rsched" and b["target"].startswith("/home/mark/")
+               if b["service"] == "rsched" and b["target"].startswith("/home/operator/")
                and not b["read_only"] and b["creates"] and b["target"] not in owned]
     assert not missing, f"bind targets the entrypoint leaves root-owned when Docker creates them: {missing}"
 
 
 def _drops_to_instance_user(build: dict) -> bool:
-    """An image BUILT here runs as the instance user when it creates `mark` from the instance's
+    """An image BUILT here runs as the instance user when it creates its account from the instance's
     uid/gid and its entrypoint ends by dropping root to it."""
     args = build.get("args", {})
     if (args.get("UID"), args.get("GID")) != (INSTANCE_UID, INSTANCE_GID):
@@ -78,14 +69,14 @@ def _drops_to_instance_user(build: dict) -> bool:
     if not copied:
         return False
     script = (context / copied.group(1)).read_text(encoding="utf-8")
-    return re.search(r"^\s*exec gosu mark\b", script, re.MULTILINE) is not None
+    return re.search(r'^\s*exec gosu "\$user" ', script, re.MULTILINE) is not None
 
 
 def test_every_container_writing_a_carried_home_writes_as_the_instance_user():
     """backup.sh and bundle.sh read the carried homes as the HOST user, so a file a container
     writes there as anyone else may be unreadable to them, and one unreadable file fails its home
     for the night. A pulled image runs as whatever its own USER says (root, unless told otherwise),
-    so compose names the user; an image built here creates `mark` from the same uid/gid and drops
+    so compose names the user; an image built here creates its account from the same uid/gid and drops
     to it in its entrypoint."""
     lists = inventory()
     carried = [*lists["STATE_PATHS_REQUIRED"], *lists["STATE_PATHS_OPTIONAL"]]
@@ -142,13 +133,13 @@ def test_an_install_without_key_files_bundles(tmp_path):
 def test_the_entrypoint_names_the_kvm_devices_host_gid_before_dropping_root():
     """A host that maps /dev/kvm into the engine must leave the device OPENABLE by the runtime
     user. It keeps the host's gid, which names no group in the image, so the entrypoint names it
-    and adds `mark` before gosu, whose groups come from /etc/group. Guarded by the device's
+    and adds that user before gosu, whose groups come from /etc/group. Guarded by the device's
     presence; and the tracked compose file maps no such device, because a missing one stops the
     container from starting at all."""
     text = (DEPLOY / "docker-entrypoint.sh").read_text(encoding="utf-8")
     stanza = text.index("if [ -c /dev/kvm ]; then")
     assert "stat -c %g /dev/kvm" in text[stanza:]
     assert "usermod -aG" in text[stanza:]
-    assert stanza < text.index("exec gosu mark")
-    compose = yaml.safe_load((REPO / "docker-compose.yml").read_text(encoding="utf-8"))
+    assert stanza < text.index('exec gosu "$user"')
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
     assert "/dev/kvm" not in (compose["services"]["rsched"].get("devices") or [])

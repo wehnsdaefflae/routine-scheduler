@@ -24,12 +24,9 @@ from rsched.endpoints.decisions import (
     evidence_text,
     pick_decision_model,
 )
+from rsched.measures.decision_shadow import SHADOW_FILE
 
 log = logging.getLogger("rsched.engine.models.screening")
-
-#: The instance-wide stream in `.control/`: agreement is a question over hundreds of calls, and a
-#: run directory falls to retention.
-SHADOW_FILE = "decision-shadow.jsonl"
 
 #: Where a comparison comes from.
 Site = Literal["refusal", "finish"]

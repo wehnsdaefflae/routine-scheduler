@@ -5,10 +5,10 @@ Wants=network-online.target
 Requires=desktop-home-init.service
 
 [Service]
-User=mark
-Group=mark
-WorkingDirectory=/home/mark
-Environment=HOME=/home/mark XDG_RUNTIME_DIR=/run/desktop
+# deploy/Dockerfile.desktop adds User= with the account the image was built for. systemd takes the
+# group and HOME from it, and `~` is that home.
+WorkingDirectory=~
+Environment=XDG_RUNTIME_DIR=/run/desktop
 RuntimeDirectory=desktop
 RuntimeDirectoryMode=0700
 ExecStartPre=-/usr/bin/rm -f /tmp/.X1-lock /tmp/.X11-unix/X1

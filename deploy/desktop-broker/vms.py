@@ -57,7 +57,7 @@ class Settings:
             tz = Path("/etc/timezone").read_text(encoding="utf-8").strip()
         except OSError:
             pass
-        return cls(state=Path(os.environ.get("DESKTOP_STATE", "/home/mark/desktop-vm")),
+        return cls(state=Path(os.environ.get("DESKTOP_STATE") or Path.home() / "desktop-vm"),
                    max_vms=num("DESKTOP_MAX_VMS", 2), cpus=num("DESKTOP_CPUS", 2),
                    mem_mb=num("DESKTOP_MEM_MB", 3072),
                    idle_s=num("DESKTOP_IDLE_MIN", 20) * 60,

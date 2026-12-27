@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "deploy" / "uitest"))
@@ -16,6 +15,7 @@ import protocol  # noqa: E402
 import runner  # noqa: E402
 import submit  # noqa: E402
 
+from compose_files import DEFAULT_ENV, binds, resolved  # noqa: E402
 from uitest_rig import drive, make_spool, python_argv  # noqa: E402
 
 
@@ -109,14 +109,11 @@ def test_the_no_runner_code_is_the_one_the_gate_reads_as_unavailable():
 
 
 def test_the_container_mounts_the_checkout_and_nothing_live():
-    spec = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["uitest"]
-    home = "${RSCHED_HOME:-/home/mark}"
-    targets = {v.replace(home, "@").split(":")[1]: v.replace(home, "@").split(":")[2:]
-               for v in spec["volumes"]}
-    assert set(targets) == {"/home/mark/git-repos/routine-scheduler",
-                            "/home/mark/.cache/ms-playwright",
-                            "/etc/localtime", "/etc/timezone"}
-    assert targets["/home/mark/.cache/ms-playwright"] == ["ro"]
+    spec = resolved(DEFAULT_ENV)["services"]["uitest"]
+    targets = {b["target"]: b.get("read_only", False) for b in binds(spec)}
+    assert targets == {"/home/operator/git-repos/routine-scheduler": False,
+                       "/home/operator/.cache/ms-playwright": True,
+                       "/etc/localtime": True, "/etc/timezone": True}
     assert spec["image"] == "rsched:latest"          # production's interpreter and packages
     assert "deploy/uitest/runner.py" in spec["entrypoint"]
     assert "--frozen" in spec["entrypoint"]           # never rewrites the shared lock

@@ -1,6 +1,6 @@
 [Unit]
 Description=Populate a fresh desktop home disk from /etc/skel
-RequiresMountsFor=/home/mark
+# deploy/Dockerfile.desktop adds RequiresMountsFor= with the home the image was built for.
 
 [Service]
 Type=oneshot

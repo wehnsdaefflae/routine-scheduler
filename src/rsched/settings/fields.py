@@ -61,6 +61,8 @@ FIELDS: tuple[Field, ...] = (
     Field("root_check", "reach", "Root command check", "scalar", governable=False),
     Field("models", "models", "Models", "map"),
     Field("efforts", "models", "Reasoning effort", "map"),
+    # The operator's own switch: a pattern must not lift a check on what a run claims.
+    Field("screen_claims", "models", "Claim screen", "scalar", governable=False),
     Field("deliberation", "models", "Deliberation", "scalar"),
     # The escalation ladder: `ladder` is config (whether runs are supervised, and the height in
     # rungs), the two turn knobs are tuning. A pattern may carry all three.
@@ -185,6 +187,7 @@ def snapshot(cfg: RoutineConfig) -> dict:
         "root_check": cfg.root_check,
         "models": dict(cfg.models or {}),
         "efforts": dict(cfg.efforts or {}),
+        "screen_claims": bool(cfg.screen_claims),
         "deliberation": cfg.deliberation,
         # Defaults filled in, like budgets: a routine that never mentioned the ladder compares
         # equal to one that wrote the defaults out.

@@ -36,6 +36,7 @@ ROUTES: dict[str, dict[str, str]] = {
             GET /api/routines/{slug}/settings
             GET /api/routines/{slug}/schedule-once
             GET /api/routines/{slug}/finish-line
+            GET /api/routines/{slug}/claim-screen
             GET /api/routines/{slug}/messages
             GET /api/patterns
             GET /api/patterns/{slug}

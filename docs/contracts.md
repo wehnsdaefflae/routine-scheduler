@@ -647,8 +647,10 @@ test, by the engine, or stands because of a failure it prevents.
   - A stage may declare `outputs:` in its frontmatter (`engine/finish/exitchecks.py`): written this run, a
     key in a state file, or a script that exits 0. A failure spends the line's one challenge without a
     model call.
-  - The judge (`engine/finish/verifier.py`) fails open everywhere. A re-asserted verdict stands, recorded
-    as `disputed`.
+  - The judge (`engine/finish/verifier.py`) fails open everywhere. A decision model answers in its place only
+    where the routine's `screen_claims` allows it and the live measurement admits it
+    (`measures/decision_shadow.py`): never from a list or a figure kept in code. A re-asserted verdict
+    stands, recorded as `disputed`.
   - A check refutes a claim only when it **knows** the output is missing. A declaration it cannot read
     goes to the judge untouched.
   - `binding: true` is the one power a sensor has and the judge has not: a re-asserted `met` over a
@@ -1170,7 +1172,12 @@ is optional, and neither consumer may treat its absence as a failure.
 - `deploy/bundle.sh` writes a migration tarball. **The tarball is not a backup**: every run rewrites the
   homes, so it is stale within minutes.
 - `deploy/backup.sh` writes dated snapshots. It is the entry point; its parts are in `deploy/backup/`:
-  `attempts.sh` (one row per attempt), `snapshots.sh`, `trim.sh` and `offbox.sh`.
+  `settings.sh` (where the tiers go), `attempts.sh` (one row per attempt), `snapshots.sh`, `trim.sh` and
+  `offbox.sh`.
+
+**No tracked file names a backup target.** `deploy/backup.instance` does, for the unit, the script and
+`readmodels/backup_state` alike. A tier without a target fails the night; only an empty `RSCHED_MIRROR=`
+switches the off-box one off, because losing that copy must never look like a good backup.
 
 A snapshot hard-links files unchanged since the last one, takes its date only once every home copied, and
 is pruned only after a successful run. A single converging mirror would copy damage over the last good

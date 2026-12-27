@@ -79,6 +79,8 @@ def _hermetic_home(tmp_path, monkeypatch):
     monkeypatch.setenv("RSCHED_CONFIG", str(fake_home / ".config/routine-scheduler/config.yaml"))
     monkeypatch.setenv("RSCHED_DOCS_DIR", str(fake_home / ".cache/routine-scheduler/docs"))
     monkeypatch.setenv("XDG_STATE_HOME", str(fake_home / ".local/state"))
+    # an instance's own checkout holds the file that names its live backup targets
+    monkeypatch.setenv("RSCHED_BACKUP_SETTINGS_FILE", os.devnull)
 
 
 @pytest.fixture(autouse=True)

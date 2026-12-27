@@ -194,7 +194,7 @@ def test_a_clock_set_back_never_prunes_the_snapshot_it_just_wrote(home, root):
 
 def test_the_tarball_and_the_snapshot_carry_the_same_files(home, root, tmp_path):
     """bundle.sh and backup.sh read ONE exclude list, so they must carry exactly the same files: a
-    home synced from inside itself never shows rsync the `git-repos/LLMSecTest_agentic/` prefix an
+    home synced from inside itself never shows rsync the `git-repos/project-a/` prefix an
     anchored exclude names. And a file an older snapshot still carries from before its exclude
     existed must not reach tonight's: each snapshot starts empty."""
     out = tmp_path / "bundle.tgz"
@@ -202,7 +202,7 @@ def test_the_tarball_and_the_snapshot_carry_the_same_files(home, root, tmp_path)
     assert proc.returncode == 0, proc.stderr
     tarred = archive_files(out)
     plant_snapshots(root, "2026-09-30")
-    stale = root / "snapshots/2026-09-30/git-repos/LLMSecTest_agentic/apps/stale.txt"
+    stale = root / "snapshots/2026-09-30/git-repos/project-a/apps/stale.txt"
     stale.parent.mkdir(parents=True)
     stale.write_text("copied before the exclude existed", encoding="utf-8")
 

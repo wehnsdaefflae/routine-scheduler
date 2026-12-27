@@ -92,27 +92,59 @@ def test_the_newest_stamp_across_roots_wins(tmp_path):
     assert backup_state.staleness(now=NOW, roots=[new, old])[0] == "ok"
 
 
-def test_rsched_mirror_is_read_before_the_default_root(tmp_path):
-    roots = backup_state.backup_roots({"RSCHED_MIRROR": str(tmp_path / "elsewhere")})
-    assert tmp_path / "elsewhere" in roots
-    assert Path(backup_state.DEFAULT_ROOT) not in roots      # the override replaced it
-    # both tiers by default: the local disk and the off-box share
-    assert backup_state.backup_roots({}) == [Path(backup_state.DEFAULT_LOCAL_ROOT),
-                                             Path(backup_state.DEFAULT_ROOT)]
-    assert [label for label, _ in backup_state.backup_tiers({})] == ["local", "off-box"]
+def test_each_tier_is_looked_for_where_the_instance_says_it_goes(tmp_path):
+    """The environment first, then the settings file the backup script reads too."""
+    settings = tmp_path / "backup.instance"
+    settings.write_text("# this host's\nRSCHED_BACKUP_LOCAL=/disk/b\nRSCHED_MIRROR=/share/b\n"
+                        "RSCHED_MIRROR_SSH_ROOT=/far/end\n", encoding="utf-8")
+    env = {"RSCHED_BACKUP_SETTINGS_FILE": str(settings)}
+    assert backup_state.backup_tiers(env) == [("local", Path("/disk/b")), ("off-box", Path("/share/b"))]
+    assert backup_state.backup_tiers({**env, "RSCHED_MIRROR": "/elsewhere"})[1] == \
+        ("off-box", Path("/elsewhere"))
+
+
+@pytest.mark.parametrize(("env", "tiers"), [
+    ({}, [("local", None), ("off-box", None)]),
+    ({"RSCHED_BACKUP_LOCAL": "/d"}, [("local", Path("/d")), ("off-box", None)]),
+    ({"RSCHED_MIRROR": "/s"}, [("local", None), ("off-box", Path("/s"))]),
+    ({"RSCHED_BACKUP_LOCAL": "/d", "RSCHED_MIRROR": ""}, [("local", Path("/d"))]),
+    ({"RSCHED_BACKUP_LOCAL": "/d", "RSCHED_MIRROR": "/d"}, [("local", Path("/d"))]),
+])
+def test_a_tier_nobody_configured_is_told_from_one_switched_off(tmp_path, env, tiers):
+    gone = str(tmp_path / "no-such-file")
+    assert backup_state.backup_tiers({"RSCHED_BACKUP_SETTINGS_FILE": gone, **env}) == tiers
+
+
+def test_a_missing_offbox_target_is_named_and_never_read_as_a_good_backup(tmp_path, monkeypatch):
+    local = _stamp(tmp_path / "local", NOW - timedelta(hours=2))
+    monkeypatch.setenv("RSCHED_BACKUP_LOCAL", str(local))
+    state, detail = backup_state.staleness(now=NOW)
+    assert state == "unknown" and detail.startswith("off-box tier: no target is configured")
+    assert "`RSCHED_MIRROR`" in detail and "local tier: ok" in detail
+
+    _stamp(local, NOW - timedelta(days=19))
+    state, detail = backup_state.staleness(now=NOW)
+    assert state == "stale" and "off-box tier: not configured" in detail
+
+    _stamp(local, NOW - timedelta(hours=2))
+    monkeypatch.setenv("RSCHED_MIRROR", "")
+    state, detail = backup_state.staleness(now=NOW)
+    assert state == "ok" and "runs the local tier alone" in detail
 
 
 def test_neither_tier_masks_a_stale_other(tmp_path, monkeypatch):
     local = _stamp(tmp_path / "local", NOW - timedelta(hours=2))
     offbox = _stamp(tmp_path / "offbox", NOW - timedelta(days=19))
-    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [local, offbox])
+    monkeypatch.setattr(backup_state, "backup_tiers",
+                        lambda env=None: [("local", local), ("off-box", offbox)])
     state, detail = backup_state.staleness(now=NOW)
     assert state == "stale", detail
     assert "off-box tier" in detail and "19 days ago" in detail
     assert f".control/{backup_state.ATTEMPTS_FILE}" in detail    # what a reader without a shell can open
     assert "local tier: ok" in detail        # and it says the other one is fine
 
-    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [offbox, local])
+    monkeypatch.setattr(backup_state, "backup_tiers",
+                        lambda env=None: [("local", offbox), ("off-box", local)])
     state, detail = backup_state.staleness(now=NOW)
     assert state == "stale" and "local tier" in detail
 
@@ -120,8 +152,8 @@ def test_neither_tier_masks_a_stale_other(tmp_path, monkeypatch):
 def test_an_unseeable_tier_beside_a_fresh_one_is_reported_not_swallowed(tmp_path, monkeypatch):
     """The operator is told that the one is fine AND that the other could not be read."""
     local = _stamp(tmp_path / "local", NOW - timedelta(hours=2))
-    monkeypatch.setattr(backup_state, "backup_roots",
-                        lambda env=None: [local, tmp_path / "not-mounted"])
+    monkeypatch.setattr(backup_state, "backup_tiers",
+                        lambda env=None: [("local", local), ("off-box", tmp_path / "not-mounted")])
     state, detail = backup_state.staleness(now=NOW)
     assert state == "unknown", detail
     assert "off-box tier" in detail and "local tier: ok" in detail
@@ -131,7 +163,7 @@ async def test_a_stale_backup_is_filed_once_per_episode(tmp_path, monkeypatch):
     """One row per check would bury the stream the event exists to make legible."""
     server = tmp_server(tmp_path)
     root = _stamp(tmp_path / "share", datetime.now(UTC) - timedelta(days=19))
-    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [root])
+    monkeypatch.setattr(backup_state, "backup_tiers", lambda env=None: [("local", root)])
     watch = backup.BackupWatch(server)
 
     for _ in range(5):

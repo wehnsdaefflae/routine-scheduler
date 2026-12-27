@@ -21,8 +21,12 @@ audit/
 # Claude Code CLI writes local settings into the tree it works on — never commit it
 .claude/
 
-# host-specific resource ceilings (see file header)
+# host-specific: resource ceilings, extra binds, project workspaces (deploy/DOCKER.md)
 docker-compose.override.yml
+# …and what of those workspaces a backup carries (deploy/state-paths.sh)
+/deploy/state-paths.instance
+# …and where its backups go (deploy/backup.instance.example)
+/deploy/backup.instance
 .audit-wt/
 
 # The compose environment. It carries BROWSER_CDP_TOKEN — the bearer in front of the

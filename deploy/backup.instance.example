@@ -1,0 +1,21 @@
+# Where this instance's nightly snapshot goes. Copy it to `deploy/backup.instance`, which git ignores,
+# and take the `#` off the lines this host needs (deploy/DOCKER.md, "Where the backups go"):
+#
+#   install -m 600 deploy/backup.instance.example deploy/backup.instance
+#
+# One NAME=value per line, the value plain: no quotes, no spaces, no `~`, no `$HOME`, no comment
+# behind it.
+
+# The LOCAL tier: a folder on a mounted disk of its own. Without it no snapshot is taken.
+#RSCHED_BACKUP_LOCAL=/mnt/backup-disk/rsched-backup
+
+# The OFF-BOX tier, as this host sees it: a folder on a mounted share, where the daemon looks for the
+# tier's stamps. Without this line every night ends as a failed one. To run the local tier alone, say
+# so by leaving the value empty: RSCHED_MIRROR=
+#RSCHED_MIRROR=/mnt/nas-share/rsched-backup
+
+# Send the off-box tier over ssh instead of writing through that share: the login, the same folder as
+# the far end spells it, and the identity file.
+#RSCHED_MIRROR_SSH=backup@192.0.2.10
+#RSCHED_MIRROR_SSH_ROOT=/volume1/rsched-backup
+#RSCHED_MIRROR_SSH_KEY=/home/operator/.ssh/id_example

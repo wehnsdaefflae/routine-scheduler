@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from rsched.core.paths import read_jsonl
+from rsched.core.paths import read_jsonl, repo_root
 from rsched.core.stamps import instant
 
 #: How long without a completed snapshot before it is stale. More than one missed night: the timer
@@ -34,15 +34,18 @@ STARTED_STAMP = ".rsched-backup-started"
 #: healthy off-box night, or a running backup reads as a failed one.
 ATTEMPT_BOUND_HOURS = 6
 
-#: The roots of the two tiers the shipped unit writes: the local disk, and the off-box share
-#: mirrored from it. `RSCHED_BACKUP_LOCAL` / `RSCHED_MIRROR` override them on a host that moved one.
-DEFAULT_LOCAL_ROOT = "/mnt/usb500/rsched-backup"
-DEFAULT_ROOT = "/mnt/sshd_volume1/rsched-backup"
+#: The instance's own backup settings, untracked and beside `deploy/backup.sh`, which reads them too
+#: and refuses a line that is not plain `NAME=value`. `RSCHED_BACKUP_SETTINGS_FILE` names another.
+SETTINGS_FILE = "backup.instance"
+
+#: Each tier's label, local first, and the setting that names its root as THIS host sees it.
+_TIER_SETTINGS = {"local": "RSCHED_BACKUP_LOCAL", "off-box": "RSCHED_MIRROR"}
 
 #: The file `deploy/backup.sh` appends one row per attempt per tier to, under the routines home's
 #: `.control/`, where a sandboxed run can read it: `{at, tier, outcome, elapsed_s}` plus `note` or
 #: `transferred`. `outcome` is `complete`, `failed` (the copy or its promotion), `killed` (cut short
-#: at the unit's bound) or `refused` (the target was no mounted disk). A SIGKILL leaves no row.
+#: at the unit's bound) or `refused` (the target was no mounted disk, or none was configured). A
+#: SIGKILL leaves no row.
 ATTEMPTS_FILE = "backup-attempts.jsonl"
 
 #: How a tier's label is spelled in the attempts file.
@@ -77,17 +80,37 @@ class Stamp(NamedTuple):
     refused: list[tuple[Path, str]]
 
 
-def backup_roots(env: Mapping[str, str] | None = None) -> list[Path]:
-    """The backup roots, the local tier first; one root when both name the same place."""
-    environ = os.environ if env is None else env
-    return list(dict.fromkeys((
-        Path(environ.get("RSCHED_BACKUP_LOCAL") or DEFAULT_LOCAL_ROOT),
-        Path(environ.get("RSCHED_MIRROR") or DEFAULT_ROOT))))
+def _settings_file(environ: Mapping[str, str]) -> Path:
+    """The file that says where this instance's backups go."""
+    named = environ.get("RSCHED_BACKUP_SETTINGS_FILE")
+    return Path(named) if named else repo_root() / "deploy" / SETTINGS_FILE
 
 
-def backup_tiers(env: Mapping[str, str] | None = None) -> list[tuple[str, Path]]:
-    """The tiers to judge, each as (label, root), in `backup_roots` order."""
-    return list(zip(_ATTEMPT_TIERS, backup_roots(env), strict=False))
+def _settings(environ: Mapping[str, str]) -> dict[str, str]:
+    """The tiers' settings that are set, an empty one included, the environment's before the
+    file's.
+    """
+    try:
+        lines = _settings_file(environ).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        lines = []                 # as if absent: each tier then reads as not configured
+    found = {name.strip(): value.strip() for name, sep, value in (ln.partition("=") for ln in lines)
+             if sep}
+    return {name: value for name in _TIER_SETTINGS.values()
+            if (value := environ.get(name, found.get(name))) is not None}
+
+
+def backup_tiers(env: Mapping[str, str] | None = None) -> list[tuple[str, Path | None]]:
+    """The tiers to judge, each as (label, root), the local one first. A root is None where nothing
+    names the tier's target. The off-box tier is left out where the instance runs without one: its
+    setting is empty, or names the local root.
+    """
+    settings = _settings(os.environ if env is None else env)
+    local, offbox = (settings.get(name) for name in _TIER_SETTINGS.values())
+    tiers: list[tuple[str, Path | None]] = [("local", Path(local) if local else None)]
+    if offbox is None or (offbox and offbox != local):
+        tiers.append(("off-box", Path(offbox) if offbox else None))
+    return tiers
 
 
 def newest_stamp(name: str, roots: list[Path]) -> Stamp:
@@ -120,15 +143,26 @@ def staleness(now: datetime | None = None, roots: list[Path] | None = None, *,
     if roots is not None:
         return _judge(now, roots)
     tiers = backup_tiers()
-    if len(tiers) == 1:         # one target: there is no sibling to tell it from
-        return _judge(now, [tiers[0][1]])
-    judged = [(label, _judge(now, [root])) for label, root in tiers]
+    judged = [(label, _judge(now, [root]) if root else _unconfigured(label))
+              for label, root in tiers]
+    if len(judged) == 1:
+        state, detail = judged[0][1]
+        return Verdict(state, f"{detail} (this instance runs the local tier alone)")
     judged.sort(key=lambda row: _WORST_FIRST.index(row[1].state))
     label, worst = judged[0]
     cost = (attempt_detail(label, routines_home)
             if worst.state == "stale" and routines_home is not None else "")
-    others = "; ".join(f"{other} tier: {verdict.state}" for other, verdict in judged[1:])
+    missing = {other for other, root in tiers if root is None}
+    others = "; ".join(f"{other} tier: {'not configured' if other in missing else verdict.state}"
+                       for other, verdict in judged[1:])
     return Verdict(worst.state, f"{label} tier: {worst.detail}{cost} (also — {others})")
+
+
+def _unconfigured(label: str) -> Verdict:
+    """The verdict on a tier nothing names a target for: no claim, and what would settle it."""
+    return Verdict("unknown", (
+        f"no target is configured — `{_TIER_SETTINGS[label]}` is not set in "
+        f"{_settings_file(os.environ)}, so this tier is not running"))
 
 
 def _judge(now: datetime | None, roots: list[Path]) -> Verdict:

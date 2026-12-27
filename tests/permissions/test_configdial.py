@@ -64,10 +64,11 @@ def test_own_fields_refuses_a_field_outside_the_allow_list():
 @pytest.mark.parametrize("level", ["always", "own_fields", "never"])
 @pytest.mark.parametrize("key", ["permissions", "capabilities", "fs_read_roots",
                                  "fs_write_roots", "models", "grants", "connections",
-                                 "machines"])
+                                 "machines", "screen_claims", "root_check"])
 def test_a_sealed_key_is_refused_under_every_dial_value(level, key):
-    """A role naming an absent model takes the routine dark, and the rest are its
-    authority surface — no dial value hands any of them to the routine."""
+    """A role naming an absent model takes the routine dark, the claim screen and the root check each lift a check
+    on the routine itself, and the rest are its authority surface — no dial value hands any of them to
+    the routine."""
     why = configdial.refusals({key: {}}, level)
     assert why, (level, key)
     assert key in why[0]

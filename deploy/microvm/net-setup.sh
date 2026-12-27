@@ -1,19 +1,20 @@
 #!/bin/sh
 # The micro-VM guests' network links (docs/sandboxing.md § Micro-VM isolation), made as ROOT at
-# container start so the engine, running as `mark`, opens one without any privilege: N taps owned
-# by mark, one /30 each in 192.168.250.0/24 (slot i: guest .4i+2 behind gateway .4i+1, the
-# addresses launch.py computes), NAT out, DNS forwarded through each gateway.
+# container start so the engine, running as the image's own user, opens one without any privilege:
+# N taps owned by that user, one /30 each in 192.168.250.0/24 (slot i: guest .4i+2 behind gateway
+# .4i+1, the addresses launch.py computes), NAT out, DNS forwarded through each gateway.
 # A guest reaches what a jailed util reaches — the internet and this host's other containers —
 # and nothing on THIS container but DNS, and no other guest. Rules live in chains of their own,
 # emptied and refilled on every start, so a restart never stacks a second copy.
 set -eu
+user="$(cat /etc/rsched-user)"
 N=${RSCHED_VM_TAPS:-6}
 listen=""
 i=0
 while [ "$i" -lt "$N" ]; do
   tap="rsvm$i"
   gw="192.168.250.$((4 * i + 1))"
-  ip link show "$tap" >/dev/null 2>&1 || ip tuntap add dev "$tap" mode tap user mark
+  ip link show "$tap" >/dev/null 2>&1 || ip tuntap add dev "$tap" mode tap user "$user"
   ip addr replace "$gw/30" dev "$tap"
   ip link set "$tap" up
   listen="$listen --listen-address=$gw"

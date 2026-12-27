@@ -38,9 +38,10 @@ docker exec rsched sh -c "grep '^token:' ~/.config/routine-scheduler/config.yaml
 - The compose file refuses every command until `.env` holds `BROWSER_CDP_TOKEN`, the one
   credential in front of the browser sidecar's ports. Store the same value under the same name in
   Settings → Secrets once the console is up.
-- The committed `docker-compose.yml` names one host's bind mounts. Check that every bind source
-  exists on your host, and put your own extra paths in a `docker-compose.override.yml`
-  (deploy/DOCKER.md, Caveats).
+- Data lies under your own home on the host and `/home/operator` in the containers; `RSCHED_HOME`
+  and `RSCHED_CONTAINER_HOME` in `.env` move them, and `RSCHED_CONTAINER_USER` names the containers'
+  account. Check that `/mnt` and `/srv` exist on your host, and put your own extra paths in a
+  `docker-compose.override.yml` (deploy/DOCKER.md, Project workspaces).
 - The daemon writes `~/.config/routine-scheduler/config.yaml` on its first boot from
   `config/config.example.yaml`, with both bearer tokens replaced by random ones. Never copy the
   example by hand.

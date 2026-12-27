@@ -5,12 +5,12 @@
 # container, and compose's restart policy brings the whole sidecar back with the profile intact.
 #
 # Runs as root only long enough to make the bind-mounted profile writable (Docker creates a
-# missing bind root-owned), then drops to `mark` — the same dance the engine entrypoint does.
+# missing bind root-owned), then drops to the run user — the same dance the engine entrypoint does.
 set -euo pipefail
 
 log() { printf '[chrome] %s\n' "$*" >&2; }
 
-PROFILE="${CHROME_PROFILE:-/home/mark/chrome-profile}"
+PROFILE="${CHROME_PROFILE:-$HOME/chrome-profile}"
 DISPLAY_NUM="${DISPLAY:-:99}"
 GEOMETRY="${SCREEN_GEOMETRY:-1920x1080x24}"
 CDP_PORT="${CDP_PORT:-9222}"
@@ -33,10 +33,11 @@ fi
 WINDOW_SIZE="$(printf '%s' "$GEOMETRY" | cut -d x -f1,2 | tr x ,)"
 
 if [ "$(id -u)" = "0" ]; then
+    user="$(cat /etc/rsched-user)"     # the account this image was built with
     mkdir -p "$PROFILE"
-    chown -R mark:mark "$PROFILE" /home/mark
-    log "profile $PROFILE ready; dropping to mark"
-    exec gosu mark "$0" "$@"
+    chown -R "$user:" "$PROFILE" "$HOME"
+    log "profile $PROFILE ready; dropping to $user"
+    exec gosu "$user" "$0" "$@"
 fi
 
 # A profile copied off a running browser, or left behind by a container that was killed rather
@@ -116,7 +117,7 @@ CHROME_PID=$!
 # compose restarts only what exits.
 #
 # So wait for the FIRST of them to exit, say which it was, and leave. This script is the container's
-# main process (the root->mark `exec gosu` above re-execs it), so exiting here stops the container.
+# main process (the root->user `exec gosu` above re-execs it), so exiting here stops the container.
 # `wait -n` returns the child's own status, which `set -e` would otherwise make fatal before anything
 # is logged.
 status=0

@@ -1,6 +1,6 @@
-// The MODELS group: which catalog model runs each role and how hard it reasons, and which decision
-// model answers its decide calls. Behind "more": how much of the thinking lands on paper, and how
-// often oversight steps in.
+// The MODELS group: which catalog model runs each role and how hard it reasons, which decision
+// model answers its decide calls, and whether that one may screen a finish's claims. Behind "more":
+// how much of the thinking lands on paper, and how often oversight steps in.
 
 import { el } from "/static/lib/util.js";
 import { effortSelect, uncatalogedOption } from "/static/components/ui/model-picker.js";
@@ -10,6 +10,7 @@ import { settingsGroup } from "/static/components/settings/group.js";
 import { describe } from "/static/components/settings/digest.js";
 import { deliberationControl } from "/static/components/settings/deliberation.js";
 import { ladderIntervals } from "/static/components/settings/ladder.js";
+import { claimScreen } from "/static/views/routine/settings/claim-screen.js";
 
 const CHAT_ROLES = [["main", "the orchestrator loop (children inherit it by default)"],
                     ["tool_call", "the llm util"],
@@ -133,15 +134,21 @@ export function modelsGroup(ctx) {
   const moreKeys = ["deliberation", "ladder_turn_interval", "oversight_turns"];
   return settingsGroup({
     form, title: "Models", hint: "which model runs each role, and how hard it reasons",
-    keys: ["models", "efforts", ...moreKeys], moreKeys,
+    keys: ["models", "efforts", "screen_claims", ...moreKeys], moreKeys,
     digest: () => `deliberation ${describe("deliberation", form.get("deliberation"))}`
       + ` · rung every ${form.get("ladder_turn_interval") ?? TURN_INTERVAL_DEFAULT} turns`,
-    sections: settingsSection({ title: "Models", id: "models" },
+    sections: [...settingsSection({ title: "Models", id: "models" },
       d.catalog?.length
         ? "which catalog model this routine uses for each role, and how hard it reasons (effort applies to whichever model serves the role — a failover included) — leave on system default to fall back to the system model"
           + (d.decision_catalog?.length ? "; the decision roles pick from the decision models and fall back to the instance's decision defaults" : "")
         : "add a model in Settings first",
       models.node),
+    ...settingsSection({ title: "Claim screen", id: "claim-screen" },
+      "every finish has its met claims checked by the prose judge. With this on, the decision model "
+      + "answers instead when it is sure of every claim, but only while the two have agreed on all "
+      + "of this routine's newest compared claims; one disagreement brings the judge back. Takes "
+      + "effect at the next run.",
+      claimScreen(ctx))],
     more: [
       ...settingsSection({ title: "Deliberation", id: "deliberation" },
         "how much of the model's thinking lands on paper — the say and notes every action "

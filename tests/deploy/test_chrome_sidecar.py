@@ -132,7 +132,7 @@ def test_the_chrome_sidecar_dies_whole_or_not_at_all():
     # `exec <the browser>` is the single-child shape this replaces: it makes Chrome PID 1 and
     # leaves the other three unwatched for the whole life of the container.
     execed = [ln for ln in body if re.match(r"^\s*exec\b", ln)
-              and "gosu" not in ln]          # the root->mark re-exec of this same script stays
+              and "gosu" not in ln]          # the root->user re-exec of this same script stays
     assert not execed, (
         "the entrypoint still execs a single process, so the other three are unsupervised: "
         f"{execed}")

@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.1.0] — 2026-12-27
+
+### Changed
+
+- **Which routines' finish claims a decision model may check is each routine's own setting.**
+  `screen_claims` (off by default, on the routine's settings page under Models, sealed against
+  the config dial) replaces the table in the source. A routine is admitted while its newest 30
+  comparisons with the prose judge agree without exception, at least 12 of them; the page and
+  `GET /api/routines/{slug}/claim-screen` show the figure, and a setting that is on while the
+  measurement does not admit the routine reads as exactly that. An existing install switches
+  the setting on for the routines it screened before; every routine's config hash moves once.
+- **The deploy files name no instance. An existing install sets its values before its next
+  `docker compose up`**: `RSCHED_HOME`, `RSCHED_CONTAINER_HOME` and `RSCHED_CONTAINER_USER` in
+  `.env` (the defaults are now the caller's home, `/home/operator` and `operator`), its
+  workspace binds in the compose override with `RSCHED_WORKSPACE_ROOTS`, its extra backup paths
+  in `deploy/state-paths.instance` and its backup targets in `deploy/backup.instance`
+  (`deploy/DOCKER.md` has each). `deploy/config-digest.py` prints a digest of the resolved
+  compose config without printing the config, to compare before and after. The images are
+  rebuilt: they record their account in `/etc/rsched-user`, and the engine refuses to start in
+  an image built for another home or account.
+- **A backup with no target configured exits 78 and says which tier is missing.** `backup.sh`
+  run by hand reaches the off-box target over ssh, as the unit does.
+- **A run names who acts in every text a person reads.** The seed rule `ask-policy` holds the
+  bullet, and two console controls no longer say "I".
+- Released changelog entries name no routine, host or path of one instance.
+
+### Fixed
+
+- **A run could lift its own root check.** Under `config_confirm: never` a run's proposal to
+  change `root_check` was applied without a decision. The field is sealed.
+- `deploy/state-paths.sh` refuses an instance line that would carry the whole home, a comment
+  taken for a path, or an exclude that could match nothing.
+
 ## [1.0.0] — 2026-12-26
 
 ### Changed
@@ -558,7 +591,7 @@
   open those files.
 - The digest's artifacts line no longer calls a store empty when its deliverables sit in
   subdirectories. `dir_listing` names top-level files only, so three live routines
-  (deficit-coach, moltbook-heartbeat, vodafone-outage-claims — 162, 58 and 2 files) were told
+  (diet-coach, forum-heartbeat, outage-claims — 162, 58 and 2 files) were told
   "artifacts/ is empty" on every run since 0.780.0. It now says what the listing knows: no file
   directly here, and how many are below.
 - The merge's own guards are pinned THROUGH `merge`, not through `stamp_covers` alone:
@@ -597,7 +630,7 @@
   words and stamp ids unchanged.)
 - The state digest's artifacts line is unconditional (D351): an empty or absent `artifacts/`
   still names the directory as the primary surface for deliverable files, so a run that never
-  wrote one is told it exists — berlin-flat-hunt handed over bare prose paths believing it had
+  wrote one is told it exists — flat-hunt handed over bare prose paths believing it had
   no artifact surface at all. A non-empty directory keeps the full listing line unchanged.
 
 ## [0.779.0] — 2026-12-25
@@ -982,13 +1015,13 @@
 - **A card may recommend one in the language its reader reads.** D345's rung
   (`engine/askfields._unrecommended`) tested the question for the English token `recommend`
   alone, so a German card that recommended one was refused for saying so in German. It cost
-  `berlin-flat-hunt:20261220-050004` its fire: the card carried **"Empfehlung: ziehen
+  `flat-hunt:20261220-050004` its fire: the card carried **"Empfehlung: ziehen
   lassen"**, was refused on attempts 2 and 3 (06:15:02, 06:15:17), exhausted the three schema
   attempts and ended the run `attempts_exhausted` → `run_failed` after 53 completed turns. The
   same rung refused ten cards fleet-wide in two days. German is the fleet's second card
   language — 24 of the 170 multi-option cards on record, from five routines
-  (`berlin-flat-hunt`, `grant-hunter`, `kaution-leipzig`, `llmsectest-weekday`,
-  `website-maintenance-consultancy`). `_RECOMMEND` is now one stem per language
+  (`flat-hunt`, `grant-finder`, `deposit-claim`, `project-weekday`,
+  `site-consultancy`). `_RECOMMEND` is now one stem per language
   (`recommend`, `empfehl`, `empfohlen`), deliberately not a vocabulary of near-synonyms: a card
   stating no choice at all is refused exactly as before, in any language.
 
@@ -1058,8 +1091,8 @@
   message is the provider's own refusal prose. The second shape walked the fallback chain
   instead: every member is a censored model likely to refuse the same content, so the walk
   burned rungs the `uncensored` binding exists to serve, and a run died on `model chain
-  exhausted after 0 rungs` with its configured-but-unused uncensored role (`uncensored-model-radar`
-  2026-12-20; the same death as `deficit-coach` 2026-11-11, postdeploy's own note). Now
+  exhausted after 0 rungs` with its configured-but-unused uncensored role (`model-radar`
+  2026-12-20; the same death as `diet-coach` 2026-11-11, postdeploy's own note). Now
   `_recover_transport` runs one net before the chain: a 400 whose message `refusal.is_refusal`
   judges a refusal — the ONE lawful prose classifier, reading exactly what the gateway
   forwarded — engages `refusal.engage_takeover` once per turn (the `takeover_tried` latch
@@ -1073,7 +1106,7 @@
 
 ### Changed
 - **The model-gateway setup names the one routine that bypasses Otari.** `docs/model-gateway.md`
-  said every model call leaves through Otari. `llm-gateway-upkeep` keeps the gateway current, so
+  said every model call leaves through Otari. `gateway-upkeep` keeps the gateway current, so
   its Opus and Sonnet models fall back to `Opus direct` on a `cliproxy-direct` endpoint straight to
   CLIProxyAPI. It is the one exception the operator kept to the no-fallbacks decision (D285).
   Documentation only.
@@ -1158,7 +1191,7 @@ green. No source file is changed by this release.
   every install by removing each build in `~/.cache/ms-playwright` that no live installation
   references, and it counts a `.links` entry it cannot read as dead. Inside the jail the other
   environments' package dirs are never mounted, so every link but the caller's own read as dead:
-  in berlin-flat-hunt:20261219-130002, `html-render-pdf` found its newly pinned Chromium missing,
+  in flat-hunt:20261219-130002, `html-render-pdf` found its newly pinned Chromium missing,
   ran the install, deleted chromium-1248 and -1255 (what every other browser util launched), then
   failed to download the replacement through the jail's `net: none` (`connect EACCES`). The run
   lost its PDF and every Playwright util was broken until a build was installed by hand.
@@ -1200,7 +1233,7 @@ green. No source file is changed by this release.
 ### Changed
 - **The engine image carries uv 0.13.15 (was 0.12.13).** Projects that pin a newer uv could not
   be tested from a run at all: otari 0.80.0 declares `required-version = ">=0.13.7,<0.14.0"`, so
-  llm-gateway-upkeep, which carries Mark's patches onto each otari release, could not run the tests
+  gateway-upkeep, which carries the operator's patches onto each otari release, could not run the tests
   for the areas it touched and had to send every candidate to him instead of approving a clean
   one. 0.13.15 rather than the newest 0.13.17: otari's own policy trusts a release once it is a
   week old. Checked before the merge: the image builds with `uv sync --locked` against this
@@ -1634,7 +1667,7 @@ The operator's standing complaint that the web UI is slow, in numbers: `/api/que
 captured stack — `registry._entry` → `load_config` → `load_routine` → `entities.guarded_roots` →
 `rootresolve.spellings_many` → `Path.resolve` → `posixpath.realpath` — and measured a cold
 `registry.info` pass over 33 routines at **52.4 s against 9.1 ms warm**, with one `lstat` of the
-sshfs mount `/mnt/sshd_volume1` costing 6,396 ms on its own. Three routines hold roots under it.
+sshfs mount `/mnt/offbox-share` costing 6,396 ms on its own. Three routines hold roots under it.
 Measured again here with the mount warm, the resolution was still **60-74% of a cold
 `load_routine`**, and the daemon re-pays it on every memo invalidation — a config write, a
 restart.
@@ -1667,8 +1700,8 @@ endpoint it named, at the right order of magnitude.
 
 F1053 (0.727.0) stopped charging a revise leg that never reached a model call. It is forward-only
 by construction — the refund runs as a leg ENDS — and the two cards the outage of 2026-12-14 had
-already emptied were past any ending: `folder-reorg` pc-20261213-172650-8819ef and
-`moltbook-heartbeat` pc-20261213-174951-619015 each sat at `arms: 3`, every `apply it` refused,
+already emptied were past any ending: `folder-sorter` pc-20261213-172650-8819ef and
+`forum-heartbeat` pc-20261213-174951-619015 each sat at `arms: 3`, every `apply it` refused,
 with real approved lines on them (16 clicks on `apply it`, 6 on `approve & apply`).
 
 The operator's decision, option 1 of three: *"Reset both records to zero attempts so the two
@@ -1706,7 +1739,7 @@ refuses that — "option 'drop' has no proof — every option needs one at filin
 lost to a rule the contract never stated. The field IS optional as a whole; what it is not is
 partial, and only the validator knew.
 
-Measured: `folder-reorg:20261214-171903` turn 33 and `config-optimizer:20261207-023829`, one turn
+Measured: `folder-sorter:20261214-171903` turn 33 and `config-optimizer:20261207-023829`, one turn
 each. The same class as F1037, where the `attention` field's description named the optional
 sub-field and never the required one.
 
@@ -1733,8 +1766,8 @@ refused resume gave it back, so an engine-ended leg spent an attempt it never us
 docstring said the opposite — "the first failure is never the operator's fault — an exhausted
 model chain is a transport fact" — and the arithmetic did not.
 
-One provider outage on 2026-12-14 emptied both cards the fleet had: `folder-reorg` and
-`moltbook-heartbeat` each armed three legs between 04:11 and 04:31, every one dead with "the model
+One provider outage on 2026-12-14 emptied both cards the fleet had: `folder-sorter` and
+`forum-heartbeat` each armed three legs between 04:11 and 04:31, every one dead with "the model
 chain was exhausted after 0 rungs", zero model turns and zero actions. Both approvals are now
 permanently unclickable, which is the state the operator met by clicking `apply it` 16 times.
 Those were the only two arming records in the whole fleet: 2 of 2 at the cap, neither for a reason
@@ -1792,7 +1825,7 @@ The operator's decision: add the token, and leave his row's regex exactly as it 
 
 ### `create_routine` creates a routine only when the USER approved THAT draft (R4101)
 
-A live routine — `berlin-flat-hunt`, enabled, cron `0 5 * * *` — was created with no approval
+A live routine — `flat-hunt`, enabled, cron `0 5 * * *` — was created with no approval
 option ever picked: the run read the free-text line "i don't see the account being created yet"
 as consent, and the same three-question batch also asked which e-mail ACCOUNT to use for portal
 signups, so the word was genuinely ambiguous. The confirm gate it passed asked ONE question —
@@ -1974,7 +2007,7 @@ read the rest: `.control/reports.jsonl`. That path is outside most routines' fil
 so the recipient was handed a pointer it could not follow and the tail was lost to it — even
 though D177's split means the ledger row holds the detail whole.
 
-Measured: on 2026-12-12 `berlin-flat-hunt` reported that it could not open the clipped tail of
+Measured: on 2026-12-12 `flat-hunt` reported that it could not open the clipped tail of
 R4104, which had been delivered to it. The same day a report filed by `self-audit` (R4110) was
 itself cut by 542 characters, losing its last item.
 
@@ -2105,7 +2138,7 @@ already inside its `ask_user` observation and a mid-run one is already a `user_i
 the file is gone, so the recomposed digest has nothing to put there. The words were then in the
 transcript and in no prompt, which a run cannot tell from an answer that never came.
 
-MEASURED, and it cost the operator a message to his funder. `llmsectest-weekday:20261211-050003`
+MEASURED, and it cost the operator a message to his funder. `project-weekday:20261211-050003`
 raised a card asking to post its Monday update; he answered with a 528-character list of edits,
 and boot consumed it at 07:31:08. The leg that POSTED was a later resume: at 07:43:39 it read
 his one-line go-ahead, found no edits anywhere, and sent the draft on file to the funder's topic.
@@ -2188,7 +2221,7 @@ description, which every run reads on every turn, named only `detail`: *"`detail
 itself, never an id"*. So the contract documented the field that is allowed to be missing and
 said nothing about the one that cannot be, and a run composing its first `attention` had no way
 to know. Two did it on the same day and each lost its finish turn to the rejection —
-self-audit at 05:28 and bina at 07:19 on 2026-12-10, two different models, both correcting on
+self-audit at 05:28 and mail-digest at 07:19 on 2026-12-10, two different models, both correcting on
 the retry. The information existed: the design module behind the field is explicit that "every
 row carries `text` (the thing itself) and `detail` (the content he would otherwise have to go
 and find)". It had just never reached the wire.
@@ -2427,7 +2460,7 @@ change below removes weight, not a capability.
   Both are refused now with the sentence that teaches the call; the per-kind field grammars
   are one table in `validate_action`.
 - **The pre-D174 `task:` key of a run-gate check is retired.** The one config spelling it,
-  fau's eleven checks, now says `job:`; `jobs_compat.py` and its alias are deleted.
+  uni-mail's eleven checks, now says `job:`; `jobs_compat.py` and its alias are deleted.
 - **The F868 endpoint spec left with the `llm` action.** `EndpointRegistry.for_endpoint` had
   no caller, and `list_models`' note and a child's model refusal still taught an
   `<endpoint>/<model id>` form that no action takes. A child's model is a role or a catalog
@@ -2645,7 +2678,7 @@ phantom builder.
 `permission_audit` could say a routine's authority had CHANGED and never who changed it. Its last
 bleed check found five routines whose effective authority had moved, traced three to an answered
 card or a capability request in the routine's own run — and could say nothing at all about
-`bina`, which had gained `browser-sessions`, `util-authoring` and `write_util`/`revise_util` with
+`mail-digest`, which had gained `browser-sessions`, `util-authoring` and `write_util`/`revise_util` with
 no card and no request anywhere. That is almost certainly a legitimate routine-page grant, and it
 read exactly like drift because nothing recorded it. A bleed check that fires on every legitimate
 grant trains its reader to ignore it.
@@ -2706,7 +2739,7 @@ refused a working proposal would be worse than the gap it closed.
 the task does not need" — and counted, as removable overhead, three things no revision can
 remove: the finish the engine requires of every run, the outcome script, and a read of the run's
 own `main.md`/`stages/<name>.md` that the recipe ORDERS. So the share had a FLOOR that rose as a
-routine got shorter. Measured by routine-improver over five sweeps: llmsectest-weekday read
+routine got shorter. Measured by routine-improver over five sweeps: project-weekday read
 39.3% against a ~4.5% real residue; library-sync, median 10.5 turns, flagged at 30% where those
 two actions alone are a fifth of the run before any work happens. In both itemised cases, acting
 on the event as worded would have deleted load-bearing prose.
@@ -2720,7 +2753,7 @@ records, exactly what the event asks the reader to look at.
 
 Also fixed, the same classifier: `overhead.classify` read a leading `cd <abs dir> &&` as a
 path-like OPERAND, so the identical one-liner scored `task` with the prefix and `process`
-without it (tv-show-tracker, 44% vs 34%). The preamble is now the BASE for the relative paths
+without it (show-tracker, 44% vs 34%). The preamble is now the BASE for the relative paths
 after it — the faithful reading rather than a strip, since `cd <another routine> && cat
 state/plan.md` reads THAT routine's plan and is still the task's work.
 
@@ -2733,7 +2766,7 @@ charged, and lowering it would start judging short runs nothing authorized judgi
 
 ### A `capabilities` patch key the apply would FLOOR AWAY is refused when it is filed
 
-grant-hunter's stored `{"capabilities": {"write_util": true}}` was filed, offered and APPROVED —
+grant-finder's stored `{"capabilities": {"write_util": true}}` was filed, offered and APPROVED —
 and floored away to nothing while the apply reported SUCCESS, because `write_util` is not a
 capability SETTING: the grant's real spelling is a top-level `permissions: [util-authoring]`
 entry, one surface up. Its answered row then read `config_patch_applied: false` — literally
@@ -2851,8 +2884,8 @@ their zeros, so the next attempt starts from it instead of re-deriving it.
 
 ### `apply it` on a recipe revision no longer costs three clicks and a wasted leg
 
-The operator clicked `apply it` on folder-reorg's revision card at 18:23:43 on 2026-12-06 and
-read back *"another run of folder-reorg is already active (folder-reorg:20261206-171019)"* — the
+The operator clicked `apply it` on folder-sorter's revision card at 18:23:43 on 2026-12-06 and
+read back *"another run of folder-sorter is already active (folder-sorter:20261206-171019)"* — the
 very run the click was resuming. He clicked again 43 seconds later and read it again. Those two
 were the only `error` events in 834 UI trace rows across two days.
 
@@ -3131,8 +3164,8 @@ as items F1007 and F1008.
 topic next changes, split part of it into a new note". No route gave them the text to do it with.
 `memory_read` elided the MIDDLE of a long note, `read_file` is refused on every `.memory/` path by
 design, and `memory_write`'s edit mode needs an `anchor` copied verbatim — so the one instruction
-depended on bytes the only reader would not hand over. Reported by `moltbook-heartbeat` after two
-consecutive runs deferred the same split: its 343-line `.memory/moltbook-traps.md` arrived as
+depended on bytes the only reader would not hand over. Reported by `forum-heartbeat` after two
+consecutive runs deferred the same split: its 343-line `.memory/forum-traps.md` arrived as
 8,000 of 28,514 characters, and the workaround it found was reconstructing markdown out of
 escaped JSON from a text search, which is paraphrase under another name.
 
@@ -3598,7 +3631,7 @@ observation, no refusal is recorded.
 ### Changed
 - **The steward host is gone, and the scheduler stops knowing it** (operator, 2026-12-03). The
   hub retired on 2026-10-28; its host lingered for the two pages that outlived it, and both have
-  now left — `deficit-coach` to routine-web, `birthday-admin` to its own site, which was always
+  now left — `diet-coach` to routine-web, `party-admin` to its own site, which was always
   the page its operator used. The PHP kit left the library in the same sweep.
 - **Archiving names a routine-web site as what it leaves behind.** `EXTERNAL_SURFACES` held one
   row, the steward hub, matched on the kit's library path; nothing grants that path any more.
@@ -4140,8 +4173,8 @@ phase 1's granted-roots gap is the load-bearing one rather than mostly void.
 ## [0.638.0] — 2026-11-29
 
 **F979 — a capability granted twice was stored twice, and the permissions panel offered the same
-drop button once per copy.** `science-freebie-hunter` carried `browser-session` **three times**
-under `capabilities.utils` and `freelance-hunter` carried `mail:send` twice. Both came from the
+drop button once per copy.** `freebie-finder` carried `browser-session` **three times**
+under `capabilities.utils` and `gig-finder` carried `mail:send` twice. Both came from the
 access-request path: the operator answered *"allowed permanently"* to the same request on
 separate runs, and `grants_apply` appends the granted entry to whatever is already there.
 
@@ -4207,7 +4240,7 @@ a crash. So the budget becomes the DEFAULT: `instance-auditor` and `instance-bui
 deliberate 12 child runs down to 8, and `mirror-sync`, which sets 0 to say "this routine spawns
 nothing", gets 8. The only evidence is a loader advisory nobody reads.
 
-It had already happened: `science-freebie-hunter`, created 2026-11-27 from `watcher`, carries both
+It had already happened: `freebie-finder`, created 2026-11-27 from `watcher`, carries both
 retired keys in its own `routine.yaml` and both advisories in its loader.
 
 `migrate_pattern_budgets` is the one-shot the house rule asks for (CLAUDE.md: seed content drift
@@ -4464,7 +4497,7 @@ design, so the stale copies cannot converge on their own. The live consequence i
 `config/routine_scrub.py` deletes the unknown key at load and the budget silently reverts to its
 default — so `mirror-sync`'s deliberate `max_subruns: 0` (no children) becomes the default 8, and
 every routine created from any of the 12 carries two permanent `problems` rows.
-`science-freebie-hunter`, created 2026-11-27, is the fleet's one live instance.
+`freebie-finder`, created 2026-11-27, is the fleet's one live instance.
 
 The payload now carries `patterns` with each document's problems read from the same mapping as
 every other kind, so there is one authority and not a second copy of it. The Library page
@@ -4531,7 +4564,7 @@ the deployment.
 keeps it true: the bound must exceed the longest attempt the instance has recorded as COMPLETE,
 so the next time real durations grow into the bound a test fails instead of a false alarm
 arriving nightly. Raising the bound past six hours is deliberately NOT done here: the off-box
-tier starts at 01:01 and `tag-fs` feeds from the same share at 07:15, so a longer bound can
+tier starts at 01:01 and `file-indexer` feeds from the same share at 07:15, so a longer bound can
 collide with another routine's window — an operator decision, not a maintenance edit.
 
 ## [0.624.0] — 2026-11-27
@@ -4547,8 +4580,8 @@ construction at this seam).
 
 The measurement that made this the priority: across ten days 13 of 23 exhaustions, and all six
 on 2026-11-26, fired while the chain HEAD's 300 s cooldown had expired between 344 s and
-11,759 s earlier. Five runs died that day — self-audit twice, rules-review, llmsectest-weekday
-and moltbook-heartbeat — each after advancing exactly one rung. That reconstruction took
+11,759 s earlier. Five runs died that day — self-audit twice, rules-review, project-weekday
+and forum-heartbeat — each after advancing exactly one rung. That reconstruction took
 differencing health-event timestamps against `COOLDOWN_S`, which is not even possible when a
 provider's `Retry-After` lengthened the cooldown. Now it is a field.
 
@@ -4752,7 +4785,7 @@ routines reached for the list form independently, which is the shape the contrac
 ## [0.614.0] — 2026-11-25
 
 **A model that ANSWERED WITH NOTHING is now distinguishable from one that answered** (F921,
-reported from outside by `llmsectest-weekday`: a voice review retried on `role:uncensored`
+reported from outside by `project-weekday`: a voice review retried on `role:uncensored`
 returned rc=0 with empty output, twice, so the pipeline carried on, produced no rewrite, and had
 no error to act on). The turn loop had a guard; it takes the loop, so it covered only a run's
 own turns and nothing else in the instance.
@@ -5115,7 +5148,7 @@ tightened to match.
 
 **F944: `cd <own dir> &&` no longer flips a shell call from process to task.** The overhead
 classifier's `_relative` compared a path against `routine_dir + "/"`, so a token EQUAL to the
-routine's own directory — which is exactly how `cd /home/mark/routines/<slug> && …` names it —
+routine's own directory — which is exactly how `cd /home/operator/routines/<slug> && …` names it —
 did not match, returned `None`, and was booked to the task. The filter at `_call_is_process`
 was already written to drop such tokens (it tests for `"."` or `""`); it simply never fired.
 One token of shell STYLE therefore decided a run's whole classification: `cd <dir> && grep -n
@@ -5134,9 +5167,9 @@ trailing slash, so every caller (`is_process_path`, `_bucket`, `_in_state`,
 
 **The calibration table was re-run, as the module's docstring requires, and `THRESHOLD` does
 not move.** Over all 28 routines' newest five measured runs, the corrected classifier raises
-eight medians — self-audit 0.145 → 0.196, rules-review 0.344 → 0.394, tv-show-tracker 0.403 →
-0.424, drawerrr 0.112 → 0.175, scheduler-builder 0.173 → 0.182, routine-improver 0.142 →
-0.147, fau 0.196 → 0.215, feeld-android 0.120 → 0.121 — and leaves every other median
+eight medians — self-audit 0.145 → 0.196, rules-review 0.344 → 0.394, show-tracker 0.403 →
+0.424, drawer-actions 0.112 → 0.175, scheduler-builder 0.173 → 0.182, routine-improver 0.142 →
+0.147, uni-mail 0.196 → 0.215, app-tester 0.120 → 0.121 — and leaves every other median
 unchanged. No routine crosses the bar in either direction, so the 0.27 midpoint still separates
 11 of 12 flagged from 0 of 8 healthy. Shares RECORDED before this fix for a routine that used
 the prefix were measured on the old classifier and are not comparable with ones taken after it.
@@ -5351,7 +5384,7 @@ view answers for all of them, not only for the item that touched it.
   the `remote` util — uid 0, or membership in sudo/admin/wheel/docker/lxd/root. The Settings
   **test** records it and a run probes a never-probed machine it holds once; the record is
   keyed to host+user+port. Never probed counts as root. Settings → Machines shows the answer,
-  machine pickers mark root logins, and `ubuntuserver-root` (user `mark`) probes as root.
+  machine pickers mark root logins, and `server-root` (user `operator`) probes as root.
 - **While the check is on, a root machine's private key reaches only a direct `remote` call**
   (`engine/exec_env._machine_env`); a script or a util that `calls: remote` gets the metadata
   only, so restricted `agent` logins (probed unprivileged) work as before.
@@ -5364,7 +5397,7 @@ view answers for all of them, not only for the item that touched it.
   without `closes` is "a new open report waiting for one more reply" and never that `closes` is
   valid only BESIDE `answers` or `settles` — so a run filing an originating notice set it and
   lost the turn to a schema refusal. That refusal is the fleet's most repeated live one: **8
-  rejections across 5 routines on 4 separate days** (`deficit-coach`, `fau`, `feeld-android`,
+  rejections across 5 routines on 4 separate days** (`diet-coach`, `uni-mail`, `app-tester`,
   `scheduler-builder`, `self-audit` — twice in one run), every one a wasted turn on a contract
   the run had read. The refusal itself was already exemplary and tested; what was missing is
   that the always-on prose teaches the rule BEFORE a run earns it. The clause now names
@@ -5621,7 +5654,7 @@ view answers for all of them, not only for the item that touched it.
   the custom admission predicate as `python -I`, and `-I` implies `-P`: the script's own
   directory never reached `sys.path`, so a sibling import raised `ModuleNotFoundError` and the
   fire died before turn 0 as the undiagnosable "Run gate failed: gate exited rc=1".
-  `uncensored-model-radar` was dark on every fire its declarative checks did not admit first
+  `model-radar` was dark on every fire its declarative checks did not admit first
   from 2026-11-18 (when `from radar import …` was added) — two `run_failed` rows, one of them
   stopping a whole lane chain; `rules-review`'s gate survived only by hand-writing its own
   `sys.path.insert`. It is `-E -s` now: the same environment and user-site isolation without
@@ -6275,7 +6308,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A pending change proposing a folder grant the accept would refuse is refused at its writer.**
-  Creating `feeld-webui-maintainer` on the `code-maintainer` pattern wrote a creation draft
+  Creating `webui-maintainer` on the `code-maintainer` pattern wrote a creation draft
   proposing `fs_write_roots: ["work"]`; accepting it on the routine page 400d with
   `'work' is not an absolute path`, and because the accept is whole-draft every other kept
   change failed with it. The settings judge (`patterns/validate.problem`, called by
@@ -6315,7 +6348,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A goal the person withdrew can be retired by the words that withdrew it, even when they
-  were spoken to an earlier run** (F911, reported by `folder-reorg` in R3513/R3569). The
+  were spoken to an earlier run** (F911, reported by `folder-sorter` in R3513/R3569). The
   grounding check for `goal verb=drop` and `verb=change` read `goals.person_texts` over THIS
   run's transcript only. An operator answer is the person speaking — `_person_spoke` already
   counts an `answer` event as such — but an answer given to an earlier run was consumed by
@@ -6334,7 +6367,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`subruns` denied that background work existed (F923, R3600).** The operator caught it mid-run
-  in `tv-show-tracker-seedbox-manager`: a `background: true` script was in flight as `bg1`, the
+  in `show-tracker`: a `background: true` script was in flight as `bg1`, the
   run asked `subruns` to see what it was waiting for, and the answer was *"no record of a child in
   THIS leg — and none on disk either, so none was started"*. Work the run had started was
   running, and the one action whose job is to say what is running denied it. `spawn`/`subtask` and
@@ -6496,7 +6529,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing.
 - **An overhead row on a revised recipe with no measured run is over.** 0.555.0 kept it standing
   as "unknown", but the alarm itself would not file in that state; three routines revised that
-  morning (uncensored-model-radar, rules-review, library-sync) still stood. predatory-publisher-
+  morning (model-radar, rules-review, library-sync) still stood. publisher-
   tarpit stays: its current recipe reads 0.343 over three runs.
 
 ## [0.555.0] — 2026-11-19
@@ -6524,7 +6557,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run of that routine could ever clear: an approval, a payment, a host change, a film not out.
 - **Overhead that persists across recipe changes is judged.** A recipe commit resets the
   overhead window, so a routine revised more often than every third run was never judged
-  (freelance-hunter: nine recipe commits in eight days). Now the newest 3 runs of any recipe,
+  (gig-finder: nine recipe commits in eight days). Now the newest 3 runs of any recipe,
   all over the bar with one under the current recipe, read `over` (`persistent`). The finish
   block's overhead line names the causes measured this month — rules and stages read up front,
   one file per turn, spilled output re-read, failing actions — instead of the bookkeeping the
@@ -6535,7 +6568,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run reading its OWN child runs' work (`runs/<this run>/sub/…`, `artifacts/from-*`) is task.
   Recalibrated on the original run set: the bar still separates 11 of 12, THRESHOLD unchanged.
   Counting spilled-output reads as task was MEASURED and held back — it collapses the gap
-  (tv-show-tracker 0.255 = funscript-trainer 0.255) and needs a fresh hand calibration.
+  (show-tracker 0.255 = funscript-trainer 0.255) and needs a fresh hand calibration.
 - **The fleet's recurring wrong turns are accepted in their intended shape** (`engine/fieldshapes.py`,
   lossless repairs only): a memory note named `X.md` is note `X`, a numeric string where an
   integer is due, one id where a list is due, a bare `verified` date, a `remind` without `op`, one
@@ -6547,12 +6580,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A gateway that refuses the connection is waited out, not failed over.** Every model route
   leaves through one gateway, so when Otari restarted for 14 s on 2026-11-19 three tries in ~3 s
-  failed BOTH rungs of Opus's chain and ended llmsectest-weekday's run. A refused connection
+  failed BOTH rungs of Opus's chain and ended project-weekday's run. A refused connection
   (nothing was received, so nothing is repeated) is now retried for up to two minutes
   (`endpoints/base.UNREACHABLE_PATIENCE`); every other retryable error keeps its three tries.
 - **The recipe contract lint stops failing a recipe that says the opposite.** "`LEDGER.md` is the
   engine's … a run neither appends to it nor rotates it" FAILED `rsched validate` for
-  llmsectest-weekday (the ledger named before the engine; "neither … nor" was not read as a
+  project-weekday (the ledger named before the engine; "neither … nor" was not read as a
   negation), and its d3 "outranks the rotation" — a rotation of heavy phases — was noted as a
   ledger rotation. Both are read as what they say now (`workflows/taskcontract.py`).
 
@@ -6571,7 +6604,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every `.memory/` path (`engine/fileops.MEMORY_REFUSAL`) and `memory_read` refused the name
   for not being a kebab-case slug. Three doors, all locked, with the engine's own prose
   pointing at them. **Measured on 2026-11-18 alone: seven turns lost across five routines**
-  (config-optimizer, rules-review, llmsectest-weekday, global-utils-review, routine-improver)
+  (config-optimizer, rules-review, project-weekday, global-utils-review, routine-improver)
   — `config-optimizer:20261118-022505` spent it on turns 3 and 4, CONSECUTIVELY, because the
   refusal taught it nothing it could act on.
 - **`memory_read name=index` now returns the whole index** (`index`, `INDEX`, `INDEX.md` — the
@@ -6831,7 +6864,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The operator, 2026-11-14**, answering this run's question: *"The STORE is authoritative
   (self-audit owns it) — the holder's own record wins"*, over "the stream wins", "delete the
   reminder" and "leave it drifting as a permanent exception".
-- **What he settled.** `rem-20261026-233255-1` read `owner: vodafone-outage-claims` on the hook
+- **What he settled.** `rem-20261026-233255-1` read `owner: outage-claims` on the hook
   stream and `owner: self-audit` in the store, and `owner` decides who may REMOVE a hook — so a
   migration guessing it would hand one routine power over another routine's reminder. The other
   three `differs` ids lack `created_run`, which the mirror era dropped.
@@ -6875,13 +6908,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reminderproj.REMOVING` already subtracts. The definition stays; the removal is a later fact
   about the same id, and both are history in the order they happened.
 - **Proven against the live stores through the PURE finder, with no write and no daemon boot**:
-  it records exactly 23 deletions across 8 routines (`scheduler-builder` 7, `llmsectest-weekday`
+  it records exactly 23 deletions across 8 routines (`scheduler-builder` 7, `project-weekday`
   4, `self-audit` 4, …) and leaves exactly 4 ids drifting. A test asserts the RELATION — what is
   left is only the `differs` class — so a new drift of a different class fails it while a
   reminder legitimately deleted tomorrow does not.
 - **The 4 `differs` are deliberately left and NAMED in the record**: three lack `created_run`
   (the mirror era dropped it) and `rem-20261026-233255-1` disagrees on `owner` —
-  `vodafone-outage-claims` on the stream against `self-audit` in the store. `owner` decides who
+  `outage-claims` on the stream against `self-audit` in the store. `owner` decides who
   may REMOVE a hook, so a migration may not settle it by guessing.
 - A foreign hook is recorded origin=owner, addressee=holder, the same correction the backfill
   needed: passing the holder as both would turn a drift into a different drift while appearing
@@ -7244,12 +7277,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the only file that held them. The sole trace was `base_turn`, which happens to carry the
   task leg's final cumulative turn — a number that looks like an answer and is not one.
 - **Measured** (`config-optimizer`'s R3393, folded in by `scheduler-builder`'s R3404): **20
-  leg-overwritten run dirs across 8 routines**. `drawerrr-irreversible-actions` has 6 of 6, so a
+  leg-overwritten run dirs across 8 routines**. `drawer-actions` has 6 of 6, so a
   consumer that filters legs out samples nothing and the routine is invisible; recovered from
   `base_turn`, its task legs ran 142/19/137/19/145/149 against a 150 ceiling.
-  `moltbook-heartbeat` lost its 136/140 run while 127/133/132 survived — hiding exactly the
+  `forum-heartbeat` lost its 136/140 run while 127/133/132 survived — hiding exactly the
   window a ceiling question turns on. The opposite error was equally available and happened:
-  `drawerrr-irreversible-actions:20261110-140149` was reported as a "GENUINE single-window
+  `drawer-actions:20261110-140149` was reported as a "GENUINE single-window
   ceiling hit, 154/150" when it was a 12-turn leg.
 - **The window is CARRIED, not recomputed.** `history.prior_legs` reads the displaced block and
   `prior_counters` reseeds it as `prior_legs` — the mechanism that already keeps the util
@@ -7277,7 +7310,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MIN_RUNS` floors only the number of RUNS, one level up.
 - **Measured, not inferred** (`routine-improver`'s R3390, folded to me by `scheduler-builder` as
   R3404; re-measured here over all 797 measured depth-0 runs on this instance): exactly two
-  routines were over the bar — `freelance-hunter` (41-55 landed actions, median 0.356, a true
+  routines were over the bar — `gig-finder` (41-55 landed actions, median 0.356, a true
   reading) and `library-sync` (4-5 actions, median 0.500), the cheapest routine on the box, whose
   four actions are two task utils, the outcome script and the finish. 756 runs land 16+ actions,
   35 land 8-15, six land fewer: the floor touches the artefact and nothing else.
@@ -7575,8 +7608,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### The Decisions page stops offering a click the server refuses (F885)
 
-- The operator clicked `apply it` on a `fau` recipe revision at 2026-11-10T09:22:33, was refused
-  (*"fau:20261110-083642 is running again — recipe editing unlocks on a FINISHED run"*), waited
+- The operator clicked `apply it` on a `uni-mail` recipe revision at 2026-11-10T09:22:33, was refused
+  (*"uni-mail:20261110-083642 is running again — recipe editing unlocks on a FINISHED run"*), waited
   93 seconds, clicked again and got the identical refusal; it succeeded at 09:31. Those two
   toasts are the **only two `error` events in 2,998 trace rows** across 2026-11-10 and 11-11,
   while `apply it` was clicked 13 times in the window.
@@ -7841,7 +7874,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rsched validate` — a command somebody has to type. `daemon/postdeploy_watch`'s own docstring
   says what that is worth: *a check that runs only when a human types a command is a check whose
   silence means nothing.*
-  What the silence cost, measured today: `deficit-coach:20261111-230002` died with "the model
+  What the silence cost, measured today: `diet-coach:20261111-230002` died with "the model
   chain was exhausted after 0 rungs" on a provider connection refusal, and the previous
   `self-audit` run died the same way hours earlier. `engine/failover.next_after` searches
   strictly AFTER the failed member, so a chain of ONE dies at its first failure — and 12 of the
@@ -7879,7 +7912,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists. `git log -G` on the installed `project-steward.yaml` shows exactly one commit touching
   those lines, so nobody had narrowed it by hand either.
   The consequence was live and measurable: of 26 routines on this instance 25 hold the rule, and
-  the one that does not — `drawerrr-irreversible-actions` — is the newest and the only one born
+  the one that does not — `drawer-actions` — is the newest and the only one born
   from a pattern since the rule was added. The rule it lost is the one that makes a run answer
   for what it PRODUCES.
   All fourteen seed patterns now carry it, and `tests/test_pattern_default_rules.py` pins every
@@ -8101,7 +8134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **An escalation dispatch no longer tells the supervisor the worker answered three questions
-  nobody asked it** (R3320/R3325, filed twice by `fau`). The rung's brief said the dispatch
+  nobody asked it** (R3320/R3325, filed twice by `uni-mail`). The rung's brief said the dispatch
   carried "its own answers to 3 questions", and `worker_says` was `turn_records[-3:]`'s `say`
   lines — a SUBSET of `build_dispatch`'s `says`, which already carries every line of the
   interval. So the supervisor was shown one witness quoted twice and told it was two.
@@ -8268,8 +8301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   killed between the two — a deploy, the D99 SIGKILL auto-resume, `daemon/reap_resume.py`
   after a restart — left the transcript ending in an action with no result, and the only
   framing the resumed leg got was *"continue from the last observation"*. For an OUTWARD
-  action that is the costly case: freelance-hunter sending mail, vodafone-outage-claims
-  filing a claim, do-my-taxes submitting a return — a model that sees no result is likely to
+  action that is the costly case: gig-finder sending mail, outage-claims
+  filing a claim, tax-return submitting a return — a model that sees no result is likely to
   issue the action AGAIN. `boot` now answers each unanswered trailing action with an ordinary
   `observation` event (`engine/unknownoutcome.py`, payload kind `outcome_unknown`): *the
   process ended while your `<kind>` action was running… it may or may not have taken effect —
@@ -8360,13 +8393,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **A scope editor on every scoped provider in Settings → Connections.** Google's consent
   scopes lived in a write-only Secrets entry, so changing one meant retyping ~48 URLs blind and
-  clicking reconnect on another card — llmsectest-weekday's Drive and Docs calls 403'd for two
+  clicking reconnect on another card — project-weekday's Drive and Docs calls 403'd for two
   scopes nobody could see were missing. The editor shows the list grouped by API, expands short
   names, counts against Google's observed 50-scope consent ceiling, compares each connected
   account's GRANTED scopes with the list as edited, and saves (*save*, *save & reconnect*)
   through `PUT /api/settings/oauth/{provider}/scopes`, judged by `oauth/scopes.py`.
 - **Google Health as its own connection** (`google_health`). The Health API refuses a token
-  carrying any non-`googlehealth.*` scope, which is why deficit-coach's calls failed with the
+  carrying any non-`googlehealth.*` scope, which is why diet-coach's calls failed with the
   Health scopes on the token. Same Google OAuth app, its own scopes
   (`GOOGLE_HEALTH_OAUTH_SCOPES`, `googlehealth.*` only) and token
   (`GOOGLE_HEALTH_ACCESS_TOKEN`); a routine binds it beside `google`.
@@ -8642,7 +8675,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The directory picker overwrote the path you were typing.** `dirpicker.js` focuses its path
   field on open — typing a path is the way in — but the opening listing is still in flight while
   those first keystrokes happen, and its write-back replaced them with the daemon's home
-  directory. The next "go" then read the field it had just clobbered and browsed `/home/mark`
+  directory. The next "go" then read the field it had just clobbered and browsed `/home/operator`
   instead of the folder asked for. A listing now fills the field only when the field still holds
   what it held when that listing began; `cur` and the list update as before, so "select this
   folder", a folder row, Enter and ".." are unchanged.
@@ -8653,7 +8686,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `test_the_folder_picker_keeps_its_height_whatever_the_folder_holds` was re-run 20 times across
   eight release gates — the most re-run node in the suite — and on 2026-11-07 it defeated both
   the parallel reruns and the gate's serial re-run, costing a release cycle. Its aria snapshot
-  showed the field holding `/home/mark`: neither what it typed nor a prefix of it, which is the
+  showed the field holding `/home/operator`: neither what it typed nor a prefix of it, which is the
   clobber rather than slowness, and is why more reruns could not help. Three new browser tests
   pin it deterministically by HOLDING the opening `/api/fs/list` response with `page.route` and
   releasing it at the moment that makes the defect certain, instead of waiting for a race:
@@ -9034,8 +9067,8 @@ run, the routine writes the gates for the next one from its own work context.
 - `kind` is the one field whose rejection the enum cannot answer: the validator lists all 34
   current kinds and the thing the run actually wanted is not among them. Two fleet runs lost a
   turn to this in one evening (`wrong_turn_detected`, reason `schema_rejected`):
-  `tv-show-tracker-seedbox-manager:20261107-170000` turn 27 sent `kind: "note"` — a rider that
-  costs no turn — and `deficit-coach:20261107-230003` turn 10 sent `kind: "code-search"`, a util.
+  `show-tracker:20261107-170000` turn 27 sent `kind: "note"` — a rider that
+  costs no turn — and `diet-coach:20261107-230003` turn 10 sent `kind: "code-search"`, a util.
 - `shiftedfields.unkind_diagnosis` now names the other place that word belongs: for a FIELD it
   quotes the contract's own first sentence about it and says a rider belongs beside `kind`, never
   in it; for a util it gives the call shape `kind="util", name="<util>"` plus how to look its
@@ -9073,8 +9106,8 @@ run, the routine writes the gates for the next one from its own work context.
   revision line, so it only ever caught the bare wording. The ask asks what THIS run showed, so
   a complying run writes its verdict **and** its reason — `RECIPE REVISION: none — the recipe
   served this run as written; …` — and those got through: **four of the five cards filed on
-  2026-11-06/07 were null ones** (`freelance-hunter` twice, `moltbook-heartbeat`,
-  `uncensored-model-radar`), each an empty decision the operator had to edit and approve.
+  2026-11-06/07 were null ones** (`gig-finder` twice, `forum-heartbeat`,
+  `model-radar`), each an empty decision the operator had to edit and approve.
   R3086's fix (0.482.0) was right in kind and too narrow in reach.
 - The null set is now matched against the line's **opening clause** (`_verdict`, cut at the
   first `—`/`–`/`;`/`:`/`.`/`,`/` - `), because a revision line's verdict is its first clause
@@ -9262,7 +9295,7 @@ re-naming an id whose first disposal already settled it.
   path) and says so instead of naming a cause it cannot know. `unknown` is still the state and
   `cli_postdeploy.backup_freshness` still FAILs on it, deliberately. Measured rather than
   assumed, because a fix firing for no reader would be inert while looking shipped: the daemon
-  runs as uid 1000 and OWNS `/mnt/usb500` (`drwx------`), so the refused branch is a RUN's (and
+  runs as uid 1000 and OWNS `/mnt/backup-disk` (`drwx------`), so the refused branch is a RUN's (and
   `cli_postdeploy` inside one), never the daemon's tick.
 
 ### Changed
@@ -9307,7 +9340,7 @@ re-naming an id whose first disposal already settled it.
   (`grants.floor_capabilities` over `grants.capabilities_for`, same doc set) and names the
   permission that would carry the capability, so the correct filing is one patch away.
   *Measured, and this is the shape that makes it worse than a dead button:* on 2026-11-06 at
-  03:25:57 a patch `{"capabilities": {"actions": ["write_recipe"]}}` for `deficit-coach` (which
+  03:25:57 a patch `{"capabilities": {"actions": ["write_recipe"]}}` for `diet-coach` (which
   holds `util-authoring` alone) was applied and recorded `config_patch_applied: true`. The
   written file came out `actions: [write_util, revise_util]`. The asking routine reported to the
   target that the capability had been granted; the target's next run tried `edit_file main.md`,
@@ -9323,7 +9356,7 @@ re-naming an id whose first disposal already settled it.
 
 - `kind=report: 'closes' is valid only together with 'answers' or 'settles'` is the most common
   schema rejection on this instance — **19 events across 11 routines** between 2026-10-19 and
-  2026-11-06, with `llmsectest-weekday` meeting it in **five separate runs**. Each one costs the
+  2026-11-06, with `project-weekday` meeting it in **five separate runs**. Each one costs the
   routine its turn.
 - The refusal was accurate for a routine target and **unactionable for a run-tree one**. A
   `target: parent` or `child:<label>` report is a MESSAGE to a live run, read at its next turn
@@ -9562,7 +9595,7 @@ six seams the 2026-09-22 review named and did not finish, and therefore the whol
 **D143**, the oldest live decision in the backlog (handed 2026-09-24, 44 days). What leaving it
 cost was measurable: the one `hold`-payload assist in the library,
 `git-checkpoint/before-the-first-repo-edit`, stood at **31 / 31 / 10 fires** across
-`llmsectest-weekday`, `self-audit` and `routine-improver` — 72 turns bought, with no way to tell
+`project-weekday`, `self-audit` and `routine-improver` — 72 turns bought, with no way to tell
 a useful hold from a false positive, which is the one number that decides whether a trigger keeps
 a turn-costing rung. The entry's own first increment was "all four together: until every one
 lands the label has nowhere to go", and all four are here: `remind_feedback` routed by id SHAPE
@@ -9717,10 +9750,10 @@ worktree's branch from it instead of assuming `audit/<item>`.
 
 The operator's finding, measured by hand over the last ≤4 runs of all 24 active routines (~10,500
 turns): **12 routines spent more turns on their own process than on their task** (library-sync
-25% task, predatory-publisher-tarpit 38, tv-show-tracker 39, fau 42, llmsectest-weekday 42 —
-whose close-out alone was 44% of every turn —, uncensored-model-radar 43, vodafone-outage-claims
-43, rules-review 43, self-audit 45 and 17% in its latest run, moltbook-heartbeat 48,
-config-optimizer 48, token-lab 49). The operator's standard: that is a critical failure for any
+25% task, publisher-tarpit 38, show-tracker 39, uni-mail 42, project-weekday 42 —
+whose close-out alone was 44% of every turn —, model-radar 43, outage-claims
+43, rules-review 43, self-audit 45 and 17% in its latest run, forum-heartbeat 48,
+config-optimizer 48, usage-lab 49). The operator's standard: that is a critical failure for any
 routine, and it must not be able to happen again. The causes were fleet-wide, not per routine,
 so the fix is four principles, each with its own enforcement point:
 
@@ -9847,7 +9880,7 @@ never permit. `expose: null` deletes the row, because undecided IS the absence o
 
 The operator tried to re-authorize a routine's Google connection and got Google's own error page
 instead of a consent screen: *"device_id and device_name are required for private IP"*, naming
-our app and `192.168.0.128`. It blocks the flow before any consent screen and affects EVERY
+our app and `192.0.2.10`. It blocks the flow before any consent screen and affects EVERY
 routine's Google connection on this instance.
 
 `authorize-start` now returns the URL plus a **caveat** naming the host, the cause and the
@@ -9909,7 +9942,7 @@ No off-box snapshot completed between 2026-11-01T07:04:34 and this release — `
 three nights running. The target is sshfs at one round trip per FILE, ~167k files, against the
 unit's `TimeoutStartSec=4h` whose last success had a 29-minute margin.
 
-- **`deploy/backup.sh` snapshots to `/mnt/usb500/rsched-backup` FIRST**, then brings the off-box
+- **`deploy/backup.sh` snapshots to `/mnt/backup-disk/rsched-backup` FIRST**, then brings the off-box
   share up to date *from that snapshot* as a separate step that can neither fail nor delay the
   local one. A disk in this box does not survive losing the box, so the off-box copy is not
   optional — it is second. The operator's order, R3204.
@@ -9937,7 +9970,7 @@ unit's `TimeoutStartSec=4h` whose last success had a 29-minute margin.
   `rsched postdeploy` made `backup.sh --help` RUN it and append a row to the live postdeploy
   ledger. Two tests scan every `deploy/*.sh` for that shape and check `--help` writes nothing.
 
-Not verified in production: the next night's run is the first real evidence, and `/mnt/usb500`
+Not verified in production: the next night's run is the first real evidence, and `/mnt/backup-disk`
 still needs its permanent `fstab` entry (by UUID, `nofail`, mode 700 — the operator's sudo).
 
 ### The browser test container's memory is finally attributed to the stage (D226, goal b2)
@@ -9997,7 +10030,7 @@ docs/schedule-once.md and the tests say so.
 ### Fixed — test sessions no longer start into a host that cannot hold them
 
 Found 2026-11-05: the host (14.7 GB, a 4 GB swap that was full) ran a full browser gate with ~2 GB
-available, and the kernel's GLOBAL OOM killed a live routine run (grant-hunter, rc=-9), the gate's
+available, and the kernel's GLOBAL OOM killed a live routine run (grant-finder, rc=-9), the gate's
 own ssh sessions and an xdist worker. The `uitest` container's cap does not protect the host. Every
 session now waits in `pytest_configure` until `MemAvailable` covers its selection
 (`tests/memgate.py`: 2 GB fast, 3.5 GB browser), up to `RSCHED_TEST_MEM_WAIT_S` (20 min), then
@@ -10005,8 +10038,8 @@ exits 3 without starting — a refused gate is retried, an OOM is not undone. Th
 `-n auto` is capped at `browsersource.FAST_WORKERS` = 6 (it was 11 on this 12-core box, ~250 MB
 each inside the daemon's own container): 110 s instead of 72 s, ~1.3 GB less at peak.
 
-Outside this repo, the same day (deploy/DOCKER.md records both): tagfs.service — the
-folder-reorg worker, unbounded, 8.1 GB at peak and the main driver of the global OOMs — now runs
+Outside this repo, the same day (deploy/DOCKER.md records both): file-indexer.service — the
+folder-sorter worker, unbounded, 8.1 GB at peak and the main driver of the global OOMs — now runs
 under `MemoryHigh=3G`/`MemoryMax=4G` (operator's choice: throttled above 3 GB, confined above 4),
 and the llm-interfaces cliproxy (OOM-killed 29× at 384 MB) and cache-marker (24× at 128 MB)
 sidecars were raised to 768 MB and 384 MB, live and in their compose file.
@@ -10164,7 +10197,7 @@ one action per turn".
 paused half did not reproduce — `paused` is an active state and the pause gate runs before
 `apply_model_switch`. The other half was real at both layers: `require_active` returned 409 for
 `finished`/`failed`/`aborted` and `run.js` hid the control on exactly those states, while neither
-`resume-run` nor `rewind` takes a model. `deficit-coach` died three times on 2026-11-04 with
+`resume-run` nor `rewind` takes a model. `diet-coach` died three times on 2026-11-04 with
 `model_chain_exhausted`, every one an Opus 429, and its `control.json` shows a person at that
 switch after the run had died. The switch is now accepted on a terminal run and armed for its
 resume; the reply carries `armed_for_resume` and `when`, and the toast says "at this run's
@@ -10192,8 +10225,8 @@ plus `N not reached` for a stopped chain, against the chain's arm-time member li
 ran + skipped + missing + not reached for every row (`tests/test_lane_chain_detail.py`). The
 "Morning Brief: 3 member runs" counter-example on today's 2-member lane is the same defect read
 against the arm-time snapshot: a chain logs one row per member it was armed with, so the 10-29
-chain held three; only two runs exist (`grant-hunter:20261029-080752`,
-`predatory-publisher-tarpit:20261029-085751`) and it logged 0 not-ok, so the third was a skip —
+chain held three; only two runs exist (`grant-finder:20261029-080752`,
+`publisher-tarpit:20261029-085751`) and it logged 0 not-ok, so the third was a skip —
 the new detail would have read `2 of 3 members ran, 1 skipped (…)`.
 
 ### Fixed — `/api/questions` no longer ships the fleet's whole decision history to a badge every 30 s (F810)
@@ -10282,7 +10315,7 @@ reader again — and a reminder the routine no longer holds says so in a toast.
 
 ### Fixed — a mid-run filesystem grant's note no longer says it waits for the next run (F829)
 
-R3164 (`llmsectest-weekday`): the operator granted an `fs-write` root permanently while the run
+R3164 (`project-weekday`): the operator granted an `fs-write` root permanently while the run
 was live, the engine's note said it *"takes effect at your NEXT RUN … widening it mid-run would not
 reach the jails already created"*, and the very next identical util call succeeded with the new
 root. The behaviour was right — `sandbox.policy_for_ctx` builds every jail per call from
@@ -10567,7 +10600,7 @@ cost-trend row — a vocabulary change that needs every registration surface at 
 
 ### Fixed — a child run's spend survives its parent's resume, and an orphan's is recovered (R3112)
 
-`token-lab` measured that `status.json`'s `usage.out` understates a run that spawned children —
+`usage-lab` measured that `status.json`'s `usage.out` understates a run that spawned children —
 one by 40 %, 1,099,621 reported against a 1,542,978 tree — and read the cause as a fold that only
 happens at parent reap, so a child nobody waited for would be attributed nowhere. That reading was
 the plausible one and it was wrong: a child is folded into the parent's live counter the moment it
@@ -10771,8 +10804,8 @@ longer claims a mechanism it does not reach.
 
 ### Fixed — six routines no longer open every run with two FAIL rows about utils that do not exist (D228)
 
-The `fau-mail`/`gmail` → `mail` consolidation reached every caller's code and nothing reached the
-stores that hold util names as STRINGS: six installed routines still list `fau-mail:send` and
+The `campus-mail`/`gmail` → `mail` consolidation reached every caller's code and nothing reached the
+stores that hold util names as STRINGS: six installed routines still list `campus-mail:send` and
 `gmail:send` in `capabilities.utils` beside the live `mail:send`, so every one of their runs opens
 with two *"no util by that name is in the library"* FAIL rows — six routines teaching their own
 runs to skim their preflight. `routine.yaml` is the operator's config and no run may write it, so
@@ -10817,7 +10850,7 @@ the empty `headroom = []` from pyproject.toml once the image has been rebuilt.
 
 ### A script without the util-library handle is told why — and told it about the right file
 
-Reported from outside by `llmsectest-weekday` (R3052, F801): a helper shelling out to
+Reported from outside by `project-weekday` (R3052, F801): a helper shelling out to
 `gu tts say` died with a bare `FileNotFoundError: 'gu'`, and the reporter concluded that this
 host has no util front end at all. A reasonable reading of the only evidence it had — and wrong.
 
@@ -10852,15 +10885,15 @@ on the bare dispatcher error).
 ### The `outbound-mail` migration actually lands — pass 1 was a silent no-op
 
 0.482.0 shipped `migrate_permission_requires` to take the two dead util names (`gmail:send`,
-`fau-mail:send`) out of the `outbound-mail` permission's `requires:`, because a routine cannot
+`campus-mail:send`) out of the `outbound-mail` permission's `requires:`, because a routine cannot
 edit the library and the seed sync is add-only. **It never ran on the instance it was written
-for.** It matched the dead list as a WHOLE LITERAL — `[gmail:send, fau-mail:send]` — while the
-live file read `[mail:send, gmail:send, fau-mail:send]`: the live verb FIRST, which is exactly
+for.** It matched the dead list as a WHOLE LITERAL — `[gmail:send, campus-mail:send]` — while the
+live file read `[mail:send, gmail:send, campus-mail:send]`: the live verb FIRST, which is exactly
 what a hand-edit that ADDED the live name leaves behind. The literal missed, the migration
-recorded *"already corrected by hand"*, and six routines (`birthday-admin`, `fau`,
-`freelance-hunter`, `grant-hunter`, `kaution-leipzig`, `predatory-publisher-tarpit`) kept
+recorded *"already corrected by hand"*, and six routines (`party-admin`, `uni-mail`,
+`gig-finder`, `grant-finder`, `deposit-claim`, `publisher-tarpit`) kept
 opening every single run with two FAIL rows for utils that do not exist. Reported from outside
-by `freelance-hunter` (R3113), carrying the operator's own ruling that the old mail utils must
+by `gig-finder` (R3113), carrying the operator's own ruling that the old mail utils must
 give way to the general `mail` util.
 
 Two changes, and the second is the one that matters beyond this file:
@@ -10876,7 +10909,7 @@ Two changes, and the second is the one that matters beyond this file:
   files.
 
 Proven against the real live file in a sandbox copy before shipping:
-`[mail:send, gmail:send, fau-mail:send]` → `[mail:send]`, the operator's prose byte-identical,
+`[mail:send, gmail:send, campus-mail:send]` → `[mail:send]`, the operator's prose byte-identical,
 a second pass a no-op. The FAIL rows themselves are emitted from each ROUTINE's utils list
 (`readmodels/surface_caps.py:47-53`), and `floor_capabilities` keeps a reserved verb only while
 a held doc requires it — so this release makes the remedy performable and the floor correct;
@@ -11222,7 +11255,7 @@ this repository used to run itself:
   run against the standalone proxy through a model-less `cliproxy-mgmt` endpoint
   (`quota_source: cliproxy`), whose card shows every account, every sign-in and the quota line.
 - `deploy/decision-server/` and its protocol test moved to their own repository,
-  [local-model-server](https://github.com/wehnsdaefflae/local-model-server) (deployed on predator
+  [local-model-server](https://github.com/wehnsdaefflae/local-model-server) (deployed on model-box
   as `local-model-server.service`, same port); every reference points there.
 - `docs/claude-proxy-cutover.md` is replaced by **`docs/model-gateway.md`** — the four gateway
   endpoints, normalised model ids, signing in through `cliproxy-mgmt`, decisions through the
@@ -11258,7 +11291,7 @@ preset for a System One gateway or local server joins the provider list.
 
 ### The console's responses are compressed (the operator: "super slow")
 
-*"The webui at rsched.markwernsdorfer.com is super slow. Fix it"*. Measured before changing
+*"The webui at rsched.example.org is super slow. Fix it"*. Measured before changing
 anything: **no `content-encoding` on any response** — not from the app, not from Caddy in front
 of it — while `GET /api/questions` returns ~1.1 MB of JSON (the whole fleet's question HISTORY,
 rows settled since September: no limit, no window, no projection) and `static/app.js` refetches
@@ -11298,15 +11331,15 @@ would leave either a card nobody can apply or a question about a document that d
 *"why are you surfacing this at all? don't propose null revisions. report this as a bug!"* The
 ask REQUIRES a run to say when its recipe needed no change — that is how "I looked and nothing
 was contradicted" is distinguished from not having looked — so the compliant wording
-(`RECIPE REVISION: none.`) produced one empty card per clean run, and `vodafone-outage-claims`
+(`RECIPE REVISION: none.`) produced one empty card per clean run, and `outage-claims`
 is daily: he had to edit and approve a change that said there was no change. `extract` now
 drops a line whose whole content says there is no revision, matched against a closed set after
 punctuation is stripped, so "none of the stages name the cursor" is still filed.
 
 ### A permission's `requires:` names the live util (R3081)
 
-`predatory-publisher-tarpit` opened every run with two FAIL rows it could not fix from inside
-itself: `outbound-mail`'s `requires:` still named `fau-mail` and `gmail` after those utils were
+`publisher-tarpit` opened every run with two FAIL rows it could not fix from inside
+itself: `outbound-mail`'s `requires:` still named `campus-mail` and `gmail` after those utils were
 consolidated into `mail`. The consolidation reached every caller's code and nothing reached the
 stores that hold util names as STRINGS — five symptoms of that one cause have now been found
 weeks apart by different routines (four reminder regexes, four task notebooks, this permission).
@@ -11321,7 +11354,7 @@ the 18 seeded / 20 live whose `requires:` names a util the 57-util catalog no lo
 release missed.** Correcting the permission alone reds
 `test_patterns.py::test_a_shipped_patterns_capabilities_survive_its_own_permissions`: four
 settings patterns (`radar`, `project-steward`, `mailbox-service`, `personal-steward`) reserve
-`fau-mail:send` + `gmail:send` and nothing else, and `floor_capabilities` keeps a reserved util
+`campus-mail:send` + `gmail:send` and nothing else, and `floor_capabilities` keeps a reserved util
 only while a HELD doc requires it — so every routine created from those patterns would have had
 its send reservation floored away at its first save. A *partial* correction of these stores is
 worse than none. Both seed and live patterns are carried by the same migration; the six live
@@ -11399,7 +11432,7 @@ cover the positive and the negative case.
   stayed unapplied. That is a separate one-line `obs_admin` fix, not scope creep here.
 
 ### A finish rejection says ABSENT when the field never arrived (F805), and the outcome check agrees with the schema (F806)
-- `birthday-admin:20261022-080004` burned ~10 turns: nine consecutive finishes carrying
+- `party-admin:20261022-080004` burned ~10 turns: nine consecutive finishes carrying
   `accounting: null` were each told *"your accounting is incomplete: no entry for d1 … g1"*, a
   verdict about CONTENT for a field that arrived absent. New `accounting.arrived()` and an
   exclusive `absent` category through `finishgate._unanswered` (read from the RAW action) and both
@@ -11430,7 +11463,7 @@ cover the positive and the negative case.
 
 ### A run whose prompt floor already exceeds its window is recorded at boot (D223 = F539's second half)
 - `engine/boot.py` had no window/floor comparison, so a run that could complete no turn from turn
-  0 still started and died mid-run — `llmsectest-weekday:20260922-060001`, dead at turn 106 having
+  0 still started and died mid-run — `project-weekday:20260922-060001`, dead at turn 106 having
   spent $1.03. New `engine/promptfloor.py` files `prompt_floor_over_window` with `floor_tokens`,
   `window_tokens` and the model as FIELDS.
 - It RECORDS and never refuses, which is the operator's decision and not timidity: the window read
@@ -11535,10 +11568,10 @@ cover the positive and the negative case.
 
 ### Fixed
 - **An engine note told a live run to stop trying something that worked** (F802, from R3057).
-  When the operator granted `machine:omen` mid-run, the grant-applied note said *"Saved, but it
+  When the operator granted `machine:gpu-box` mid-run, the grant-applied note said *"Saved, but it
   takes effect at your NEXT RUN … machines: the machine bindings and share mounts are resolved at
-  boot"* — and the very next action in the same process ran `gu remote list --json`, got omen
-  back with `"ready": true`, and `gu remote test omen` succeeded. The claim came from one table
+  boot"* — and the very next action in the same process ran `gu remote list --json`, got gpu-box
+  back with `"ready": true`, and `gu remote test gpu-box` succeeded. The claim came from one table
   entry, `configflow.CLASSIFICATION["machines"]`, whose `why` is what the operator reads.
   It is wrong for the EXEC half: `engine/exec_env._machine_env` composes the machine env per util
   call from `ctx.routine.machines` **plus `ctx.granted_now`**, the run's own grant overlay that
@@ -11619,9 +11652,9 @@ cover the positive and the negative case.
   appended to. New `engine/substitution.py` adds a durable `ENGINE NOTE: CONTEXT WINDOW REDUCED`
   naming both models and both windows as numbers, measured against the chain HEAD (so
   200k→200k→32k is caught), latched at the smallest window announced and rebuilt on resume from
-  the note's own record. Two runs paid for this: `llmsectest-weekday:20260922-060001`, dead at
+  the note's own record. Two runs paid for this: `project-weekday:20260922-060001`, dead at
   turn 106 having spent $1.03 on a run unrunnable from turn 0, and
-  `weightloss:20260923-220004`, which read its own field-shifted output and wrongly concluded
+  `weight-log:20260923-220004`, which read its own field-shifted output and wrongly concluded
   "the model cannot reliably hold the action schema".
 
 ### Changed
@@ -11690,7 +11723,7 @@ cover the positive and the negative case.
 
 ### Removed
 - **The `steward-publishing` permission.** After the Steward hub's retirement (0.470.0) it had two
-  holders, both publishing their OWN page or app (deficit-coach, birthday-admin): a library
+  holders, both publishing their OWN page or app (diet-coach, party-admin): a library
   document standing in for two recipe paragraphs. Each of those routines now carries the conduct
   (where the kit's contract lives, the kit check before a publish, the three proofs) in its own
   recipe and the kit's read root in its own `fs_read_roots`; the seed and the live library copy
@@ -11783,7 +11816,7 @@ cover the positive and the negative case.
   always-on contract shrank by 9 chars (`tests/prompt_budget.json`).
 - The library's `steward-a-project` workflow and the `project-steward`, `personal-steward`,
   `radar` and `watcher` patterns no longer grant `steward-publishing`; the permission now covers
-  only a routine's OWN page or app on the Steward host (deficit-coach, birthday-admin).
+  only a routine's OWN page or app on the Steward host (diet-coach, party-admin).
   `docs/status-pages.md` says what replaced the hub and keeps the kit reference for those two.
 
 ### Removed
@@ -11823,7 +11856,7 @@ cover the positive and the negative case.
   properties are `decide`'s alone and `askfields._DECIDE_ONLY` refuses them for `ask_user` — but
   `name` was described as plain prose (*"snake_case id the answer is filed under"*) with no
   `decide:` lead, and `answer_type` carried no description at all. So the prompt advertised both
-  unconditionally while the engine rejected them: `folder-reorg:20261027-170451` turn 48 lost a
+  unconditionally while the engine rejected them: `folder-sorter:20261027-170451` turn 48 lost a
   turn to exactly that, on D212's first live use by a routine other than its builder
   (`wrong_turn_detected` on the health stream). Both now lead with the kind that accepts them
   and say in the same breath how an `ask_user` question is identified and answered instead.
@@ -11984,8 +12017,8 @@ Three fleet defects, each measured on the live instance before it was built.
   and the destination changed in every sandbox mode, not only the jailed one.
 - **A capability refusal survives its own turn, and a repeat is answered from it** (F762,
   `engine/denialmemo.py`, hooked by one line in `completion.judge`). MEASURED:
-  `vodafone-outage-claims:20261023-024513` re-emitted a write to its own `main.md` at turns 17,
-  18, 19 and 34; `moltbook-heartbeat:20261023-172052` at turns 34 and 35. The refusal's wording
+  `outage-claims:20261023-024513` re-emitted a write to its own `main.md` at turns 17,
+  18, 19 and 34; `forum-heartbeat:20261023-172052` at turns 34 and 35. The refusal's wording
   was never the defect — `grantpolicy`'s text already names the right route. **Nothing of the
   refusal survived the turn**: a refused action is corrected inside the schema-retry cycle, and
   that whole micro-dialogue is dropped as debris when the turn recovers (`engine/turndebris.py`),
@@ -12061,8 +12094,8 @@ Three fleet defects, each measured on the live instance before it was built.
   resolved the target from `patch["routine"]` — but `engine/config_bridge.patch_target()`
   **pops** that key at ask time (so the remaining keys are a clean PATCH body the endpoint's
   `extra="forbid"` accepts), so the lookup always fell through to `match["routine"]`. Measured
-  live: two patches applied on 2026-10-09 to `fau` (27 `run_gate` checks) and
-  `steward-hub-maintainer` (`budgets.max_turns: 150`) were re-delivered to `config-optimizer`
+  live: two patches applied on 2026-10-09 to `uni-mail` (27 `run_gate` checks) and
+  `hub-maintainer` (`budgets.max_turns: 150`) were re-delivered to `config-optimizer`
   as *"config_patch NOT APPLIED — … (config-optimizer is unchanged); the operator's 'approve &
   apply' button is still available"* — wrong routine, and "unchanged" about a routine that was
   changed, with an invitation to press a button. The receipt now reads `config_target`, the
@@ -12257,7 +12290,7 @@ is **not funded by a cut elsewhere**; the next cut should lock itself in with `-
 His answer B: *"per-run cost: extend what exists … starting with F507's between-runs prompt-cache
 gap, which is the one part nothing measures today"*. **462 of 686 retained fires across 31
 routines started COLD, re-writing 25,217,105 prompt tokens for $124.58 above a cache read**
-($0.2697 per cold fire; top: `voice-model-trainer` $14.14, `self-audit` $10.71,
+($0.2697 per cold fire; top: `voice-trainer` $14.14, `self-audit` $10.71,
 `scheduler-builder` $10.58). The salvaged save point's number was 22% too low because two silent
 DROPS took fires out of the view entirely rather than into an unknown bucket:
 
@@ -12374,9 +12407,9 @@ commit subject was not. Fold the changelog from `shipped.jsonl`, never from comm
 Six operator-decided items, each built in its own worktree and gated before merge.
 
 **F756 + D213 — a per-secret DECLINE withholds that credential; it does not refuse the util.**
-Measured live by `llmsectest-weekday:20261023-040002` and called a bug by the operator: he granted
+Measured live by `project-weekday:20261023-040002` and called a bug by the operator: he granted
 the `GMAIL_*` secrets to `gu mail` and declined the `FAU_*` ones, after which the engine refused
-EVERY call of that util — including `--account default`, which needs no FAU credential. A decline
+EVERY call of that util — including `--account default`, which needs no university credential. A decline
 protects the credential, not the util: the name is now scrubbed from the child env exactly as a
 `?`-optional one is and the call proceeds (`engine/secretgate.Withheld`,
 `withheld_for_call`/`withheld_for_util`), the observation renders `withheld_declined` as a COUNT
@@ -12392,7 +12425,7 @@ row so neither site can be "made consistent" alone. The undecided paths do not m
 
 **F736 — a schema-rejected turn is told WHICH field, and an identical repeat is refused once.**
 `wrong_turn_detected` rows showed runs re-sending one rejection on consecutive turns;
-`llmsectest-weekday:20261023-040002` earned `'say' is a required property` eleven times.
+`project-weekday:20261023-040002` earned `'say' is a required property` eleven times.
 New `engine/schemamemo.py`: `field_help` quotes the ACTION SCHEMA's own sentence about the field
 a problem line names, and `recall` says the rejection was already earned and at which turn, with
 the provider grammar dropped for that retry. It refuses the identical ASK, never the run — that
@@ -12545,7 +12578,7 @@ A script whose PEP 723 block declares **no dependencies** now runs on the daemon
 and builds nothing, the precedent `daemon/gate_prepare.py` already set for a dep-free
 `admit.py`; one that declares dependencies gets its venv at `<routine>/scripts/.venv`, inside an
 existing unsealed child the jail does mount writable. That alone fixes
-`scheduler-improvement-research`, whose `scripts/outcome.py` declares `dependencies = []` and
+`automation-tooling-research`, whose `scripts/outcome.py` declares `dependencies = []` and
 had **never run once** though its recipe requires it every run; run through the fixed runner it
 returns `exit 0, measures={proposals_made: 66, proposals_accepted: 20, handed_to_builder: 12}`.
 The placement was measured rather than assumed — in a strict jail with own_dir only and `/tmp`
@@ -12557,8 +12590,8 @@ code path plus the kernel test, not on a reproduction inside a live conversation
 
 ### A person can ask a LIVE run for a supervisory rung
 
-The operator pressed run-now with the brief "rung" twice on 2026-10-16 while `fau` was live and
-got "routine fau is busy" both times — the moment you most want to look at a run is the moment
+The operator pressed run-now with the brief "rung" twice on 2026-10-16 while `uni-mail` was live and
+got "routine uni-mail is busy" both times — the moment you most want to look at a run is the moment
 that door is shut (F750). The busy rule is **not** exempted: `Runner.active` is keyed by slug,
 so a second concurrent run of one routine has nowhere to live and would race its state. Instead
 the ask is a request **on the run**, which is how the escalation ladder already supervises a live
@@ -12749,7 +12782,7 @@ the item names `write_file`, and the predicate is reusable as-is.
 
 Reported by config-optimizer. `_apply_ladder` tested `unknown` against the PATCH's keys and then
 merged, so a pre-rename key in the STORED block survived every write and `load_routine` reported it
-forever — `fau` still carried `ladder.max_depth` and `ladder_rung_height` from a web edit made
+forever — `uni-mail` still carried `ladder.max_depth` and `ladder_rung_height` from a web edit made
 before D189's rename, and the operator's own repair attempt
 (`{"ladder": {"max_depth": null}}`) **could not work in principle**: `model_dump(exclude_none=True)`
 strips the null before any writer sees it. That is why his apply "did not fire".
@@ -12759,7 +12792,7 @@ response), while an unknown key in the patch stays a 400 — a typo must stay lo
 `updated` and does nothing. `write_tuning` returns what it dropped and both its callers report it.
 New `web/patch_merge.py` holds the mergers (`api_routine_patch.py` 468 → 430 lines): one
 vocabulary, read at both ends, the same set `config/routine_scrub.py` and `load_tuning` scrub
-against. The live effect on behaviour was nil — the loader already dropped both keys and fau
+against. The live effect on behaviour was nil — the loader already dropped both keys and uni-mail
 resolved to the operator's intent — so this is about repairability, and about two console error
 toasts that had no cure.
 
@@ -12799,7 +12832,7 @@ that way — then the goal validator refused the run for the ambiguity the engin
 words '1.' are not in anything the person wrote to this run. Quote them verbatim"*. A routine that
 had correctly recorded an approval as a goal could not record it at all. **The finding's
 prescription would have fixed neither reported case, which measuring showed**: both live records
-(`vodafone-outage-claims` run `20261019-031230`, and `tv-show-tracker-seedbox-manager`'s from
+(`outage-claims` run `20261019-031230`, and `show-tracker`'s from
 September) carry `"options": []` — their choices were numbered in the question's own *prose*,
 because a question that really carries `options` submits the option TEXT and needs no resolving.
 New `engine/goalpicks.py` therefore reads choices from `options` when present and from the
@@ -13092,7 +13125,7 @@ the contradiction into a fresh install. Of 232 ok and 4 partial fleet finishes i
 - **The job-store seal follows the routine's `jobs` dial, not the path** (F752, taken over from
   R2787). `state/jobs.json` was sealed for EVERY routine purely by name, and the refusal pointed
   the refused run at the `job` action — which, with the job layer off, is projected out of its
-  schema and does not exist for it. `voice-model-trainer` met exactly that: no `jobs:` key in
+  schema and does not exist for it. `voice-trainer` met exactly that: no `jobs:` key in
   its `routine.yaml`, its own 174 KB hand-maintained record of remote training jobs at that
   path, and a recipe stage built around writing it. Renaming either side would have fixed one
   routine and left the collision for the next, so the seal now asks the dial.
@@ -13236,7 +13269,7 @@ could not ship because the live checkout was mid-edit — **D185**'s completed c
 
 ### Fixed
 - **A tool parameter that swallowed the ones after it is repaired before validation**
-  (F747). Measured on `birthday-admin:20261022-080004`: the model closed its `summary`
+  (F747). Measured on `party-admin:20261022-080004`: the model closed its `summary`
   parameter with a MISMATCHED tag — `</summary>` instead of `</parameter>` — and the
   provider's pseudo-XML tool-call reader then ran on to the next real `</parameter>`. So
   `summary` arrived carrying its own text PLUS `</summary>\n<parameter
@@ -13389,7 +13422,7 @@ The promise is stated in three places — `background.py`'s docstring, `cancel`'
 CHILD → PARENT, mid-flight — `target: "parent"`.
 
 ## [0.434.1] — 2026-10-19
-Three `finish_gate_failed` events on 2026-10-12 between 07:34 and 08:26 — the instance's first ever, in `scheduler-builder`, `llmsectest-weekday` and….
+Three `finish_gate_failed` events on 2026-10-12 between 07:34 and 08:26 — the instance's first ever, in `scheduler-builder`, `project-weekday` and….
 
 ## [0.434.0] — 2026-10-19
 `docs/designs.md` listed "the concurrency cap" among D118's built phases.
@@ -13467,10 +13500,10 @@ New event `fire_paused` (`daemon/scheduler.py`): routine = the slug, `run_id` em
 The operator's answer, 2026-10-11, in his own words: "the ledger is cheap disk, the prompt is the scarce resource, and R2436's lost question would….
 
 ## [0.417.0] — 2026-10-12
-The operator's order, 2026-10-08: "routines with tasks (like the 'fau' routine) need to display the task they're currently working on in the right….
+The operator's order, 2026-10-08: "routines with tasks (like the 'uni-mail' routine) need to display the task they're currently working on in the right….
 
 ## [0.416.0] — 2026-10-12
-The operator's order, 2026-10-09: "the 'tasks' i introduced as subordinate jobs a routine manages itself (see the 'fau' routine) introduced….
+The operator's order, 2026-10-09: "the 'tasks' i introduced as subordinate jobs a routine manages itself (see the 'uni-mail' routine) introduced….
 
 ## [0.415.1] — 2026-10-12
 `CLAUDE.md`'s Transcript-events block listed 19 types while `EVENT_TYPES` holds 20.
@@ -13746,7 +13779,7 @@ items: F563, R1947, F521 `status.json` has carried `stages: {declared, entered, 
 the budgets line renders what this node may still start — `at most 8 child runs` with the whole budget in front of it, `3 more child runs (8 shared….
 
 ## [0.366.8] — 2026-09-25
-items: D146, F547, F460 `weightloss:20260923-220004` was configured on Opus high.
+items: D146, F547, F460 `weight-log:20260923-220004` was configured on Opus high.
 
 ## [0.366.7] — 2026-09-25
 items: F554, D146 A run the operator continues, or one that resumes after a restart, appends a further usage record under the same `run_id`.
@@ -13755,7 +13788,7 @@ items: F554, D146 A run the operator continues, or one that resumes after a rest
 items: D143, F393 The module was 530 lines against the repo's ~350 one-responsibility budget, and it had been naming its own seam since the day it….
 
 ## [0.366.5] — 2026-09-24
-items: F546, weightloss:20260923-220004 A rejected `kind: "util"` action is counted per-util at the validation seam, because a denied or malformed….
+items: F546, weight-log:20260923-220004 A rejected `kind: "util"` action is counted per-util at the validation seam, because a denied or malformed….
 
 ## [0.366.4] — 2026-09-23
 Every settings section is framed by `panelSection`, which hands its render callback a `reload` as the THIRD argument — that is how a section that….
@@ -14076,7 +14109,7 @@ The run view's goal/stopping panel renders each condition as a flex row — `[ma
 A conversation is a stream of messages, and until now the agent's reply was always implicitly an answer to the newest one.
 
 ## [0.287.1] — 2026-09-03
-0.287.0 deployed, and `rsched validate` against the running instance immediately reported four routines — `ards`, `fau-grant-prep`, `nanogeofeld`,….
+0.287.0 deployed, and `rsched validate` against the running instance immediately reported four routines — `project-a`, `grant-prep`, `project-b`,….
 
 ## [0.287.0] — 2026-09-03
 Gating was fail-open.

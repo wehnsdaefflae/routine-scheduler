@@ -66,7 +66,7 @@ before it; `tests/policy/test_layers.py` holds the order and fails on a new impo
 | `messages` | inbox, questions and answers, reports, proposals, proofs |
 | `runs` | a run on disk: transcript, index, ledger, usage, retention, conversations |
 | `scheduling` | fire times, triggers, one-shots, the global pause, run gates |
-| `measures` | run overhead, frictions, run health, change evaluation |
+| `measures` | run overhead, frictions, run health, change evaluation, the decision-model shadow stream |
 | `setup` | the setup surface and its remedies |
 | `settings` | the settings edit flow: fields, the judge, drafts, patch models and merge, `config_patch` checks |
 | `lint` | the checks behind `rsched lint` and `validate` |
@@ -311,8 +311,9 @@ narrow leg that can edit the recipe and nothing else. See [revise recipe](revise
 
 The accounting proves that a run answered for each line. Whether the answer is true is asked once,
 by a second model call (`engine/finish/verifier.py`) on the `tool_call` role, which reads each
-`met` against the run's own record. A decision model may settle the clear cases first
-(`engine/finish/claim_screen.py`).
+`met` against the run's own record. Where the routine's `screen_claims` is on and the measurement
+bears it out, a decision model may answer in the judge's place (`engine/finish/claim_screen.py`,
+[decision models](decision-models.md#the-claim-screen)).
 
 - **It fails open.** An unavailable judge, an unreadable answer or a doubt accepts the claim. A
   judge that blocks on doubt would strand finished work over evidence it was not shown.

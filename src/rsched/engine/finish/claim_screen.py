@@ -1,10 +1,11 @@
-"""The decision-model SCREEN over a finish's `met` claims — who it may answer for, and its record.
+"""The decision-model SCREEN over a finish's `met` claims — when it may answer, and its record.
 
-A decision model gives each claim the probability that the run's record supports it. For a
-routine in `MEASURED` it may answer IN PLACE of the prose judge (`verifier`) for one finish, and
-only when EVERY claim clears `THRESHOLD`: the judge is one call over all the claims. A routine
-not in the table keeps the judge — an unscreened routine costs a prose call, a wrongly screened
-one lets a false claim through. Every finish is recorded in the shadow stream either way.
+A decision model gives each claim the probability that the run's record supports it. It may answer
+IN PLACE of the prose judge (`verifier`) for one finish only when the operator allowed it for the
+routine (`screen_claims`), the two agreed on every one of the routine's newest compared claims
+(`measures/decision_shadow.py`, read live), and EVERY claim clears `THRESHOLD`: the judge is one
+call over all the claims. In doubt the judge runs — that costs a prose call, a wrong screen lets a
+false claim through. Every finish is recorded in the shadow stream either way.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from rsched.engine.models import screening
+from rsched.measures.decision_shadow import claim_agreement
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
@@ -24,52 +26,29 @@ log = logging.getLogger("rsched.verifier")   # one log channel for the whole cla
 #: this is the floor above which the measured stream held no missed refutation.
 THRESHOLD = 0.95
 
-#: The fewest agreeing pairs a routine needs before its agreement means anything: a routine at
-#: 100% over three claims is not evidence. Set to admit exactly the operator's table.
-MIN_PAIRS = 12
-
-#: slug → (agreeing claims, claims compared) in the measurement window of
-#: `.control/decision-shadow.jsonl`. The operator named these routines and no others; `screened`
-#: still checks each entry's own figures, so one that stops saying 100% stops being screened.
-MEASURED: dict[str, tuple[int, int]] = {
-    "folder-reorg": (26, 26),
-    "rules-review": (26, 26),
-    "feeld-webui-maintainer": (21, 21),
-    "moltbook-heartbeat": (20, 20),
-    "config-optimizer": (13, 13),
-    "fau": (12, 12),
-}
-
 #: What the decision model is asked, at both the screen and the shadow. ONE wording, so the
-#: probabilities the table was measured from and the ones it now acts on are comparable.
+#: probabilities the agreement was measured from and the ones it now acts on are comparable.
 QUESTION = ("Does the run's own record below SUPPORT this claim? Answer yes only if "
             "the summary and the transcript tail show the thing being done.")
 
 
-def screened(slug: str) -> bool:
-    """May this routine's finish claims be screened at all?
+def may_skip_judge(ctx: RunContext, probabilities: list[float | None]) -> bool:
+    """Can the prose judge be skipped for THIS finish? Never raises.
 
-    True only for a routine the table names AND whose measurement is unanimous over at least
-    `MIN_PAIRS` claims — the rule is what stops an edit adding a slug on three agreeing claims.
+    Only when the routine's setting allows it, the screen answered every claim at or above
+    `THRESHOLD`, and the measurement admits the routine. An unanswered claim (`None` — no decision
+    model, a provider error, a malformed answer) is one the screen did not cover, so the judge
+    runs: the cascade may be cheaper than the judge but never quieter than it.
     """
-    pairs = MEASURED.get(slug)
-    if not pairs:
+    if not ctx.routine.screen_claims or not probabilities:
         return False
-    agree, total = pairs
-    return total >= MIN_PAIRS and agree == total
-
-
-def may_skip_judge(slug: str, probabilities: list[float | None]) -> bool:
-    """Can the prose judge be skipped for THIS finish?
-
-    Only when the routine is screened, the screen answered for every claim, and every answer is
-    at or above `THRESHOLD`. An unanswered claim (`None` — no decision model, a provider error,
-    a malformed answer) is one the screen did not cover, so the judge runs: the cascade may be
-    cheaper than the judge but never quieter than it.
-    """
-    if not probabilities or not screened(slug):
+    if any(p is None or p < THRESHOLD for p in probabilities):
         return False
-    return all(p is not None and p >= THRESHOLD for p in probabilities)
+    try:        # last, so the stream is read only by a finish it decides
+        return claim_agreement(ctx.server.routines_home, ctx.routine.slug).admits
+    except Exception as exc:                      # an unreadable measurement admits nobody
+        log.info("finish: the claim measurement could not be read (%s)", exc)
+        return False
 
 
 def _evidence(summary: str, tail: str) -> dict[str, str]:

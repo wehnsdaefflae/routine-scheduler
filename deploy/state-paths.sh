@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # The rsched STATE INVENTORY — the single list of what is not in the container image.
-# Sourced, never executed: `deploy/bundle.sh` (one-shot migration tarball) and
-# `deploy/backup.sh` (nightly dated snapshots) both read it, so the two cannot drift.
+# `deploy/bundle.sh` (one-shot migration tarball) and `deploy/backup.sh` (nightly dated snapshots)
+# both source it, so the two cannot drift. Executed, it prints the inventory, one sorted
+# `<list><TAB><entry>` line each:  bash deploy/state-paths.sh
+#
+# The lists below are the PRODUCT's. One instance's own folders (a project workspace its
+# docker-compose.override.yml mounts) come from the untracked file `state-paths.instance` beside this
+# one, or from the file RSCHED_STATE_PATHS_FILE names; without one the inventory is the product's:
+#   carry   git-repos/project-a          # HOME-relative; taken when present, like an optional home
+#   exclude git-repos/project-a/venv     # regenerable bulk, anchored to the folder it lies in
 #
 # THE INVARIANT: every bind mount in docker-compose.yml that holds DATA appears in one of the first
 # two lists below, or in the third, which declares it deliberately not carried. A mounted home that
@@ -40,11 +47,6 @@ STATE_PATHS_OPTIONAL=(
   .claude-daemon                       # the interactive `claude /login` token: the only credential
                                        # with the user:profile scope the quota read needs, and one
                                        # nothing can re-mint headlessly
-  git-repos/LLMSecTest_agentic         # a PROJECT WORKSPACE a routine works inside: carried for what
-                                       # its remote does not hold — the gitignored `secrets/`, work
-                                       # not pushed yet. Its regenerable bulk is excluded below
-  git-repos/pytest-sarif-demo          # a reference repo that workspace's playbook names by path;
-                                       # mounted read-only
 )
 
 # Deliberately NOT carried, listed so the invariant check can tell a decision from an oversight.
@@ -54,10 +56,9 @@ STATE_PATHS_NOT_CARRIED=(
                                        # multi-GB files that change whenever a desktop is used, so
                                        # every snapshot would store them whole
 )
-# Two mounts have no HOME-relative path to list:
-#   tor-data (volume)     — Tor's guard/consensus state: regenerable, meaningless elsewhere.
-#   /srv/ObsidianVault    — a grant folder of the host's own document store, mounted read-only. It is
-#                           not this instance's state; a migration mounts it on the new host.
+# One mount has no HOME-relative path to list: tor-data, a named volume of Tor's guard/consensus
+# state, regenerable and meaningless elsewhere. The host's own disks (/mnt, /srv, /tmp) are not this
+# instance's state either.
 
 # Build artefacts and per-boot runtime files: rebuilt on demand, and in the Singleton case harmful to
 # restore. Chrome writes those as dangling symlinks naming the host and pid that hold the profile, so
@@ -67,9 +68,6 @@ STATE_PATHS_NOT_CARRIED=(
 # rsync's `--relative` paths — so an entry that names a path is anchored to that home and a bare
 # name matches at any depth. That shared reading is what lets ONE list serve both.
 STATE_EXCLUDES=(
-  # A project workspace's regenerable bulk, anchored so the names are excluded there and nowhere else.
-  'git-repos/LLMSecTest_agentic/apps'
-  'git-repos/LLMSecTest_agentic/venv'
   .venv
   __pycache__
   '*.pyc'
@@ -78,6 +76,45 @@ STATE_EXCLUDES=(
   SingletonSocket
   SingletonCookie
 )
+
+# Add the instance file's entries to the lists above. A file that is named but unreadable, or a line
+# that is not one of the two forms, is refused: skipped, a home would go missing from every backup.
+rsched_read_instance_paths() {
+  local file kind value
+  file="${RSCHED_STATE_PATHS_FILE:-}"
+  if [ -z "${file}" ]; then
+    file="$(dirname "${BASH_SOURCE[0]}")/state-paths.instance"
+    [ -e "${file}" ] || return 0
+  fi
+  [ -r "${file}" ] || { echo "state inventory: cannot read ${file}" >&2; return 1; }
+  while read -r kind value || [ -n "${kind}" ]; do
+    value=" ${value}"                  # so that a comment in the path's place is one too
+    value="${value%%[[:space:]]#*}"
+    value="${value# }"
+    value="${value%"${value##*[![:space:]]}"}"
+    case "${kind}:${value}" in
+      :* | \#*) ;;
+      *:/* | *:*/ | *:*//* | *:. | *:./* | *:*/. | *:*/./* | *:.. | *:../* | *:*/.. | *:*/../*)
+        echo "state inventory: ${file}: '${value}' is not a plain path under the home" >&2; return 1 ;;
+      carry:?*) STATE_PATHS_OPTIONAL+=("${value}") ;;
+      exclude:*?/?*) STATE_EXCLUDES+=("${value}") ;;
+      *) echo "state inventory: ${file}: expected 'carry <path>' or 'exclude <folder>/<name>'," \
+              "got '${kind} ${value}'" >&2; return 1 ;;
+    esac
+  done < "${file}"
+}
+# Sourced, a refusal ends the caller through its `set -e`; `return` is an error when executed.
+rsched_read_instance_paths || return 1 2>/dev/null || exit 1
+
+# Print the inventory, sorted, so that two of them compare with `diff`.
+rsched_list_state_paths() {
+  {
+    printf 'required\t%s\n' "${STATE_PATHS_REQUIRED[@]}"
+    printf 'optional\t%s\n' "${STATE_PATHS_OPTIONAL[@]}"
+    printf 'not-carried\t%s\n' "${STATE_PATHS_NOT_CARRIED[@]}"
+    printf 'exclude\t%s\n' "${STATE_EXCLUDES[@]}"
+  } | LC_ALL=C sort
+}
 
 # Populate STATE_PATHS with every home that exists here: the required ones (refusing if one
 # is missing) plus whichever optional ones this host has. Reports each skip on stderr so a
@@ -100,3 +137,5 @@ rsched_collect_state_paths() {
     fi
   done
 }
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then rsched_list_state_paths; fi

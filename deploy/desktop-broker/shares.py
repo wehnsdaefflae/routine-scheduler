@@ -49,9 +49,11 @@ class Share:
     proc: subprocess.Popen
 
     def describe(self) -> dict:
-        """What a caller is told of the share."""
+        """What a caller is told of the share. The guest's home is this container's own: one
+        build argument sets both.
+        """
         return {"name": self.name, "path": str(self.path), "rw": self.rw,
-                "guest_path": f"/home/mark/mnt/{self.name}"}
+                "guest_path": str(Path.home() / "mnt" / self.name)}
 
 
 def mount_name(path: Path, wanted: str | None, taken: set[str]) -> str:

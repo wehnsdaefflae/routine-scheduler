@@ -22,7 +22,7 @@ async function askWhy(routine) {
   const why = el("select", { class: "small", "aria-label": "why you are discarding it" },
     el("option", { value: "" }, "why…"),
     el("option", { value: "not wanted" }, "the change is not wanted"),
-    el("option", { value: "already done" }, "I have made this change myself"));
+    el("option", { value: "already done" }, "the change is already made by hand"));
   const pick = await chooseDialog(
     `Discard ${routine}'s proposed recipe revision? It is told which of these you pick, `
     + "and its next run reasons from that — so it has to be the true one.", why,

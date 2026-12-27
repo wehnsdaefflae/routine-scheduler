@@ -30,6 +30,7 @@ from .library import playbooks as library_playbooks
 from .pending import proposals, recipe_revision
 from .routines import (
     cards,
+    claim_screen,
     detail,
     finishline,
     gate,
@@ -57,7 +58,7 @@ from .screens import relay
 GUARDED = (
     system,
     cards, detail, recipe, jobs, lifecycle, reminders, patch, routine_files, own_secrets,
-    routine_settings, patterns, gate,
+    routine_settings, patterns, gate, claim_screen,
     conversations,
     run_reads, run_files, run_messages, run_control, finished_runs,
     schedule, api_stats, api_changes, api_health, finishline, api_judge_evals, api_hook_activity,

@@ -13,26 +13,14 @@ Type=oneshot
 # TWO TIERS, in this order: the snapshot is built on the local disk, then mirrored off-box from
 # there. The off-box step can neither fail nor delay the local one.
 #
-# RSCHED_BACKUP_LOCAL is the script's argument. RSCHED_MIRROR is this host's view of the off-box
-# root, read by the script and by readmodels/backup_state, which judges each tier on its own stamps.
-# A plain command with one expanded argument, not a `bash -c`, whose `$VAR`s systemd would expand
-# before bash saw them.
+# WHERE they go is this host's own: the untracked deploy/backup.instance, whose lines
+# deploy/backup.instance.example documents. Edit that file rather than a drop-in, whose Environment=
+# it overrides. The `-`: with the file missing the script still starts, takes no snapshot, and says
+# which setting it lacks; the unit then fails like any other bad night.
 #
-# Another host overrides these in a drop-in rather than here:
-#   systemctl --user edit rsched-backup.service
-#   [Service]
-#   Environment=RSCHED_BACKUP_LOCAL=/some/other/disk/rsched-backup
-#   Environment=RSCHED_MIRROR=/some/other/mount/rsched-backup
-# A target that is not on a mounted filesystem of its own is refused, so an unplugged drive fails the
-# unit instead of filling the root disk. Set MIRROR_ROOT empty to run the local tier alone.
-Environment=RSCHED_BACKUP_LOCAL=/mnt/usb500/rsched-backup
-Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup
-# The off-box tier goes over ssh sessions instead of through that mount, where every file costs a
-# round trip. RSCHED_MIRROR_SSH_ROOT is the same directory as the far end spells it. Clear
-# RSCHED_MIRROR_SSH in a drop-in to write through the mount again.
-Environment=RSCHED_MIRROR_SSH=sshd@192.168.0.118
-Environment=RSCHED_MIRROR_SSH_ROOT=/mnt/HD/HD_a2/Important/rsched-backup
-Environment=RSCHED_MIRROR_SSH_KEY=%h/.ssh/id_nas
+# RSCHED_BACKUP_LOCAL is the script's argument: a plain command with one expanded argument, not a
+# `bash -c`, whose `$VAR`s systemd would expand before bash saw them.
+EnvironmentFile=-%h/git-repos/routine-scheduler/deploy/backup.instance
 ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BACKUP_LOCAL}
 
 # A wedge guard, not a target: a hung network share blocks rsync forever, and every later firing

@@ -1,11 +1,17 @@
 # rsched — daemon + web UI in one container, everything mutable bind-mounted.
 #
-# The CONTAINER paths are always /home/mark/... (routines and config bake absolute paths, so they
-# must not change). The HOST paths are ${RSCHED_HOME}-relative (default /home/mark), so on the
-# server you can unpack the migration bundle anywhere and just set RSCHED_HOME to its base.
+# Two homes and an account, one variable each, all set in `.env` (deploy/DOCKER.md, "Two homes and an
+# account"):
+#   RSCHED_HOME            the HOST directory every data home lies under; default: the home of the
+#                          user running compose. Unpack a migration bundle anywhere and name it here.
+#   RSCHED_CONTAINER_HOME  the home INSIDE the containers; default /home/operator. Routines and config
+#                          bake absolute paths under it, so an instance never changes the value it
+#                          started with. The images are built for it: a new value needs a rebuild.
+#   RSCHED_CONTAINER_USER  the account the containers work as; default operator. Built into the images
+#                          like the home, and no container's own settings name it.
 #
-#   RSCHED_HOME=/home/mark          docker compose up -d      # bundle unpacked into /home/mark
-#   RSCHED_HOME=/srv/rsched-data    docker compose up -d      # …or anywhere else
+# Folders of one instance's own, such as a project workspace, are not listed here: they go in the
+# untracked docker-compose.override.yml (deploy/DOCKER.md, "Project workspaces").
 
 services:
   rsched:
@@ -14,6 +20,8 @@ services:
       args:
         UID: "${RSCHED_UID:-1000}"
         GID: "${RSCHED_GID:-1000}"
+        CONTAINER_USER: "${RSCHED_CONTAINER_USER:-operator}"
+        CONTAINER_HOME: "${RSCHED_CONTAINER_HOME:-/home/operator}"
     image: rsched:latest
     # PID 1 must REAP: the daemon waits only on the runs it spawned, so a grandchild orphaned by an
     # exiting util (a headless Chrome, usually) would stay <defunct> forever. tini reaps it and
@@ -44,57 +52,31 @@ services:
     ports:
       - "${RSCHED_PORT:-8321}:8321"
     environment:
-      HOME: /home/mark
+      HOME: ${RSCHED_CONTAINER_HOME:-/home/operator}
       RSCHED_BIND: "0.0.0.0"         # bind the LAN inside the container without editing the mounted config
       # Model traffic leaves through a separate gateway stack (Otari, with the subscription
       # logins' CLIProxyAPI beside it), reached on the docker host's bridge address — not a
       # service of this file (docs/model-gateway.md).
     volumes:
-      - ${RSCHED_HOME:-/home/mark}/git-repos/routine-scheduler:/home/mark/git-repos/routine-scheduler
-      - ${RSCHED_HOME:-/home/mark}/.config/routine-scheduler:/home/mark/.config/routine-scheduler
-      - ${RSCHED_HOME:-/home/mark}/.config/gh:/home/mark/.config/gh          # `gh auth login` persists here
-      - ${RSCHED_HOME:-/home/mark}/.credentials:/home/mark/.credentials:ro    # optional file-based secrets (read-only)
-      - ${RSCHED_HOME:-/home/mark}/routines:/home/mark/routines
-      # PROJECT WORKSPACES a routine works inside, mounted at their HOST path so the paths a
-      # project's own documents name stay true. `create_host_path: false` on each: a missing source
-      # must FAIL the start, because docker's default invents an empty root-owned directory that a
-      # routine would read as an empty folder rather than a broken mount.
-      #
-      # One project's management repo. Read-write: every run writes ledgers, the journal and
-      # three git repos.
-      - type: bind
-        source: ${RSCHED_HOME:-/home/mark}/git-repos/LLMSecTest_agentic
-        target: /home/mark/git-repos/LLMSecTest_agentic
-        bind: { create_host_path: false }
-      # …its grant documents, which live outside that repo. READ-ONLY: a run reads them, nothing in
-      # the project writes them. An ABSOLUTE source, because the host's document store is not part of
-      # this instance's state (deploy/state-paths.sh says so). `/srv` is bound rw further down; this
-      # deeper mount is what makes THIS subtree read-only.
-      - type: bind
-        source: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
-        target: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
-        read_only: true
-        bind: { create_host_path: false }
-      # …and a reference repo its playbook sends a run to read. READ-ONLY.
-      - type: bind
-        source: ${RSCHED_HOME:-/home/mark}/git-repos/pytest-sarif-demo
-        target: /home/mark/git-repos/pytest-sarif-demo
-        read_only: true
-        bind: { create_host_path: false }
+      - ${RSCHED_HOME:-${HOME}}/git-repos/routine-scheduler:${RSCHED_CONTAINER_HOME:-/home/operator}/git-repos/routine-scheduler
+      - ${RSCHED_HOME:-${HOME}}/.config/routine-scheduler:${RSCHED_CONTAINER_HOME:-/home/operator}/.config/routine-scheduler
+      - ${RSCHED_HOME:-${HOME}}/.config/gh:${RSCHED_CONTAINER_HOME:-/home/operator}/.config/gh          # `gh auth login` persists here
+      - ${RSCHED_HOME:-${HOME}}/.credentials:${RSCHED_CONTAINER_HOME:-/home/operator}/.credentials:ro    # optional file-based secrets (read-only)
+      - ${RSCHED_HOME:-${HOME}}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/routines
       # Data, exactly like routines: without a bind it lives in the container's writable layer and
       # DIES on every recreate.
-      - ${RSCHED_HOME:-/home/mark}/conversations:/home/mark/conversations
-      - ${RSCHED_HOME:-/home/mark}/background:/home/mark/background
+      - ${RSCHED_HOME:-${HOME}}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations
+      - ${RSCHED_HOME:-${HOME}}/background:${RSCHED_CONTAINER_HOME:-/home/operator}/background
       # The interactive `claude /login` token — the ONLY credential carrying the user:profile scope
       # the subscription-quota read needs. A DEDICATED host dir, not the host's own ~/.claude, which
       # would put the daemon and a person's Claude Code in one session and settings store.
-      - ${RSCHED_HOME:-/home/mark}/.claude-daemon:/home/mark/.claude
+      - ${RSCHED_HOME:-${HOME}}/.claude-daemon:${RSCHED_CONTAINER_HOME:-/home/operator}/.claude
       # Messenger session stores. Signal/WhatsApp/Telegram authenticate by a linked session on disk,
       # so losing one of these unlinks the account and someone has to re-pair by phone. Binding an
       # EMPTY host dir over a populated container path shadows a live session: copy the data first.
-      - ${RSCHED_HOME:-/home/mark}/telegram-sessions:/home/mark/telegram-sessions
-      - ${RSCHED_HOME:-/home/mark}/signal-sessions:/home/mark/signal-sessions
-      - ${RSCHED_HOME:-/home/mark}/whatsapp-sessions:/home/mark/whatsapp-sessions
+      - ${RSCHED_HOME:-${HOME}}/telegram-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/telegram-sessions
+      - ${RSCHED_HOME:-${HOME}}/signal-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/signal-sessions
+      - ${RSCHED_HOME:-${HOME}}/whatsapp-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/whatsapp-sessions
       # The host's time zone, read-only, in every service that shows local times: /etc/localtime
       # holds its rules, /etc/timezone its name, which is where server_tz() reads it. The first
       # needs an image whose /etc/localtime is a regular file: Docker mounts THROUGH a symlink, onto
@@ -118,14 +100,14 @@ services:
         bind: { propagation: rslave }
       # One merged library repo (workflows/, rules/, permissions/, patterns/, utils/ + gu, …) —
       # see config `libraries_home`.
-      - ${RSCHED_HOME:-/home/mark}/.local/share/routine-scheduler-libraries:/home/mark/.local/share/routine-scheduler-libraries
+      - ${RSCHED_HOME:-${HOME}}/.local/share/routine-scheduler-libraries:${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/routine-scheduler-libraries
       # Playwright's browser cache: page-fetch downloads Chromium here once, and the mount keeps it
       # across recreations. Its system libraries are in the image.
-      - ${RSCHED_HOME:-/home/mark}/.cache/ms-playwright:/home/mark/.cache/ms-playwright
+      - ${RSCHED_HOME:-${HOME}}/.cache/ms-playwright:${RSCHED_CONTAINER_HOME:-/home/operator}/.cache/ms-playwright
     # /dev/fuse + SYS_ADMIN + AppArmor unconfined: the engine sshfs-mounts a bound machine's `share`
     # into the routine's directory (docs/remote-machines.md).
     # /dev/net/tun + NET_ADMIN + ip_forward: the micro-VM guests' links (deploy/microvm/
-    # net-setup.sh) — taps the entrypoint makes as root and hands to `mark`, so a selected util
+    # net-setup.sh) — taps the entrypoint makes as root and hands to the run user, so a selected util
     # call's guest reaches the network without the engine holding any privilege.
     devices:
       - /dev/fuse
@@ -169,17 +151,17 @@ services:
     restart: unless-stopped
     user: "${RSCHED_UID:-1000}:${RSCHED_GID:-1000}"
     # The environment's own group (Dockerfile), so that `uv run` can sync this container's copy. The
-    # engine's `mark` never gets it: there a run could change what the daemon executes.
+    # engine's run user never gets it: there a run could change what the daemon executes.
     group_add: ["970"]
     entrypoint: ["uv", "run", "--frozen", "python", "deploy/uitest/runner.py"]
     command: []
     environment:
-      HOME: /home/mark
+      HOME: ${RSCHED_CONTAINER_HOME:-/home/operator}
       # The fixture console and the browser that drives it share this container's loopback.
       RSCHED_TEST_BIND: "127.0.0.1"
     volumes:
-      - ${RSCHED_HOME:-/home/mark}/git-repos/routine-scheduler:/home/mark/git-repos/routine-scheduler
-      - ${RSCHED_HOME:-/home/mark}/.cache/ms-playwright:/home/mark/.cache/ms-playwright:ro
+      - ${RSCHED_HOME:-${HOME}}/git-repos/routine-scheduler:${RSCHED_CONTAINER_HOME:-/home/operator}/git-repos/routine-scheduler
+      - ${RSCHED_HOME:-${HOME}}/.cache/ms-playwright:${RSCHED_CONTAINER_HOME:-/home/operator}/.cache/ms-playwright:ro
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
 
@@ -209,6 +191,8 @@ services:
       args:
         UID: "${RSCHED_UID:-1000}"
         GID: "${RSCHED_GID:-1000}"
+        CONTAINER_USER: "${RSCHED_CONTAINER_USER:-operator}"
+        CONTAINER_HOME: "${RSCHED_CONTAINER_HOME:-/home/operator}"
     image: rsched-chrome:latest
     # Reaps the renderers Chrome outlives, as in the engine container above.
     init: true
@@ -237,7 +221,7 @@ services:
     shm_size: 1gb                    # Chrome's default 64 MB /dev/shm crashes tabs on real pages
     volumes:
       # THE session store: every login a person performs over noVNC lands here.
-      - ${RSCHED_HOME:-/home/mark}/chrome-profile:/home/mark/chrome-profile
+      - ${RSCHED_HOME:-${HOME}}/chrome-profile:${RSCHED_CONTAINER_HOME:-/home/operator}/chrome-profile
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
 
@@ -260,6 +244,8 @@ services:
       args:
         UID: "${RSCHED_UID:-1000}"
         GID: "${RSCHED_GID:-1000}"
+        CONTAINER_USER: "${RSCHED_CONTAINER_USER:-operator}"
+        CONTAINER_HOME: "${RSCHED_CONTAINER_HOME:-/home/operator}"
     image: rsched-desktop:latest
     profiles: ["desktop"]
     init: true
@@ -283,8 +269,9 @@ services:
       # The running system's own disk, in GB: a sparse overlay, removed when the desktop stops.
       DESKTOP_ROOT_GB: "${RSCHED_DESKTOP_ROOT_GB:-12}"
       # The folders a routine may mount into its desktop (`gu desktop mount`) live under these —
-      # exactly the targets of the shareable binds below, which mirror the engine's own.
-      DESKTOP_SHARE_ROOTS: "/home/mark/routines:/home/mark/conversations:/home/mark/background:/home/mark/git-repos/LLMSecTest_agentic:/home/mark/git-repos/pytest-sarif-demo:/mnt:/srv"
+      # exactly the targets of the shareable binds below, which mirror the engine's own, plus the
+      # workspaces the host's override file mounts: `.env` names those, joined by `:`.
+      DESKTOP_SHARE_ROOTS: "${RSCHED_CONTAINER_HOME:-/home/operator}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/background:${RSCHED_WORKSPACE_ROOTS:+${RSCHED_WORKSPACE_ROOTS}:}/mnt:/srv"
     # /dev/kvm is the VMs; /dev/net/tun + NET_ADMIN build each guest's tap, the NAT and the
     # firewall that keeps every guest off private networks and off each other — all inside
     # THIS container's own network namespace, the only one NET_ADMIN reaches.
@@ -306,24 +293,15 @@ services:
     volumes:
       # The VMs' disks: each routine's HOME disk (kept), the per-boot system overlays and the
       # guests' console logs. Not carried by backup/bundle — see deploy/state-paths.sh.
-      - ${RSCHED_HOME:-/home/mark}/desktop-vm:/home/mark/desktop-vm
+      - ${RSCHED_HOME:-${HOME}}/desktop-vm:${RSCHED_CONTAINER_HOME:-/home/operator}/desktop-vm
       # THE SHAREABLE HOMES, mirrored from the engine at the SAME paths and modes: a run names a
       # folder as the engine sees it, the broker checks the run's proof against the same file,
       # and virtiofsd serves it. Never wider than the engine's — tests/deploy/test_desktop_compose.py
-      # holds every line here to an identical engine bind, including the read-only grant
-      # folder beneath /srv, which would otherwise be writable through the /srv bind.
-      - ${RSCHED_HOME:-/home/mark}/routines:/home/mark/routines
-      - ${RSCHED_HOME:-/home/mark}/conversations:/home/mark/conversations
-      - ${RSCHED_HOME:-/home/mark}/background:/home/mark/background
-      - type: bind
-        source: ${RSCHED_HOME:-/home/mark}/git-repos/LLMSecTest_agentic
-        target: /home/mark/git-repos/LLMSecTest_agentic
-        bind: { create_host_path: false }
-      - type: bind
-        source: ${RSCHED_HOME:-/home/mark}/git-repos/pytest-sarif-demo
-        target: /home/mark/git-repos/pytest-sarif-demo
-        read_only: true
-        bind: { create_host_path: false }
+      # holds every line here to an identical engine bind. An override that gives the engine a
+      # read-only folder beneath /srv repeats it here, or the /srv bind makes it writable.
+      - ${RSCHED_HOME:-${HOME}}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/routines
+      - ${RSCHED_HOME:-${HOME}}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations
+      - ${RSCHED_HOME:-${HOME}}/background:${RSCHED_CONTAINER_HOME:-/home/operator}/background
       - type: bind
         source: /mnt
         target: /mnt
@@ -332,11 +310,6 @@ services:
         source: /srv
         target: /srv
         bind: { propagation: rslave }
-      - type: bind
-        source: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
-        target: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
-        read_only: true
-        bind: { create_host_path: false }
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
 

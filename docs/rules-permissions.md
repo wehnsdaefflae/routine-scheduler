@@ -208,9 +208,11 @@ that patch becomes a decision card:
 | `never` | a patch naming any field that is not sealed, `schedule`, `enabled`, `run_gate`, `rules` and `outcome` included |
 
 The sealed fields always need your decision: `permissions`, `capabilities`, `fs_read_roots`,
-`fs_write_roots`, `models`, `grants`, `connections` and `machines`. No level lets a routine widen its
-own authority, and the check runs where the patch is applied, not in the run that asks. A patch is
-applied whole or not at all, and one that names another routine is always a card.
+`fs_write_roots`, `models`, `grants`, `connections`, `machines`, `screen_claims` and `root_check`.
+No level lets a routine widen its own authority, lift the judge's check on its own claims or lift
+the rating of a root login's calls. The dial is enforced where the patch is applied, not in the
+run that asks. A patch is applied whole or not at all, and one that names
+another routine is always a card.
 
 ### Names and verbs gate a util
 

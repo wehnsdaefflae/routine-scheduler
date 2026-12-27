@@ -41,12 +41,13 @@ function signal() {
  *
  * Each group is `group(ctx)`. ctx: `slug`, `d`, `form`; `library` (a promise of the rules and shared
  * reminders); `onHead` / `onDetail` / `onSurface` (told after the matching re-read landed);
+ * `onRunFinished` (told when a run of this routine ended);
  * `refreshHead`, `refreshSurface`; `jump(anchorId)`; `addDisposer`.
  */
 export function renderSettings(view, d, settings, { slug, showName, showStatus, repaintSetup,
                                                     recipeFile }) {
   const form = createSettingsForm(slug, settings);
-  const head = signal(), detail = signal(), surface = signal();
+  const head = signal(), detail = signal(), surface = signal(), finished = signal();
   const headReads = newestRead(), surfaceReads = newestRead();
   const disposers = [form.dispose, headReads.dispose, surfaceReads.dispose];
 
@@ -88,7 +89,7 @@ export function renderSettings(view, d, settings, { slug, showName, showStatus, 
     slug, d, form, refreshSurface, refreshHead,
     // one read for the page: the server lints the whole library to answer it
     library: api("/api/library").catch(() => ({ rules: [], reminders: [] })),
-    onHead: head.on, onDetail: detail.on, onSurface: surface.on,
+    onHead: head.on, onDetail: detail.on, onSurface: surface.on, onRunFinished: finished.on,
     addDisposer: (fn) => disposers.push(fn),
     jump: (id) => reveal(document.getElementById(id)),
   };
@@ -124,7 +125,7 @@ export function renderSettings(view, d, settings, { slug, showName, showStatus, 
   return {
     refreshHead,
     refreshSurface,
-    onRunFinished: () => { goal.reload(); form.reload(); },
+    onRunFinished: () => { goal.reload(); form.reload(); finished.tell(); },
     dispose: () => { for (const fn of disposers) fn(); },
   };
 }

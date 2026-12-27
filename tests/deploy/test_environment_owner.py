@@ -49,8 +49,8 @@ def test_the_run_user_is_never_in_the_environments_group():
 def test_the_image_gives_the_run_user_a_cache_folder_of_its_own():
     """Docker makes a mount point's missing parent root's, and `uitest` runs no entrypoint."""
     steps = _steps()
-    made = steps.index("mkdir -p /home/mark/.cache")
-    assert any(s.startswith("chown -R mark:mark /home/mark") for s in steps[made:])
+    made = steps.index('mkdir -p "${HOME}/.cache"')
+    assert any(s.startswith('chown -R "${CONTAINER_USER}:" "${HOME}"') for s in steps[made:])
 
 
 def _start(tmp_path: Path, *args: str) -> list[str]:
@@ -62,7 +62,7 @@ def _start(tmp_path: Path, *args: str) -> list[str]:
     stub.write_text(f'#!/bin/sh\necho "$*|$PATH" >> {tmp_path}/calls\n', encoding="utf-8")
     stub.chmod(0o755)
     subprocess.run(["/bin/sh", "-ec", tail, "entrypoint", *args], check=True, timeout=30,
-                   env={"PATH": f"{stub.parent}:{os.environ['PATH']}"})
+                   env={"PATH": f"{stub.parent}:{os.environ['PATH']}", "user": "alice"})
     return (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
 
 
@@ -72,11 +72,11 @@ def test_a_start_syncs_as_the_owner_and_runs_the_daemon_as_the_run_user(tmp_path
     sync, daemon = _start(tmp_path, *command)
     assert sync.startswith(f"{OWNER} env ") and "uv sync --frozen" in sync
     assert f"UV_CACHE_DIR={CACHE}" in sync
-    assert daemon.startswith(f"mark rsched daemon|{VENV}/bin:")
+    assert daemon.startswith(f"alice rsched daemon|{VENV}/bin:")
 
 
 def test_another_command_in_the_image_syncs_nothing(tmp_path):
-    assert [line.split("|")[0] for line in _start(tmp_path, "bash")] == ["mark bash"]
+    assert [line.split("|")[0] for line in _start(tmp_path, "bash")] == ["alice bash"]
 
 
 def test_an_install_from_the_checkout_makes_no_hard_links():

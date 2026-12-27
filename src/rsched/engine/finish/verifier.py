@@ -193,12 +193,11 @@ def refuted(loop: Any, claims: list[dict], summary: str) -> list[dict]:
     if not claims:
         return []
     ctx = loop.ctx
-    slug = ctx.routine.slug
     tail_text = tail(loop)
     screen = claim_screen.ask(ctx, claims, summary, tail_text)
-    if claim_screen.may_skip_judge(slug, [screen.get(str(c["id"])) for c in claims]):
+    if claim_screen.may_skip_judge(ctx, [screen.get(str(c["id"])) for c in claims]):
         log.info("finish: the claim screen answered for the prose judge (%s, %d claim(s))",
-                 slug, len(claims))
+                 ctx.routine.slug, len(claims))
         claim_screen.record(ctx, claims, summary, tail_text, set(), screen=screen,
                             judge_skipped=True)
         return []

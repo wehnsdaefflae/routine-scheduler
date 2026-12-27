@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 BEHAVIOUR = frozenset({"models", "efforts", "connections", "machines", "root_check", "grants",
                        "budgets", "permissions", "shared_reminders", "capabilities",
                        "fs_read_roots", "fs_write_roots", "ladder", "chain_actions",
+                       "screen_claims",
                        # `charts` adds the prompt line teaching the live-artifact form, so it
                        # changes what a run is told it may produce — a capability-shaped fact,
                        # not identity or schedule. Rendering is unconditional either way.

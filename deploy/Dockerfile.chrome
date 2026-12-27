@@ -48,14 +48,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN rm -f /etc/localtime && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
 
 # uid/gid match the host owner of the bind-mounted profile, so a person can still read and back
-# up what the browser writes — the same rule the engine image follows.
+# up what the browser writes — the same rule the engine image follows. So do the name and the home.
 ARG UID=1000
 ARG GID=1000
-RUN groupadd -g "${GID}" mark 2>/dev/null || true \
-    && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash mark
+ARG CONTAINER_USER=operator
+ARG CONTAINER_HOME=/home/operator
+RUN { groupmod -g "${GID}" "${CONTAINER_USER}" || groupadd -g "${GID}" "${CONTAINER_USER}" || true; } 2>/dev/null \
+    && useradd -m -d "${CONTAINER_HOME}" -u "${UID}" -g "${GID}" -s /bin/bash "${CONTAINER_USER}" \
+    && echo "${CONTAINER_USER}" > /etc/rsched-user
 
-ENV HOME=/home/mark \
-    CHROME_PROFILE=/home/mark/chrome-profile \
+ENV HOME=${CONTAINER_HOME} \
+    CHROME_PROFILE=${CONTAINER_HOME}/chrome-profile \
     DISPLAY=:99 \
     SCREEN_GEOMETRY=1920x1080x24 \
     CDP_PORT=9222 \

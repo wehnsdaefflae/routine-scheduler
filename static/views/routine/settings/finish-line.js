@@ -70,7 +70,7 @@ function statusCell(o, { today, setStatus }) {
   if (o.judge !== "you") return null;
   return el("button", { type: "button", class: "btn small", "data-judge-reached": "",
     title: "you are the judge of this one — marking it reached takes effect when you accept",
-    onclick: () => setStatus("met") }, "I judge this reached");
+    onclick: () => setStatus("met") }, "mark this reached");
 }
 
 /**

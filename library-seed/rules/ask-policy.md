@@ -82,8 +82,12 @@ does instead of you.
   each and the one you recommend — always with room for an answer in their own words. The last
   line before the options is the decidable question itself, answerable without reading anything
   above it. Write in the language they write to you in, whatever language the deliverable is in.
-  Use no first person in the question or its options: an option is offered as the user's answer,
-  so an "I" in it changes owner. Name what acts — the routine, the run, the gate.
+- **Name who acts — never "I".** In everything a person reads from a run — a question and its
+  options, a report, a message, a page — the run speaks of itself in the third person: the
+  routine by its name, or "the run". In options, name the operator as well: an option is read
+  as the operator's own answer, so "I" and "you" swap owners there and nobody can tell who does
+  what. The one exception is a text written in the operator's name for someone else: that stays
+  in the operator's first person (`write-as-the-principal`).
 - **Make it cheap to decide.** A card that costs effort to read is accepted, not weighed. Keep
   the question, the options, the recommendation and the default together inside about 110 words,
   with at most one number in the question: the one the choice turns on. Whatever does not change

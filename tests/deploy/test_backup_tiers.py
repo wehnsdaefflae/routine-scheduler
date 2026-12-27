@@ -28,24 +28,15 @@ def _tiers(tmp_path: Path):
     return base, base / "local" / "rsched-backup", base / "offbox" / "rsched-backup"
 
 
-def test_the_local_tier_is_the_default_and_the_offbox_one_is_second():
-    """The defaults carry the decision: a reader of the script sees which tier is which."""
-    text = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
-    assert "DEFAULT_ROOT=/mnt/usb500/rsched-backup" in text
-    assert "DEFAULT_MIRROR_ROOT=/mnt/sshd_volume1/rsched-backup" in text
-
-
 def test_the_unit_passes_the_local_tier_and_hands_the_offbox_one_through_the_environment():
     """The unit's wiring is the whole order, and getting it backwards would make the NAS the
     nightly tier again — silently, since both paths are valid roots.
     """
     unit = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
-    assert "Environment=RSCHED_BACKUP_LOCAL=/mnt/usb500/rsched-backup" in unit
-    assert "Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup" in unit
     exec_line = next(ln for ln in unit.splitlines() if ln.startswith("ExecStart="))
     assert exec_line.endswith("${RSCHED_BACKUP_LOCAL}"), exec_line
     assert "bash -c" not in exec_line, exec_line
-    # And the script reads the off-box tier from that same variable, so the unit needs no wrapper.
+    # And the script reads the off-box tier from that same file, so the unit needs no wrapper.
     assert "RSCHED_MIRROR" in backup_source()
 
 

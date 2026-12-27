@@ -8,4 +8,4 @@ from rsched.sandbox.microvm import microvm
 
 def test_the_container_entrypoint_makes_the_work_root_the_launcher_uses():
     entry = Path(__file__).resolve().parents[2] / "deploy" / "docker-entrypoint.sh"
-    assert f'"/home/mark/{microvm.WORK_ROOT}"' in entry.read_text(encoding="utf-8")
+    assert f'"$HOME/{microvm.WORK_ROOT}"' in entry.read_text(encoding="utf-8")

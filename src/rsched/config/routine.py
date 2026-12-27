@@ -134,6 +134,9 @@ class RoutineConfig(ConfigModel):
     # Action chaining (engine/actions/chain.py): a reply's actions run in order within one
     # turn. On when the key is absent, and nothing writes the key but a user turning it off.
     chain_actions: bool = True
+    # Whether the decision model may answer for the prose judge at a finish, once the two agreed
+    # often enough (engine/finish/claim_screen.py): it lifts a check, so only a person sets it.
+    screen_claims: bool = False
     # Live artifacts: whether a run is TAUGHT the form. Rendering is unconditional.
     charts: bool = False
     # The escalation ladder's user half (`base.DEFAULT_LADDER`): authority over being

@@ -4,10 +4,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
+from compose_files import DEFAULT_ENV, INSTANCE_ENV, binds, resolved
+
 REPO = Path(__file__).resolve().parents[2]
-HOME_VAR = "${RSCHED_HOME:-/home/mark}"
 UTIL = REPO / "util-seed" / "utils" / "desktop" / "main.py"
 
 
@@ -16,32 +18,44 @@ def _services() -> dict:
 
 
 def _binds(spec: dict) -> list[tuple[str, str, bool]]:
-    out = []
-    for vol in spec.get("volumes", []):
-        if isinstance(vol, str):
-            src, dst, *mode = vol.replace(HOME_VAR, "@").split(":")
-            out.append((src.replace("@", HOME_VAR), dst, "ro" in mode))
-        else:
-            out.append((vol["source"], vol["target"], bool(vol.get("read_only"))))
-    return out
+    return [(b["source"], b["target"], bool(b.get("read_only"))) for b in binds(spec)]
 
 
-#: The sidecar's own binds — not shares: its disks, and the host's zone.
-OWN = {"/home/mark/desktop-vm", "/etc/localtime", "/etc/timezone"}
+def _guides_override() -> str:
+    """The workspace example of the deployment guide: what a person copies into their override."""
+    guide = (REPO / "deploy" / "DOCKER.md").read_text(encoding="utf-8")
+    section = guide[guide.index("\n### Project workspaces\n"):]
+    return section[section.index("```yaml\n") + 8:section.index("\n```\n", section.index("```yaml"))]
 
 
-def test_every_shareable_bind_is_an_engine_bind_with_the_same_mode():
-    services = _services()
-    engine = set(_binds(services["rsched"]))
-    shared = [b for b in _binds(services["desktop"]) if b[1] not in OWN]
+ROOTS = ":".join(f"{INSTANCE_ENV['RSCHED_CONTAINER_HOME']}/git-repos/{name}"
+                 for name in ("project-a", "project-b"))
+#: The tracked file alone, and with the workspaces the guide's example adds to it.
+SHAPES = {"tracked": (DEFAULT_ENV, ""),
+          "workspaces": ({**INSTANCE_ENV, "RSCHED_WORKSPACE_ROOTS": ROOTS}, _guides_override())}
+
+
+@pytest.fixture(params=SHAPES)
+def services(request) -> dict:
+    env, override = SHAPES[request.param]
+    return resolved(env, override)["services"]
+
+
+def _shared(services: dict) -> list[tuple[str, str, bool]]:
+    """The sidecar's binds without its own: its disks, and the host's zone."""
+    return [b for b in _binds(services["desktop"])
+            if not b[1].endswith("/desktop-vm") and not b[1].startswith("/etc/")]
+
+
+def test_every_shareable_bind_is_an_engine_bind_with_the_same_mode(services):
+    engine, shared = set(_binds(services["rsched"])), _shared(services)
     assert shared, "the desktop mirrors no engine bind at all"
     wider = [b for b in shared if b not in engine]
     assert not wider, f"desktop binds the engine does not have (or with another mode): {wider}"
 
 
-def test_a_read_only_engine_bind_beneath_a_shared_one_is_mirrored_too():
-    services = _services()
-    shared = [b for b in _binds(services["desktop"]) if b[1] not in OWN]
+def test_a_read_only_engine_bind_beneath_a_shared_one_is_mirrored_too(services):
+    shared = _shared(services)
     targets = [t for _, t, _ in shared]
     for bind in _binds(services["rsched"]):
         _, target, read_only = bind
@@ -50,11 +64,10 @@ def test_a_read_only_engine_bind_beneath_a_shared_one_is_mirrored_too():
             assert bind in shared, f"{target} is read-only for the engine but writable here"
 
 
-def test_the_share_roots_the_broker_checks_are_the_mirrored_targets():
-    spec = _services()["desktop"]
-    roots = spec["environment"]["DESKTOP_SHARE_ROOTS"].split(":")
-    top = {t for _, t, _ in _binds(spec) if t not in OWN}
-    # the read-only grant folder is beneath /srv: a deeper mode, not another root
+def test_the_share_roots_the_broker_checks_are_the_mirrored_targets(services):
+    roots = services["desktop"]["environment"]["DESKTOP_SHARE_ROOTS"].split(":")
+    top = {t for _, t, _ in _shared(services)}
+    # a read-only folder beneath /srv is a deeper mode, not another root
     top = {t for t in top if not any(t != o and t.startswith(o + "/") for o in top)}
     assert set(roots) == top
 

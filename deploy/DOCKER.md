@@ -35,10 +35,29 @@ engine-only and the daemon supervises no second process. `docker compose build` 
 engine reaches on the bridge address `172.17.0.1`. Its state, logins included, is that stack's to
 carry and back up; see [model gateway setup](../docs/model-gateway.md).
 
-Container paths are always under `/home/mark`, the home of `mark`, the image's account the daemon and
-every run work as (routines and config bake absolute paths, so they must not change). Host paths are
-`${RSCHED_HOME}`-relative; it defaults to that same path, so a host whose user has another home sets
-`RSCHED_HOME` in `.env`.
+### Two homes and an account
+
+The home on the host, the home inside the containers and the account the containers work as are three
+settings, all in `.env`:
+
+| Variable | What it is | Default |
+| --- | --- | --- |
+| `RSCHED_HOME` | the HOST directory every data home lies under | the home of the user who runs compose (`$HOME`; under `sudo` that is root's, so set it) |
+| `RSCHED_CONTAINER_HOME` | the home of that account inside the containers | `/home/operator` |
+| `RSCHED_CONTAINER_USER` | the images' account, which the daemon and every run work as | `operator` |
+
+Routines and config bake absolute container paths, so an instance keeps the container home it
+started with: **an existing instance names it in `.env` before its next `up`**, or its containers
+look for the data under the default. The images are built for that home (build argument
+`CONTAINER_HOME`, which compose passes): after changing it, run `docker compose build`. The engine
+refuses to start in an image built for another home.
+
+The account's name is built in the same way (build argument `CONTAINER_USER`), and each image writes it
+to `/etc/rsched-user`, where its scripts read it. Outside the image only the account's uid counts
+(`RSCHED_UID`, 1000 by default), so the commands here say `-u 1000`: put your own number there if you
+set another. An instance that names another account in `.env` than its engine image was built with is
+refused at the start, and told to rebuild. The browser and the desktops need no such check: nothing
+they mount or serve carries the name.
 
 ---
 
@@ -95,27 +114,17 @@ that never used one has none), `chrome-profile` (the logged-in browser —
 [docs/browser-sessions.md](../docs/browser-sessions.md)), `telegram-sessions`, `signal-sessions`
 and `whatsapp-sessions` (a **linked session on disk IS the credential** — there is no API key to
 re-enter, so losing one unlinks the account and someone has to re-pair by phone), `.config/gh`
-(`gh auth login`'s token, re-mintable only by another device flow), `.claude-daemon` (the
+(`gh auth login`'s token, re-mintable only by another device flow), and `.claude-daemon` (the
 interactive `claude /login` token — the only credential carrying the `user:profile` scope the
-subscription-quota read needs), and each **project workspace** a routine works inside.
+subscription-quota read needs). A host adds its own **project workspaces** to that list
+([Project workspaces](#project-workspaces)).
 
-A project workspace is mounted at its HOST path, so the paths a project's own documents name
-stay true here — a `git-repos/<workspace>` and, where the project has one, a read-only folder of its
-documents under `/srv/<documents>/`. It is listed although its repositories are pushed,
-because the list carries the REST: the gitignored credentials directory, un-pushed work, and
-gitignored output that nothing cheap regenerates. Its regenerable bulk is cut by an ANCHORED
-exclude naming the workspace (`git-repos/<workspace>/apps`, `.../venv`), never by a bare
-directory name that would silently match somewhere else. Both mounts set `create_host_path:
-false`: docker's default is to invent an empty root-owned directory for a missing source, and a
-routine would read that as an empty folder rather than as a broken mount.
-
-Four mounts are deliberately left out, so their absence is a decision rather than an oversight:
+Three mounts are deliberately left out, so their absence is a decision rather than an oversight:
 `.cache/ms-playwright` is a browser `page-fetch` downloads again on first use; `desktop-vm` holds
-the agent desktops' disk images, multi-GB files that change whenever a desktop is used; `tor-data`
-is a named volume of regenerable guard state that means nothing on a new host; and
-`/srv/<documents>` — the read-only folder's store — is the host's own document store rather than this
-instance's state, outside `RSCHED_HOME`. Mount that one on the new host; the tarball does not bring
-it.
+the agent desktops' disk images, multi-GB files that change whenever a desktop is used; and `tor-data`
+is a named volume of regenerable guard state that means nothing on a new host. A folder an override
+mounts from outside `RSCHED_HOME`, such as a document store under `/srv`, is the host's and not this
+instance's state: mount it on the new host, the tarball does not bring it.
 
 On a **live instance the tarball is not a consistent snapshot.** `tar` exits 1 with warnings when
 a file changes under it, which the chrome sidecar guarantees by rewriting its profile
@@ -127,6 +136,72 @@ LevelDB store, and a torn copy restores as a signed-out browser. For a clean cap
 docker compose stop chrome && deploy/bundle.sh && docker compose start chrome
 ```
 
+### Project workspaces
+
+A folder one instance's routines work inside is that host's own, so the tracked files name none.
+Three untracked places do, and the checkout carries all three to a new host:
+
+1. **The binds**, in `docker-compose.override.yml`, which Compose merges into the tracked file. A
+   workspace is mounted for the engine and, on a host that runs the agent desktops, again for
+   `desktop` with the same mode; so is a read-only folder beneath `/srv`, which the desktops' `/srv`
+   bind would otherwise make writable. `create_host_path: false` on each: by default Docker invents
+   an empty root-owned directory for a missing source, which a routine would read as an empty folder
+   rather than as a broken mount.
+
+```yaml
+services:
+  rsched:
+    volumes: &workspaces
+      - type: bind
+        source: ${RSCHED_HOME}/git-repos/project-a
+        target: ${RSCHED_CONTAINER_HOME}/git-repos/project-a
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${RSCHED_HOME}/git-repos/project-b
+        target: ${RSCHED_CONTAINER_HOME}/git-repos/project-b
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/documents/project-a
+        target: /srv/documents/project-a
+        read_only: true
+        bind: { create_host_path: false }
+  desktop:
+    volumes: *workspaces
+```
+
+2. **The folders a desktop may share**, in `.env`: the container paths of those workspaces, joined
+   by `:`. Compose adds them to the product's own list. A folder beneath `/srv` or `/mnt` needs no
+   entry.
+
+```bash
+RSCHED_WORKSPACE_ROOTS=/home/operator/git-repos/project-a:/home/operator/git-repos/project-b
+```
+
+3. **What a backup and a bundle carry of them**, in `deploy/state-paths.instance` (or the file
+   `RSCHED_STATE_PATHS_FILE` names). List a workspace even when its repositories are pushed: the copy
+   carries the rest, which is gitignored credentials, un-pushed work and output nothing cheap
+   regenerates. Cut its regenerable bulk by an exclude anchored to the workspace; a bare name is
+   refused, because it would match in every home. A line that is neither form stops the backup.
+
+```
+carry   git-repos/project-a
+exclude git-repos/project-a/venv
+carry   git-repos/project-b
+```
+
+`bash deploy/state-paths.sh` prints the whole inventory, sorted, so two of them compare with `diff`.
+
+**Check a change to any of these before it reaches a container.** This prints one digest per part of
+the resolved config, never the config, which holds the tokens:
+
+```bash
+docker compose config --format json | python3 deploy/config-digest.py
+```
+
+A service whose digest is the same before and after gets the same container. A service's `build`
+line is apart, because it takes effect only at the next `docker compose build`.
+
 ## Backups — a different job from migration
 
 `bundle.sh` is a **one-shot migration** tool. Step 4 below decommissions the source host, which
@@ -137,20 +212,45 @@ within minutes and each rebuild moves everything to capture a small change.
 `deploy/backup.sh` keeps **dated snapshots** of the same inventory instead:
 
 ```bash
-deploy/backup.sh                                  # → /mnt/usb500/rsched-backup/snapshots/<today>
-                                                  #   then mirrored to /mnt/sshd_volume1/rsched-backup
+deploy/backup.sh                                  # → $RSCHED_BACKUP_LOCAL/snapshots/<today>
+                                                  #   then mirrored to $RSCHED_MIRROR
 deploy/backup.sh /path/to/some/other/root         # …another LOCAL tier root
 MIRROR_ROOT= deploy/backup.sh                     # the local tier alone
 deploy/backup.sh --help                           # the layout, what is kept, how to restore
 ```
 
-**Two tiers, and the order is the decision.** The nightly snapshot is built on the **local disk**
-(`/mnt/usb500`), which finishes in minutes; the **off-box copy** (`/mnt/sshd_volume1`) is then
-brought up to date *from that snapshot*, as a separate step that can neither fail nor delay it. A
-disk in this box does not survive losing the box, so the off-box copy is not optional — it is
-second. `deploy/rsched-backup.service` sends it through ssh sessions (`RSCHED_MIRROR_SSH`), with an
-rsync at the far end; without that it is written through the sshfs mount, where every FILE costs a
-round trip.
+**Two tiers, and the order is the decision.** The nightly snapshot is built on a **local disk**,
+which finishes in minutes; the **off-box copy** is then brought up to date *from that snapshot*, as a
+separate step that can neither fail nor delay it. A disk in this box does not survive losing the box,
+so the off-box copy is not optional — it is second. With `RSCHED_MIRROR_SSH` set it goes through ssh
+sessions, with an rsync at the far end; without that it is written through the mounted share, where on
+sshfs every FILE costs a round trip.
+
+### Where the backups go
+
+The disk, the share, the login and the key are one host's own, so no tracked file names them. They are in
+`deploy/backup.instance`, untracked, which the unit, the script run by hand and the daemon's freshness
+check all read. The checkout carries it to a new host:
+
+```bash
+install -m 600 deploy/backup.instance.example deploy/backup.instance   # then edit it
+```
+
+| Setting | What it is | Not set |
+| --- | --- | --- |
+| `RSCHED_BACKUP_LOCAL` | the local tier's folder, such as `/mnt/backup-disk/rsched-backup` | no snapshot; the script exits 78 |
+| `RSCHED_MIRROR` | the off-box folder as THIS host sees it, where the freshness check looks for its stamps | the local snapshot is taken, then the script exits 78 |
+| `RSCHED_MIRROR_SSH` | `user@host` to send the off-box tier to, such as `backup@192.0.2.10` | written through the mounted share |
+| `RSCHED_MIRROR_SSH_ROOT` | that folder as the far end spells it | the same path as `RSCHED_MIRROR` |
+| `RSCHED_MIRROR_SSH_KEY` | the identity file, as an absolute path | ssh's own choice |
+
+**A tier nobody configured is a failed night, never a quiet one**: the unit fails, its `OnFailure=` push
+goes out, `backup-attempts.jsonl` records the tier as `refused`, and `rsched postdeploy` names the
+missing setting. An instance that wants the local tier alone says so with an empty `RSCHED_MIRROR=`.
+Each value is plain, without quotes, spaces, `~` or `$HOME`, because the file's readers treat those
+differently; the script refuses a line it cannot read. A variable in the environment of a run by hand wins
+over the file (`RSCHED_BACKUP_SETTINGS_FILE` names another file), and one that names another off-box
+folder (`MIRROR_ROOT` or `RSCHED_MIRROR`) also leaves out the file's ssh settings, which lead to its own.
 
 **The tiers carry different things.** The local snapshot is complete. The off-box one leaves out run
 directories older than `KEEP_RUNS_DAYS` (7), `.libreoffice` and each routine's `.secrets` cache, to
@@ -165,7 +265,7 @@ separately and name the one that is stale. What each attempt cost, and how it en
 a share that is down leaves an ordinary empty directory behind, and a snapshot landing there would
 fill the root disk while reporting success. A refused local tier is a failed backup, which the
 unit's `OnFailure=` push and the health stream see like any other; a refused off-box one is
-recorded. `/mnt/usb500` therefore needs a permanent mount — an `/etc/fstab` entry **by UUID with
+recorded. The local disk therefore needs a permanent mount — an `/etc/fstab` entry **by UUID with
 `nofail`**, owned by the instance user, mode 700 because the snapshots carry its secrets.
 
 Every run writes `<root>/snapshots/<YYYY-MM-DD>` — the host's local date; a second run the same
@@ -222,7 +322,7 @@ Restore with the service stopped, so nothing writes a home while it is copied ba
 
 ```bash
 docker compose stop rsched          # host install: systemctl --user stop routine-scheduler
-rsync -a --delete /mnt/usb500/rsched-backup/snapshots/<YYYY-MM-DD>/routines/ ~/routines/
+rsync -a --delete <local root>/snapshots/<YYYY-MM-DD>/routines/ ~/routines/
 docker compose start rsched
 ```
 
@@ -245,8 +345,8 @@ jitter, `Persistent=true` so a night the host was down runs once it is back, and
 lock. The bound is a wedge guard, not a target; `readmodels/backup_state.ATTEMPT_BOUND_HOURS` must
 equal it (a test holds them together).
 
-Nothing in this repository installs them, deliberately: the backup root is host-specific, and a
-default install has nowhere correct to point. **Link them, never copy them**: a copied unit misses
+Nothing in this repository installs them, deliberately: the backup root is host-specific, so write
+[`deploy/backup.instance`](#where-the-backups-go) first. **Link them, never copy them**: a copied unit misses
 every later change to the tracked one. A linked unit is the checkout's file, but systemd runs the
 copy it LOADED until a `daemon-reload`, so `rsched-units-reload.path` watches `deploy/` and reloads
 on every change there.
@@ -277,9 +377,7 @@ systemctl --user start rsched-backup-failed.service   # prove the push path once
 ```
 
 Needs `loginctl enable-linger <user>`, or the timer only runs while someone is logged in. Point it
-elsewhere with a drop-in — `systemctl --user edit rsched-backup.service`, then
-`Environment=RSCHED_BACKUP_LOCAL=…` or `Environment=RSCHED_MIRROR=…` — rather than editing the
-tracked unit.
+elsewhere in `deploy/backup.instance`: a drop-in's `Environment=` loses to that file.
 
 ## 3. On the server
 
@@ -292,6 +390,7 @@ sudo useradd -m -u 1000 <user> 2>/dev/null || true             # match the bundl
 mkdir -p /home/<user> && tar xzf ~/rsched-migration-*.tgz -C /home/<user>
 cd /home/<user>/git-repos/routine-scheduler
 grep -q '^RSCHED_HOME=' .env || echo 'RSCHED_HOME=/home/<user>' >> .env   # correct one that is there
+grep '^RSCHED_CONTAINER_' .env                                 # keep both: routines name paths under the home
 docker compose up -d --build                                   # builds the image, starts on :8321
 ```
 
@@ -378,8 +477,8 @@ any tracked file that gives a compose command a selection of its own.
   portable off a desktop machine: signing in is a one-time human step per host.
 - **Dependency changes** committed by self-audit or scheduler-builder are picked up on the next restart: the
   entrypoint syncs `/opt/rsched-venv` to the mounted `uv.lock` before it starts the daemon. It does so
-  as the user `rsched-venv`, which owns that environment, so a run (user `mark`) cannot change the
-  packages the daemon imports. The checkout must be readable to that user, a member of `mark`'s group.
+  as the user `rsched-venv`, which owns that environment, so a run cannot change the
+  packages the daemon imports. The checkout must be readable to that user, a member of the run user's group.
   Jailed utils and scripts build their environments in a cache of their own, `~/.cache/rsched-uv`.
 - **A line without IPv4 needs the NAT64 override.** `deploy/nat64.sh on` writes the
   `COMPOSE_FILE` line into `.env` with `compose.nat64.yml` last
@@ -397,13 +496,12 @@ any tracked file that gives a compose command a selection of its own.
   fs-roots picker can offer USB disks / NAS mounts, including ones mounted on the host AFTER the
   container started; without the bind the picker shows an explained empty state. Takes effect on the next
   `docker compose up -d`; drop a volume line if the host has no such directory.
-- **The committed `docker-compose.yml` is this instance's**, host mounts and project workspaces
-  included (its `git-repos/` workspaces and one document folder). Another host's extra paths —
-  a project share, a document vault — and its resource ceilings go in a `docker-compose.override.yml`,
-  which is gitignored, so an update never clobbers them. Compose merges it by itself only while
-  nothing names the file list. nat64.sh's list names it; a list typed by hand does not. Create or
-  delete the override while NAT64 is on, then run `deploy/nat64.sh on` again, so the list follows. A path
-  must ALSO be granted to the routine as an fs-root (the routine's Filesystem roots) before a run
+- **What only one host has stays out of the committed `docker-compose.yml`.** Its project workspaces
+  ([Project workspaces](#project-workspaces)), its extra paths and its resource ceilings go in a
+  `docker-compose.override.yml`, which is gitignored, so an update never clobbers them. Compose
+  merges it by itself only while nothing names the file list. nat64.sh's list names it; a list typed
+  by hand does not. Create or delete the override while NAT64 is on, then run `deploy/nat64.sh on`
+  again, so the list follows. A path must ALSO be granted to the routine as an fs-root (the routine's Filesystem roots) before a run
   may read it; a bind mount alone makes it visible to the container, not to the sandboxed run.
 
 ## The image
@@ -507,10 +605,10 @@ is its own release (docs/desktop-sessions.md) and moves on its own.
 cd ~/git-repos/routine-scheduler
 deploy/nat64.sh status                      # the selection both commands read; what runs now
 docker compose build                        # every image the selection names
-docker compose exec -u mark rsched /opt/rsched-venv/bin/rsched drain   # pause scheduling, wait for in-flight runs
+docker compose exec -u 1000 rsched /opt/rsched-venv/bin/rsched drain   # pause scheduling, wait for in-flight runs
 docker compose up -d                        # recreates each container whose image or config changed
-docker compose exec -u mark rsched /opt/rsched-venv/bin/rsched drain --resume   # lift the pause the drain left in place
-docker compose exec -u mark rsched /opt/rsched-venv/bin/rsched postdeploy   # the live instance, checked + recorded (below)
+docker compose exec -u 1000 rsched /opt/rsched-venv/bin/rsched drain --resume   # lift the pause the drain left in place
+docker compose exec -u 1000 rsched /opt/rsched-venv/bin/rsched postdeploy   # the live instance, checked + recorded (below)
 ```
 
 Both run bare, from the checkout's root: they read this host's files and profiles from `.env`
@@ -520,7 +618,7 @@ that runs it. A file
 flag or a profile flag here would replace that selection for the one command.
 
 The CLI is named by its full path because the image does not put `/opt/rsched-venv/bin` on
-`PATH`: a bare `rsched` inside `docker compose exec` is not found. `-u mark` keeps what it
+`PATH`: a bare `rsched` inside `docker compose exec` is not found. `-u 1000` keeps what it
 writes owned by the instance's uid.
 
 For a NEW IMAGE, `up -d` replaces the running `rsched` process — unlike a code change, which it
@@ -535,13 +633,13 @@ The browser's profile and tor's state survive the recreate (a bind mount and a n
 
 ```bash
 docker inspect --format '{{.State.Health.Status}}' rsched   # starting, then healthy (below)
-docker compose exec -u mark rsched node --version           # v24.x
-docker compose exec -u mark rsched claude --version         # the CLI answers
-docker compose exec -u mark rsched uv --version             # uv 0.13.15
-docker compose exec -u mark rsched gh --version             # its apt repository was read
+docker compose exec -u 1000 rsched node --version           # v24.x
+docker compose exec -u 1000 rsched claude --version         # the CLI answers
+docker compose exec -u 1000 rsched uv --version             # uv 0.13.15
+docker compose exec -u 1000 rsched gh --version             # its apt repository was read
 ```
 
-`-u mark` is the runtime user: an `exec` as root leaves root-owned files in mark's caches
+`-u 1000` is the runtime user: an `exec` as root leaves root-owned files in that user's caches
 ([When the console goes slow](#when-the-console-goes-slow)).
 
 ### After the deploy — verify the LIVE INSTANCE
@@ -551,7 +649,7 @@ installed. None of it says the instance now serving is healthy, or that what it 
 built. That is one command, and it is read-only against the box:
 
 ```bash
-docker compose exec -u mark rsched /opt/rsched-venv/bin/rsched postdeploy   # host install: uv run rsched postdeploy
+docker compose exec -u 1000 rsched /opt/rsched-venv/bin/rsched postdeploy   # host install: uv run rsched postdeploy
 ```
 
 One line per check, then a summary. **Exit 1 means act before you walk away**; a NOTE is
@@ -563,11 +661,11 @@ information and keeps the exit code green, so this is safe to chain after the de
 | `build-skew` | the version `/api/status` serves vs `__version__` in the checkout, plus the daemon's own `build_skew` | the deploy did NOT relaunch the process. `docker compose up -d` compares the CONFIG, finds no drift because the source is bind-mounted, and no-ops — a green `compose config` and `Container rsched Running` both look like success |
 | `zone-database` | what `UTC` and `Etc/UTC` are off by in January and in July, in the container the command runs in | the host's local time is mounted over the zone database's UTC entry, because the container runs an image built without the step under [Local time](#local-time). Rebuild and recreate |
 | `scheduler-code` | whether the scheduler's Python, packages, source or uv cache lie in a folder every jail may write, and whether an installed package file is a hard link | a run could change code that runs outside the jail. For hard links, on a host install made before the scheduler kept its own copies: `uv sync --reinstall` in the checkout ([docs/sandboxing.md](../docs/sandboxing.md)) |
-| `backup-freshness` | `.rsched-backup-completed` under `$RSCHED_MIRROR` / the default root, via `readmodels/backup_state.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all**, which is equally a FAIL here |
+| `backup-freshness` | `.rsched-backup-completed` under each tier's folder in `deploy/backup.instance`, via `readmodels/backup_state.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all, or a tier with no target configured**, which is equally a FAIL here |
 | `state-path-ownership` | every home the daemon writes (`routines`, `conversations`, `background`, the library, `.config/routine-scheduler`) and the files under them | a path is owned by a uid the daemon cannot write as. One root-owned 0600 file fails its whole home for `backup.sh`, which reads every home as the host user — and a failed home keeps **no snapshot that night** |
 | `model-chain-depth` | every routine's model roles and the server's own pointers, via `rolechecks.chain_problems` | never a FAIL: a NOTE counts the roles with no fallback outside their own failure domain, or says the model catalog could not be read |
 
-The reference uid is **whoever owns `routines_home`**, never `id -u`: an `exec` without `-u mark`
+The reference uid is **whoever owns `routines_home`**, never `id -u`: an `exec` without `-u 1000`
 runs as root, and then every root-owned file would compare equal and the check would pass on
 exactly the instance it exists to catch.
 
@@ -748,12 +846,12 @@ services:
 ```
 
 The device keeps the HOST's group id, which names nothing in the image, so a bare map is not
-enough: `deploy/docker-entrypoint.sh` gives that gid a name and adds `mark` to it before dropping
+enough: `deploy/docker-entrypoint.sh` gives that gid a name and adds the run user to it before dropping
 root (the desktop entrypoint's own fix), and the daemon and every run it spawns inherit the group.
 `/dev` is read-write inside the Landlock jail (`sandbox.SYSTEM_RW`), so a util, script or `shell`
 command can open it. The change needs the container RECREATED (`docker compose build rsched`,
 then `docker compose up -d rsched`), which kills live runs — `rsched drain` first. Check it from
-a process with the daemon's groups: `docker exec rsched gosu mark sh -c 'id; test -r /dev/kvm -a
+a process with the daemon's groups: `docker exec rsched gosu 1000 sh -c 'id; test -r /dev/kvm -a
 -w /dev/kvm && echo kvm ok'`. The image itself carries the rest of the guest path —
 `cloud-hypervisor` and `ch-remote` (pinned static releases), `virtiofsd`, which serves a run's
 roots into a guest and is Debian's own package, the one the desktop sidecar runs, and the guest
@@ -764,7 +862,7 @@ driver, and `virtiofsd` belongs beside the hypervisor, in the container.
 A guest's NETWORK needs the three entries the tracked compose file gives `rsched` — `/dev/net/tun`,
 `NET_ADMIN` and `net.ipv4.ip_forward=1` — every Linux host has the tun device, so they are safe
 there. The entrypoint uses them as root to make the taps (`rsvm0`…, `RSCHED_VM_TAPS`, default 6),
-the NAT and a DNS forwarder (`deploy/microvm/net-setup.sh`) before dropping to `mark`, who never
+the NAT and a DNS forwarder (`deploy/microvm/net-setup.sh`) before dropping to the run user, who never
 holds the capability. Check: `docker exec rsched ip -br link | grep rsvm`. Without them every
 selected call says on its stderr that it ran in the jail instead.
 
@@ -783,7 +881,7 @@ docker logs rsched --since 1h 2>&1 | grep "slow request"
 
 Both debug routes take the operator's primary token only. For a native sample of the whole
 process (C frames included), the container carries `SYS_PTRACE` for exactly this. It runs as
-root, which ptrace needs — so with root's OWN uv cache, which leaves no root-owned files in `mark`'s
+root, which ptrace needs — so with root's OWN uv cache, which leaves no root-owned files in the run user's
 home. The image has no `pgrep`; the daemon is the process started from the console script:
 
 ```bash

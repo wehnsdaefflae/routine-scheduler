@@ -29,6 +29,8 @@ SEALED: frozenset[str] = frozenset({
     "grants",           # the decision rows: secret exposure and deny-forever tombstones
     "connections",      # OAuth account bindings — which account's data it reaches
     "machines",         # the SSH hosts it may act on
+    "screen_claims",    # it lifts the prose judge's check on the routine's own claims
+    "root_check",       # it lifts the risk rating of the calls a root login makes
 })
 
 #: What `own_fields` applies: the knobs whose blast radius is the routine's own run and which

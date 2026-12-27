@@ -10,6 +10,7 @@ PROMISES_THE_NEXT_RUN = {
     "permissions": ("permissions", "capabilities"),
     "general-rules": ("rules",),
     "fs-roots": ("fs_read_roots", "fs_write_roots"),
+    "claim-screen": ("screen_claims",),
 }
 REACHES_A_LIVE_RUN = {
     "budgets": ("budgets",),

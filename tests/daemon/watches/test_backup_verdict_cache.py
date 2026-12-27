@@ -27,7 +27,7 @@ def _stamp(root, when):
 
 
 def _single_root(monkeypatch, root):
-    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [root])
+    monkeypatch.setattr(backup_state, "backup_tiers", lambda env=None: [("local", root)])
 
 
 def _holds(server, watch):
@@ -163,7 +163,8 @@ async def test_the_filed_event_names_the_last_attempt_from_the_servers_own_home(
     """The attempts record lies under the CONFIGURED routines home, wherever that is."""
     server = tmp_server(tmp_path)
     old = _stamp(tmp_path / "local", datetime.now(UTC) - timedelta(days=9))
-    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [old, tmp_path / "gone"])
+    monkeypatch.setattr(backup_state, "backup_tiers",
+                        lambda env=None: [("local", old), ("off-box", tmp_path / "gone")])
     append_jsonl(server.routines_home / ".control" / backup_state.ATTEMPTS_FILE,
                  {"tier": "local", "outcome": "killed", "elapsed_s": 21600})
     await backup.BackupWatch(server).check()

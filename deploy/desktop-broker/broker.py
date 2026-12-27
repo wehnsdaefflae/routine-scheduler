@@ -37,7 +37,7 @@ import shares
 import vms
 
 LISTEN = ("127.0.0.1", int(os.environ.get("DESKTOP_BROKER_PORT", "8789")))
-HOME = Path(os.environ.get("DESKTOP_IDENTITY_HOME", "/home/mark"))
+HOME = Path(os.environ.get("DESKTOP_IDENTITY_HOME") or Path.home())
 BODY_MAX = 40 * 1024 * 1024
 REAP_EVERY_S = 30
 #: The guest agent's operations a caller may reach. `mount_share` / `unmount_share` are not

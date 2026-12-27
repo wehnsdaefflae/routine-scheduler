@@ -4,14 +4,14 @@
 #
 # Runs as root only for what needs root inside this container's own network namespace — one tap
 # per slot, NAT out, the firewall that keeps every guest off private networks (and off each
-# other), the DNS forwarder — and to hand the state dir and /dev/kvm to `mark`. Then drops to
-# `mark`, which runs the token proxy, noVNC and the broker (the VMMs are the broker's children):
+# other), the DNS forwarder — and to hand the state dir and /dev/kvm to the run user. Then drops to
+# that user, which runs the token proxy, noVNC and the broker (the VMMs are the broker's children):
 # the same dance the engine and chrome entrypoints do.
 set -euo pipefail
 
 log() { printf '[desktop] %s\n' "$*" >&2; }
 
-STATE="${DESKTOP_STATE:-/home/mark/desktop-vm}"
+STATE="${DESKTOP_STATE:-$HOME/desktop-vm}"
 SLOTS="${DESKTOP_MAX_VMS:-2}"
 AGENT_PORT=8790
 BROKER_PORT=8789
@@ -42,8 +42,9 @@ if [ ! -c /dev/kvm ]; then
 fi
 
 if [ "$(id -u)" = "0" ]; then
+    user="$(cat /etc/rsched-user)"     # the account this image was built with
     mkdir -p "$STATE"
-    chown mark:mark "$STATE"
+    chown "$user:" "$STATE"
 
     # /dev/kvm keeps the HOST's group id, which names nothing in this image.
     kvm_gid="$(stat -c %g /dev/kvm)"
@@ -52,16 +53,16 @@ if [ "$(id -u)" = "0" ]; then
         kvm_group=kvmhost
         groupadd -g "$kvm_gid" "$kvm_group"
     fi
-    usermod -aG "$kvm_group" mark
+    usermod -aG "$kvm_group" "$user"
 
     # One /30 per slot: slot i's guest is 192.168.249.(4i+2) behind gateway .(4i+1), on tap
-    # vmtap<i> owned by `mark`, so the broker's VMMs open it without privileges. vms.slot_net
+    # vmtap<i> owned by the run user, so the broker's VMMs open it without privileges. vms.slot_net
     # computes the same addresses.
     listen=()
     for ((i = 0; i < SLOTS; i++)); do
         tap="vmtap$i"
         gw="192.168.249.$((4 * i + 1))"
-        ip link show "$tap" >/dev/null 2>&1 || ip tuntap add dev "$tap" mode tap user mark
+        ip link show "$tap" >/dev/null 2>&1 || ip tuntap add dev "$tap" mode tap user "$user"
         ip addr replace "$gw/30" dev "$tap"
         ip link set "$tap" up
         listen+=("--listen-address=$gw")
@@ -90,11 +91,11 @@ if [ "$(id -u)" = "0" ]; then
     dnsmasq --resolv-file=/etc/resolv.conf --no-hosts --bind-interfaces "${listen[@]}" \
         --user=nobody
 
-    log "$SLOTS slot(s) ready; dropping to mark"
-    exec gosu mark "$0" "$@"
+    log "$SLOTS slot(s) ready; dropping to $user"
+    exec gosu "$user" "$0" "$@"
 fi
 
-# ---- as mark --------------------------------------------------------------------------------
+# ---- as the run user ------------------------------------------------------------------------
 
 mkdir -p "$STATE/run"
 : > "$STATE/run/vnc-tokens"

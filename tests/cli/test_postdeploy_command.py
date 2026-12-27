@@ -3,6 +3,7 @@ instance, and exit 1 as soon as one check fails, the instance not answering incl
 """
 
 import json
+import os
 from datetime import timedelta
 
 import pytest
@@ -123,7 +124,8 @@ def test_an_unreadable_backup_record_turns_the_whole_command_red(healthy, monkey
                         lambda url, token: ({"version": "0.444.0", "build": "", "disk_build": "",
                                              "build_skew": False, "server_tz": "UTC"}, ""))
     monkeypatch.setenv("RSCHED_MIRROR", str(tmp_path / "not-mounted"))
-    monkeypatch.setattr("rsched.readmodels.backup_state.DEFAULT_ROOT", str(tmp_path / "nor-this"))
+    monkeypatch.setenv("RSCHED_BACKUP_LOCAL", str(tmp_path / "nor-this"))
+    monkeypatch.setenv("RSCHED_BACKUP_SETTINGS_FILE", os.devnull)
 
     assert _postdeploy("--no-record") == 1
 

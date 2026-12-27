@@ -8,10 +8,12 @@ op="${1:-}"; tag="${2:-}"; name="${3:-}"
 shape='^[a-z0-9][a-z0-9._-]{0,47}$'
 [[ "$tag" =~ $shape ]] || { echo "bad tag" >&2; exit 2; }
 [[ "$name" =~ $shape ]] || { echo "bad name" >&2; exit 2; }
-target="/home/mark/mnt/$name"
+user="$(cat /etc/rsched-user)"
+mounts="$(getent passwd "$user" | cut -d: -f6)/mnt"      # sudo decides what $HOME is here
+target="$mounts/$name"
 case "$op" in
     mount)
-        install -d -o mark -g mark /home/mark/mnt "$target"
+        install -d -o "$user" -g "$(id -g "$user")" "$mounts" "$target"
         mountpoint -q "$target" || mount -t virtiofs "$tag" "$target"
         ;;
     unmount)

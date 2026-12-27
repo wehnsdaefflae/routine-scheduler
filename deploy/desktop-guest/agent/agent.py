@@ -34,7 +34,7 @@ import xctl
 
 LISTEN = (os.environ.get("DESKTOP_AGENT_BIND", "0.0.0.0"),  # noqa: S104 — the guest's private link
           int(os.environ.get("DESKTOP_AGENT_PORT", "8790")))
-HOME = Path(os.environ.get("HOME", "/home/mark")).resolve()
+HOME = Path.home().resolve()
 #: The largest request body: a file of FILE_MAX in base64, with room for its JSON.
 BODY_MAX = 40 * 1024 * 1024
 FILE_MAX = 25 * 1024 * 1024

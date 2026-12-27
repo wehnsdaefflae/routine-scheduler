@@ -71,7 +71,7 @@ def run_backup(home: Path, root: Path, today: str, rsync: str | None = None,
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     # A lock of the test's OWN: the script's default is the host's, which the real nightly takes.
     env["BACKUP_LOCK"] = str(home.parent / "backup.lock")
-    # And NO off-box tier unless the test names one: unset, the script mirrors to the LIVE share.
+    # And NO off-box tier unless the test names one: unset, it fails the night as not configured.
     env.setdefault("MIRROR_ROOT", "")
     assert "/mnt/" not in env["MIRROR_ROOT"] + str(root), "a test may never reach a live share"
     return subprocess.run(["bash", str(DEPLOY / "backup.sh"), str(root)], env=env,

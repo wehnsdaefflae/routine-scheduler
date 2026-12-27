@@ -288,18 +288,18 @@ def test_the_remote_snippets_stay_within_what_that_end_can_actually_run():
 
 def test_the_remote_path_is_its_own_variable_so_the_backup_watch_keeps_seeing_the_tier():
     """The far end's path and THIS host's view of it are two variables, and that is load-bearing:
-    `readmodels/backup_state.backup_roots` stats `RSCHED_MIRROR` here to judge whether the off-box
+    `readmodels/backup_state.backup_tiers` stats `RSCHED_MIRROR` here to judge whether the off-box
     tier is stale, and a root it cannot see reads `unknown` rather than stale, so moving
     `MIRROR_ROOT` to the far end's spelling would blind the watch for good."""
     from rsched.readmodels import backup_state
-    unit = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
-    assert "Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup" in unit
-    assert "Environment=RSCHED_MIRROR_SSH_ROOT=" in unit
-    # The watch judges the LOCAL view, and the unit still gives it one it can stat.
-    roots = backup_state.backup_roots({"RSCHED_MIRROR": "/mnt/sshd_volume1/rsched-backup",
-                                       "RSCHED_MIRROR_SSH_ROOT": "/mnt/HD/HD_a2/far/end"})
-    assert Path("/mnt/sshd_volume1/rsched-backup") in roots
-    assert Path("/mnt/HD/HD_a2/far/end") not in roots, "the far end's own path is not stat-able here"
+    example = (DEPLOY / "backup.instance.example").read_text(encoding="utf-8")
+    assert "\n#RSCHED_MIRROR=/" in example and "\n#RSCHED_MIRROR_SSH_ROOT=/" in example
+    # The watch judges the LOCAL view, and the settings still give it one it can stat.
+    roots = [root for _, root in backup_state.backup_tiers(
+        {"RSCHED_MIRROR": "/mnt/nas-share/rsched-backup",
+         "RSCHED_MIRROR_SSH_ROOT": "/volume1/far/end"})]
+    assert Path("/mnt/nas-share/rsched-backup") in roots
+    assert Path("/volume1/far/end") not in roots, "the far end's own path is not stat-able here"
     # And the script sends the REMOTE operations to the far end's spelling, not to that view.
     assert 'mirror_offbox_ssh "${MIRROR_SSH_ROOT:-${MIRROR_ROOT}}" "${TODAY}"' in SCRIPT
 

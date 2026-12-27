@@ -169,7 +169,7 @@ def test_on_gives_every_command_the_override_the_nat64_file_and_the_profile(tmp_
     assert proc.returncode == 0, proc.stderr
     assert _selection(calls) == {(tuple(NAT64), ("desktop",))}, calls
     assert calls[-1]["argv"] == ["compose", "up", "-d"], calls
-    for later in (["build"], ["up", "-d"], ["exec", "-u", "mark", "rsched", "node", "--version"]):
+    for later in (["build"], ["up", "-d"], ["exec", "-u", "1000", "rsched", "node", "--version"]):
         _compose(root, *later)
         assert _selection(_calls(root)) == {(tuple(NAT64), ("desktop",))}, later
 
@@ -301,7 +301,7 @@ def test_no_tracked_file_hands_compose_a_selection_of_its_own():
     assert _bypasses(f"`{cmd} --profile=desktop exec desktop`") == ["--profile"]
     assert _bypasses(f"COMPOSE_FILE=a.yml {cmd} up -d") == [
         "COMPOSE_FILE/COMPOSE_PROFILES set for one command"]
-    assert not _bypasses(f"RSCHED_PORT=8322 {cmd} up -d; {cmd} logs -f tor; {cmd} exec -u mark rsched")
+    assert not _bypasses(f"RSCHED_PORT=8322 {cmd} up -d; {cmd} logs -f tor; {cmd} exec -u 1000 rsched")
     assert not _bypasses(f"`.env` holds COMPOSE_FILE=a.yml; `{cmd} up -d` reads it")
     tracked = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True,
                              check=True).stdout.decode().split("\0")
