@@ -185,6 +185,37 @@ rewind or a branch keeps the goals its history had. `tests/engine/goals/test_goa
 What is more than a chat answer goes into the conversation's `artifacts/` folder, and the rail shows it: HTML in a
 sandbox, Markdown, images, PDF, CSV and JSON. Writing the same filename again updates the artifact.
 
+### What an artifact page may do
+
+An HTML artifact — in the viewer, in a tab of its own, or as a `.live.html` document — runs in a frame with
+`allow-scripts` and never `allow-same-origin`, so its **origin is opaque**: it is nobody's origin, including its own.
+That one fact decides the whole list.
+
+| it may | it may not |
+|---|---|
+| run its own scripts, and load nothing from outside | reach the console's page, token or API |
+| **save a file it made** (`allow-downloads`) | read or write `localStorage` or `sessionStorage` — **both THROW** |
+| copy from a real click, with `document.execCommand("copy")` on a selection | use `navigator.clipboard` — it exists and is refused |
+| keep everything in memory, for as long as the page is open | survive a reload, a rebuilt panel or a closed tab |
+
+A page drawn from a ```live fence gets no `allow-downloads`: it holds a spec the console rendered, not work of the
+reader's, and a reply should not be able to make the browser save a file. The list is measured, not asserted —
+`tests/ui/files/test_artifact_viewer.py` runs a page that tries each one.
+
+**The export pattern.** Because nothing persists, an interactive artifact — an editor, a form, a sorter — hands work
+back at the moment the reader asks, and offers more than one way out:
+
+1. **Download.** On a click, make a `Blob`, `URL.createObjectURL` it, click an `<a download="name.ext">`, then revoke
+   the URL. This is the main path, and it is the one that was missing.
+2. **A selectable `<textarea>`** holding the same text, so the reader can always select and copy by hand. It costs
+   nothing and it works when everything else does not.
+3. **Copy button**, in the click handler itself: select the textarea and call `document.execCommand("copy")`. Do it in
+   the gesture — a copy attempted later, or through `navigator.clipboard`, is refused.
+
+Never autosave to `localStorage` in an artifact: it throws, and a page built on it loses the session it meant to
+protect. Write the state into the page's own DOM instead, and let the reader take it out by one of the three ways
+above.
+
 ## Live artifacts — interactive diagrams and charts in the chat
 
 A diagram or chart can be drawn in the chat itself. There are two forms:
@@ -198,6 +229,9 @@ A diagram or chart can be drawn in the chat itself. There are two forms:
 work, and can reach neither the page, nor your token, nor the API. That is what makes a document written by a model safe
 to run. The renderers are vendored under `vendor/` and only this frame loads them. A drawing that fails shows the
 reason and the source.
+
+A `.live.html` document may also save a file, as any other artifact page may ([what an artifact page may
+do](#what-an-artifact-page-may-do)); a fence may not.
 
 Rendering is always on. The `charts` setting only decides whether the agent is told about these forms.
 

@@ -5,10 +5,76 @@ from __future__ import annotations
 import json
 import re
 
+import pytest
 from playwright.sync_api import expect
 
-from artifacts_on_page import open_run, seed_artifacts
+from artifacts_on_page import EXPORTER, PROBE, open_run, seed_artifacts, what_it_read
 from ui_helpers import held_requests, round_trip, start_conversation, until
+
+
+@pytest.mark.parametrize(("name", "frame"), [
+    ("exporter.html", "iframe.art-frame"),
+    ("exporter.live.html", "iframe.live-frame"),
+])
+def test_an_artifact_page_can_hand_a_file_back(ui, ui_page, name, frame):
+    """An interactive artifact is where a reader's work accumulates, and a frame that cannot save
+    loses the session. The click inside the frame makes a blob and saves it, under the name the
+    page chose."""
+    seed_artifacts(ui, {name: EXPORTER})
+    open_run(ui, ui_page)
+    ui_page.locator(".art-item", has_text=name).click()
+    inside = ui_page.frame_locator(f".art-viewer {frame}")
+    with ui_page.expect_download() as got:
+        inside.locator("#save").click()
+    assert got.value.suggested_filename == "session.txt"
+    expect(inside.locator("#out")).to_have_text("saved")
+
+
+#: What the frame answers about the three ways a page could hand work back other than saving it.
+#: The copy runs from a real click, which is the only form the opaque origin has.
+WHAT_IT_CAN = """<!doctype html><meta charset="utf-8"><title>reach</title>
+<body><textarea id="text">session text</textarea>
+<button id="go">go</button><p id="out">pending</p><script>
+document.getElementById("go").addEventListener("click", function () {
+  var said = [];
+  try { localStorage.setItem("k", "v"); said.push("storage:yes"); }
+  catch (e) { said.push("storage:throws"); }
+  var t = document.getElementById("text");
+  t.select();
+  said.push("select:" + (t.selectionEnd > t.selectionStart));
+  said.push("execCommand:" + document.execCommand("copy"));
+  var say = function (word) {
+    document.getElementById("out").textContent = said.concat(["clipboard:" + word]).join(" | ");
+  };
+  if (!navigator.clipboard) return say("absent");
+  navigator.clipboard.writeText(t.value).then(function () { say("writes"); },
+                                              function () { say("refused"); });
+});
+</script>"""
+
+
+def test_what_an_artifact_page_may_reach_at_runtime(ui, ui_page):
+    """The guidance in docs/conversations.md tells artifact authors what they may rely on, and this
+    is where that list is measured: storage THROWS in the frame's opaque origin, the async clipboard
+    is refused there, and a copy works only as the old gesture-backed command."""
+    seed_artifacts(ui, {"reach.html": WHAT_IT_CAN})
+    open_run(ui, ui_page)
+    ui_page.locator(".art-item", has_text="reach.html").click()
+    inside = ui_page.frame_locator(".art-viewer iframe.art-frame")
+    inside.locator("#go").click()
+    expect(inside.locator("#out")).to_have_text(
+        "storage:throws | select:true | execCommand:true | clipboard:refused")
+
+
+def test_saving_is_all_an_artifact_frame_gained(ui, ui_page):
+    """Downloads are granted on their own: the frame's origin stays opaque, so the page still
+    reaches neither the console's storage nor its API."""
+    seed_artifacts(ui, {"probe.html": PROBE})
+    open_run(ui, ui_page)
+    ui_page.locator(".art-item", has_text="probe.html").click()
+    frame = ui_page.locator(".art-viewer iframe.art-frame")
+    assert frame.get_attribute("sandbox") == "allow-scripts allow-downloads"
+    assert what_it_read(ui_page) == "storage:blocked | api:blocked"
 
 
 def test_the_viewer_shows_the_artifact_picked_last(ui, ui_page):
@@ -93,7 +159,7 @@ def test_a_live_artifact_opens_in_the_live_renderer(ui, ui_page):
     frame = ui_page.locator(".art-viewer iframe.live-frame")
     expect(frame).to_have_count(1)
     expect(ui_page.locator(".art-viewer iframe.art-frame")).to_have_count(0)
-    assert frame.get_attribute("sandbox") == "allow-scripts"
+    assert frame.get_attribute("sandbox") == "allow-scripts allow-downloads"
 
     def drawn():
         return any(f.evaluate("() => document.getElementById('out')?.textContent || ''")

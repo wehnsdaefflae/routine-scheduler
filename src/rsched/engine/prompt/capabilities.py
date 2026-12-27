@@ -313,7 +313,11 @@ _CHARTS = (
     "(Cytoscape), and the console renders it inline in a sandboxed frame (scripts yes, "
     "no access to the console or its token); a document loads the same renderers from "
     "/vendor/mermaid/mermaid.min.js, /vendor/vega/{vega,vega-lite,vega-embed}.min.js "
-    "and /vendor/cytoscape/cytoscape.min.js.")
+    "and /vendor/cytoscape/cytoscape.min.js.\n"
+    "The frame's origin is opaque: localStorage and sessionStorage THROW there and "
+    "navigator.clipboard is refused, so an interactive page hands work back at the reader's "
+    "click — a blob download (a document may; a fence may not), a selectable textarea, and "
+    'document.execCommand("copy") inside the click handler. Never autosave to localStorage.')
 
 
 def _workflow_patterns(ctx: RunContext) -> str:

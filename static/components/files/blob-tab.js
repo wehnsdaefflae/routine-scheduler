@@ -30,7 +30,9 @@ export function newTabHref(url, type, name) {
   style.textContent = "html,body{margin:0;height:100%}"
     + "iframe{display:block;border:0;width:100%;height:100%}";
   const frame = doc.createElement("iframe");
-  frame.setAttribute("sandbox", "allow-scripts");
+  // Downloads yes, same-origin never: the tab is a page the reader asked for, so a document in it
+  // may save a file it made, while its origin stays its own.
+  frame.setAttribute("sandbox", "allow-scripts allow-downloads");
   frame.setAttribute("src", url);
   doc.head.append(style);
   doc.body.append(frame);

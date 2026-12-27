@@ -195,7 +195,8 @@ will refuse. In order (`capabilities.capabilities_digest`):
 4. the gated kinds it holds, with what each does, its approval setting, and any one-time grant under
    `Granted for THIS RUN only`, where an allow-once grant is marked `(one action only)`;
 5. the conduct note of each held permission, cut at 1,000 characters;
-6. how to write an interactive chart, where the routine's `charts` setting is on;
+6. how to write an interactive chart, where the routine's `charts` setting is on, with what its
+   sandboxed frame may do at runtime and how such a page hands work back;
 7. the secrets by name, the central store's and the routine's own apart;
 8. the bound machines, each with whether its share is mounted and its queue position when it is
    exclusive;

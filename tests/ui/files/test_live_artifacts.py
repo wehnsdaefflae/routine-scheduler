@@ -9,7 +9,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from artifacts_on_page import PROBE, what_it_read
+from artifacts_on_page import EXPORTER, PROBE, what_it_read
 from conversation_page import HEADER, finish_event, seed_transcript
 from ui_helpers import start_conversation
 
@@ -42,7 +42,20 @@ def test_a_live_artifact_cannot_read_the_token_or_call_the_api(ui, ui_page):
     frame = ui_page.locator("iframe.live-frame")
     expect(frame).to_have_count(1)
     assert what_it_read(ui_page) == "storage:blocked | api:blocked"
-    expect(frame).to_have_attribute("sandbox", "allow-scripts")
+    expect(frame).to_have_attribute("sandbox", "allow-scripts allow-downloads")
+
+
+def test_a_live_document_may_save_a_file_and_a_drawn_fence_may_not(ui, ui_page):
+    """A document a run authored hands the reader's work back; a fence is a spec the console drew
+    for them, holding nothing of theirs, so a reply cannot make the browser save a file."""
+    _reply(ui, ui_page, "Here it is.", writes={"artifacts/exporter.live.html": EXPORTER})
+    with ui_page.expect_download() as got:
+        ui_page.frame_locator("iframe.live-frame").locator("#save").click()
+    assert got.value.suggested_filename == "session.txt"
+
+    _reply(ui, ui_page, FENCE_REPLY)
+    expect(ui_page.locator(".msg.assistant iframe.live-frame")).to_have_attribute(
+        "sandbox", "allow-scripts")
 
 
 def test_a_live_fence_in_a_reply_becomes_a_frame_and_not_a_code_block(ui, ui_page):

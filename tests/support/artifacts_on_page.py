@@ -22,6 +22,23 @@ fetch("/api/status").then(function (r) { return r.text(); })
   .then(function () { document.getElementById("out").textContent = said.join(" | "); });
 </script>"""
 
+#: A page that hands its work BACK: the export an interactive artifact owes its reader. The click
+#: makes a blob and saves it, which the frame's sandbox decides.
+EXPORTER = """<!doctype html><meta charset="utf-8"><title>exporter</title>
+<body><textarea id="text">session text</textarea>
+<button id="save">save</button><p id="out">pending</p><script>
+document.getElementById("save").addEventListener("click", function () {
+  var blob = new Blob([document.getElementById("text").value], { type: "text/plain" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "session.txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  document.getElementById("out").textContent = "saved";
+});
+</script>"""
+
 #: The same as a picture, which runs its script when it is opened as a page.
 SVG_PROBE = """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
 <text id="out">pending</text><script>

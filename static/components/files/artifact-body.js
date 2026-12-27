@@ -23,8 +23,9 @@ export function artifactIcon(name) {
 }
 
 /** The body for `item` (`{ path, name }`), whose bytes are at `url`. An html page renders in a
- *  sandboxed frame (scripts yes, same-origin no: an artifact can never read the console's token), a
- *  `.live.html` one in the live renderer, sized to its content. */
+ *  sandboxed frame (scripts yes, same-origin no: an artifact can never read the console's token;
+ *  downloads yes, so an interactive page can hand its reader's work back), a `.live.html` one in the
+ *  live renderer, sized to its content. */
 export async function artifactBody(item, url) {
   const ext = extension(item.name);
   const live = isLiveArtifact(item.path);
@@ -32,7 +33,9 @@ export async function artifactBody(item, url) {
     const text = await (await fetch(url)).text();
     return live ? liveDocument(text, text) : textBody(ext, text);
   }
-  if (ext === "html") return el("iframe", { class: "art-frame", sandbox: "allow-scripts", src: url });
+  if (ext === "html") {
+    return el("iframe", { class: "art-frame", sandbox: "allow-scripts allow-downloads", src: url });
+  }
   if (IMG.has(ext)) return el("img", { class: "art-img", src: url, alt: item.name });
   if (ext === "pdf") return el("iframe", { class: "art-frame tall", src: url });
   if (AUDIO.has(ext)) return el("audio", { controls: true, src: url });

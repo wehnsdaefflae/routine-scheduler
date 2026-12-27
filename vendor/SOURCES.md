@@ -2,8 +2,8 @@
 
 Third-party JavaScript the console serves but **never executes in its own origin**. Everything
 under `vendor/` is served from the `/vendor` mount (`src/rsched/web/app.py`) and loaded only by a
-sandboxed live-artifact frame (`static/components/files/live-frame.js`): `sandbox="allow-scripts"` with
-no `allow-same-origin`, so the code runs in an opaque origin with no access to the console, its
+sandboxed live-artifact frame (`static/components/files/live-frame.js`): `allow-scripts` and never
+`allow-same-origin`, so the code runs in an opaque origin with no access to the console, its
 bearer token or its storage. Nothing in `static/` imports any of it.
 
 Each row is pinned by sha256. `tests/console/test_live_artifacts.py` recomputes every hash against the

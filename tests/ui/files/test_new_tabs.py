@@ -8,7 +8,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from artifacts_on_page import PROBE, RUN, open_run, seed_artifacts, what_it_read
+from artifacts_on_page import EXPORTER, PROBE, RUN, open_run, seed_artifacts, what_it_read
 from transcript_page import PNG
 from ui_helpers import elapse, open_rail, until
 
@@ -34,6 +34,20 @@ def test_a_page_a_run_wrote_runs_sandboxed_in_its_own_tab(ui, ui_page, opened_fr
     with ui_page.expect_popup() as popup:
         opener.click()
     assert what_it_read(popup.value) == "storage:blocked | api:blocked"
+
+
+def test_a_page_in_its_own_tab_can_save_a_file(ui, ui_page):
+    """The wrapping frame is what a reader opened on purpose, so the page inside it may hand work
+    back — the one thing it gained; its origin is still its own."""
+    seed_artifacts(ui, {"exporter.html": EXPORTER})
+    open_run(ui, ui_page)
+    ui_page.locator(".art-item", has_text="exporter.html").click()
+    with ui_page.expect_popup() as popup:
+        ui_page.locator(".art-viewer-head a", has_text="open").click()
+    tab = popup.value
+    with tab.expect_download() as got:
+        tab.frame_locator("iframe").locator("#save").click()
+    assert got.value.suggested_filename == "session.txt"
 
 
 def test_a_passive_file_opens_as_itself(ui, ui_page):
