@@ -166,8 +166,18 @@ ROUTES: dict[str, dict[str, str]] = {
 
 
 @pytest.fixture
-def app(tmp_path):
-    """An app with no screen configured, so that no row reaches a machine beyond this process."""
+def app(tmp_path, monkeypatch):
+    """An app with no screen configured, so that no row reaches a machine beyond this process.
+
+    `HOME` points into the test's own tmp dir as well: `GET /api/fs/list` with no path lists
+    `~` through `Path.expanduser`, which reads the environment and NOT the `_hermetic_home`
+    redirection (that one patches `~` inside `rsched.config` only). Against the real home the
+    row's answer depends on whether the invoking user may list it — 200 for the operator, 403
+    from inside any sandbox — and a route-AUTHORITY table must read the same either way.
+    """
+    home = tmp_path / "picker-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
     built = create_app(make_test_server(tmp_path, routine_token=ROUTINE_TOKEN),
                        with_scheduler=False)
     built.state.slow_request_s = math.inf        # a stall snapshot is a file no caller wrote

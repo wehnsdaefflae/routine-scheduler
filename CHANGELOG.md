@@ -15,6 +15,14 @@
   folder still hold work?" — and a folder whose work really does arrive in subfolders asks for
   them back with a `**` glob. The since-the-last-ok-run mode is unchanged and still watches the
   whole tree.
+- **The route-authority test no longer depends on the invoking user's own home.**
+  `test_each_credential_reaches_exactly_its_rows` asked `GET /api/fs/list` with no path, which
+  lists `~` through `Path.expanduser` — the environment's `HOME`, which the autouse
+  `_hermetic_home` fixture does not redirect, because it patches `~` inside `rsched.config`
+  only. Listing the real home answers 200 for the operator and 403 from inside any sandbox, so
+  the same commit was green by hand and red under the release gate: main at `c444e101` failed
+  it with `{'GET /api/fs/list': 403}`, blocking every release. The fixture now points `HOME`
+  into the test's own tmp dir. A route-authority table must read the same whoever runs it.
 
 ## [1.2.0] — 2026-12-27
 
