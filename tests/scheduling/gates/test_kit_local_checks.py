@@ -89,6 +89,48 @@ def test_files_changed_nonempty_mode_ignores_time(tmp_path, routine):
     assert kit.evaluate(kit_context(tmp_path, check, last_ok=ok_since(1)))["decision"] == "run"
 
 
+def test_nonempty_does_not_see_a_file_the_routine_filed_away(tmp_path, routine):
+    """An intake folder is emptied by moving its files into an archive BESIDE them. R4361: the
+    walk was recursive, so `events/done/x.json` still answered "x.json is waiting in events"
+    and the fire was admitted for work that had been finished days before — on an empty queue.
+    """
+    intake = tmp_path / "events"
+    (intake / "done").mkdir(parents=True)
+    check = [{"kind": "files_changed", "paths": [str(intake)], "glob": "*.json",
+              "nonempty": True}]
+    (intake / "ev.json").write_text("{}")
+    assert kit.evaluate(kit_context(tmp_path, check, last_ok=ok_since(1)))["decision"] == "run"
+    (intake / "ev.json").rename(intake / "done" / "ev.json")        # the routine filed it away
+    out = kit.evaluate(kit_context(tmp_path, check, last_ok=ok_since(1)))
+    assert out["decision"] == "skip", one(out)["reason"]
+
+
+def test_nonempty_still_reaches_subfolders_when_the_glob_asks(tmp_path, routine):
+    """A folder whose work really does arrive in subfolders says so with `**`."""
+    intake = tmp_path / "events"
+    (intake / "sub").mkdir(parents=True)
+    (intake / "sub" / "ev.json").write_text("{}")
+    shallow = [{"kind": "files_changed", "paths": [str(intake)], "glob": "*.json",
+                "nonempty": True}]
+    deep = [{"kind": "files_changed", "paths": [str(intake)], "glob": "**/*.json",
+             "nonempty": True}]
+    assert kit.evaluate(kit_context(tmp_path, shallow, last_ok=ok_since(1)))["decision"] == "skip"
+    assert kit.evaluate(kit_context(tmp_path, deep, last_ok=ok_since(1)))["decision"] == "run"
+
+
+def test_the_since_mode_still_watches_the_whole_tree(tmp_path, routine):
+    """Only `nonempty` asks "is work waiting HERE". "Changed since the last run" keeps its
+    whole-tree walk: a file that changed anywhere underneath really did change.
+    """
+    watched = tmp_path / "watched"
+    (watched / "deep").mkdir(parents=True)
+    last_ok = ok_started_now()
+    check = [{"kind": "files_changed", "paths": [str(watched)]}]
+    assert kit.evaluate(kit_context(tmp_path, check, last_ok=last_ok))["decision"] == "skip"
+    (watched / "deep" / "new.txt").write_text("y")
+    assert kit.evaluate(kit_context(tmp_path, check, last_ok=last_ok))["decision"] == "run"
+
+
 def test_a_missing_folder_is_work_not_silence(tmp_path, routine):
     check = [{"kind": "files_changed", "paths": [str(tmp_path / "gone")]}]
     out = kit.evaluate(kit_context(tmp_path, check, last_ok=ok_since(1)))

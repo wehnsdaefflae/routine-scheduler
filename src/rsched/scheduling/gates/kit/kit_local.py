@@ -31,16 +31,24 @@ def files_changed(check: dict, ctx: dict) -> Answer:
     client keep the mtime a file had elsewhere — a photo synced in today with last week's
     mtime is new to this folder all the same. (Anything else that touches an inode, a chmod,
     only ever adds a run.)
+
+    `nonempty` asks a different question — "does this folder still hold work?" — and is used
+    for an intake folder the routine EMPTIES. Emptying one by moving its files into an archive
+    BESIDE them (`events/done/`) is the common idiom, so this mode walks the folder's own level
+    only: a file the routine has filed away is not waiting in the folder any more. A glob
+    carrying `**` asks for the subfolders back. The since-the-last-run mode keeps its whole-tree
+    walk, because there a file anywhere underneath really did change.
     """
     pattern = str(check.get("glob") or "*")
     nonempty = bool(check.get("nonempty"))
     cutoff = None if nonempty else since(ctx).timestamp()
+    deep = not nonempty or "**" in pattern
     for raw in check["paths"]:
         root = _folder(ctx, raw)
         if not root.is_dir():
             raise UnknownError(f"{root} is not a readable folder")
         try:
-            for path in root.rglob(pattern):
+            for path in (root.rglob(pattern) if deep else root.glob(pattern)):
                 if not path.is_file():
                     continue
                 if nonempty:

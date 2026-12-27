@@ -87,8 +87,10 @@ KINDS: dict[str, Kind] = {
                          "directory) to look in")),
          "glob": Param("str", False, "only files matching this pattern (default: every file)"),
          "nonempty": Param("bool", False,
-                           ("report work whenever the folder holds ANY matching file "
-                            "(for an intake folder the routine empties)"))}),
+                           ("report work whenever the folder itself holds ANY matching "
+                            "file (for an intake folder the routine empties; subfolders "
+                            "such as an archive are not looked in — ask for them with a "
+                            "`**` glob)"))}),
     "unpaired_files": Kind(
         "a source file still has no output beside it (a work queue defined by files)",
         {"path": Param("path", True, "the folder holding sources and outputs"),

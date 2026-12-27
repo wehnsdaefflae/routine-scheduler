@@ -65,7 +65,12 @@ What some checks read:
   matching messages; when there are more and none of those counts, that is work.
 - **`url_changed`** compares at most 8 MiB. A longer answer is work.
 - **`files_changed`** goes by a file's modification time or its inode change time, whichever is
-  newer, because a file moved or synced in keeps the modification time it had elsewhere.
+  newer, because a file moved or synced in keeps the modification time it had elsewhere. It
+  watches the whole tree under each path. **`nonempty` asks the other question** — "does this
+  folder still hold work?" — and looks at the folder's OWN level only, because an intake folder
+  is usually emptied by moving its files into an archive beside them (`events/done/`), and a
+  file filed away there is not waiting any more. A folder whose work really does arrive in
+  subfolders asks for them back with a `**` glob.
 - **`dates` and `weekdays`** compare against today's date in the routine's own `schedule.tz`, the zone
   its schedule fires in. A job's wake date is judged by the same clock.
 

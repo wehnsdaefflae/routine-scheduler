@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0] — 2026-12-27
+
+### Fixed
+
+- **A gate check watching an intake folder no longer sees the files the routine has already
+  filed away.** `files_changed` with `nonempty: true` walked the whole tree under its paths, so
+  a routine that empties its intake by moving files into an archive beside them (`events/done/`)
+  kept being told work was waiting: llm-gateway-upkeep was admitted on an empty queue for eight
+  days running, its gate naming a December event file as "waiting in /srv/llm-autoupdate/events"
+  while that file sat in `events/done/`. An admitted run of that routine is also a deploy
+  blocker, because the host deployer drains every in-flight run before it may touch a service.
+  `nonempty` now asks only the folder's own level — the question it exists to ask, "does this
+  folder still hold work?" — and a folder whose work really does arrive in subfolders asks for
+  them back with a `**` glob. The since-the-last-ok-run mode is unchanged and still watches the
+  whole tree.
+
 ## [1.2.0] — 2026-12-27
 
 ### Removed
