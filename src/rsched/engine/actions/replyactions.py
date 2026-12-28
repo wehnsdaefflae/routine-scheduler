@@ -118,7 +118,18 @@ def _names_an_unread_action(text: str) -> bool:
     """
     if _NAMES_A_KIND.search(text):
         return True
-    rest = _split(text)[1]
+    return _leftover_names_an_action(_split(text)[1])
+
+
+def _leftover_names_an_action(rest: str) -> bool:
+    """The same question asked of the LEFTOVER alone — what `_split` could not read as JSON.
+
+    This is the form to use when the reply DID yield readable actions: their own `"kind"` is in
+    the text, so searching the whole of it would answer yes for every chained reply and refuse
+    them all. Only what no object was read from can be an action that went unread.
+    """
+    if _NAMES_A_KIND.search(rest):
+        return True
     narrated, arguments = _NARRATES.search(rest), _CARRIES_ARGUMENTS.search(rest)
     return bool((_NAMES_A_KIND_AS_TOOL.search(rest) and (narrated or arguments))
                 or (_NAMES_A_TOOL.search(rest) and narrated and arguments))
@@ -162,15 +173,18 @@ def reply_actions(completion: Completion) -> list[dict]:
     """
     text = completion.text or ""
     written = written_actions(text)
+    # A readable action beside an unreadable envelope: the leftover is dropped by everything
+    # downstream (`unexecuted_note` reports only what was READ), so the run would believe its
+    # whole reply was seen. Refuse instead, naming what was lost. Checked for BOTH channels —
+    # a text-only reply chains as readily as one with a call — and asked of the LEFTOVER
+    # alone, since the readable actions' own `"kind"` is in the text and searching the whole
+    # of it would refuse every chained reply.
+    if written and _leftover_names_an_action(_split(text)[1]):
+        raise SchemaViolation([UNREADABLE_BESIDE_ACTION.format(
+            good=len(written), quoted=_unreadable_quote(text))])
     if completion.parsed is None:
         return _distinct(written) if written else [extract_json(text)]
-    if _names_an_unread_action(text):
-        if written:
-            # A readable action beside an unreadable envelope: the leftover is dropped by
-            # everything downstream (`unexecuted_note` reports only what was READ), so the run
-            # would believe its whole reply was seen. Refuse instead, naming what was lost.
-            raise SchemaViolation([UNREADABLE_BESIDE_ACTION.format(
-                good=len(written), quoted=_unreadable_quote(text))])
+    if not written and _names_an_unread_action(text):
         try:
             action = _action_in(extract_json(text))
         except SchemaViolation:

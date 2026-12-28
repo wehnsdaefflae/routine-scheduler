@@ -82,7 +82,9 @@ def _known_rule(request: Request, slug: str) -> None:
 @router.post("/library/rules/{slug}/bind/preview")
 def preview_bind(request: Request, slug: str, body: BindBody) -> dict:
     """Who would gain this rule, who already holds it, and the digest that confirms the act.
-    Writes nothing."""
+
+    Writes nothing.
+    """
     _known_rule(request, slug)
     return _plan(catalog(request), slug, body.slugs)
 

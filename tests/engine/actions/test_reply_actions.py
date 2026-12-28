@@ -115,7 +115,7 @@ def test_the_refusal_names_the_unreadable_one_beside_a_call_too():
     assert "write_file" in problem and problem != UNREADABLE_BESIDE_CALL
 
 
-def test_a_readable_action_beside_unreadable_DATA_still_runs():
+def test_a_readable_action_beside_unreadable_data_still_runs():
     """The refusal must not widen: a half-written JSON blob that names no action is data the
     reply quoted, and refusing it would cost a run every turn that mentions one."""
     text = json.dumps(READ) + '\nThe row {"name": "report", "size": '

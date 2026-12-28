@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.10.0] — 2026-12-29
+
+### Added
+
+- **A rule now binds to many routines in one act.** A new rule binds nobody — which routines
+  hold it is each one's own config — and the only route was one settings card per routine, 33
+  of them on this instance, so a rule you asked for could reach no run at all. The rule's page
+  in the Library now carries the fleet as a picker: tick the routines, confirm once, done.
+  Routines that already hold it are shown as holding it and cannot be picked again. It only
+  ADDS — unbinding stays on each routine's own page, where one routine is in front of you,
+  because a rules list written wholesale unbinds by forgetting.
+
+### Fixed
+
+- **A reply holding one readable action and one the engine could not read lost the second
+  one silently.** The refusal that covers this was skipped whenever the reply also held
+  something readable, and nothing downstream looks at the leftover — so a run was told nothing
+  and believed its whole reply had been seen. It could neither notice the loss nor send the
+  action again. Now nothing of such a reply runs, and the refusal quotes the text it could not
+  read. A half-written JSON blob that names no action is still just quoted data and costs
+  nothing.
+- **A refused action's health row can now show what was refused.** The row keeps a 200-character
+  specimen, and for the commonest refusal — a decision card with options and no recommendation —
+  the missing part is at the END of a question averaging 1,602 characters, so the row could
+  never settle whether the refusal was right. The rejected attempt survives nowhere else: the
+  transcript keeps the corrected retry, and 6 of 25 such runs had already been deleted by
+  retention. The row now carries the end of the action as well, bounded, beside the head.
+
 ## [2.9.0] — 2026-12-29
 
 ### Added

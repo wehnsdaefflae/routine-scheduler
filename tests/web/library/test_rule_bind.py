@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 import yaml
-from servers import LIBRARY_SEED
 
 from rsched.utils import library
+from servers import LIBRARY_SEED
 
 
 @pytest.fixture

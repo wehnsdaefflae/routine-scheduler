@@ -174,7 +174,7 @@ def test_a_specimen_is_the_engines_rendering_capped():
     assert len(wrongturn.specimen(long_action)) == 200
 
 
-def test_a_long_action_keeps_its_END_too_so_the_refusal_can_be_judged():
+def test_a_long_action_keeps_its_end_too_so_the_refusal_can_be_judged():
     """The evidence a refusal turns on is routinely PAST the 200-character cap — what an
     `ask_user` card is missing lives after its options — and the rejected attempt survives
     nowhere else, the transcript keeping only the corrected retry (F1090)."""
@@ -191,6 +191,25 @@ def test_a_long_action_keeps_its_END_too_so_the_refusal_can_be_judged():
     assert tail and tail in whole and whole.endswith(tail)
     assert verdict in tail, "the row must show what the auditor has to judge"
     assert len(tail) <= commandscreen.TAIL_CAP
+
+
+def test_the_filed_row_carries_the_evidence_not_just_the_helper(make_routine, scripted):
+    """The point of the item is what an AUDITOR reads months later, so the field has to reach
+    the row — a helper that computes it and a `record` that drops it would pass every unit
+    assertion above and leave the row exactly as useless as before."""
+    # The real specimen class: a card with options and NO recommendation line. The refusal
+    # turns on what is (not) at the END of the question, which is why the 200-character head
+    # can never settle it — an auditor reading the row sees a truncated preamble and cannot
+    # tell whether the engine was right to refuse.
+    tail = "So which of the three should the routine take?"
+    refused = {"say": "Asking.", "kind": "ask_user",
+               "question": "context. " * 180 + tail, "options": ["a", "b", "c"]}
+    home, _ep, _status, _events = _run(make_routine, scripted, [refused, READ, finish()])
+    [row] = _rows(home)
+    assert row["reason"] == "schema_rejected" and "RECOMMEND" in row["detail"]
+    assert tail not in row["action_line"], "the premise: the head cannot hold the end"
+    assert tail in row["action_evidence"], "the row must show what was actually refused"
+    assert set(row) - COMMON_KEYS <= set(EVENTS[wrongturn.EVENT].fields)
 
 
 def test_an_action_the_line_already_holds_whole_carries_no_evidence_field():
