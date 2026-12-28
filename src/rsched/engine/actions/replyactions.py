@@ -45,6 +45,19 @@ UNREADABLE_BESIDE_CALL = (
     "and it cannot tell what it was, so it ran neither. Reply with the actions you want to run "
     "now, each as one readable JSON object.")
 
+#: The same refusal where the reply ALSO yielded a readable action. Apart, because the two say
+#: different things: here the engine could read one action and not the other, and running only
+#: what it read would silently drop the rest — which is the failure this names.
+UNREADABLE_BESIDE_ACTION = (
+    "your reply held {good} readable action(s) AND text that names an action the engine could "
+    "not parse: {quoted}. A reply's actions run IN ORDER, so running only the readable ones "
+    "would drop that one silently and you would never learn it was lost. Nothing ran. Reply "
+    "with every action you want to run now, each as one readable JSON object.")
+
+#: How much of the unreadable text the refusal quotes back: enough to find it in your own reply,
+#: never so much that the refusal is itself unreadable.
+UNREADABLE_QUOTE_CHARS = 160
+
 _DECODER = json.JSONDecoder(strict=False)   # tolerant of raw newlines inside strings, like
                                             # schema_guard.loads_tolerant
 
@@ -111,6 +124,22 @@ def _names_an_unread_action(text: str) -> bool:
                 or (_NAMES_A_TOOL.search(rest) and narrated and arguments))
 
 
+def _unreadable_quote(text: str) -> str:
+    """The part of `text` the refusal quotes back: the leftover `_split` could not read, from
+    its first `{` on, bounded.
+
+    From the brace, because that is where the author's eye goes in their own reply — the prose
+    before it is narration they wrote on purpose. "" never happens on this path (the caller
+    asked `_names_an_unread_action` first), but an empty leftover degrades to the whole text
+    rather than to a refusal that quotes nothing.
+    """
+    rest = _split(text)[1].strip()
+    if not rest:
+        rest = text.strip()
+    start = rest.find("{")
+    return repr(rest[start if start != -1 else 0:][:UNREADABLE_QUOTE_CHARS])
+
+
 def _defining(action: dict) -> dict:
     return {k: v for k, v in unwrapped(action).items() if k not in NARRATION_FIELDS}
 
@@ -135,7 +164,13 @@ def reply_actions(completion: Completion) -> list[dict]:
     written = written_actions(text)
     if completion.parsed is None:
         return _distinct(written) if written else [extract_json(text)]
-    if not written and _names_an_unread_action(text):
+    if _names_an_unread_action(text):
+        if written:
+            # A readable action beside an unreadable envelope: the leftover is dropped by
+            # everything downstream (`unexecuted_note` reports only what was READ), so the run
+            # would believe its whole reply was seen. Refuse instead, naming what was lost.
+            raise SchemaViolation([UNREADABLE_BESIDE_ACTION.format(
+                good=len(written), quoted=_unreadable_quote(text))])
         try:
             action = _action_in(extract_json(text))
         except SchemaViolation:

@@ -82,6 +82,11 @@ owns the order and `engine/actions/chain.py` the execution:
 - `finish` and `do_nothing` run only as a reply's first action. Each is a claim about the world, and a
   later element is composed before the earlier results exist.
 - A routine opts out with `chain_actions: false`.
+- **A reply holding an action the engine could NOT read is refused whole, and nothing of it runs** —
+  whether or not it also held readable ones. Running the readable half would drop the other silently,
+  in exactly the case this contract encourages (several actions in one reply), and the run would have
+  no way to detect the loss: `unexecuted_note` reports only actions the engine READ. The refusal quotes
+  the text it could not parse, so the author can find it in their own reply.
 
 A parser must never keep a later action over an earlier one, or drop one silently. That is how a run
 comes to narrate an edit that never happened. The cause is also removed at the wire: on the Anthropic

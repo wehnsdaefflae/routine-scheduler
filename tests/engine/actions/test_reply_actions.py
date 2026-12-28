@@ -91,6 +91,37 @@ def test_unreadable_data_that_only_has_a_name_is_no_action(quoted):
     assert reply_actions(Completion(text=quoted, parsed=READ)) == [READ]
 
 
+def test_a_readable_action_does_not_make_an_unreadable_one_beside_it_disappear():
+    """The case the 1.0.0 rework reported and did not fix: with a readable action present the
+    refusal was skipped, the leftover was swept into `_split`'s `rest`, and `unexecuted_note`
+    reports only what the engine READ — so the run was told nothing and believed its whole
+    reply had been seen. It cannot detect the loss and cannot re-emit the action (F1101)."""
+    broken = '{"say": "Adding the import", "kind": "edit_file", "path": "r.py", "anchor": '
+    text = json.dumps(READ) + "\n" + broken
+    with pytest.raises(SchemaViolation) as exc:
+        reply_actions(Completion(text=text, parsed=None))
+    [problem] = exc.value.problems
+    assert "1 readable action" in problem
+    assert "edit_file" in problem, "the refusal must name WHICH envelope could not be read"
+    assert "Nothing ran" in problem
+
+
+def test_the_refusal_names_the_unreadable_one_beside_a_call_too():
+    """Same shape with the readable action arriving as a CALL rather than as text."""
+    broken = '{"tool": "write_file", "say": "Saving it.", "arguments": {"path": "r.py", '
+    with pytest.raises(SchemaViolation) as exc:
+        reply_actions(Completion(text=json.dumps(EDIT) + "\n" + broken, parsed=READ))
+    [problem] = exc.value.problems
+    assert "write_file" in problem and problem != UNREADABLE_BESIDE_CALL
+
+
+def test_a_readable_action_beside_unreadable_DATA_still_runs():
+    """The refusal must not widen: a half-written JSON blob that names no action is data the
+    reply quoted, and refusing it would cost a run every turn that mentions one."""
+    text = json.dumps(READ) + '\nThe row {"name": "report", "size": '
+    assert reply_actions(Completion(text=text, parsed=None)) == [READ]
+
+
 SEARCH = {"say": "Looking the runner up.", "kind": "code-search", "args": ["runner"]}
 UNKNOWN = {"say": "Reading the photo library.", "kind": "immich", "args": ["album"]}
 
