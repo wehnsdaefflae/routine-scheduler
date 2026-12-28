@@ -326,7 +326,9 @@ Check kinds (* = required; a check may also carry `id` and the `job` it watches)
 ```
 
 It can also say that the last fire set a written gate aside, that some fires' gate decided nothing,
-or that a check could not be read at all. See [run gates](run-gates.md).
+or that a check could not be read at all. A check a RUN wrote is read the same way and named apart
+— `A WRITTEN check that never let a fire skip: …` — against the fires it was written into, never
+against the whole window. See [run gates](run-gates.md).
 
 ---
 

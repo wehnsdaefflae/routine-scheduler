@@ -60,6 +60,16 @@ def _standing(cfg: RoutineConfig) -> list[str]:
     if r["run_written"]["fires"]:
         lines.append(f"  Of those, {r['run_written']['fires']} asked a gate a run wrote, and "
                      f"{r['run_written']['skipped']} of them skipped")
+        # A written check costs the fire just as much as the routine's own, and its ids are the
+        # run's own: the row says on how many of those fires it was asked at all.
+        lines += [(f"  A WRITTEN check that never let a fire skip: {c['id']} ({c['kind']}) "
+                   f"answered work on all {c['asked']} asks it was written into — newest: "
+                   f"{c['last']}")
+                  for c in r["run_written"]["never_idle"]]
+        lines += [(f"  A WRITTEN check that could not be READ at all: {c['id']} ({c['kind']}) "
+                   f"was unreadable on all {c['asked']} asks it was written into, so every one "
+                   f"of those fires was admitted by ignorance — newest: {c['last']}")
+                  for c in r["run_written"]["always_unknown"]]
     lines += [(f"  A routine check that never let a fire skip: {c['id']} ({c['kind']}) "
                f"answered work on all {c['asked']} asks — newest: {c['last']}")
               for c in r["never_idle"]]

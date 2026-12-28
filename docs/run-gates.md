@@ -259,7 +259,13 @@ in the window, since the gate is lost by its worst one; a check no record of whi
 named at all.
 
 `max_quiet` is never named by the first, since "no work" is its normal answer. A written gate's checks
-have ids of that run's own, so those fires get only a skip count.
+have ids of that run's own, so they are counted APART, under `run_written`, and never pooled with the
+routine's: a rate across the window would be read against fires the check never saw. They are not
+left unread, though — a written check costs the fire just as much, and the digest is where every run
+is asked to write one — so they get the same never-idle and always-unknown readings, against the
+fires each check was written into, and the digest names them as `A WRITTEN check …`. The setup
+surface shows the routine's own only: a written check is the run's to fix, not a config row for the
+operator.
 
 A fire whose gate gave no answer is neither judged nor an ordinary admission. It is counted as
 `errored`, apart from both.

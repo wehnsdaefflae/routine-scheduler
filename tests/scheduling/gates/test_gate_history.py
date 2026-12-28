@@ -57,8 +57,47 @@ def test_a_check_that_always_finds_work_is_named_and_the_backstop_is_not(tmp_pat
         {"id": "airs", "kind": "dates", "work": False, "reason": "not yet"}], source="run")
     r = gate_yield.reading(tmp_path)
     assert (r["judged"], r["skipped"], r["before_checks"]) == (7, 1, 1)
-    assert r["run_written"] == {"fires": 1, "skipped": 1}
+    assert (r["run_written"]["fires"], r["run_written"]["skipped"]) == (1, 1)
     assert [c["id"] for c in r["never_idle"]] == ["queue"]
+    assert [c["id"] for c in r["run_written"]["checks"]] == ["airs"]   # counted apart, not with
+    assert [c["id"] for c in r["checks"]] == ["queue", "heartbeat"]
+
+
+def _written(n, d, **check):
+    """`n` fires judged by a gate a RUN wrote, carrying one check of its own."""
+    for i in range(n):
+        _fire(d, f"2026121{i}-060000", "run",
+              [{"id": "deployer", "kind": "http", "work": True, "reason": "a new event",
+                **check}], source="run")
+
+
+def test_a_written_check_that_never_let_a_fire_skip_is_found_and_named_apart(tmp_path):
+    """A written gate is what the digest asks every run to write, so a diagnosis blind to it is
+    blind where it is most asked for — and its rows are read against the fires it was written
+    into, never against the window."""
+    _written(gate_yield.MIN_ASKS, tmp_path)
+    _always(gate_yield.MIN_ASKS, tmp_path)
+    r = gate_yield.reading(tmp_path)
+    [written] = r["run_written"]["never_idle"]
+    assert (written["id"], written["asked"]) == ("deployer", gate_yield.MIN_ASKS)
+    assert [c["id"] for c in r["never_idle"]] == ["queue"]        # the routine's own, unmixed
+    assert r["run_written"]["always_unknown"] == []
+    line = next(x for x in gate_digest.section(_cfg(tmp_path, FLOOR)).splitlines()
+                if "A WRITTEN check that never let a fire skip" in x)
+    assert "deployer (http)" in line and f"all {gate_yield.MIN_ASKS} asks" in line
+
+
+def test_a_written_check_that_could_never_be_read_is_the_other_finding(tmp_path):
+    """The same two diagnoses, the same opposite remedies — and the operator's setup surface
+    stays the ROUTINE's own checks: a written one is the run's to fix, not a config row."""
+    _written(gate_yield.MIN_ASKS, tmp_path, unknown=True, reason="could not check — HTTP 422")
+    r = gate_yield.reading(tmp_path)
+    assert [c["id"] for c in r["run_written"]["always_unknown"]] == ["deployer"]
+    assert r["run_written"]["never_idle"] == []
+    assert "A WRITTEN check that could not be READ at all" in \
+        gate_digest.section(_cfg(tmp_path, FLOOR))
+    server = SimpleNamespace(routines_home=tmp_path.parent, conversations_home=None)
+    assert gate_nodes(server, _cfg(tmp_path, FLOOR)) == []
 
 
 def test_fewer_asks_than_the_minimum_are_an_anecdote(tmp_path):
