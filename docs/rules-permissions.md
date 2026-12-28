@@ -122,6 +122,13 @@ You change the set in one of two places:
   as an engine note carrying its prose at the next turn boundary. A removed one arrives as a note
   that it no longer binds; the opt-in `erase` also withdraws the text, which costs the provider's
   prompt cache from the first rewritten message on.
+- **The rule itself**, on the Library tab: its page carries the fleet as a picker, and binding it to
+  as many routines as you like is ONE act — `POST /api/library/rules/{slug}/bind`, previewed by
+  `…/bind/preview` and confirmed with that preview's digest (`web/library/bind.py`). It is the
+  per-routine write in a loop: each routine gets the same config commit and the same signal to a
+  live run. It is deliberately ADDITIVE — it binds and never unbinds — because a rules list written
+  wholesale unbinds by forgetting, and that hazard has no place in a door that touches the whole
+  fleet at once. Unbinding stays on the routine's own page, where one routine is in front of you.
 
 A run changes the set only through a `config_patch` naming `rules`: a card you decide, or none at all
 where you set [`config_confirm: never`](#the-settings). It may read any rule in the library, because library prose has no side

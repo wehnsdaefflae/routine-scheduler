@@ -25,7 +25,7 @@ from .fleet import (
     api_search,
     api_stats,
 )
-from .library import documents, impact, overview, workflows
+from .library import bind, documents, impact, overview, workflows
 from .library import playbooks as library_playbooks
 from .pending import proposals, recipe_revision
 from .routines import (
@@ -63,7 +63,7 @@ GUARDED = (
     schedule, api_stats, api_changes, api_health, finishline, api_judge_evals, api_hook_activity,
     questions, api_audit, api_items, routine_messages, recipe_revision, proposals,
     traces, settings, machine,
-    overview, documents, impact, workflows, library_playbooks,
+    overview, documents, impact, bind, workflows, library_playbooks,
     api_lanes, api_search,
 )
 

@@ -39,6 +39,12 @@
 .impact-gains { margin: 4px 0 0; padding-left: 18px; }
 .impact-gains li { margin-bottom: 4px; }
 
+/* the rule's bind picker: the fleet in columns, so 33 routines are one glance, not a scroll */
+.bind-panel { padding: 11px 14px; }
+.bind-rows { columns: 3 180px; column-gap: 18px; }
+.bind-row { display: block; font-size: 12px; margin-bottom: 3px; break-inside: avoid; }
+.bind-row input { margin-right: 4px; }
+
 /* ── the Library's settings patterns ─────────────────────────────────────────────────────── */
 .lib-desc { padding: 11px 16px; border-bottom: 1px solid var(--rule); }
 .pat { border-top: 1px solid var(--rule); }

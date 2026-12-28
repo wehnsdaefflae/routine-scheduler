@@ -3,6 +3,7 @@
 
 import { api } from "/static/data/api.js";
 import { el } from "/static/lib/util.js";
+import { bindPanel } from "/static/views/library/bind.js";
 import { confirmDelete } from "/static/views/library/confirm-delete.js";
 import { impactPanel } from "/static/views/library/impact.js";
 import { requiresPanel } from "/static/views/library/requires.js";
@@ -39,6 +40,9 @@ async function rule(slug) {
   const path = `/api/library/rules/${slug}`;
   const doc = await api(path);
   return { label: `rule: ${slug}`, content: doc.content, log: doc.log,
+    // A rule binds nobody until somebody binds it, and one card per routine is a shape nobody
+    // clicks through — so the binding lives here, on the rule, as one act.
+    extra: bindPanel(slug).node,
     impact: impactPanel("rules", slug),
     save: (content, digest) => put(path, { content, ...digestField(digest) }),
     remove: () => confirmDelete(path,
