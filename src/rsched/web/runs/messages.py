@@ -26,6 +26,7 @@ from rsched.runs.registry import TERMINAL_STATES
 from rsched.runs.revise import clear_revise_marker, write_revise_marker
 from rsched.web.files.attachments import save_attachments
 
+from .draining import NOT_SAVED, refuse_while_draining
 from .lookup import find_run, owner_dir, run_state
 
 router = APIRouter(tags=["run-control"])
@@ -84,13 +85,10 @@ async def converse(request: Request, run_id: str, text: Annotated[str, Form()],
     if not ended:
         await _file_message(owner, text, files, via="web-converse")
         return {"ok": True, "delivery": "mid-run"}
-    runner = request.app.state.runner
     # Nothing re-drives an ended run's inbox after the restart, so a message filed now would
     # strand.
-    if getattr(runner, "draining", False):
-        raise HTTPException(
-            503, "the server is restarting — your message was NOT saved. Resend it once, in a "
-                 "moment, after the server is back (repeated resends only pile up duplicates).")
+    refuse_while_draining(request, NOT_SAVED)
+    runner = request.app.state.runner
     cfg, _ = load_routine(owner)
     if cfg is None:
         raise HTTPException(404, f"routine {slug!r} not found")

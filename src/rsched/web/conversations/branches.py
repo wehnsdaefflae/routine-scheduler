@@ -17,8 +17,9 @@ from rsched.messages import inbox
 from rsched.runs import branches, registry
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.web.routines.lookup import conversation_info
+from rsched.web.runs.draining import refuse_while_draining
 
-from .common import list_row, parent_slug, refuse_while_draining
+from .common import list_row, parent_slug
 
 router = APIRouter(tags=["branches"])
 

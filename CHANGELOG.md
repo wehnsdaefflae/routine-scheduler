@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.7.0] — 2026-12-28
+
+### Fixed
+
+- **One seam refuses a message while the daemon restarts, and one wording says so.** The
+  refusal was written twice: the conversation routes asked `refuse_while_draining`, while the
+  run page's `converse` route carried a hand-rolled copy of both the check and the sentence —
+  and the two had already drifted. The copy read the flag as `getattr(runner, "draining",
+  False)`, so a runner without the attribute would have ADMITTED every message during a
+  restart and stranded it, which is the precise harm the refusal exists to prevent. Both now
+  call `web/runs/draining.py`, which reads the flag directly and holds the one sentence a
+  person is shown; a policy check pins that no second copy of either can be written. The two
+  other wordings (a branch NOT made, a conversation NOT created) say different things and stay
+  their own. (S1228-3)
+- **A denial's request hint no longer carries a branch nothing can reach.**
+  `GrantPolicy.request_route` took a keyword-only `blocking_hint`, which none of its 15 call
+  sites passed, so the wording behind `blocking_hint=False` could not be produced by any caller
+  and only read as an alternative the code supported. The parameter is gone and the one
+  reachable sentence is written out. (S1228-2)
+
 ## [1.6.0] — 2026-12-28
 
 ### Fixed

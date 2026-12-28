@@ -33,8 +33,9 @@ from rsched.web.routines.authority import (
     permission_layers_detail,
     resolve_permission_layers,
 )
+from rsched.web.runs.draining import refuse_while_draining
 
-from .common import fire_first_reply, refuse_while_draining
+from .common import fire_first_reply
 
 router = APIRouter(tags=["conversations"])
 

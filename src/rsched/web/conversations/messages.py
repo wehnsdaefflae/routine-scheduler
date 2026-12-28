@@ -30,18 +30,15 @@ from rsched.runs.registry import TERMINAL_STATES, RunInfo
 from rsched.web.files.attachments import save_attachments
 from rsched.web.routines.lookup import conversation_info
 from rsched.web.routines.queued_messages import MessageBody, rewrite_queued, withdraw_queued
+from rsched.web.runs.draining import NOT_SAVED, refuse_while_draining
 
-from .common import fire_first_reply, refuse_while_draining
+from .common import fire_first_reply
 
 router = APIRouter(tags=["conversations"])
 
 #: The inbox `via` of what a person typed here. Every queue route is narrowed to it, so none of
 #: them can touch a question's answer or an engine delivery sharing the inbox.
 VIA = "conversation"
-_NOT_SAVED = ("the server is restarting — your message was NOT saved. Resend it once, in a "
-              "moment, after the server is back (repeated resends only pile up duplicates).")
-
-
 @router.get("/conversations/{slug}/commands")
 def commands(request: Request, slug: str) -> dict:
     """The composer's command reference and autocomplete: the slash commands this
@@ -69,7 +66,7 @@ async def message(request: Request, slug: str, text: Annotated[str, Form()],
     last = info.last_run
     was_live = _live(last)
     if not was_live:
-        refuse_while_draining(request, _NOT_SAVED)
+        refuse_while_draining(request, NOT_SAVED)
     rels = await save_attachments(info.cfg.dir, files)
     queued = inbox.file_message(info.cfg.dir, text.rstrip() + attachment_note(rels), via=VIA,
                                 extra={**({"command": True} if is_command else {}),

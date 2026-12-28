@@ -1,11 +1,11 @@
-"""What the conversation routers share: the list row, starting a first reply, and the two answers
-several of them give the same way — refusing while the daemon restarts, and saying whether a live
-reply was told about a config edit.
+"""What the conversation routers share: the list row, starting a first reply, and saying whether
+a live reply was told about a config edit. Refusing while the daemon restarts is one seam for
+every route, conversation or run: `rsched.web.runs.draining`.
 """
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 
 from rsched.config import RoutineConfig
 from rsched.core.ids import parse_run_id
@@ -38,15 +38,6 @@ def list_row(info: registry.RoutineInfo) -> dict:
         "usage": last.usage if last else {},
         "question": bool(last and last.question),
     }
-
-
-def refuse_while_draining(request: Request, detail: str) -> None:
-    """503 while the daemon drains for a restart. A route that has to WAKE a conversation asks
-    this before it writes anything: the wake would be refused and nothing re-drives an inbox
-    after the restart, so whatever was written would be stranded and the retry would double it.
-    """
-    if request.app.state.runner.draining:
-        raise HTTPException(503, detail)
 
 
 async def fire_first_reply(request: Request, cfg: RoutineConfig) -> str | None:

@@ -165,7 +165,7 @@ class GrantPolicy:
             return "granted_now"
         return "undecided"
 
-    def request_route(self, eid: str, *, blocking_hint: bool = True) -> str:
+    def request_route(self, eid: str) -> str:
         """The way out of a denial, by the entity's decision state: an access request for an
         undecided one, a firm 'do not re-request' for a declined one. The ONE wording every
         denial ends with.
@@ -182,10 +182,9 @@ class GrantPolicy:
             # a child cannot file an access request, so the request hint would be a dead end
             return (f"Child runs cannot request access. If {eid} is essential, name it "
                     "in your finish summary so the top-level run can request it.")
-        hint = (' with mode "blocking" if you cannot proceed without it (deferred '
-                "otherwise)" if blocking_hint else "")
         return (f'If it is essential, {REQUEST_ROUTE_MARK} "{eid}" and a '
-                f"question saying what you need it for{hint}. The user decides: allow/deny, "
+                'question saying what you need it for with mode "blocking" if you cannot '
+                f"proceed without it (deferred otherwise). The user decides: allow/deny, "
                 f"once or forever.")
 
     @property
