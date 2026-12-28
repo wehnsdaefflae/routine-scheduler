@@ -113,6 +113,7 @@ ROUTES: dict[str, dict[str, str]] = {
             GET /api/runs/{run_id}/prompt-segment
             GET /api/runs/{run_id}/tree
             GET /api/runs/{run_id}/plan
+            GET /api/runs/{run_id}/unread
             GET /api/runs/{run_id}/claims
             GET /api/runs/{run_id}/files
             GET /api/runs/{run_id}/file
