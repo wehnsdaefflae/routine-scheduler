@@ -284,18 +284,50 @@ def needs_net(checks: list[dict]) -> bool:
     return any(c.get("kind") in NET_KINDS for c in checks)
 
 
+def _raw_paths(check: dict) -> list[str]:
+    """The folder parameters of one check, as written — the only kinds that walk a folder."""
+    kind = check.get("kind")
+    raws = ([*(check.get("paths") or [])] if kind == "files_changed" else
+            [check.get("path")] if kind in ("repo_changed", "unpaired_files") else [])
+    return [str(raw) for raw in raws if raw]
+
+
+def _resolve(raw: str, routine_dir: Path) -> Path:
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else routine_dir / path
+
+
 def paths_named(checks: list[dict], routine_dir: Path) -> list[Path]:
     """The folders and repositories a check list reads, as absolute paths (a relative one is
     under the routine's directory). Each must lie inside a granted root, which preparation
     verifies before it mounts anything.
     """
-    out: list[Path] = []
-    for c in checks:
-        kind = c.get("kind")
-        raws = ([*c.get("paths", [])] if kind == "files_changed" else
-                [c.get("path")] if kind in ("repo_changed", "unpaired_files") else [])
-        for raw in raws:
-            if raw:
-                p = Path(str(raw)).expanduser()
-                out.append(p if p.is_absolute() else routine_dir / p)
+    return [_resolve(raw, routine_dir) for c in checks for raw in _raw_paths(c)]
+
+
+def folder_problems(checks: list[dict], routine_dir: Path) -> list[str]:
+    """Path parameters that name a FILE, as sentences — the one thing about a check list that
+    needs the filesystem, so it is apart from `validate`, which is structural.
+
+    A folder check configured with a file is unanswerable FOREVER: every ask raises, unknown
+    counts as work, and the fire is admitted by ignorance — invisibly, on any day the gate's
+    other reasons would have admitted it anyway. Said once, where the author is looking, it
+    costs one line; left to the fires it is never said to anybody.
+
+    A path that is MISSING is not a problem here. A folder a routine has not created yet is a
+    legitimate configuration — the first fire makes it, or the check answers "no work" until
+    something does. A regular file is the one case that can never become a folder on its own.
+    """
+    # `validate` runs first at both doors — the CLI reads a parsed RunGateConfig, `judge`
+    # refuses a non-object entry of its own — so every entry here is a check.
+    out: list[str] = []
+    for i, check in enumerate(checks):
+        cid = str(check.get("id") or f"c{i + 1}")
+        kind = str(check.get("kind"))
+        out.extend(
+            f"check {cid} ({kind}) watches {path}, which is a FILE — this kind walks a "
+            f"FOLDER, so the check can never be answered and every fire is admitted by "
+            f"ignorance; name the folder holding it, narrowing with a glob if you mean "
+            f"that one file"
+            for raw in _raw_paths(check) if (path := _resolve(raw, routine_dir)).is_file())
     return out

@@ -96,6 +96,51 @@ def test_an_admit_reason_runs_whatever_the_checks_say_and_keeps_their_answers(tm
     assert out["checks"][0]["id"] == "w" and out["checks"][0]["work"] is False
 
 
+def test_a_folder_check_pointed_at_a_file_is_a_problem_the_author_is_told_about(tmp_path):
+    """Unanswerable on every ask, and unknown counts as work — so the fire is admitted by
+    ignorance for as long as the config stands, and nothing anywhere says so (D355)."""
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/seedbox_state.json").write_text("{}")
+    checks = [{"id": "seedbox-or-local-changed", "kind": "files_changed",
+               "paths": ["state/seedbox_state.json", "/srv/videos"]}]
+    (line,) = gate_checks.folder_problems(checks, tmp_path)
+    assert "seedbox-or-local-changed" in line and "is a FILE" in line
+    assert "/srv/videos" not in line                     # the folder half is fine as written
+
+
+def test_a_folder_that_does_not_exist_yet_is_not_a_problem(tmp_path):
+    """A routine that creates its own intake folder on its first fire is configured correctly
+    before that fire; only a regular file can never become a folder."""
+    assert gate_checks.folder_problems(
+        [{"kind": "files_changed", "paths": ["inbox"]},
+         {"kind": "repo_changed", "path": "/nowhere/repo"},
+         {"kind": "unpaired_files", "path": "clips", "match": "*.mp4",
+          "output": "{stem}.srt"}], tmp_path) == []
+
+
+def test_the_structural_verdict_never_reads_the_filesystem(tmp_path):
+    """`validate` is imported by the config loader, the console and the daemon and judges a
+    check list that may belong to another host; the folder reading is deliberately apart."""
+    (tmp_path / "f").write_text("x")
+    assert gate_checks.validate([{"kind": "files_changed", "paths": [str(tmp_path / "f")]}]) == []
+
+
+def test_every_folder_kind_is_read_for_the_file_mistake(tmp_path):
+    """The three kinds that walk a folder are one list in `_raw_paths`; a new one added to
+    `paths_named` and not here would go back to being admitted by ignorance."""
+    (tmp_path / "f").write_text("x")
+    kinds = {c["kind"] for c in [{"kind": "files_changed", "paths": ["f"]},
+                                 {"kind": "repo_changed", "path": "f"},
+                                 {"kind": "unpaired_files", "path": "f", "match": "*",
+                                  "output": "{stem}.o"}]
+             if gate_checks.folder_problems([c], tmp_path)}
+    assert kinds == {"files_changed", "repo_changed", "unpaired_files"}
+    named = {str(p) for p in gate_checks.paths_named(
+        [{"kind": "files_changed", "paths": ["f"]}, {"kind": "repo_changed", "path": "f"},
+         {"kind": "unpaired_files", "path": "f"}], tmp_path)}
+    assert named == {str(tmp_path / "f")}
+
+
 def test_testing_the_gate_reports_without_running(api_client, make_routine):
     c, tmp = api_client
     make_routine("tested")

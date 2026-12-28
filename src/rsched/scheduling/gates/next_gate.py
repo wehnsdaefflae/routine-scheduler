@@ -52,11 +52,18 @@ def read(routine_dir: Path) -> tuple[dict | None, str]:
     return raw, ""
 
 
-def judge(routine_checks: list[dict], doc: dict) -> tuple[list[dict], str]:
+def judge(routine_checks: list[dict], doc: dict,
+          routine_dir: Path | None = None) -> tuple[list[dict], str]:
     """`(the checks the next fire asks, "")`, or `([], why the routine's gate applies)`.
 
     The routine's `max_quiet` is the FLOOR: always asked, shortened by a run but never
     lengthened, and a routine whose gate carries none takes no run-written gate at all.
+
+    With `routine_dir` the folder parameters are read against the filesystem as well, which
+    is the only judgement here that is not structural. A run that points a folder check at a
+    FILE has written a gate no fire can answer: unknown counts as work, so it would admit
+    every fire of that routine for as long as the file stood, and nothing would say so. The
+    routine's own gate applies instead and the fire's `gate.json` records why.
     """
     floor = floor_days(routine_checks)
     if floor is None:
@@ -82,6 +89,9 @@ def judge(routine_checks: list[dict], doc: dict) -> tuple[list[dict], str]:
                  {"kind": "max_quiet", "id": "backstop", "days": days}]
     if problems := vocabulary.validate(effective):
         return [], "; ".join(p.replace("run_gate.checks", "checks") for p in problems)[:600]
+    if routine_dir is not None \
+            and (problems := vocabulary.folder_problems(effective, Path(routine_dir))):
+        return [], "; ".join(problems)[:600]
     return effective, ""
 
 
@@ -96,7 +106,7 @@ def compose(cfg: RoutineConfig) -> tuple[list[dict], dict]:
         return routine, {"kind": "routine"}
     doc, problem = read(cfg.dir)
     if doc is not None:
-        checks, problem = judge(routine, doc)
+        checks, problem = judge(routine, doc, Path(cfg.dir))
         if not problem:
             return checks, {"kind": "run", "why": str(doc.get("why") or "")[:WHY_MAX],
                             "written": _mtime(Path(cfg.dir) / FILE), "checks": checks}

@@ -94,6 +94,27 @@ def test_each_gate_header_the_daemon_would_refuse_is_named(tmp_path, body, expec
     assert (expected in " ".join(problems)) if expected else not problems, problems
 
 
+def test_a_folder_check_pointed_at_a_file_fails_the_command_where_its_author_looks(
+        cli_server, make_routine, capsys):
+    """Such a check raises on every ask, unknown counts as work, and the fire is admitted by
+    ignorance — for as long as the config stands, and invisibly on any day the gate's other
+    reasons would have admitted it anyway. Said once, here, or never (D355).
+    """
+    routine = make_routine(slug="watcher")
+    declare_outcome(routine)
+    (routine / "state").mkdir(exist_ok=True)
+    (routine / "state/seedbox_state.json").write_text("{}", encoding="utf-8")
+    _revise(routine, run_gate={"enabled": True, "checks": [
+        {"id": "seedbox-or-local-changed", "kind": "files_changed",
+         "paths": ["state/seedbox_state.json"]},
+        {"id": "heartbeat", "kind": "max_quiet", "days": 7}]})
+
+    assert main(["validate", "watcher"]) == 1
+    out = capsys.readouterr().out
+    assert "watcher: PROBLEMS" in out
+    assert "seedbox-or-local-changed" in out and "is a FILE" in out
+
+
 def test_a_missing_predicate_is_its_own_problem(tmp_path):
     (tmp_path / "scripts").mkdir()
     assert "missing" in admit_script.header_problems(tmp_path, tmp_path / "lib")[0]

@@ -16,7 +16,7 @@ from rsched.config.rolechecks import chain_problems, roles_problem, system_model
 from rsched.fleet import lanes
 from rsched.lint.recipe import recipe_errors, recipe_notes, tool_name_breaches
 from rsched.runs import isolation
-from rsched.scheduling.gates import admit_script
+from rsched.scheduling.gates import admit_script, checks
 from rsched.setup.nodes import BLOCKS
 from rsched.setup.remedies import surface_lines
 from rsched.setup.surface import routine_surface
@@ -35,11 +35,20 @@ class Finding:
 def _gate_findings(server: ServerConfig, cfg: RoutineConfig) -> list[Finding]:
     """A run gate that cannot be prepared refuses the fire before its first turn, and the fire
     that finds out may be days away.
+
+    A folder check pointed at a FILE is the opposite failure and just as quiet: it is
+    answerable by nothing, every ask counts as work, and the fire goes ahead. Fatal, because
+    the config can only be wrong — and said here, where its author is looking, rather than
+    never.
     """
+    gate = getattr(cfg, "run_gate", None)
+    found = [Finding(f"FAIL  gate · {line}", fatal=True)
+             for line in checks.folder_problems(gate.checks if gate else [], cfg.dir)]
     if not admit_script.asks_a_script(cfg):
-        return []
-    return [Finding(f"FAIL  gate · its run gate cannot be prepared: {line}", fatal=True)
-            for line in admit_script.header_problems(cfg.dir, server.libraries_home)]
+        return found
+    return [*found,
+            *(Finding(f"FAIL  gate · its run gate cannot be prepared: {line}", fatal=True)
+              for line in admit_script.header_problems(cfg.dir, server.libraries_home))]
 
 
 def _setup_findings(server: ServerConfig, cfg: RoutineConfig) -> list[Finding]:

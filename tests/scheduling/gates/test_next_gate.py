@@ -73,6 +73,33 @@ def test_a_written_gate_that_cannot_be_used_is_set_aside_with_its_reason(tmp_pat
     assert says in source["rejected"], source["rejected"]
 
 
+def test_a_written_folder_check_pointed_at_a_file_is_set_aside_rather_than_admitting_forever(
+        tmp_path):
+    """The live specimen of D355: a run wrote `files_changed` over its own state FILE. The
+    check raises on every ask, unknown counts as work, and so every fire of that routine was
+    admitted by ignorance — invisibly, because the gate's other reasons usually admit it
+    anyway. The routine's own gate applies instead, and the fire records why.
+    """
+    cfg = _cfg(tmp_path, FLOOR, {"kind": "weekdays", "days": [0]})
+    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state/seedbox_state.json").write_text("{}")
+    _write(tmp_path, {"why": "watch the seedbox", "checks": [
+        {"id": "seedbox-or-local-changed", "kind": "files_changed",
+         "paths": ["state/seedbox_state.json"]}]})
+    checks, source = next_gate.compose(cfg)
+    assert checks == list(cfg.run_gate.checks)
+    assert "seedbox-or-local-changed" in source["rejected"] and "is a FILE" in source["rejected"]
+
+
+def test_a_written_check_naming_a_folder_that_is_not_there_yet_still_stands(tmp_path):
+    """Only a regular file is the mistake. A folder the next run creates is a legitimate
+    thing to watch, and the check answers "no work" until it exists."""
+    cfg = _cfg(tmp_path, FLOOR)
+    _write(tmp_path, {"why": "watch the intake", "checks": [
+        {"id": "intake", "kind": "files_changed", "paths": ["inbox"]}]})
+    assert next_gate.compose(cfg)[1]["kind"] == "run"
+
+
 def test_the_operators_switch_turns_written_gates_off_and_stops_asking_for_them(tmp_path):
     """Ignored, not even reported as set aside, and no run is asked to write one."""
     cfg = _cfg(tmp_path, FLOOR, run_written=False)

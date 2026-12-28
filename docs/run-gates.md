@@ -81,6 +81,15 @@ left in its `gate.json`; without one the check is work.
 A check reaches only what its kind needs: the network for `mail` and `url_changed`, the secrets it
 names (owned by the routine or granted to it), and folders inside the routine's own filesystem roots.
 
+The three kinds that walk a folder — `files_changed`, `repo_changed`, `unpaired_files` — are given a
+FOLDER, and a path naming a regular file is refused: `rsched validate` fails the command, and a gate a
+run writes is set aside for the routine's own with that reason in the fire's `gate.json`. Such a check
+could never be answered, and an unanswerable check counts as work, so it would admit every fire of
+that routine for as long as the file stood — invisibly, on any day the gate's other reasons would have
+admitted the fire anyway. To watch ONE file, name the folder holding it and narrow with a `glob`. A
+path that does not exist YET is not refused: a folder a run creates on its first fire is a legitimate
+thing to watch.
+
 ## Checks a run writes for the next fire
 
 A routine's own checks are written once for every fire. The run that just did the work knows what
