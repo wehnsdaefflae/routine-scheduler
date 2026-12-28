@@ -117,13 +117,24 @@ def test_a_path_that_climbs_out_never_reaches_the_upstream(client, monkeypatch, 
 def test_the_stream_is_dialled_with_the_doors_bearer_and_reaches_the_browser(client, dialled,
                                                                              screen):
     client.post(f"/api{screen.pass_route}")
-    with client.websocket_connect(f"{screen.prefix}/websockify?token={TOKEN}",
-                                  subprotocols=["binary"]) as ws:
+    with client.websocket_connect(f"{screen.prefix}/websockify?token={TOKEN}") as ws:
         assert ws.receive_bytes() == b"RFB 003.008\n"
     query = f"?token={TOKEN}" if screen.takes_token else ""
     assert dialled["url"] == f"ws://novnc.test:6080/websockify{query}"
     assert dialled["additional_headers"] == {
         "Authorization": f"Bearer {screen.key}-bearer"}
+
+
+@every_screen
+@pytest.mark.parametrize("asked", [None, ["binary"], ["chat"]])
+def test_the_browser_is_answered_only_with_a_subprotocol_it_asked_for(client, dialled, screen,
+                                                                      asked):
+    """noVNC asks for none, and every browser ends a handshake that is answered with one."""
+    client.post(f"/api{screen.pass_route}")
+    with client.websocket_connect(f"{screen.prefix}/websockify?token={TOKEN}",
+                                  subprotocols=asked) as ws:
+        assert ws.accepted_subprotocol == ("binary" if asked == ["binary"] else None)
+    assert dialled
 
 
 @every_screen

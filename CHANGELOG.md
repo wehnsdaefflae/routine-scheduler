@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.5.0] — 2026-12-28
+
+### Fixed
+
+- **A screen opened in the console stayed empty with "Failed to connect to server".** The relay
+  answered every connection with the WebSocket subprotocol `binary`. The screen page (noVNC 1.6) asks
+  for none, and a browser ends a connection that is answered with one it did not ask for. This held
+  for the screens of the virtual machine and for the shared browser.
+
 ## [2.4.0] — 2026-12-28
 
 ### Fixed

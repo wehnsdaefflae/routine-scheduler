@@ -144,7 +144,9 @@ async def _bridge(ws: WebSocket, upstream: str, screen: Screen) -> None:
     """Carry binary frames both ways until either side ends, then end the other: a half-closed
     relay would hold the upstream socket open until a timeout.
     """
-    await ws.accept(subprotocol="binary")
+    # Only what was asked for: noVNC asks for no subprotocol, and a browser ends a handshake that is
+    # answered with one.
+    await ws.accept(subprotocol="binary" if "binary" in ws.scope["subprotocols"] else None)
     try:
         async with _Dial(
                 upstream, subprotocols=[websockets.Subprotocol("binary")],
