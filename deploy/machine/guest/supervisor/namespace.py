@@ -17,6 +17,8 @@ import os
 import shutil
 import sys
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -150,11 +152,13 @@ def _attach(tag: str) -> None:
             time.sleep(0.05)
 
 
-def _bind_from_tree(uid: int, path: str, target: str, *, read_only: bool = False) -> int:
+@contextmanager
+def _in_tree(path: str) -> Iterator[int]:
+    """An fd on the run's `path` in the attached device."""
     with mounts.folder(TREE) as tree:
         try:
             with mounts.entry(path, beneath=tree) as source:
-                return mounts.bind(source, target, make_for=uid, read_only=read_only)
+                yield source
         except FileNotFoundError as exc:
             raise OSError(exc.errno, "it is not among the attached folders", path) from None
 
@@ -168,7 +172,8 @@ def _bind_all(job: dict[str, Any]) -> dict[str, int]:
     try:
         for path in job["paths"]:
             owner = int(job["uid"]) if path.startswith(home) else 0
-            made[path] = _bind_from_tree(owner, path, path)
+            with _in_tree(path) as source:
+                made[path] = mounts.bind(source, path, make_for=owner)
     except OSError:
         _detach(set(made.values()), set())
         raise
@@ -179,9 +184,12 @@ def _virtiofs() -> list[mounts.Mounted]:
     return [m for m in mounts.table() if m.fstype == "virtiofs"]
 
 
-def _unmount_all(found: list[mounts.Mounted]) -> None:
-    for held in reversed(found):
-        mounts.unmount(held.path)
+def _unmount_all(found: Callable[[], list[mounts.Mounted]]) -> None:
+    """Unmount what `found` lists, the last first, and ask it again after each: a folder inside
+    another is mounted in the device and at its own place, and leaves both in one step.
+    """
+    while held := found():
+        mounts.unmount(held[-1].path)
 
 
 def mount_tree(job: dict[str, Any]) -> Reply:
@@ -190,7 +198,7 @@ def mount_tree(job: dict[str, Any]) -> Reply:
     try:
         return {"mounts": _bind_all(job)}
     except OSError:
-        _unmount_all(_virtiofs())
+        _unmount_all(_virtiofs)
         raise
 
 
@@ -221,16 +229,19 @@ def unmount_tree(_job: dict[str, Any]) -> Reply:
     """Unmount every folder and the device; an error while one is in use, never lazily: a guest
     that is suspended with a folder attached never gets it back.
     """
-    _unmount_all(_virtiofs())
+    _unmount_all(_virtiofs)
     return {}
 
 
 def show(job: dict[str, Any]) -> Reply:
-    """Mount one folder of the run's into the screen's namespace, at `target`."""
-    if not os.path.ismount(TREE):
-        _attach(str(job["tag"]))
-    return {"mount": _bind_from_tree(int(job["uid"]), str(job["path"]), str(job["target"]),
-                                     read_only=not job["rw"])}
+    """Mount one folder of the run's at `target` in the screen's namespace `into`. It is taken from
+    where the commands have it: the device can be attached only once. While a folder inside it is
+    in use, the kernel answers a second mount of the device with that folder and not with the root.
+    """
+    with _in_tree(str(job["path"])) as source, \
+            mounts.apart(source, read_only=not job["rw"]) as made:
+        os.setns(job["into"], os.CLONE_NEWNS)
+        return {"mount": mounts.put(made, str(job["target"]), make_for=int(job["uid"]))}
 
 
 def hide(job: dict[str, Any]) -> Reply:
@@ -248,9 +259,9 @@ def hide(job: dict[str, Any]) -> Reply:
 
 def close(job: dict[str, Any]) -> Reply:
     """Unmount the folders and the home disk, so that both devices can be taken away."""
-    _unmount_all(_virtiofs())
+    _unmount_all(_virtiofs)
     homes = {m.device for m in mounts.table() if m.path == job["home"]}
-    _unmount_all([m for m in mounts.table() if m.device in homes])
+    _unmount_all(lambda: [m for m in mounts.table() if m.device in homes])
     return {}
 
 

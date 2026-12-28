@@ -79,12 +79,15 @@ class Space:
         finally:
             _reap_aside(proc)       # the end of its input ends it
 
-    def do(self, job: str, **details: object) -> Message:
-        """Run one job of `namespace` inside; its failure is a refusal."""
+    def do(self, job: str, *, into: Space | None = None, **details: object) -> Message:
+        """Run one job of `namespace` inside; its failure is a refusal. One that takes something
+        from here to another namespace is given that one as `into`.
+        """
+        fds = {"space": self.fd} | ({} if into is None else {"into": into.fd})
         proc = subprocess.Popen(_own("namespace"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                env=_own_env(), text=True, pass_fds=(self.fd,))
+                                env=_own_env(), text=True, pass_fds=tuple(fds.values()))
         try:
-            said, _ = proc.communicate(json.dumps({"do": job, "space": self.fd, **details}) + "\n",
+            said, _ = proc.communicate(json.dumps({"do": job, **fds, **details}) + "\n",
                                        timeout=_JOB_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             proc.kill()

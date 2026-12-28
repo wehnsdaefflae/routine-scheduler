@@ -199,7 +199,7 @@ def test_a_users_program_never_stands_in_the_brokers_way(guest, session, monkeyp
         assert "try again" in _door(guest, op="shown")["error"]["message"]
     assert _door(guest, op="shown")["shares"] == []
     showing, leave = threading.Event(), threading.Event()
-    space = guest.users.get(UID).screen.space
+    space = guest.users.get(UID).space
 
     def slow(_job, **_details):
         showing.set()

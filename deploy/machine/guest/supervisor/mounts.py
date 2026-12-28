@@ -139,26 +139,46 @@ def _call(number: int, *args: object, about: str) -> int:
     return done
 
 
-def bind(source: int, target: str, *, make_for: int, read_only: bool = False) -> int:
-    """Mount the open folder or file `source` at `target`, which is made for the uid `make_for`
-    when it is missing. Returns the new mount's id, by which `detach` finds it again.
-
-    The mount is complete, `read_only` included, before it is put in its place: the user's programs
-    would use a moment in which it is writable, and could move what is looked at afterwards.
-    """
+@contextmanager
+def _copy(source: int) -> Iterator[int]:
+    """A new mount of the open folder or file `source`, not in any place yet."""
     made = _call(_OPEN_TREE, ctypes.c_int(source), b"",
-                 ctypes.c_uint(_OPEN_TREE_CLONE | _AT_EMPTY_PATH | os.O_CLOEXEC), about=target)
+                 ctypes.c_uint(_OPEN_TREE_CLONE | _AT_EMPTY_PATH | os.O_CLOEXEC), about="a folder")
     try:
-        if read_only:
-            attr = _MountAttr(set=_READ_ONLY)
-            _call(_MOUNT_SETATTR, ctypes.c_int(made), b"", ctypes.c_uint(_AT_EMPTY_PATH),
-                  ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)), about=target)
-        with _place(source, target, make_for) as at:
-            _call(_MOVE_MOUNT, ctypes.c_int(made), b"", ctypes.c_int(at), b"",
-                  ctypes.c_uint(_MOVE_FROM_FD_TO_FD), about=target)
-        return mount_id(made)
+        yield made
     finally:
         os.close(made)
+
+
+@contextmanager
+def apart(source: int, *, read_only: bool) -> Iterator[int]:
+    """A new mount of `source` for another namespace, to be given its place there by `put`.
+
+    It is complete before anybody there sees it: the user's programs would use a moment in which it
+    is writable. And it is PRIVATE: what is mounted below `source` afterwards would otherwise
+    appear in it too, writable, also when this one is for reading.
+    """
+    with _copy(source) as made:
+        attr = _MountAttr(set=_READ_ONLY if read_only else 0, propagation=PRIVATE)
+        _call(_MOUNT_SETATTR, ctypes.c_int(made), b"", ctypes.c_uint(_AT_EMPTY_PATH),
+              ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)), about="a folder")
+        yield made
+
+
+def put(made: int, target: str, *, make_for: int) -> int:
+    """Give the new mount `made` its place at `target`, which is made for the uid `make_for` when it
+    is missing. Returns the mount's id, by which `detach` finds it again.
+    """
+    with _place(made, target, make_for) as at:
+        _call(_MOVE_MOUNT, ctypes.c_int(made), b"", ctypes.c_int(at), b"",
+              ctypes.c_uint(_MOVE_FROM_FD_TO_FD), about=target)
+    return mount_id(made)
+
+
+def bind(source: int, target: str, *, make_for: int) -> int:
+    """Mount the open folder or file `source` at `target`, both in this namespace (`put`)."""
+    with _copy(source) as made:
+        return put(made, target, make_for=make_for)
 
 
 @contextmanager

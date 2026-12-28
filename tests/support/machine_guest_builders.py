@@ -93,8 +93,8 @@ class PlainSpace:
         self.kind, self.system = kind, plain
         self._ids = iter(range(100, 1000))
 
-    def do(self, job: str, **details: object) -> dict:
-        self.system.jobs.append((self.kind, job, details))
+    def do(self, job: str, *, into: PlainSpace | None = None, **details: object) -> dict:
+        self.system.jobs.append((self.kind, job, details | ({"into": into.kind} if into else {})))
         if job in self.system.fail:
             raise RefusedError(f"{job}: Device or resource busy")
         if job in ("mount_tree", "bind_tree"):

@@ -86,8 +86,8 @@ class Screen:
             raise RefusedError(f"{SHOWN_MAX} folders are shown already; unmount one first")
         name = mount_name(path, wanted, self._shown)
         shown = Shown(name, path, rw, f"{self.user.home}/mnt/{name}")
-        made = self.space.do("show", uid=self.user.uid, tag=tree.tag, path=path,
-                             target=shown.guest_path, rw=rw)
+        made = self.user.space.do("show", into=self.space, uid=self.user.uid, path=path,
+                                  target=shown.guest_path, rw=rw)
         self._shown[name] = (shown, made["mount"])
         return shown
 

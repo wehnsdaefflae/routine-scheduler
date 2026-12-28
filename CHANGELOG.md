@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.2.0] — 2026-12-28
+
+### Fixed
+
+- **`desktop mount` shows a folder on the screen again.** The screen attached the run's folders a
+  second time, and the kernel answers that with one of the inner folders in place of the whole tree,
+  so every request was refused with "it is not among the attached folders". The folder is now taken
+  from where the run's commands have it, and handed to the screen as a mount of its own
+  (`guest/supervisor/namespace.py`). What the commands mount later does not appear in it, so a
+  folder shown for reading stays so in every folder inside it.
+- **A log-off no longer fails over a folder that lies inside another.** The kernel takes such a
+  folder away from two places in one step, and the log-off stopped at the second. A log-off that
+  fails keeps the machine from being suspended until it has booted anew.
+
+The `machine` image carries both: `docker compose build machine && docker compose up -d`.
+
 ## [2.1.0] — 2026-12-28
 
 The first run of 2.0.0 on a real machine showed what no test on the host can.
