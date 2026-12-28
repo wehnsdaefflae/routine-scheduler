@@ -118,10 +118,19 @@ def test_the_script_is_held_to_shape_only():
     measures = [{"id": "interviews"}, {"id": "contracts"}]
     assert outcome_mod.parse('noise\n{"interviews": 2, "contracts": 0}\n', measures) == \
         {"values": {"interviews": 2, "contracts": 0}}
-    assert outcome_mod.parse('{"interviews": 2}', measures)["error"] == "no number for contracts"
     assert "no JSON object" in outcome_mod.parse("done", measures)["error"]
-    assert "contracts" in outcome_mod.parse('{"interviews": 1, "contracts": true}',
-                                            measures)["error"]
+    assert outcome_mod.parse("{}", measures)["error"] == "no number for interviews, contracts"
+
+
+def test_a_measure_the_run_could_not_compute_costs_its_own_reading_and_no_other():
+    """A median over a day with no send has no honest value, and a routine pushed to print one
+    would print a number its ranker reads as a perfect score — so the numbers that WERE measured
+    are recorded and the absent ids are named beside them."""
+    measures = [{"id": "interviews"}, {"id": "contracts"}]
+    assert outcome_mod.parse('{"interviews": 2}', measures) == \
+        {"values": {"interviews": 2}, "absent": ["contracts"]}
+    assert outcome_mod.parse('{"interviews": 1, "contracts": true}', measures) == \
+        {"values": {"interviews": 1}, "absent": ["contracts"]}
 
 
 def test_every_run_records_its_outcome_beside_its_cost(make_routine, scripted):
@@ -171,6 +180,32 @@ def test_the_review_reads_the_series_against_cost(tmp_path):
     assert out["cost"] == {"runs": 4, "volume": 100_000_000, "unmeasured_runs": 1,
                            "notional": 35.0, "notional_runs": 2}
     assert out["unreadable_runs"] == 1
+
+
+def test_a_run_that_could_not_compute_one_measure_still_counts_for_the_others(tmp_path):
+    """Fifteen real numbers were once dropped to avoid recording one honestly absent one: the
+    window now reads every measure the runs did compute, and says per measure how many runs
+    could not compute it."""
+    home = tmp_path / "routines"
+    (home / "hunter").mkdir(parents=True)
+
+    def run(day, measured):
+        return {"ts": f"2026-10-{day:02d}T07:00:00+02:00", "routine": "hunter",
+                "run_id": f"hunter:202610{day:02d}-050000", "depth": 0, "status": "ok",
+                "turns": 50, "volume": 10_000_000, "notional_cost": None,
+                "outcome_measures": measured}
+
+    write_usage_stream(home, [
+        run(1, {"values": {"interviews": 0, "contracts": 0}}),
+        run(8, {"values": {"interviews": 3}, "absent": ["contracts"]}),
+        run(15, {"values": {"interviews": 5, "contracts": 2}})])
+    cfg = SimpleNamespace(slug="hunter", outcome=OutcomeConfig.model_validate(CONTRACT))
+    out = review(home, cfg, weeks=4, now=datetime(2026, 10, 17, tzinfo=UTC))
+    interviews, contracts = out["measures"]
+    assert (interviews["readings"], interviews["change"], interviews["absent"]) == (3, 5, 0)
+    assert (contracts["readings"], contracts["change"], contracts["absent"]) == (2, 2, 1)
+    assert out["unreadable_runs"] == 0          # nothing was unreadable; one measure was absent
+    assert out["series"][1]["values"] == {"interviews": 3}
 
 
 # ---- the config surface --------------------------------------------------------------------

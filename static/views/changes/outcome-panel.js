@@ -33,7 +33,9 @@ function measureTable(data) {
     el("thead", {}, el("tr", {}, th("measure"), th("moved", `over the last ${data.weeks} weeks`),
       th("volume per unit", "the window's context volume for each unit of progress — none when it made none"))),
     el("tbody", {}, ...data.measures.map((m) => el("tr", { "data-measure": m.id },
-      el("td", {}, m.label, el("span", { class: "mono faint small" }, ` ${m.id}`)),
+      el("td", {}, m.label, el("span", { class: "mono faint small" }, ` ${m.id}`),
+        ...(m.absent ? [el("span", { class: "faint small", "data-absent": String(m.absent) },
+          ` · ${m.absent} ${m.absent === 1 ? "run" : "runs"} could not compute it`)] : [])),
       el("td", { class: "num inline", "data-label": "moved" }, moved(m)),
       el("td", { class: "num inline", "data-label": "per unit" }, perUnit(m, data.cost)))))));
 }

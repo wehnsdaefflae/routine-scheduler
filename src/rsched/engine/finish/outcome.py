@@ -28,7 +28,16 @@ def declared(cfg: RoutineConfig) -> list[dict]:
 
 
 def parse(stdout: str, measures: list[dict]) -> dict:
-    """`{"values": {...}}` from the script's last JSON line, or `{"error": …}`."""
+    """`{"values": {...}}` from the script's last JSON line, `absent` beside it for a measure
+    the run could not compute, or `{"error": …}` when the reading holds no number at all.
+
+    A measure can be honestly absent — a median over a day with no send, a ratio with a zero
+    denominator — and a routine told to print a number anyway would print a lie its ranker
+    reads as a perfect score. So an absent measure costs its OWN reading and no other: the
+    numbers the script did print are recorded, and the ids it could not are named in `absent`
+    for a reader to see. A reading with nothing in it is still an error, because no number was
+    measured and there is nothing to keep.
+    """
     lines = [ln for ln in stdout.strip().splitlines() if ln.strip()]
     try:
         obj = json.loads(lines[-1]) if lines else None
@@ -37,16 +46,16 @@ def parse(stdout: str, measures: list[dict]) -> dict:
     if not isinstance(obj, dict):
         return {"error": "scripts/outcome.py printed no JSON object on its last line"}
     values: dict[str, float] = {}
-    missing: list[str] = []
+    absent: list[str] = []
     for m in measures:
         v = obj.get(m["id"])
         if isinstance(v, int | float) and not isinstance(v, bool):
             values[m["id"]] = v
         else:
-            missing.append(m["id"])
-    if missing:
-        return {"error": f"no number for {', '.join(missing)}", "values": values}
-    return {"values": values}
+            absent.append(m["id"])
+    if not values:
+        return {"error": f"no number for {', '.join(absent)}"}
+    return {"values": values, **({"absent": absent} if absent else {})}
 
 
 def measure(ctx: RunContext) -> dict | None:

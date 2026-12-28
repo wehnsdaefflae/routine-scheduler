@@ -434,13 +434,18 @@ There are one to six measures. A `count` is a running total; a `level` is a curr
 The routine's own `scripts/outcome.py` prints one JSON object, `{"<id>": <number>}`, on its last
 line. The engine runs it in the run's jail after the last turn of every depth-0 run, with no
 secrets and a one-minute limit (`engine/finish/outcome.py`), and checks only the shape. The result
-is `outcome_measures` in `status.json` and in the usage row: `{"values": …}`, or `{"error": …}` when a
-number is missing or the script failed. A failure is never a zero.
+is `outcome_measures` in `status.json` and in the usage row: `{"values": …}`, or `{"error": …}` when
+the script failed or printed no number at all. A failure is never a zero.
+
+A measure can be honestly absent — a median over a day with no send, a ratio with a zero
+denominator — and a routine pushed to print a number anyway prints a lie the ranker reads as a
+perfect score. So an absent measure costs its own reading and no other: the numbers the script did
+print are recorded and the ids it could not are named beside them, `{"values": …, "absent": [id, …]}`.
 
 `measures/outcome_series.py` reads the series back over a window of weeks, 4 by default. Per measure
-it gives the first and last reading and the change, and for a `count` also `per_unit`: the volume
-spent per unit of progress, null when there was none. Beside them stand the window's runs, volume and
-notional cost. `GET /api/changes/{slug}/outcome?weeks=N` serves it (1 to 52 weeks), and the Outcome
+it gives the first and last reading, the change, how many runs of the window could not compute it
+(`absent`), and for a `count` also `per_unit`: the volume spent per unit of progress, null when there
+was none. Beside them stand the window's runs, volume and notional cost. `GET /api/changes/{slug}/outcome?weeks=N` serves it (1 to 52 weeks), and the Outcome
 panel leads the routine's development view.
 
 A new routine is created with its contract. `create_routine` refuses a creation without `produces`

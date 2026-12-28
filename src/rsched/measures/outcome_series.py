@@ -46,16 +46,25 @@ def series(routines_home: Path, slug: str) -> list[dict]:
         out.append({"ts": r.get("ts"), "run_id": r.get("run_id"), "status": r.get("status"),
                     "turns": r.get("turns"), "volume": r.get("volume"),
                     "notional_cost": r.get("notional_cost"),
-                    "values": measured.get("values") or {}, "error": measured.get("error")})
+                    "values": measured.get("values") or {},
+                    "absent": measured.get("absent") or [], "error": measured.get("error")})
     return out
 
 
 def _measure_change(rows: list[dict], measure: dict) -> dict:
-    """One declared measure over the window: its first and last reading and their difference."""
+    """One declared measure over the window: its first and last reading, their difference, and
+    how many runs could not compute it at all (`absent`).
+
+    An absent reading is this measure's alone: the run that could not compute a median over a
+    day with no send still measured everything else it declares, and those readings are in the
+    series. `absent` is what says a thin series is thin because the measure was unmeasurable,
+    not because the routine did not run.
+    """
     readings = [(row["ts"], row["values"][measure["id"]]) for row in rows
                 if measure["id"] in row["values"]]
-    out: dict = {**measure, "readings": len(readings), "first": None, "last": None,
-                 "change": None}
+    out: dict = {**measure, "readings": len(readings),
+                 "absent": sum(1 for row in rows if measure["id"] in (row.get("absent") or [])),
+                 "first": None, "last": None, "change": None}
     if readings:
         out["first"], out["last"] = readings[0][1], readings[-1][1]
     if len(readings) >= 2:
