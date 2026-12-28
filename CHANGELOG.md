@@ -35,6 +35,8 @@
 - Three declared vocabularies the code never enforced are now held where a value enters, so a
   misspelt one is refused by the suite instead of filed under a name no reader counts.
 
+## [2.5.0] — 2026-12-28
+
 ### Fixed
 
 - **A screen opened in the console stayed empty with "Failed to connect to server".** The relay
