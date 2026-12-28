@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.4.0] — 2026-12-28
+
+### Fixed
+
+- **A stop of the machine's container could hang.** The stop signal reaches the broker twice. When the
+  second came while the first was being handled, the broker waited for itself until Docker killed the
+  container, with the virtual machine running in it.
+- **A suspended machine continues after its container was restarted.** The snapshot remembers the
+  hardware address of the host's side of each network link, and a new container gave them other ones.
+  So every restart ended in a clean boot. The links now have fixed addresses.
+- A command that comes while the container is still starting waits for it. It was refused.
+- A program that tries many blocked connections has each of them refused at once. After the first few
+  the kernel's limit had made it wait for its own timeout.
+- When the machine cannot continue from its snapshot, the machine page shows the hypervisor's own
+  words. The clean boot that follows had deleted them.
+
+The `machine` image carries this: `docker compose build machine && docker compose up -d`.
+
 ## [2.3.0] — 2026-12-28
 
 ### Added

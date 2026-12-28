@@ -82,7 +82,7 @@ class Hypervisor:
         deadline = time.monotonic() + _COMMAND_TIMEOUT_S
         while not self._api.exists():
             if not self.alive() or time.monotonic() > deadline:
-                raise HypervisorError(f"the restored machine did not start\n{self.log_tail()}")
+                raise HypervisorError("the restored machine did not start")
             time.sleep(0.05)
         self._tell("resume", timeout=_SNAPSHOT_TIMEOUT_S)
 

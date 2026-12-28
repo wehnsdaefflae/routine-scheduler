@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import textwrap
@@ -15,6 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
+from machine.broker import helper as helper_module
 from machine.broker import tree
 from machine.broker.config import Environment
 from machine.broker.helper import Helper, HelperServer
@@ -330,6 +332,23 @@ def test_the_helper_answers_no_other_user(helper):
     assert rules == []
 
 
-def test_a_helper_that_is_not_there_is_a_refusal(tmp_path):
+def test_the_broker_waits_for_a_helper_that_is_still_starting(helper):
+    """An earlier container's socket file lies there already, and nobody listens behind it."""
+    server, rules = helper
+    runtime, sock = server.env.runtime, server.env.runtime / "helper.sock"
+    sock.rename(runtime / "later")
+    with socket.socket(socket.AF_UNIX) as stale:
+        stale.bind(str(sock))
+    starts = threading.Timer(0.3, lambda: (runtime / "later").replace(sock))
+    starts.start()
+    try:
+        Helper(runtime).firewall("block", [], [])
+    finally:
+        starts.join()
+    assert len(rules) == 1
+
+
+def test_a_helper_that_is_not_there_is_a_refusal(tmp_path, monkeypatch):
+    monkeypatch.setattr(helper_module, "START_S", 0.2)
     with pytest.raises(RefusalError, match="does not answer"):
         Helper(tmp_path).firewall("block", [], [])

@@ -91,7 +91,7 @@ def test_the_container_has_its_rights_and_no_more():
     assert spec["security_opt"] == ["apparmor=rsched-machine"], "never unconfined"
     assert set(spec["cap_add"]) == {"SYS_ADMIN", "NET_ADMIN"} and "privileged" not in spec
     assert set(spec["devices"]) == {"/dev/kvm", "/dev/net/tun"}
-    assert spec["sysctls"] == {"net.ipv4.ip_forward": "1"}
+    assert spec["sysctls"] == {"net.ipv4.ip_forward": "1", "net.ipv4.icmp_ratelimit": "0"}
     assert "ports" not in spec, "the screens are the console relay's alone"
     assert int(spec["stop_grace_period"].removesuffix("s")) >= 90, "a suspend writes gigabytes"
     assert spec["mem_limit"] == "6g"

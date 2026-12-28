@@ -12,6 +12,7 @@ import socketserver
 import struct
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from .wire import RefusalError, Wire, fields
 
 #: How long the broker waits for the helper: a folder on a dead network mount hangs its open.
 REPLY_S = 30
+#: How long the helper may take to its first answer: it makes the links first.
+START_S = 15
 
 
 def socket_path(runtime: Path) -> Path:
@@ -162,12 +165,26 @@ class Helper:
         """What the network rule kept from whom since this was last asked."""
         return self._ask({"op": "blocked"})["blocked"]
 
+    def _connect(self, sock: socket.socket) -> None:
+        """Reach the helper, which starts beside the broker and makes the links before it listens.
+        One that ended is not waited for in vain: the container ends with it.
+        """
+        deadline = time.monotonic() + START_S
+        while True:
+            try:
+                sock.connect(str(socket_path(self._runtime)))
+                return
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.monotonic() > deadline:
+                    raise
+            time.sleep(0.1)
+
     def _ask(self, message: dict) -> dict:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(REPLY_S)
         wire = Wire(sock)
         try:
-            sock.connect(str(socket_path(self._runtime)))
+            self._connect(sock)
             wire.send(message)
             reply = wire.recv()
         except OSError as exc:

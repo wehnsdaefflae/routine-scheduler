@@ -272,6 +272,9 @@ services:
       - apparmor=rsched-machine
     sysctls:
       net.ipv4.ip_forward: "1"
+      # Every connection that the network rule refuses is refused at once. With the kernel's limit a
+      # program that tries a handful waits for its own timeout from then on.
+      net.ipv4.icmp_ratelimit: "0"
     networks:
       browser:
         ipv4_address: 172.30.7.21     # the screens: http://172.30.7.21:6080, for the console's relay

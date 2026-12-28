@@ -146,7 +146,9 @@ def test_a_restore_that_fails_boots_clean_and_says_so(world):
     world.hypervisor.fail["restore"] = "the memory file is damaged"
     _granted(world.run())
     assert world.log[-1] != "restore" and world.machine.state == "running"
-    assert "the memory file is damaged" in world.state()["last_error"]
+    error = world.state()["last_error"]
+    assert "the memory file is damaged" in error
+    assert "[serial.log] the last words" in error, "the clean boot empties the log it was in"
 
 
 def test_the_daily_clean_boot_waits_for_a_moment_without_users(world):

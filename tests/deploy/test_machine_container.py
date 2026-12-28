@@ -4,6 +4,7 @@ it: the programs it starts and with which words, the confinement it insists on, 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -321,3 +322,36 @@ def test_the_protocol_names_every_request_and_every_state():
     assert f"`{', '.join(lifecycle.STATES)}`" in text
     for op in _SHAPES:
         assert f'"op": "{op}"' in text, op
+
+
+#: The broker's signal handler, interrupted by itself at each of its lines in turn, as a second signal
+#: can. The alarm ends a process that waits for a lock it holds.
+_INTERRUPTED = """
+import signal, sys
+from machine.broker.__main__ import stop_asked
+signal.alarm(20)
+stopped = stop_asked()
+handler = signal.getsignal(signal.SIGTERM)
+for nth in range(1, 60):
+    lines = 0
+    def trace(frame, event, arg):
+        global lines
+        lines += event == "line"
+        if lines == nth:
+            sys.settrace(None)
+            handler(signal.SIGTERM, None)
+        return trace
+    sys.settrace(trace)
+    handler(signal.SIGTERM, None)
+    sys.settrace(None)
+    assert stopped(1)
+"""
+
+
+def test_a_second_stop_signal_during_the_first_still_stops_the_broker():
+    """Docker's stop reaches the broker twice. A wait that never returns is a container that is
+    killed with the machine in it.
+    """
+    env = {**os.environ, "PYTHONPATH": str(Path(entry.__file__).parents[2])}
+    done = subprocess.run([sys.executable, "-c", _INTERRUPTED], env=env, timeout=40, check=False)
+    assert done.returncode == 0

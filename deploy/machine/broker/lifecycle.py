@@ -225,7 +225,8 @@ class Machine:
             self.engine.restore(self.snapshot.path)
             self._greet()
         except (HypervisorError, GuestLostError, GuestRefusedError, OSError) as exc:
-            self.last_error = f"the snapshot could not be restored, so it booted clean: {exc}"
+            self.last_error = (f"the snapshot could not be restored, so it booted clean: {exc}\n"
+                               f"{self.engine.log_tail()}").strip()
             log.warning("%s", self.last_error)
             self.engine.kill()
             self.snapshot.discard()

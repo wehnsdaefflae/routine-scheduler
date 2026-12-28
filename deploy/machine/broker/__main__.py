@@ -7,10 +7,12 @@ from __future__ import annotations
 import logging
 import os
 import pwd
+import queue
 import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from . import confinement, helper
@@ -79,6 +81,26 @@ def tick(broker: Broker) -> None:
         log.exception("the machine's timer")
 
 
+def stop_asked() -> Callable[[float], bool]:
+    """Listen for the container's stop from now on. The result waits up to so many seconds and says
+    whether it came.
+    """
+    # A handler can interrupt itself, and two signals of one stop do come close together. A
+    # `threading.Event` would then wait for a lock its own thread holds; this queue is made for it.
+    came: queue.SimpleQueue[None] = queue.SimpleQueue()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: came.put(None))
+
+    def wait(seconds: float) -> bool:
+        try:
+            came.get(timeout=seconds)
+        except queue.Empty:
+            return False
+        return True
+
+    return wait
+
+
 def serve(env: Environment) -> int:
     """Answer callers until the container stops."""
     os.umask(0o077)
@@ -87,12 +109,10 @@ def serve(env: Environment) -> int:
     key = ensure_key(env.control / "key")
     broker = build(env)
     server = Server(env.control / "broker.sock", key, broker)
-    stop = threading.Event()
-    for signum in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(signum, lambda *_: stop.set())
+    stopped = stop_asked()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log.info("listening; the machine is %s", broker.machine.state)
-    while not stop.wait(TICK_S):
+    while not stopped(TICK_S):
         tick(broker)
     log.info("the container stops")
     broker.machine.close()

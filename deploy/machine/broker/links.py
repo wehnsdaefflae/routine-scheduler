@@ -20,10 +20,13 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Link:
-    """One tap device and its network: the container's own address there, and the users'."""
+    """One tap device and its network: the container's own address there, and the users'. `mac` is
+    the guest's end, `tap_mac` this container's.
+    """
 
     tap: str
     mac: str
+    tap_mac: str
     interface: ipaddress.IPv4Interface
 
     @property
@@ -35,8 +38,10 @@ class Link:
         return str(self.interface.network[place])
 
 
-COMMANDS = Link("mchcmd", "52:54:00:d5:01:01", ipaddress.IPv4Interface("192.168.249.1/25"))
-SCREENS = Link("mchscr", "52:54:00:d5:01:02", ipaddress.IPv4Interface("192.168.249.129/25"))
+COMMANDS = Link("mchcmd", mac="52:54:00:d5:01:01", tap_mac="52:54:00:d5:00:01",
+                interface=ipaddress.IPv4Interface("192.168.249.1/25"))
+SCREENS = Link("mchscr", mac="52:54:00:d5:01:02", tap_mac="52:54:00:d5:00:02",
+               interface=ipaddress.IPv4Interface("192.168.249.129/25"))
 LINKS = (COMMANDS, SCREENS)
 #: The users' places on each link: all but the network's own address, the gateway and broadcast.
 PLACES = range(2, 127)
@@ -132,6 +137,9 @@ def bring_up(user: str, run: Callable = _run) -> None:
     """
     for link in LINKS:
         run(["ip", "tuntap", "add", "dev", link.tap, "mode", "tap", "user", user])
+        # Fixed, because a snapshot remembers it. The hypervisor would set back a different one,
+        # which only root may do, and a machine that an earlier container saved could not go on.
+        run(["ip", "link", "set", link.tap, "address", link.tap_mac])
         run(["ip", "addr", "replace", link.interface.with_prefixlen, "dev", link.tap])
         run(["ip", "link", "set", link.tap, "up"])
     for name in (BLOCKED, _BLOCKED_READ):

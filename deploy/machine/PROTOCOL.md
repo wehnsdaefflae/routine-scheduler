@@ -279,7 +279,7 @@ that holds `machine/`. Both refuse to start (exit 78) unless they are confined b
 profile `rsched-machine` in enforce mode (`deploy/machine/apparmor/`). Both take the operator's
 account from `/etc/rsched-user` and its home from the account, not from `HOME`. The container needs
 `SYS_ADMIN`, `NET_ADMIN`, `/dev/kvm`, `/dev/net/tun`, `net.ipv4.ip_forward=1`,
-`security_opt: apparmor=rsched-machine` and a stop grace of at least 120 s: on `SIGTERM` the broker
+`net.ipv4.icmp_ratelimit=0`, `security_opt: apparmor=rsched-machine` and a stop grace of at least 120 s: on `SIGTERM` the broker
 suspends the machine when nothing needs it, and otherwise shuts the guest down cleanly. The container
 must end when either process ends: a helper that was restarted alone has forgotten its stages and
 its rule.

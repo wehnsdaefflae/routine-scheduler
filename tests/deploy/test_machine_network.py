@@ -135,6 +135,8 @@ def test_the_links_come_up_closed_before_anything_is_forwarded():
     assert ran[filled][1] == links.rules("closed", [])
     assert filled < commands.index("iptables -A FORWARD -j MACHINE-FWD")
     assert "ip tuntap add dev mchcmd mode tap user operator" in commands
+    for tap, mac in (("mchcmd", "52:54:00:d5:00:01"), ("mchscr", "52:54:00:d5:00:02")):
+        assert f"ip link set {tap} address {mac}" in commands, "a snapshot outlives the container"
     assert "ip addr replace 192.168.249.1/25 dev mchcmd" in commands
     made = next(i for i, command in enumerate(commands) if "create machine-blocked " in command)
     assert made < filled, "a rule that names a set which is not there is not taken"
