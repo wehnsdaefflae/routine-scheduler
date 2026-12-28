@@ -230,3 +230,32 @@ def test_an_oom_kill_reaches_the_stage_verdict_as_the_hosts_fault(
     assert verdict["memory"].get("oom_kill") == killed
     note = verdict.get("crash_note", "")
     assert ("OOM-killed 5" in note and "not the candidate failing" in note) == bool(killed)
+
+
+def test_the_verdict_carries_the_figures_an_alarm_rests_on(metered, monkeypatch, tmp_path):
+    """R4365 read `peak_pct_of_limit` as a ceiling, but it counts reclaimable page cache and
+    sits near 100% on a healthy stage; the held share and the reclaim-at-limit count are what
+    bear weight, so they travel in the verdict beside it and say which is which."""
+    readings = iter([{"max": 4, "oom_kill": 0}, {"max": 1895, "oom_kill": 0}])
+    metered._cgroup_events = lambda: next(readings, {"max": 1895, "oom_kill": 0})
+    catch_popen(metered, monkeypatch)
+    verdict = metered._pytest(CHECKOUT, {}, tmp_path, "s", "fast", 60, [], "PY")
+    memory = verdict["memory"]
+    assert (memory["peak_pct_of_limit"], memory["held_pct_of_limit"]) == (25.0, 12.5)
+    assert memory["ceiling_events"] == 1891
+    assert "oom_kill" not in memory
+    assert "held_pct_of_limit" in memory["alarm_rests_on"]
+    assert "page cache" in memory["alarm_rests_on"]
+
+
+def test_a_figure_the_cgroup_did_not_give_is_absent_from_the_verdict_not_zero(
+        metered, monkeypatch, tmp_path):
+    """A zero held share or a zero event count would read as a measured calm; the gate states
+    only what it read."""
+    metered._held_bytes = lambda: None
+    metered._cgroup_events = lambda: {"max": 7, "oom_kill": 0}
+    catch_popen(metered, monkeypatch)
+    memory = metered._pytest(CHECKOUT, {}, tmp_path, "s", "fast", 60, [], "PY")["memory"]
+    assert "held_pct_of_limit" not in memory
+    assert "ceiling_events" not in memory
+    assert memory["peak_pct_of_limit"] == 25.0

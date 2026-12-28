@@ -43,6 +43,13 @@ verdicts: green (release) · flaky (releasable: a fast- or browser-stage failure
           marker), then re-apply and arm again. Nothing to restore, a red that recorded no
           diff, or a tree git cannot read all fall OPEN — the check never refuses on
           inference. A red over ANOTHER tree never refuses this one.
+memory:   every stage verdict carries a `memory` block. An ALARM RESTS ON `held_pct_of_limit`
+          (anon + swapped-out pages: what dropping cache cannot free) and on `ceiling_events`
+          (reclaim-at-limit events counted during the stage), NOT on `peak_pct_of_limit`,
+          which counts the reclaimable page cache the kernel fills to the limit by design and
+          so reads 96-100% on a healthy stage. `oom_kill` is the one reading that states what
+          happened. The verdict repeats this in `alarm_rests_on`; the full per-stage row,
+          including `held_peak_bytes`, stays in `.gate-evidence/memory-peaks.jsonl`.
 exit:     0 release · 1 restore (red, or refused for an unrestored red) · 2 unfinished
           (timeout, unavailable, or a `status` poll that found the gate still running) ·
           3 bad call shape. 2 is never an invocation error: a poll in progress is not a usage
@@ -639,6 +646,11 @@ def _kill_live_groups():
 #: is NOT stamp-prefixed, so `_prune_evidence` leaves it alone across the stamp window.
 CGROUP = Path('/sys/fs/cgroup')
 MEMORY_PEAKS = 'memory-peaks.jsonl'
+#: Said in the verdict itself, beside the figures, because the MISLEADING figure is the one a
+#: reader meets first and has already cost one wrong alarm.
+ALARM_RESTS_ON = ('held_pct_of_limit (anon+swap) and ceiling_events (reclaim at the limit); '
+                  'peak_pct_of_limit counts reclaimable page cache and reads 96-100% on a '
+                  'healthy stage')
 #: Sampling interval: tens to hundreds of samples per stage, and never competing with the suite.
 MEMORY_SAMPLE_S = 2.0
 
@@ -802,13 +814,32 @@ def _record_memory(evidence, stamp, row, selection=None):
 
 
 def _memory_verdict(memory):
-    """The part of a stage's memory row its verdict carries: the peak, and an OOM kill when
-    there was one — the one memory reading that changes what the verdict MEANS.
+    """The part of a stage's memory row its verdict carries, with the LOAD-BEARING figures
+    beside the misleading one a reader meets first.
+
+    An alarm rests on `held_pct_of_limit` — anon plus swapped-out pages, what dropping cache
+    cannot free — and on `ceiling_events`, the reclaim-at-limit count (`memory.events`'s `max`
+    delta) that says the kernel was working to stay under the cap. `peak_pct_of_limit` counts
+    the reclaimable page cache the kernel fills to the limit by design, so it reads 96-100% on
+    a stage that never came near trouble; read on its own it has already produced one wrong
+    alarm (R4365, where the held share was 45-54% across the same three stamps while the
+    ceiling events went 0 → 87 → 1891). `alarm_rests_on` says so in the verdict, because the
+    figures travel to readers who never open this file.
+
+    `held_pct_of_limit` is absent, never zero, when `memory.stat` could not be read or the
+    cgroup states no limit; `ceiling_events` is absent when no reclaim-at-limit event was
+    counted during the stage. `oom_kill` stays what it was: the one reading that changes what
+    the verdict MEANS.
     """
-    carried = {k: memory[k] for k in ('peak_bytes', 'peak_pct_of_limit', 'covers_stage_work')
-               if k in memory}
-    if killed := (memory.get('events_during_stage') or {}).get('oom_kill'):
+    carried = {k: memory[k] for k in ('peak_bytes', 'peak_pct_of_limit', 'held_pct_of_limit',
+                                      'covers_stage_work') if k in memory}
+    events = memory.get('events_during_stage') or {}
+    if ceiling := events.get('max'):
+        carried['ceiling_events'] = ceiling
+    if killed := events.get('oom_kill'):
         carried['oom_kill'] = killed
+    if carried:
+        carried['alarm_rests_on'] = ALARM_RESTS_ON
     return carried
 
 

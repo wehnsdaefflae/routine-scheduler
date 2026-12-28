@@ -54,7 +54,13 @@ def gates(evidence, limit, all_stamps=False):
 
 def memory(evidence, stamps):
     """The gate's own MEMORY record for these stamps, per stage, newest first, read straight
-    out of `memory-peaks.jsonl`: no result summary carries it.
+    out of `memory-peaks.jsonl`.
+
+    A stage verdict now carries the load-bearing figures (`held_pct_of_limit`,
+    `ceiling_events`), but only the record holds the whole row — `held_peak_bytes`,
+    `limit_bytes`, the sample count — and only the record spans gates, which is what a trend
+    needs. `held_pct` is the share an alarm rests on; `pct` counts reclaimable page cache and
+    reads 96-100% on a healthy stage.
 
     TWO READINGS THAT ARE NOT MEASUREMENTS are excluded from `series` and reported apart,
     because both read exactly like a stage at its ceiling:
