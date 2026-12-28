@@ -18,13 +18,17 @@ Two bounds this observation has, both deliberate:
   filed. Scratch that no grant covers is nothing for an audit to open a run over; a write
   outside every granted root with the jail off is a real blind spot, and the jail is what
   closes it.
-* A root too large to walk within the entry cap degrades that command's marker to CONSERVATIVE
-  ("may have written") rather than being silently skipped.
+* A root that cannot be walked within the entry cap and `SCAN_S` degrades that command's marker to
+  CONSERVATIVE ("may have written") rather than being silently skipped. The bound on TIME is what
+  keeps a granted folder on a network mount from holding the run: there one listing can take
+  longer than the command, and a mount that is gone never answers.
 """
 
 from __future__ import annotations
 
 import os
+import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,27 +39,28 @@ if TYPE_CHECKING:                                  # pragma: no cover - typing o
     from rsched.engine.loop.run_context import RunContext
     from rsched.sandbox.sandbox import SandboxPolicy
 
-#: Entries one scan may stat before it gives up and says so. Measured on this fleet's largest
-#: granted root — a 30k-entry git repo — one walk costs ~900 ms cold and ~150 ms warm; typical
-#: roots (~6k entries) cost ~360 ms cold and ~38 ms warm. A command pays two walks, so the
-#: steady-state cost is ~75-300 ms per `shell` action, against a `bash -c` round trip. The cap
-#: is far above any ordinary root: it bounds the pathological one, not the usual one.
+#: Entries the walk of one root may stat before it gives up and says so: far above any ordinary
+#: root, since a command pays two walks.
 ENTRY_CAP = 200_000
+
+#: Seconds the walk of one root may hold a command. A large local git repository takes about one.
+SCAN_S = 3.0
+
+#: The roots that did not fit the bounds. Each is given up for the rest of the process, which is
+#: one leg of one run: every further command would pay the same seconds for the same answer.
+_GIVEN_UP: set[Path] = set()
 
 #: How many changed paths the health row names before it counts the rest.
 NAMED = 3
 
 
 class Snapshot:
-    """What the granted write roots held at one moment, and whether that is the whole of it."""
+    """What each granted write root held at one moment; None for a root not seen whole."""
 
-    __slots__ = ("complete", "entries")
+    __slots__ = ("trees",)
 
-    def __init__(self, entries: dict[str, tuple[int, int]], complete: bool) -> None:
-        self.entries = entries
-        #: False when a root hit `ENTRY_CAP`: the comparison can no longer say "nothing
-        #: changed", only "nothing changed in what was seen".
-        self.complete = complete
+    def __init__(self, trees: dict[Path, dict[str, tuple[int, int]] | None]) -> None:
+        self.trees = trees
 
 
 def scan(policy: SandboxPolicy, skip: Path | None = None) -> Snapshot:
@@ -71,11 +76,7 @@ def scan(policy: SandboxPolicy, skip: Path | None = None) -> Snapshot:
     Symlinks are not followed: a link's own mtime changes when the link is rewritten, and
     following one would walk a tree no grant covers.
     """
-    entries: dict[str, tuple[int, int]] = {}
-    complete = True
-    for root in _roots(policy):
-        complete = _walk(root, entries, skip) and complete
-    return Snapshot(entries, complete)
+    return Snapshot({root: _tree(root, skip) for root in _roots(policy)})
 
 
 def _roots(policy: SandboxPolicy) -> list[Path]:
@@ -99,8 +100,33 @@ def _roots(policy: SandboxPolicy) -> list[Path]:
     return kept
 
 
-def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None = None) -> bool:
-    """Fill `entries` from `root`; False if the entry cap was reached before the walk ended.
+def _tree(root: Path, skip: Path | None) -> dict[str, tuple[int, int]] | None:
+    """What `root` holds, or None when it does not fit the bounds. The walk has a thread of its own
+    because a clock read between two entries does not end a listing that never answers; an
+    abandoned walk ends at the first answer it gets.
+    """
+    if root in _GIVEN_UP:
+        return None
+    entries: dict[str, tuple[int, int]] = {}
+    whole = threading.Event()
+    deadline = time.monotonic() + SCAN_S
+
+    def work() -> None:
+        if _walk(root, entries, skip, deadline):
+            whole.set()
+
+    walker = threading.Thread(target=work, name=f"shellwrite-{root.name}", daemon=True)
+    walker.start()
+    walker.join(SCAN_S)
+    if whole.is_set():
+        return entries
+    _GIVEN_UP.add(root)
+    return None
+
+
+def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None,
+          deadline: float) -> bool:
+    """Fill `entries` from `root`; False if a bound was reached before the walk ended.
 
     An unreadable directory is skipped rather than raised: the scan is accounting, and a
     permission error inside a granted root must not cost the run its turn.
@@ -113,7 +139,7 @@ def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None = N
         try:
             with os.scandir(current) as it:
                 for entry in it:
-                    if len(entries) >= ENTRY_CAP:
+                    if len(entries) >= ENTRY_CAP or time.monotonic() >= deadline:
                         return False
                     try:
                         stat = entry.stat(follow_symlinks=False)
@@ -128,30 +154,39 @@ def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None = N
 
 
 def changed_paths(before: Snapshot, after: Snapshot) -> list[str]:
-    """Every path the command added, removed or rewrote, sorted.
+    """Every path the command added, removed or rewrote, sorted, in the roots BOTH scans saw whole:
+    two part-walks of one root stop at different places, and the difference is not a write.
 
     A rewrite is a changed (mtime, size) pair. Two writes within one filesystem timestamp tick
-    that leave the size equal are invisible to it — which is why a capped scan says so rather
-    than claiming the command wrote nothing.
+    that leave the size equal are invisible to it.
     """
-    names = set(before.entries) | set(after.entries)
-    return sorted(name for name in names
-                  if before.entries.get(name) != after.entries.get(name))
+    changed: set[str] = set()
+    for root, old in before.trees.items():
+        new = after.trees.get(root)
+        if old is not None and new is not None:
+            changed |= {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
+    return sorted(changed)
+
+
+def unseen(before: Snapshot, after: Snapshot) -> list[str]:
+    """The roots the comparison can say nothing about, sorted."""
+    return sorted(str(root) for root, old in before.trees.items()
+                  if old is None or after.trees.get(root) is None)
 
 
 def wrote(before: Snapshot, after: Snapshot) -> bool:
     """Whether this command wrote inside the granted roots, or the scan cannot say it did not."""
-    return bool(changed_paths(before, after)) or not (before.complete and after.complete)
+    return bool(changed_paths(before, after) or unseen(before, after))
 
 
-def _detail(turn: int, command: str, paths: list[str], complete: bool) -> str:
-    """The health row's words: what was written, bounded, and whether the scan saw all of it."""
-    if not complete and not paths:
-        return (f"turn {turn}: shell command whose writable roots were too large to walk, so "
-                f"whether it wrote is unknown — {command[:200]}")
+def _detail(turn: int, command: str, paths: list[str], blind: list[str]) -> str:
+    """The health row's words: what was written, bounded, and which roots the scan did not see."""
+    if not paths:
+        return (f"turn {turn}: shell command whose writable roots were too large or too slow to "
+                f"walk ({', '.join(blind)}), so whether it wrote is unknown — {command[:200]}")
     named = ", ".join(paths[:NAMED])
     rest = f" and {len(paths) - NAMED} more" if len(paths) > NAMED else ""
-    unsure = "" if complete else " (the roots were too large to walk whole)"
+    unsure = f" (too large or too slow to walk: {', '.join(blind)})" if blind else ""
     return (f"turn {turn}: shell command wrote past every file-action gate{unsure} — "
             f"wrote {named}{rest} — {command[:200]}")
 
@@ -187,6 +222,5 @@ def record_ungated_write(ctx: RunContext, command: str, before: Snapshot,
     health_log.log_health_event(
         home, "ungated_write",
         routine=ctx.routine.slug, run_id=run_id,
-        detail=_detail(ctx.turn, command, changed_paths(before, after),
-                       before.complete and after.complete),
+        detail=_detail(ctx.turn, command, changed_paths(before, after), unseen(before, after)),
         turn=ctx.turn or None)

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.7.0] — 2026-12-28
+
+### Fixed
+
+- **A `shell` command could hold its run for hours when the run may write to a large folder on a
+  network drive.** To say what a command wrote, the engine lists the run's writable folders before
+  and after it. That was bounded by the number of files and not by time, and lay outside the
+  command's own time limit. Each folder now gets three seconds; one that takes longer is not looked
+  at again in that leg, and the command counts as one that may have written, naming the folder.
+- **A folder too large to list whole could name files as written that nobody had touched.** Two
+  partial lists were compared; now only folders seen whole both times are.
+
 ## [2.6.0] — 2026-12-28
 
 ### Fixed

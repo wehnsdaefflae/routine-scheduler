@@ -286,9 +286,10 @@ blocked work. Writes a util or a script makes carry no such mark.
 
 Two bounds follow from observing rather than guessing. A write to jail scratch (`/tmp`, `/var/tmp`) is not
 marked, because no grant covers it and no audit opens a run over it; and with the jail off a command can
-write outside every known tree, where the walk does not see it — the jail is what closes that. A tree too
-large to walk within the scan's entry cap degrades that command's marker to "may have written", which the
-row says in those words.
+write outside every known tree, where the walk does not see it — the jail is what closes that. A tree that
+cannot be walked within the scan's entry cap and three seconds — a granted folder on a network mount,
+where one listing can take longer than the command — is not looked at again in that leg of the run, and
+degrades the marker to "may have written", which the row says in those words, naming the folder.
 
 ### How far back a run may read its own runs
 

@@ -1,12 +1,15 @@
 """The `shell` action: who is offered it, what a command's ending reads as, the jail it runs in, and
 the mark a command that WROTE leaves on its observation and in the health stream."""
 
+import threading
+import time
 from pathlib import Path
 
 import jsonschema
 import pytest
 
 from helpers import health_events, run_context, server_config
+from rsched.engine.actions import shellwrite
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
@@ -376,6 +379,64 @@ def test_a_write_no_shape_list_would_have_caught_is_marked(shell_ctx):
          "command": "python3 -c \"import pathlib; pathlib.Path('state/q.txt').write_bytes(b'x')\""},
         shell_ctx)
     assert obs.get("ungated_write") is True
+
+
+@pytest.fixture
+def slow_root(shell_ctx, tmp_path, monkeypatch):
+    """A granted write root whose listing does not answer until the test is over, as on a network
+    mount that is slow or gone; the paths listed are in `slow_root.asked`."""
+    root = tmp_path / "nas"
+    root.mkdir()
+    (root / "file.txt").write_text("x")
+    shell_ctx.routine.fs_write_roots = [root]
+    answered = threading.Event()
+    real = shellwrite.os.scandir
+
+    def scandir(path):
+        if Path(path) == root:
+            scandir.asked.append(path)
+            answered.wait(20)
+        return real(path)
+
+    scandir.asked = []
+    monkeypatch.setattr(shellwrite.os, "scandir", scandir)
+    monkeypatch.setattr(shellwrite, "SCAN_S", 0.3)
+    monkeypatch.setattr(shellwrite, "_GIVEN_UP", set())
+    yield scandir
+    answered.set()
+
+
+def test_a_folder_that_does_not_answer_holds_no_command(shell_ctx, slow_root):
+    """The limit on a command is the author's; the engine's own look at the folders comes on top,
+    so it must end by itself, and a folder that did not answer once is not asked again."""
+    began = time.monotonic()
+    first = dispatch({"kind": "shell", "command": "cat main.md; true"}, shell_ctx)
+    dispatch({"kind": "shell", "command": "cat main.md; true"}, shell_ctx)
+    assert time.monotonic() - began < 10
+    assert len(slow_root.asked) == 1
+    assert first["ungated_write"] is True          # it cannot be said that nothing was written
+    detail = _rows(shell_ctx)[0]["detail"]
+    assert "unknown" in detail and "/nas" in detail
+
+
+def test_a_slow_folder_does_not_hide_a_write_elsewhere(shell_ctx, slow_root):
+    dispatch({"kind": "shell", "command": "echo hi > state/seen.txt"}, shell_ctx)
+    detail = _rows(shell_ctx)[0]["detail"]
+    assert "state/seen.txt" in detail and "/nas" in detail
+    assert slow_root.asked
+
+
+def test_a_walk_cut_short_names_no_path_as_written(shell_ctx, tmp_path, monkeypatch):
+    """Two part-walks stop at different places, and what only one of them reached was not written."""
+    root = tmp_path / "large"
+    root.mkdir()
+    for n in range(20):
+        (root / f"f{n}").write_text("x")
+    shell_ctx.routine.fs_write_roots = [root]
+    monkeypatch.setattr(shellwrite, "_GIVEN_UP", set())
+    monkeypatch.setattr(shellwrite, "ENTRY_CAP", 15)
+    dispatch({"kind": "shell", "command": f"rm {root}/f1; true"}, shell_ctx)
+    assert "unknown" in _rows(shell_ctx)[0]["detail"]
 
 
 def _rows(ctx) -> list[dict]:
