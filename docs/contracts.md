@@ -710,7 +710,14 @@ test, by the engine, or stands because of a failure it prevents.
 
 - **File locks do not reach from the host into the machine.** So one side alone writes a file:
   `runs/isolation.py` refuses a run whose write roots overlap those of a routine on the other side,
-  shared stores included. The engine's own databases are never shown to a command.
+  shared stores included. The engine's own databases are never shown to a command. A folder granted to a
+  run under way is not refused; its card names who writes there from the other side (`grant_warning`).
+
+- **Every user of the machine has its own networks**, one for its commands and one for its screen
+  (`deploy/machine/guest/supervisor/links.py`), with one address on each link. The filter outside the guest
+  is the only way out of either, and the address is how a blocked attempt finds its routine
+  (`deploy/machine/broker/blocked.py`). Never put two users on one address or behind one translation. What
+  was blocked is told and listed; no path from there to the rule exists but the operator's save.
 
 - **The engine subprocess inherits nothing.** `engine-run` is a fresh interpreter, and defaults neither
   `--config` nor `--homes` (F394). It loads the config it was handed and refuses when that resolves to

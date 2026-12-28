@@ -1,5 +1,5 @@
 """JOBS — the standing units of work a routine with the `jobs` setting keeps: the one
-engine-owned store that holds them (`state/jobs.json`), and which of them a run owes.
+engine-owned store that holds them (`.jobs/jobs.json`), and which of them a run owes.
 
 A job is a record, never a process: `{id, title, brief, state, workspace, quiet_days, wake,
 carry, origin, created, updated, by, last, history}`. The run changes it only through the `job`
@@ -18,7 +18,10 @@ from pathlib import Path
 from rsched.core.ids import is_slug, now_iso
 from rsched.core.paths import atomic_write_json, file_lock, read_json, repo_lock_path
 
-JOBS_FILE = "state/jobs.json"
+#: The store's own directory: the jail and the virtual machine withhold whole top-level entries, and
+#: a file sealed inside `state/` would keep every command from creating another one beside it.
+STORE_DIR = ".jobs"
+JOBS_FILE = f"{STORE_DIR}/jobs.json"
 #: Where a job's workspace lives unless it names another one.
 JOBS_DIR = "jobs"
 STATES = ("active", "paused", "done")
@@ -115,7 +118,9 @@ def problems(routine_dir: Path) -> list[str]:
 
 def save(routine_dir: Path, doc: dict) -> None:
     """Write the store whole. Callers changing a live store go through `editing`."""
-    atomic_write_json(store_path(routine_dir), doc)
+    path = store_path(routine_dir)
+    path.parent.mkdir(exist_ok=True)
+    atomic_write_json(path, doc)
 
 
 @contextlib.contextmanager
@@ -151,7 +156,7 @@ def workspace_problem(rel: str) -> str:
     parts = Path(rel.strip("/")).parts
     if not parts or Path(rel).is_absolute() or ".." in parts:
         return "a workspace is a directory INSIDE the routine, given relative to it"
-    if parts[0] in ("runs", "state", "stages", ".memory", ".git", "inbox", "questions",
+    if parts[0] in ("runs", "state", "stages", ".memory", STORE_DIR, ".git", "inbox", "questions",
                     ".util_outputs", ".doc_cache", ".exchange", "scripts"):
         return f"{parts[0]}/ belongs to the routine itself — use {JOBS_DIR}/<id>/"
     return ""

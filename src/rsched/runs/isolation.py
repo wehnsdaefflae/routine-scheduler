@@ -58,17 +58,41 @@ def _split_store(server: ServerConfig, cfg: RoutineConfig) -> str:
     if not cfg.fs_write_roots or (cfg.isolation == "landlock"
                                   and _real(cfg.dir.parent) == _real(server.routines_home)):
         return ""
-    for slug, isolation, roots in map(_side, _routines(server.routines_home)):
-        if isolation in ("", cfg.isolation):
-            continue
-        for mine in cfg.fs_write_roots:
-            at = _real(mine)
-            if any(within(at, theirs) or within(theirs, at) for theirs in roots):
-                there = "Landlock jail" if cfg.isolation == "vm" else "virtual machine"
-                return (f"{mine} is also written by {slug}, whose commands run in the {there}: "
-                        "file locks do not reach from one to the other, so what both write there "
-                        "could be lost. Give both the same isolation, or take the folder from one")
+    for mine in cfg.fs_write_roots:
+        if across := _across(server, cfg, mine):
+            return (f"{mine} is also written by {across[0]}, whose commands run in the "
+                    f"{_other_side(cfg)}: {_NO_LOCKS}. Give both the same isolation, or take the "
+                    "folder from one")
     return ""
+
+
+_NO_LOCKS = ("file locks do not reach from one to the other, so what both write there could be "
+             "lost")
+
+
+def _other_side(cfg: RoutineConfig) -> str:
+    return "Landlock jail" if cfg.isolation == "vm" else "virtual machine"
+
+
+def _across(server: ServerConfig, cfg: RoutineConfig, folder: str | Path) -> list[str]:
+    """The routines whose commands run on the other side and may write in `folder`."""
+    at = _real(folder)
+    return [slug for slug, isolation, roots in map(_side, _routines(server.routines_home))
+            if isolation not in ("", cfg.isolation) and slug != cfg.dir.name
+            and any(within(at, theirs) or within(theirs, at) for theirs in roots)]
+
+
+def grant_warning(server: ServerConfig, cfg: RoutineConfig, folders: list[str]) -> str:
+    """What the person who is asked to let this run write in `folders` should know about the other
+    side, or "". Nothing refuses such a grant: the run is under way, and only its next start is
+    checked. Another conversation is not looked for.
+    """
+    named = [f"{folder} is also written by {', '.join(across)}"
+             for folder in folders if (across := _across(server, cfg, folder))]
+    if not named:
+        return ""
+    return (f"{'; '.join(named)}, whose commands run in the {_other_side(cfg)}, unlike this one's: "
+            f"{_NO_LOCKS}")
 
 
 def _real(path: str | Path) -> Path:

@@ -84,8 +84,8 @@ def test_the_screened_list_is_the_engines_own():
     """Read from `sandbox/sealtable`'s own constants rather than restated here: a second list
     would go stale the first time a store was added, and nothing would say so.
     """
-    from rsched.fleet.jobs import JOBS_FILE
+    from rsched.fleet.jobs import JOBS_FILE, STORE_DIR
 
     found = {f["path"] for f in draftlint.findings(
         f"{obligations.FILE} {ledger.FILE} {ledger.ARCHIVE_DIR} {JOBS_FILE}")}
-    assert found == {str(obligations.FILE), ledger.FILE, ledger.ARCHIVE_DIR, JOBS_FILE}
+    assert found == {str(obligations.FILE), ledger.FILE, ledger.ARCHIVE_DIR, f"{STORE_DIR}/"}

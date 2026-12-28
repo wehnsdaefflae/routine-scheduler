@@ -450,7 +450,7 @@ creation, and a run follows its own copy.
 | `artifacts/`, `reports/`, `output/` | deliverables, shown in the console | the run |
 | `.memory/` | memory notes | the memory actions; the engine owns `INDEX.md` |
 | `LEDGER.md`, `.ledger/` | one entry per finished run; past 32 KB the oldest move to one file per month | the engine |
-| `jobs/<id>/`, `state/jobs.json` | standing jobs, with `capabilities.jobs: on` | the `job` action |
+| `jobs/<id>/`, `.jobs/jobs.json` | standing jobs, with `capabilities.jobs: on` | the `job` action |
 | `inbox/` | messages and answers for the next run | the daemon and the web layer |
 | `questions/pending/` | open decisions | the engine |
 | `runs/<ts>/` | transcript, status, result, history, children | that run's engine |

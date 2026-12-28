@@ -335,6 +335,8 @@ it needs it. The Decisions page shows the decision buttons. The vocabulary is
   reserves. Other utils the doc names stay off. **An action is wider:** it enables every action the
   held docs require, so allowing `action:revise_util` through `util-authoring` also enables
   `write_util`. If no doc covers a util, the click is refused.
+- A request to write in a folder says on its card which routines write there from the other side of the
+  virtual machine's boundary, where no file lock reaches (docs/machine.md). It refuses nothing.
 - **Allow now** holds for the whole of this run, resumes included. A conversation is one run, so it
   keeps the grant across its replies. The next run asks again.
 - **Allow once** is spent by the first matching action that is dispatched. An action that was

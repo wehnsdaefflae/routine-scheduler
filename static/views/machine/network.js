@@ -7,6 +7,7 @@ import { api } from "/static/data/api.js";
 import { loadMachine, subscribeMachine } from "/static/data/machine-store.js";
 import { newestRead } from "/static/lib/latest.js";
 import { act, el, emptyState, skeleton } from "/static/lib/util.js";
+import { networkBlocked } from "/static/views/machine/network-blocked.js";
 import { networkRows } from "/static/views/machine/network-rows.js";
 import { gatewayWords, inForce, MODES, reachSentence, switchQuestion }
   from "/static/views/machine/network-words.js";
@@ -39,6 +40,7 @@ function networkEditor(box, saved) {
   const checks = newestRead();
   const rows = networkRows({ onEdit: () => edited({ pause: true }) });
 
+  const blocked = networkBlocked({ onAdd: (target) => rows.add(target) });
   const problem = el("div", {});
   const force = el("div", { class: "net-force small", role: "status" });
   const preview = el("div", { class: "panel", "data-net-preview": "", role: "status" });
@@ -64,6 +66,7 @@ function networkEditor(box, saved) {
       const { tone, text } = saved.problem ? { tone: "", text: "" } : inForce(machine, saved);
       force.textContent = text;
       force.dataset.tone = tone;
+      blocked.show(machine, { mode, listed: rows.texts() });
     }
   }
 
@@ -136,6 +139,7 @@ function networkEditor(box, saved) {
         + "service at its address."),
       rows.node, shortcuts),
     el("h2", {}, "What this means"), preview,
+    el("h2", {}, "Blocked in the last day"), blocked.node,
     el("p", { class: "muted small" }, "A routine's screen in the machine has a link of its own, which "
       + "reaches the internet and never the home network. This rule does not change it."),
     bar.node);

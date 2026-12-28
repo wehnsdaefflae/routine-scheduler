@@ -21,7 +21,8 @@ from rsched.engine.loop import machinelease
 from rsched.engine.loop.control import RunAborted
 from rsched.messages import inbox, questions
 from rsched.permissions import availability
-from rsched.runs import runkind
+from rsched.permissions.entities import parse_entity
+from rsched.runs import isolation, runkind
 from rsched.settings import config_bridge
 
 from . import dialog, exposure, grantoverlay, patchqueue, supersede
@@ -143,6 +144,10 @@ def _compose(ctx, action: dict, *, qtype: str, subject: str, batch: str) -> _Dec
                                        str(action["question"]))
     if request:
         qtype, subject = "request", " ".join(sorted(request))
+        folders = [name for cls, name in filter(None, map(parse_entity, request))
+                   if cls == "fs-write"]
+        if warning := isolation.grant_warning(ctx.server, ctx.routine, folders):
+            question = f"{question.rstrip()}\n\n[{warning}.]"
     default = str(action.get("default") or "").strip()
     if qtype == "question":
         # plain prose only: an approval embeds util SOURCE, where the sequence is intended

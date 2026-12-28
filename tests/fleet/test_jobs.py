@@ -125,16 +125,16 @@ def test_carry_unprocessed_marks_what_the_run_owed_and_never_checkpointed(tmp_pa
 
 
 def test_store_problems_name_a_broken_file(tmp_path):
-    (tmp_path / "state").mkdir()
-    (tmp_path / "state/jobs.json").write_text('{"jobs": [{"id": "A B"}, {"id": "x", '
-                                              '"state": "gone"}]}')
+    jobs.save(tmp_path, jobs.empty())
+    jobs.store_path(tmp_path).write_text('{"jobs": [{"id": "A B"}, {"id": "x", '
+                                         '"state": "gone"}]}')
     assert jobs.problems(tmp_path) == ["jobs.json: job #1 has no kebab-case id",
                                         "jobs.json: job 'x' has state 'gone'"]
 
 
 @pytest.mark.parametrize(("rel", "ok"), [("jobs/x", True), ("work/x", True),
                                          ("state/x", False), ("../x", False), ("/abs", False),
-                                         (".memory", False), (".doc_cache/x", False)])
+                                         (".memory", False), (".jobs/x", False), (".doc_cache/x", False)])
 def test_a_workspace_stays_inside_the_routine_and_off_its_own_places(rel, ok):
     assert (jobs.workspace_problem(rel) == "") is ok
 

@@ -109,7 +109,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Named in full, although the engine's image has some of them today: what this container runs on must
 # not go away with a change over there.
-# iproute2 iptables dnsmasq-base — the guest's two links: a tap each, NAT out, DNS forwarded
+# iproute2 iptables ipset dnsmasq-base — the guest's two links: a tap each, NAT out, DNS forwarded
 # qemu-utils  — qemu-img: the running system's disk is a qcow2 overlay on the read-only base
 # e2fsprogs   — makes a user's home disk at its first log-in
 # virtiofsd   — serves a user's staged folders into the running guest
@@ -117,7 +117,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # tzdata      — the zone database, which the local-time file below is copied from
 ARG CH_VERSION=v53.0
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl iproute2 iptables dnsmasq-base e2fsprogs qemu-utils \
+        ca-certificates curl iproute2 iptables ipset dnsmasq-base e2fsprogs qemu-utils \
         virtiofsd novnc websockify gosu procps tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}" \

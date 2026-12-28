@@ -20,17 +20,18 @@ from machine.guest import boot  # isort: skip
 from machine.guest.supervisor import cgroups  # isort: skip
 from machine.guest.supervisor.wire import RefusedError  # isort: skip
 
-NAMESPACES = ["unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "--mount-proc"]
-#: `launch` with its own mount namespace as the user's; the job comes on standard input. A user
+NAMESPACES = ["unshare", "--user", "--map-root-user", "--mount", "--net", "--pid", "--fork", "--mount-proc"]
+#: `launch` with its own mount and network namespaces as the user's; the job comes on standard input. A user
 #: namespace of one uid allows no change of the groups, so that one call is left out.
 _DRIVER = """
 import os, subprocess, sys
 space = os.open("/proc/self/ns/mnt", os.O_RDONLY)
-job = sys.stdin.readline().replace('"SPACE"', str(space))
+net = os.open("/proc/self/ns/net", os.O_RDONLY)
+job = sys.stdin.readline().replace('"SPACE"', str(space)).replace('"NET"', str(net))
 reading, writing = os.pipe()
 start = ("import os, sys; os.setgroups = lambda groups: None;"
          "from machine.guest.supervisor import launch; sys.exit(launch.main())")
-proc = subprocess.Popen([sys.executable, "-c", start, str(writing)], stdin=subprocess.PIPE, pass_fds=(space, writing), text=True)
+proc = subprocess.Popen([sys.executable, "-c", start, str(writing)], stdin=subprocess.PIPE, pass_fds=(space, net, writing), text=True)
 os.close(writing)
 proc.communicate(job)
 sys.stderr.write(os.fdopen(reading).read())
@@ -51,7 +52,7 @@ needs_namespaces = pytest.mark.skipif(not _namespaces_work(),
 
 def _launch(*argv: str, driver: str = _DRIVER, **changes: object) -> tuple[str, list[dict]]:
     """The program's output, and what `launch` reported of it."""
-    job = {"space": "SPACE", "net": None, "uid": 0, "cwd": "/", "env": {"A": "b"},
+    job = {"space": "SPACE", "net": "NET", "uid": 0, "cwd": "/", "env": {"A": "b"},
            "argv": list(argv), **changes}
     done = subprocess.run([*NAMESPACES, sys.executable, "-c", driver], input=json.dumps(job) + "\n",
                           capture_output=True, text=True, check=False, timeout=30,
@@ -235,26 +236,16 @@ def test_a_user_whose_files_are_slow_to_leave_memory_holds_nobody_up(tmp_path, m
 
 # ---- the boot step ---------------------------------------------------------------------------------
 
-_WORDS = ("console=ttyS0 quiet init_on_free=1 rsched.commands=192.0.2.2/30,192.0.2.1 "
-          "rsched.screens=192.0.2.6/30,192.0.2.5 rsched.tz=Europe/Berlin\n")
+_WORDS = ("console=ttyS0 quiet init_on_free=1 rsched.commands=192.0.2.1/25 "
+          "rsched.screens=192.0.2.129/25 rsched.tz=Europe/Berlin\n")
 
 
 def test_the_boot_reads_its_identity_from_the_kernel_command_line():
     told = boot.identity(_WORDS)
-    assert told == boot.Identity(boot.Link("192.0.2.2/30", "192.0.2.1"),
-                                 boot.Link("192.0.2.6/30", "192.0.2.5"), "Europe/Berlin")
-    with pytest.raises(ValueError, match=r"rsched\.screens"):
-        boot.identity("rsched.commands=192.0.2.2/30,192.0.2.1")
-
-
-def test_the_screens_link_lies_in_a_network_of_its_own():
-    told = boot.identity(_WORDS)
-    commands = boot.link_commands("eth0", told.commands)
-    screens = boot.link_commands("eth1", told.screens, boot.SCREENS)
-    assert not any("netns" in argv or "-n" in argv for argv in commands)
-    assert screens[0] == ["ip", "link", "set", "eth1", "netns", "screens"]
-    assert all(argv[:3] == ["ip", "-n", "screens"] for argv in screens[1:])
-    assert screens[-1][3:] == ["route", "replace", "default", "via", "192.0.2.5", "dev", "eth1"]
+    assert told == boot.Identity("192.0.2.1/25", "192.0.2.129/25", "Europe/Berlin")
+    for words in ("rsched.commands=192.0.2.1/25", "rsched.commands=192.0.2.1/25 rsched.screens=x"):
+        with pytest.raises(ValueError, match=r"rsched\.screens"):
+            boot.identity(words)
 
 
 def test_a_link_is_known_by_its_hardware_address(tmp_path):

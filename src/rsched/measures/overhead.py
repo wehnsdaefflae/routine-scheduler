@@ -39,10 +39,10 @@ _RECIPE_FILES = frozenset({"main.md", "tuning.yaml", "routine.yaml"})
 _PROCESS_ANYWHERE = frozenset({"stages", ".memory"})
 #: Directories directly under the routine's own dir that hold nothing but its process — except
 #: the CURRENT run's children under `runs/<ts>/sub/` (`_bucket`).
-_PROCESS_DIRS = frozenset({"inbox", "questions", "runs", ".util_outputs"})
+_PROCESS_DIRS = frozenset({"inbox", "questions", "runs", ".util_outputs", ".jobs"})
 #: Engine- and recipe-owned process files in a `state/` dir — everything else there is product.
 _PROCESS_STATE = frozenset({"phase.json", "plan.md", "notes.md", "obligations.json",
-                            "finish-line.json", "jobs.json", "reminders.json"})
+                            "finish-line.json", "reminders.json"})
 #: Words that NAME a record of the process — matched as whole WORDS of a path component or
 #: program name (`mail-log.jsonl`, `reviewLedger`), never as a substring ("journalhub" is a
 #: product). `log` takes no plural: a `logs/` folder is usually a product's.

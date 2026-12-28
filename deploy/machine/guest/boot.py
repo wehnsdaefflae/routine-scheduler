@@ -1,14 +1,15 @@
 """Give the booting guest its identity, which the broker writes on the kernel command line.
 
-    rsched.commands=<address>/30,<gateway>  rsched.screens=<address>/30,<gateway>  rsched.tz=<zone>
+    rsched.commands=<gateway>/<prefix>  rsched.screens=<gateway>/<prefix>  rsched.tz=<zone>
 
-The links are told apart by their hardware address. The screens' link moves into a network
-namespace of its own, where every screen's processes run: what a web page starts there has no way
-onto the commands' link. Each gateway also answers DNS. IPv6 is off, because nothing outside the
-guest filters it.
+The links are told apart by their hardware address. The guest itself has no address on either: each
+user gets its own on both at its log-in (`supervisor/links.py`). Each gateway also answers DNS. IPv6
+is off, because nothing outside the guest filters it.
 """
 from __future__ import annotations
 
+import ipaddress
+import json
 import subprocess
 import sys
 import time
@@ -18,25 +19,18 @@ from pathlib import Path
 #: The hardware addresses the broker gives the two links.
 COMMANDS_MAC = "52:54:00:d5:01:01"
 SCREENS_MAC = "52:54:00:d5:01:02"
-SCREENS = "screens"
+LINKS = Path("/run/rsched-machine/links.json")
+SCREENS_RESOLVER = Path("/etc/rsched-machine/screens-resolv.conf")
 DEVICE_WAIT_S = 15.0
 _ZONES = Path("/usr/share/zoneinfo")
 
 
 @dataclass(frozen=True)
-class Link:
-    """One network link: its own address with the prefix, and its gateway."""
-
-    address: str
-    gateway: str
-
-
-@dataclass(frozen=True)
 class Identity:
-    """What this boot was told."""
+    """What this boot was told: each link's gateway with the link's prefix, and the time zone."""
 
-    commands: Link
-    screens: Link
+    commands: str
+    screens: str
     zone: str
 
 
@@ -45,23 +39,14 @@ def identity(cmdline: str) -> Identity:
     told = dict(word.removeprefix("rsched.").split("=", 1) for word in cmdline.split()
                 if word.startswith("rsched.") and "=" in word)
 
-    def link(name: str) -> Link:
-        address, comma, gateway = told.get(name, "").partition(",")
-        if not address or not comma or not gateway:
-            raise ValueError(f"the kernel command line has no rsched.{name}=ADDRESS/PREFIX,GATEWAY")
-        return Link(address, gateway)
+    def link(name: str) -> str:
+        try:
+            return ipaddress.IPv4Interface(told[name]).with_prefixlen
+        except (KeyError, ValueError):
+            raise ValueError("the kernel command line has no "
+                             f"rsched.{name}=GATEWAY/PREFIX") from None
 
     return Identity(link("commands"), link("screens"), told.get("tz", ""))
-
-
-def link_commands(device: str, link: Link, namespace: str = "") -> list[list[str]]:
-    """The `ip` commands that bring one link up, in a network namespace when one is named."""
-    ip = ["ip", "-n", namespace] if namespace else ["ip"]
-    moved = [["ip", "link", "set", device, "netns", namespace]] if namespace else []
-    return [*moved, [*ip, "link", "set", "lo", "up"],
-            [*ip, "address", "replace", link.address, "dev", device],
-            [*ip, "link", "set", device, "up"],
-            [*ip, "route", "replace", "default", "via", link.gateway, "dev", device]]
 
 
 def device_of(mac: str, devices: Path = Path("/sys/class/net")) -> str | None:
@@ -88,23 +73,29 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def _resolver(gateway: str) -> str:
+    return f"nameserver {gateway.partition('/')[0]}\n"
+
+
 def main() -> int:
     told = identity(Path("/proc/cmdline").read_text(encoding="utf-8"))
     commands, screens = _await_device(COMMANDS_MAC), _await_device(SCREENS_MAC)
-    no_ipv6 = ["sysctl", "-q", "-w", "net.ipv6.conf.all.disable_ipv6=1",
-               "net.ipv6.conf.default.disable_ipv6=1"]
-    for argv in (no_ipv6, ["ip", "netns", "add", SCREENS],
-                 ["ip", "netns", "exec", SCREENS, *no_ipv6],
-                 *link_commands(commands, told.commands),
-                 *link_commands(screens, told.screens, SCREENS)):
-        # A guest without IPv6 in its kernel has no such setting, which is as good.
-        subprocess.run(argv, check="sysctl" not in argv, timeout=30)
-    _write(Path("/etc/resolv.conf"), f"nameserver {told.commands.gateway}\n")
-    _write(Path(f"/etc/netns/{SCREENS}/resolv.conf"), f"nameserver {told.screens.gateway}\n")
+    # A guest without IPv6 in its kernel has no such setting, which is as good.
+    subprocess.run(["sysctl", "-q", "-w", "net.ipv6.conf.all.disable_ipv6=1",
+                    "net.ipv6.conf.default.disable_ipv6=1"], check=False, timeout=30)
+    for device in (commands, screens):
+        subprocess.run(["ip", "link", "set", device, "up"], check=True, timeout=30)
+    _write(Path("/etc/resolv.conf"), _resolver(told.commands))
+    _write(SCREENS_RESOLVER, _resolver(told.screens))
     if told.zone and (zone := _ZONES / told.zone).is_file() and ".." not in told.zone:
         Path("/etc/localtime").unlink(missing_ok=True)
         Path("/etc/localtime").symlink_to(zone)
         _write(Path("/etc/timezone"), f"{told.zone}\n")
+    # Last, whole or not at all: the supervisor takes users once it is there.
+    _write(LINKS.with_suffix(".new"), json.dumps({
+        "commands": {"device": commands, "gateway": told.commands},
+        "screens": {"device": screens, "gateway": told.screens}}))
+    LINKS.with_suffix(".new").rename(LINKS)
     return 0
 
 

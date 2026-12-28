@@ -15,7 +15,7 @@ import pytest
 from machine_builders import ALPHA, BETA, Caller, World, machine_world, output, until
 from rsched.sandbox.machine import lease
 
-from machine.broker import server  # isort: skip
+from machine.broker import links, server  # isort: skip
 
 
 @pytest.fixture
@@ -235,6 +235,45 @@ def test_a_command_gives_back_its_output_and_its_exit(world):
     assert frames[-1] == {"exit": {"code": 3, "signal": None}}
     asked = next(r for r in world.supervisor.asked if r["op"] == "run")
     assert (asked["uid"], asked["spec"]) == (20000, {"net": True})
+
+
+def test_a_command_hears_last_what_the_network_rule_kept_from_it(world):
+    """Its own user's alone, and only what happened while it ran."""
+    lease_of = _granted(world.run())["lease"]
+    told = next(r for r in world.supervisor.asked if r["op"] == "login")
+    row = {"from": told["commands"], "to": "pypi.org", "port": "", "at": world.clock.now}
+    world.helper.unread.append({**row, "to": "earlier.example"})
+    world.supervisor.gates["run"] = gate = threading.Event()
+    call = world.call("true", lease=lease_of)
+    until(lambda: any(r["op"] == "run" for r in world.supervisor.asked))
+    world.helper.unread += [row, {**row, "from": "192.168.249.99", "to": "other.example"}]
+    gate.set()
+    frames = call.rest()
+    assert frames[-2:] == [{"blocked": ["pypi.org"]}, {"exit": {"code": 0, "signal": None}}]
+    shown = world.ask("state").next()["network"]
+    assert {r["to"] for r in shown["blocked"]} == {"earlier.example", "pypi.org"}
+    assert shown["blocked_error"] == ""
+
+
+def test_every_user_has_an_address_of_its_own_on_both_links(world, monkeypatch):
+    """A place goes back to the end of the row, so what answers late meets nobody new."""
+    monkeypatch.setattr(links, "PLACES", range(2, 5))
+    world.sessions._last_place = 4
+    users = {slug: {"home": "routines", "slug": slug} for slug in ("gamma", "delta")}
+    first = world.run()
+    _granted(first)
+    _granted(world.run(BETA))
+
+    def told() -> list[tuple[str, str]]:
+        return [(r["commands"], r["screens"]) for r in world.supervisor.asked if r["op"] == "login"]
+
+    assert told() == [("192.168.249.2", "192.168.249.130"), ("192.168.249.3", "192.168.249.131")]
+    first.close()
+    until(lambda: "guest logoff 20000" in world.log)
+    _granted(world.run(users["gamma"]))
+    _granted(world.run())
+    assert [own for own, _ in told()[2:]] == ["192.168.249.4", "192.168.249.2"]
+    assert "no address" in _refused(world.run(users["delta"]))["message"]
 
 
 def test_term_reaches_the_command_and_its_answer_comes_back(world):

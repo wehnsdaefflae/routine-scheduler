@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from . import confinement, helper
+from .blocked import Blocked
 from .config import ConfigError, Environment, Settings, read_settings
 from .engineenv import EngineEnv
 from .guest import Guest
@@ -51,7 +52,7 @@ def build(env: Environment) -> Broker:
     screens = Screens(env.state / "run" / "screens", guest, lambda: settings().max_screens,
                       time.time)
     sessions = Sessions(env, machine, hypervisor, guest, root_helper, Users(env, time.time),
-                        screens)
+                        screens, Blocked(root_helper.blocked, time.time))
     return Broker(machine, sessions, screens, Network(settings, root_helper, time.time),
                   EngineEnv(env.checkout, env.engine_env), time.time)
 

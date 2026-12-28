@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import machine_guest_builders
-from machine_guest_builders import UID, frames, output, running_guest, until
+from machine_guest_builders import ADDRESSES, UID, frames, output, running_guest, until
 
 from machine.guest.supervisor import namespace, server, system, users  # isort: skip
 from machine.guest.supervisor.wire import RefusedError  # isort: skip
@@ -43,7 +43,8 @@ def test_hello_answers_only_when_users_can_be_logged_in(guest):
     ({"op": "hello", "extra": 1}, "extra"), ({"op": "end_user"}, "uid"),
     ({"op": "end_user", "uid": True}, "uid"), ({"op": "set_clock", "time": float("nan")}, "time"),
     ({"op": "login", "uid": UID, "user": "u", "home": "/a/../b", "disk": "d"}, "home"),
-    ({"op": "login", "uid": UID, "user": "u", "home": "/b", "disk": "../vda"}, "../vda"),
+    ({"op": "login", "uid": UID, "user": "u", "home": "/b", "disk": "../vda",
+      **ADDRESSES}, "../vda"),
     ({"op": "run", "uid": UID, "argv": [], "cwd": "/", "env": {}, "spec": {}}, "argv")])
 def test_a_request_of_another_shape_is_refused_by_name(guest, request_, named):
     with guest.open(request_) as sock:
@@ -123,19 +124,22 @@ def test_a_user_comes_and_goes_in_the_one_order_that_holds(guest):
     guest.login(paths=("/srv/a",))
     for op in ("end_user", "unmount_tree", "logoff"):
         assert guest.ask(op, uid=UID) == {"ok": True}
-    assert guest.system.did() == ["add_account", "open", "mount_tree", "unmount_tree", "close",
+    assert guest.system.did() == ["add_account", "add_networks", "open", "mount_tree", "unmount_tree", "close",
                                   "release", "remove_account"]
     assert "not logged in" in guest.refusal("end_user", uid=UID)
     guest.login()
 
 
-def test_a_log_in_that_fails_leaves_nothing_and_can_be_repeated(guest):
-    guest.system.fail = {"open commands"}
-    assert "disk" in guest.refusal("login", uid=UID, user="u", home="/home/operator", disk="d")
-    assert guest.system.did("system") == ["add_account", "remove_account"]
+@pytest.mark.parametrize(("fails", "why"), [("open commands", "disk"), ("add_networks", "ip failed")])
+def test_a_log_in_that_fails_leaves_nothing_and_can_be_repeated(guest, fails, why):
+    guest.system.fail = {fails}
+    assert why in guest.refusal("login", uid=UID, user="u", home="/home/operator", disk="d",
+                                **ADDRESSES)
+    assert guest.system.did("system") == ["add_account", "add_networks", "remove_account"]
     guest.system.fail = set()
     guest.login()
-    assert "already" in guest.refusal("login", uid=UID, user="u", home="/home/operator", disk="d")
+    assert "already" in guest.refusal("login", uid=UID, user="u", home="/home/operator", disk="d",
+                                      **ADDRESSES)
 
 
 def test_a_log_off_waits_for_the_folders_and_the_processes(guest):
@@ -295,7 +299,7 @@ def test_two_users_do_not_wait_for_each_other(guest):
 
     guest.system.commands_space = waits
     with guest.open({"op": "login", "uid": UID + 1, "user": "b", "home": "/home/operator",
-                     "disk": "d"}) as pending:
+                     "disk": "d", **ADDRESSES}) as pending:
         assert entered.wait(10)
         with guest.command("true") as sock:
             assert frames(sock)[-1]["exit"]["code"] == 0

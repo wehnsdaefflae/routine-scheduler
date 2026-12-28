@@ -28,6 +28,10 @@
 .net-nothing { color: var(--warn); font-weight: 600; }
 .net-gateways { margin: var(--s2) 0 0; padding-left: var(--s4); }
 .net-gateways li[data-verdict="unreachable"] { color: var(--warn); }
+.net-blocked-list { list-style: none; margin: 0; padding: 0; }
+.net-blocked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3);
+  padding: var(--s1) 0; overflow-wrap: anywhere; }
+.net-blocked .btn { margin-left: auto; }
 .net-save { align-items: center; gap: var(--s2); }
 @media (max-width: 640px) {
   .net-row { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: var(--s2);

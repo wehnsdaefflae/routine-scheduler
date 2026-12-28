@@ -15,7 +15,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import tree
+from . import links, tree
+from .blocked import Blocked
 from .config import Environment
 from .filedaemon import FileDaemon
 from .guest import Guest, GuestLostError, GuestRefusedError
@@ -41,6 +42,8 @@ class Session:
     user: User
     uid: int
     epoch: int
+    #: Its place on both network links.
+    place: int
     leases: dict[str, Lease] = field(default_factory=dict)
     staged: dict[str, Entry] = field(default_factory=dict)
     #: The paths the guest was last told to show; None before it was told any.
@@ -63,7 +66,7 @@ class Sessions:
     """The logged-in users of the running machine."""
 
     def __init__(self, env: Environment, machine: Machine, hypervisor: Hypervisor, guest: Guest,
-                 helper: Helper, users: Users, screens: Screens,
+                 helper: Helper, users: Users, screens: Screens, blocked: Blocked,
                  daemon: Callable[[Path, Path, Path, int], FileDaemon] = FileDaemon) -> None:
         self._env = env
         self._machine = machine
@@ -72,7 +75,9 @@ class Sessions:
         self._helper = helper
         self._users = users
         self._screens = screens
+        self.blocked = blocked
         self._daemon = daemon
+        self._last_place = links.PLACES[-1]
         self._changed = threading.Condition()
         self._held: set[str] = set()
         self._open: dict[str, Session] = {}
@@ -130,15 +135,28 @@ class Sessions:
                     self._drop_lease(session, lease)
                     raise
                 return session
-            session = Session(lease.user, self._users.uid(lease.user), lease.epoch,
-                              {lease.id: lease})
-            self._open[name] = session
+            uid = self._users.uid(lease.user)
+            with self._changed:
+                session = Session(lease.user, uid, lease.epoch, self._free_place(),
+                                  {lease.id: lease})
+                self._open[name] = session
             try:
                 self._log_in(session)
             except BaseException:
                 self._log_off(session)
                 raise
             return session
+
+    def _free_place(self) -> int:
+        """A place on the links nobody holds, the one that was free for longest."""
+        held = {session.place for session in self._open.values()}
+        first = self._last_place - links.PLACES[0] + 1
+        for place in (*links.PLACES[first:], *links.PLACES[:first]):
+            if place not in held:
+                self._last_place = place
+                return place
+        raise RefusalError("busy", f"{len(held)} users are logged in, and the machine's network "
+                                   "has no address for another")
 
     @contextlib.contextmanager
     def _telling_loss(self, lease: Lease) -> Iterator[None]:
@@ -203,8 +221,11 @@ class Sessions:
         disk = self._users.home_disk(session.user, uid)
         self._hypervisor.attach_disk(session.disk_name, disk)
         session.disk = True
+        own = links.COMMANDS.address(session.place)
+        self.blocked.holds(own, str(session.user))
         self.guest.ask("login", uid=uid, user=str(session.user), home=str(self._env.home),
-                        disk=session.disk_name)
+                       disk=session.disk_name, commands=own,
+                       screens=links.SCREENS.address(session.place))
         session.account = True
         self._stage(session, self._wanted(session))
         sock = self._env.state / "run" / f"{session.tag}.sock"

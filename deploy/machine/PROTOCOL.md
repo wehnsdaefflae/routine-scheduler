@@ -152,6 +152,10 @@ The broker answers with frames, in the order the command produced them within on
 
 - `{"started": true}` — the command runs
 - `{"stdout": base64}` / `{"stderr": base64}` — at most 64 KiB each before encoding
+- `{"blocked": [str]}` — what the operator's network rule kept this user from reaching while the
+  command ran, in words: `203.0.113.9 (tcp 443)`, or a host name that was not looked up. Directly
+  before `exit`, and only when there is something. The user's commands share one address, so one that
+  ran at the same time may have been the one that tried
 - `{"exit": {"code": int|null, "signal": int|null}}` — last; exactly one of the two is not null
 
 The caller may send `{"signal": "TERM"}` once. The broker passes it on and sends `KILL` 30 s later.
@@ -188,8 +192,14 @@ own: logged in here, logged off when it closes. It ends like `run`, and also wit
  "last_suspend": {"at": 1767225600.0, "seconds": 4.3}, "last_error": "",
  "settings_error": "",
  "network": {"applied": true, "mode": "allow", "entries": 3, "unresolved": ["old.example.org"],
-             "without_effect": [], "error": ""}}
+             "without_effect": [], "error": "", "blocked_error": "",
+             "blocked": [{"user": "routines/alpha", "to": "203.0.113.9", "port": "tcp 443",
+                          "at": 1767225600.0}]}}
 ```
+
+`blocked` is what the rule kept from whom in the last 24 hours, the newest first and at most 200;
+`port` is empty for a host name that was not looked up. `blocked_error` says why it cannot be read.
+A broker that starts begins with none.
 
 `unresolved` are host names with no address right now; `without_effect` are IPv6 entries, because
 the guest has no IPv6 at all. `last_suspend` is null before the first.
@@ -214,7 +224,7 @@ hold up.
 |---|---|
 | `{"op": "hello"}` | → `{"ok": true, "protocol": 1}`. Answered only when users can be logged in |
 | `{"op": "set_clock", "time": float}` | sets the system clock (seconds since 1970). After every resume, before anything else |
-| `{"op": "login", "uid": int, "user": str, "home": str, "disk": str}` | account `u<uid>`, group the same number; waits up to 10 s for `/dev/disk/by-id/virtio-<disk>`, mounts it in the user's own mount namespace at `home`, and gives the home to `uid` when its root belongs to another |
+| `{"op": "login", "uid": int, "user": str, "home": str, "disk": str, "commands": str, "screens": str}` | the user's two networks, with these addresses, one on each link; account `u<uid>`, group the same number; waits up to 10 s for `/dev/disk/by-id/virtio-<disk>`, mounts it in the user's own mount namespace at `home`, and gives the home to `uid` when its root belongs to another |
 | `{"op": "mount_tree", "uid": int, "tag": str, "paths": [str]}` | mounts the virtio-fs device `tag` (waits up to 10 s for it) and binds each of `paths`, which exist in it as `<root>/<path>`, at the same absolute path in the user's namespace |
 | `{"op": "update_tree", "uid": int, "paths": [str]}` | the new complete list: binds what is new, lazily unmounts what is gone |
 | `{"op": "end_user", "uid": int}` | ends every process of the user, its screen included; TERM, KILL after 5 s. Answers when none is left |
@@ -233,11 +243,13 @@ stopped, `logoff`, disk removed.
 Adding a folder: staged on the host, then `update_tree`. Taking one away: `update_tree`, then lazily
 unmounted on the host.
 
-What the guest finds on its kernel command line: `rsched.commands=<address>/30,<gateway>`,
-`rsched.screens=<address>/30,<gateway>`, `rsched.tz=<zone>`, and `init_on_free=1`. `eth0` (MAC
+What the guest finds on its kernel command line: `rsched.commands=<gateway>/<prefix>`,
+`rsched.screens=<gateway>/<prefix>`, `rsched.tz=<zone>`, and `init_on_free=1`. `eth0` (MAC
 `52:54:00:d5:01:01`) is the commands' link, `eth1` (`52:54:00:d5:01:02`) the screens'. The gateway
-of each also answers DNS for its own link, the commands' only what the rule lets them ask. The guest puts every screen's processes on the screens' link and
-everything else on the commands' link.
+of each also answers DNS for its own link, the commands' only what the rule lets them ask. The guest
+itself has no address. At a log-in it makes two network namespaces for the user, one for its commands
+and one for its screen, each with its own `lo` and a macvlan device in private mode on the link of its
+kind: no user reaches another's `localhost` or address, nor a screen its own user's commands.
 
 What the image provides: `/opt/machine/{root.img,vmlinuz,initrd.img,image-id}`; `image-id` differs
 for every build.
@@ -253,6 +265,7 @@ that uid alone, and judges every path itself.
 | `{"op": "unbind", "uid": int, "paths": [str]}` | takes them away, lazily |
 | `{"op": "unstage", "uid": int}` | takes the whole stage away |
 | `{"op": "firewall", "mode": "allow"\|"block"\|"closed", "addresses": [str], "names": [str]}` | replaces the commands' link rule in one step. Host names are resolved by the broker. `names` are those of the rule: under `allow` the commands' DNS forwarder answers for them alone, under `closed` for none |
+| `{"op": "blocked"}` | → `{"ok": true, "blocked": [{"from": str, "to": str, "port": str, "at": float}]}`: what the rule refused since this was last asked, by the user's address on the commands' link |
 
 At its start the helper makes the two links, their base rules (nothing between the links, nothing
 into this container but DNS to the link's own gateway, no IPv6) and a DNS forwarder for each; the

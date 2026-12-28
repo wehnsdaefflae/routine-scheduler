@@ -21,7 +21,7 @@ from .owners import owner_of
 SCREEN_PERMISSION = "desktop-sessions"
 UNKNOWN = "unknown"
 #: What is copied from the broker's state as it is; null where it did not answer.
-_FACTS = ("since", "booted_at", "idle_since", "memory_mb", "last_suspend", "network")
+_FACTS = ("since", "booted_at", "idle_since", "memory_mb", "last_suspend")
 
 
 def configured(server: ServerConfig) -> dict[str, dict]:
@@ -47,6 +47,7 @@ def picture(server: ServerConfig, state: dict | None, error: str = "") -> dict:
     return {
         "state": str(known.get("state") or UNKNOWN), "error": error,
         **{name: known.get(name) for name in _FACTS},
+        "network": _network(server, known.get("network")),
         "last_error": str(known.get("last_error") or ""),
         "settings_error": str(known.get("settings_error") or ""),
         "needed_by": needed,
@@ -57,6 +58,17 @@ def picture(server: ServerConfig, state: dict | None, error: str = "") -> dict:
 
 def _dicts(value: Any) -> list[dict]:
     return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _network(server: ServerConfig, network: Any) -> dict | None:
+    """The network rule in force, with whose each blocked attempt was."""
+    if not isinstance(network, dict):
+        return None
+    rows = []
+    for row in _dicts(network.get("blocked")):
+        user = User.named(str(row.get("user") or ""))
+        rows.append({**row, "owner": owner_of(server, user.home, user.slug)})
+    return {**network, "blocked": rows}
 
 
 def _need(server: ServerConfig, need: dict) -> dict:

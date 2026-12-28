@@ -191,6 +191,6 @@ def kernel_words(tz: str) -> str:
     of a command that ended.
     """
     words = ["console=ttyS0", "root=/dev/vda", "rw", "net.ifnames=0", "quiet", "init_on_free=1",
-             f"rsched.commands={links.COMMANDS.guest}/30,{links.COMMANDS.gateway}",
-             f"rsched.screens={links.SCREENS.guest}/30,{links.SCREENS.gateway}"]
+             f"rsched.commands={links.COMMANDS.interface}",
+             f"rsched.screens={links.SCREENS.interface}"]
     return " ".join([*words, *([f"rsched.tz={tz}"] if tz else [])])

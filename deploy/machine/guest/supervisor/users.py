@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from .cgroups import Group
 from .system import Program, Space, System
-from .wire import RefusedError
+from .wire import Message, RefusedError
 
 if TYPE_CHECKING:
     from .screens import Screen
@@ -93,7 +93,8 @@ class Tree:
 class User:
     """One logged-in user."""
 
-    def __init__(self, uid: int, name: str, home: str, disk: str, system: System) -> None:
+    def __init__(self, uid: int, name: str, home: str, disk: str, addresses: Message,
+                 system: System) -> None:
         self.uid, self.name, self.home, self.disk = uid, name, home, disk
         self.system = system
         #: Held while the user's folders or its screen change.
@@ -105,6 +106,7 @@ class User:
         self._numbers = itertools.count(1)
         system.add_account(uid, name, home)
         try:
+            system.add_networks(uid, addresses)
             self.group = system.group(uid)
             self.space: Space = system.commands_space(uid, home, disk)
         except BaseException:
@@ -211,14 +213,14 @@ class Users:
         self._users: dict[int, User | None] = {}
         self._lock = threading.Lock()
 
-    def login(self, uid: int, name: str, home: str, disk: str) -> None:
+    def login(self, uid: int, name: str, home: str, disk: str, addresses: Message) -> None:
         with self._lock:
             if uid in self._users:
                 raise RefusedError(f"user {uid} is logged in already")
             self._users[uid] = None                 # taken, while its disk is awaited
         user = None
         try:
-            user = User(uid, name, home, disk, self.system)
+            user = User(uid, name, home, disk, addresses, self.system)
         finally:
             with self._lock:
                 if user is None:

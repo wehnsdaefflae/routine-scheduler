@@ -1,5 +1,5 @@
 """The one name each part of the job layer has on disk (`job:` on a check, `jobs:` in the
-capabilities, `state/jobs.json` and its `jobs` list): any other name is refused or not read."""
+capabilities, `.jobs/jobs.json` and its `jobs` list): any other name is refused or not read."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def test_the_capability_is_jobs_and_another_name_is_an_unknown_key():
 def test_a_store_under_another_name_is_not_read_and_not_touched(tmp_path, filename, key):
     """Such a file is the routine's own data: it opens no job, reports no problem, and is never
     deleted."""
-    path = tmp_path / "state" / filename
+    path = tmp_path / ".jobs" / filename
     path.parent.mkdir()
     path.write_text(json.dumps(
         {"version": 1, key: [{"id": "fieldsurvey", "title": "FieldSurvey", "brief": "b",

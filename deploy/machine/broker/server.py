@@ -157,7 +157,9 @@ class Broker:
         except RefusalError as exc:
             settings_error = exc.message
         return {**self.machine.describe(), "users": self.sessions.describe(),
-                "settings_error": settings_error, "network": self.network.describe()}
+                "settings_error": settings_error, "network": {**self.network.describe(),
+                            "blocked": self.sessions.blocked.describe(),
+                            "blocked_error": self.sessions.blocked.error}}
 
     def operate(self, op: str, message: dict) -> dict:
         """One request that needs no lease."""
@@ -294,7 +296,7 @@ class _Connection(socketserver.BaseRequestHandler):
                 raise RefusalError("refused", "the run this command belongs to holds no lease on "
                                               "the machine any more")
         lease = Lease("call", user, broker.clock(), parent=parent, tree=parse(message["tree"]))
-        call = Call(broker.sessions.guest, wire, lease)
+        call = Call(broker.sessions.guest, wire, lease, broker.sessions.blocked)
         _watch(wire, lease, call.term)
 
         def work(lease: Lease, uid: int) -> None:

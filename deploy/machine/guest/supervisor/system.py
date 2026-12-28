@@ -21,14 +21,13 @@ from pathlib import Path
 from types import ModuleType
 from typing import IO, Any
 
-from . import cgroups, mounts
+from . import cgroups, links, mounts
 from .wire import Message, RefusedError
 
 #: Where the image puts the scheduler's own Landlock wrapper (deploy/Dockerfile.machine).
 LANDLOCK = Path("/usr/local/lib/rsched-machine/landlock.py")
-#: The network namespace of every screen (`machine.guest.boot` makes it) and its resolver.
-SCREENS_NETWORK = Path("/run/netns/screens")
-SCREENS_RESOLVER = Path("/etc/netns/screens/resolv.conf")
+#: What a screen finds as its resolver (`machine.guest.boot` writes it).
+SCREENS_RESOLVER = Path("/etc/rsched-machine/screens-resolv.conf")
 #: The host's side of what a user finds in its own /run.
 USERS_DIR = Path("/run/rsched-machine/users")
 #: What one user may put there. The guest's own /run, which every log-in and the system write to,
@@ -158,7 +157,7 @@ class System:
         abi, needed = self._landlock.abi_version(), self._landlock.NET_ABI
         if abi < needed:
             return f"the guest's kernel has Landlock ABI {abi}, and {needed} is needed"
-        if not SCREENS_NETWORK.exists():
+        if not links.up():
             return "the guest's network links are not up"
         return ""
 
@@ -186,12 +185,20 @@ class System:
                 os.chown(folder, uid, uid)
                 folder.chmod(0o700)
 
+    def add_networks(self, uid: int, addresses: Message) -> None:
+        """The user's own networks, one for its commands and one for its screen."""
+        with self._accounts:
+            links.add(uid, addresses, _run)
+
     def remove_account(self, uid: int) -> None:
-        """Remove the account with its control group, whose memory goes to the other users."""
+        """Remove the account with its networks and its control group, whose memory goes to the
+        other users.
+        """
         with self._memory:
             cgroups.Group(self._root.path / f"u{uid}").remove()
             cgroups.share_memory(self._root, self._limits)
         with self._accounts:
+            links.remove(uid, _run)
             own = USERS_DIR / str(uid)
             shutil.rmtree(own, ignore_errors=True)      # all but the mount point
             if own.is_mount():
@@ -226,26 +233,27 @@ class System:
 
     def start(self, group: cgroups.Group, space: Space, job: Mapping[str, Any], *,
               on_screen: bool = False) -> Program:
-        """Start `job` (`uid`, `argv`, `cwd`, `env`) through `launch`, in `group` from its first
-        moment. Only a command's output is kept; a screen's session writes its own log.
+        """Start `job` (`uid`, `argv`, `cwd`, `env`) through `launch`, in the user's own network and
+        in `group` from its first moment. Only a command's output is kept; a screen's session writes
+        its own log.
         """
         with self._memory:          # a user that held more than its part may have let go of it
             cgroups.share_memory(self._root, self._limits)
         output = subprocess.DEVNULL if on_screen else subprocess.PIPE
         reading, writing = os.pipe()
-        network = os.open(SCREENS_NETWORK, os.O_RDONLY | os.O_CLOEXEC) if on_screen else None
-        kept = [writing, space.fd, *([network] if network is not None else [])]
+        network = os.open(links.namespace(job["uid"], "screens" if on_screen else "commands"),
+                          os.O_RDONLY | os.O_CLOEXEC)
         try:
             process = subprocess.Popen(
                 [*_own("launch"), str(writing)], stdin=subprocess.PIPE, stdout=output,
-                stderr=output, env=_own_env(), pass_fds=kept, start_new_session=True)
+                stderr=output, env=_own_env(), pass_fds=(writing, space.fd, network),
+                start_new_session=True)
         except OSError:
             os.close(reading)
             raise
         finally:
             os.close(writing)
-            if network is not None:
-                os.close(network)
+            os.close(network)
         hand_over(process, group, {**job, "space": space.fd, "net": network})
         return Program(process, os.fdopen(reading, "rb"))
 

@@ -122,12 +122,9 @@ def withheld_names() -> frozenset[str]:
 #:               take its own copy of the same lock and both would believe they held it.
 #: - `inbox`     the daemon and the web layer file messages under `inbox/.lock` WHILE the run
 #:               is working.
-#: - `state/jobs.json`  the `job` action writes it on the host under `.git/rsched-jobs.lock`.
-#:               A command that needs the job store has that action.
+#:
+#: The job store (`.jobs/`), written the same way, is sealed for every command already.
 CROSS_WRITTEN = ("inbox", ".git")
-#: The same, one level down: the entry that holds it is staged as a LIST with its other children
-#: writable, because a folder shown whole leaves no room for a read-only child.
-CROSS_WRITTEN_UNDER = {"state": ("jobs.json",)}
 
 
 def _shareable(path: str) -> bool:
@@ -157,24 +154,12 @@ def _settle_cross_written(modes: dict[str, str], routine_dirs: set[str]) -> None
     A lock does not cross the share, so a file both sides write is lost work, not a race the
     kernel settles. Each is left READABLE — a command may look at its own git history or its
     inbox — and the write stays on the host alone, where the engine's own writers lock against
-    each other. A folder that merely HOLDS such a file keeps its other children writable, so
-    `state/` is shown as a list with `jobs.json` read-only beneath it.
+    each other.
     """
     for folder in routine_dirs:
         for name in CROSS_WRITTEN:
             if modes.get(f"{folder}/{name}") == "rw":
                 modes[f"{folder}/{name}"] = "ro"
-        for parent, names in CROSS_WRITTEN_UNDER.items():
-            path = f"{folder}/{parent}"
-            held = [name for name in names if _shareable(f"{path}/{name}")]
-            # Only a folder that HOLDS one of them pays for it: a routine that keeps no jobs
-            # sees its `state/` as plainly writable, which is one fewer entry in the tree.
-            if modes.get(path) != "rw" or not held:
-                continue
-            modes[path] = "list"
-            modes |= {str(child): "rw" for child in _entries(path)
-                      if child.rsplit("/", 1)[-1] not in held}
-            modes |= {f"{path}/{name}": "ro" for name in held}
 
 
 def staged(spec: dict, *, routine_dirs: Iterable[str], required: Iterable[str]) -> list[dict]:

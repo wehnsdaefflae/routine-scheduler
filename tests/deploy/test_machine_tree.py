@@ -271,9 +271,26 @@ def helper(tmp_path, monkeypatch):
             raise ValueError("192.0.2.300 is no address")
         rules.append((mode, addresses))
 
-    names: list[tuple[str, list[str]]] = []
-    server = HelperServer(env, os.getuid(), lambda *said: names.append(said), apply)
-    server.names = names
+    class Names:
+        """The forwarders as the helper sees them."""
+
+        def __init__(self) -> None:
+            self.told: list[tuple[str, list[str]]] = []
+            self.refused = [{"from": "192.0.2.2", "to": "a.example", "port": "", "at": 1.0}]
+
+        def follow(self, mode, names) -> None:
+            self.told.append((mode, names))
+
+        def take_refused(self) -> list[dict]:
+            return self.refused
+
+    def blocked():
+        if server.broken:
+            raise OSError("ipset save: no such set")
+        yield {"from": "192.0.2.3", "to": "203.0.113.9", "port": "tcp 443", "at": 2.0}
+
+    server = HelperServer(env, os.getuid(), Names(), apply, blocked)
+    server.broken = False
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     yield server, rules
     server.shutdown()
@@ -284,7 +301,7 @@ def test_the_helper_carries_out_a_rule_and_names_what_it_refuses(helper):
     server, rules = helper
     broker = Helper(server.env.runtime)
     broker.firewall("block", ["192.0.2.7"], ["a.example"])
-    assert rules == [("block", ["192.0.2.7"])] and server.names == [("block", ["a.example"])]
+    assert rules == [("block", ["192.0.2.7"])] and server.forwarders.told == [("block", ["a.example"])]
     with pytest.raises(RefusalError, match="no address"):
         broker.firewall("allow", ["192.0.2.300"], [])
     with pytest.raises(RefusalError, match="no host name"):
@@ -293,6 +310,16 @@ def test_the_helper_carries_out_a_rule_and_names_what_it_refuses(helper):
         broker.bind(20000, [Entry("/etc/shadow", "ro")])
     broker.unstage(20000)
     broker.unstage(20001)
+
+
+def test_the_helper_tells_what_was_blocked_by_address_and_by_name(helper):
+    server, _ = helper
+    broker = Helper(server.env.runtime)
+    assert [(row["from"], row["to"], row["port"]) for row in broker.blocked()] == [
+        ("192.0.2.3", "203.0.113.9", "tcp 443"), ("192.0.2.2", "a.example", "")]
+    server.broken = True
+    with pytest.raises(RefusalError, match="no such set"):
+        broker.blocked()
 
 
 def test_the_helper_answers_no_other_user(helper):

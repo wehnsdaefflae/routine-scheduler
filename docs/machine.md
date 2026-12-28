@@ -58,13 +58,21 @@ A command there differs from one on the host in this:
   |---|---|---|
   | `<routine>/.git` | the run-end autocommit, a settings commit, a migration — under `.git/rsched-commit.lock` | readable, never writable. The `git` util inside would take its own copy of the same lock |
   | `<routine>/inbox` | the daemon and the console, filing messages under `inbox/.lock` while the run works | readable, never writable |
-  | `<routine>/state/jobs.json` | the `job` action, under `.git/rsched-jobs.lock` | readable, never writable; a command that needs the job store has the action. While the file exists, commands can change what is in `state/` and in its folders, but create nothing directly in `state/` |
+  | `<routine>/.jobs` | the `job` action, under `.git/rsched-jobs.lock` | readable, never writable; a command that needs the job store has the action |
   | a store two routines may write | — | the run does not start at all (`rsched/runs/isolation.py`) |
   | the engine's own databases | the engine | never shown to a command |
 
   The rest of `state/` stays writable: a folder that merely holds one of those files is shown as a list with
-  its other entries writable. What is NOT settled this way: a folder granted to a run once, mid-run, and two
-  conversations or tasks on opposite sides — neither reaches the check that refuses the overlap.
+  its other entries writable. Three overlaps are allowed, and nothing
+  keeps the two sides from writing one file at the same time, so one of the two changes could be lost:
+  - **A folder granted to a run that is under way.** The card that asks for it names the routines on the other
+    side that write there too. A permission granted forever is checked at the run's next start.
+  - **Two conversations or background tasks on opposite sides.** Nothing looks for this one.
+  - **A routine outside the machine that may write in all routines' folders**, such as one that maintains the
+    others. Only granted write roots are compared, never a routine's own folder, so it runs while a routine
+    in the machine works, and may write in that routine's folder. The files both sides write by themselves
+    are the ones in the table. A shared store is a granted root: while such a routine may write in all of
+    `~/routines`, a routine in the machine that names a store there does not start.
 - A granted READ root that contains other routines' directories is bound whole, their `.memory/` and old runs
   included — as the host's jail grants it too. Only the run's own chain is decomposed entry by entry.
 
@@ -121,9 +129,19 @@ in the rule: its address is unknown then, and would be open.
 The screens have a link of their own. It reaches the internet and never a private address, so the
 home network, the other containers and the signed-in browser are out of reach. That cannot be changed.
 
-The routines in the machine are not separated from each other on the network. All commands share one link and
-one `localhost`, and all screens share another. A server that a command starts on `localhost` can therefore be
-reached by the commands of every routine that works at the same time, unless it asks for a password.
+**Every routine has its own `localhost`**, and its screen has another. A server that a command starts there is
+reached by the commands of the same routine alone: not by another routine, and not by the browser on the
+routine's own screen. No routine reaches another's address in the machine either. The commands of one routine,
+its child runs included, share one network.
+
+**What the rule blocks is named.** A blocked connection is refused at once instead of waiting for a timeout, and
+the output of the command ends with a line that names what was blocked, host names and addresses. The network
+page of the console lists the last day's, with the routine that tried, and puts one into the draft of the rule
+by a click. The rule itself changes only when you save it. The list starts empty when the machine's container
+starts, and what a screen may not reach is not in it.
+
+The `remote` util of a routine that runs in the machine runs there too, so it reaches a remote machine only
+when the rule lets it.
 
 ## A screen
 

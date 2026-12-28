@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from rsched.fleet.jobs import JOBS_FILE
+from rsched.fleet.jobs import STORE_DIR
 from rsched.sandbox import sealednames, sealtable
 
 #: Every path a generic file action may not write, each with what owns it instead. The jobs
@@ -21,7 +21,7 @@ _RESERVED: dict[str, str] = {
     sealednames.OBLIGATIONS_FILE: sealtable.OBLIGATIONS_REFUSAL,
     sealednames.LEDGER_FILE: sealtable.LEDGER_REFUSAL,
     sealednames.LEDGER_ARCHIVE_DIR: sealtable.LEDGER_ARCHIVE_REFUSAL,
-    JOBS_FILE: sealtable.JOBS_REFUSAL,
+    f"{STORE_DIR}/": sealtable.JOBS_REFUSAL,
     ".memory/": ("the memory store is reached only through the `memory_read` / `memory_write` "
                  "actions — `read_file` and `write_file` are refused on those paths"),
     "routine.yaml": ("a routine's config is the user's: a run proposes a change with "

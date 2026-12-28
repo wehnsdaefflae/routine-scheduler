@@ -10,7 +10,7 @@ from rsched.engine.files import docread
 from rsched.engine.files.seals import read_gate, write_gate
 from rsched.engine.goals import obligations
 from rsched.engine.observations import outputs
-from rsched.fleet.jobs import JOBS_FILE
+from rsched.fleet.jobs import STORE_DIR
 from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.permissions.rundepth import RUNS_DIR
@@ -40,7 +40,7 @@ def test_the_names_are_their_owners_constants():
     assert sealtable.DOC_CACHE_DIR == docread.CACHE_DIR
     for owned in (CONFIG_FILE, RUNS_DIR, outputs.OUTPUTS_DIR, docread.CACHE_DIR,
                   str(finishline.FILE), str(obligations.FILE), ledger.FILE,
-                  ledger.ARCHIVE_DIR, JOBS_FILE, ".memory", "main.md", "stages",
+                  ledger.ARCHIVE_DIR, STORE_DIR, ".memory", "main.md", "stages",
                   "tuning.yaml"):
         assert owned in names, owned
 

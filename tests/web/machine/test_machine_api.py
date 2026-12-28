@@ -228,3 +228,15 @@ def test_a_home_nobody_could_delete_is_named_and_a_host_without_a_machine_has_no
     (control / "key").write_text("a-key", encoding="ascii")      # a machine whose broker is down
     kept = client.delete("/api/conversations/chat").json()["home_kept"]
     assert "cannot be reached" in kept and not chat.exists()
+
+
+def test_what_the_rule_blocked_is_told_with_whose_it_was(client, world):
+    row = {"from": "192.168.249.2", "to": "pypi.org", "port": "", "at": world.clock.now}
+    world.sessions.blocked.holds("192.168.249.2", "conversations/chat")
+    world.helper.unread.append(row)
+    shown = client.get("/api/machine").json()["network"]
+    assert shown["blocked_error"] == "" and shown["blocked"] == [
+        {"user": "conversations/chat", "to": "pypi.org", "port": "", "at": world.clock.now,
+         "owner": {"kind": "conversation", "slug": "chat", "href": "#/conversations/chat"}}]
+    world.helper.refuse["blocked"] = "ipset is gone"
+    assert client.get("/api/machine").json()["network"]["blocked_error"] == "ipset is gone"

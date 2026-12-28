@@ -176,6 +176,27 @@ def test_what_is_typed_while_a_save_is_out_stays_a_draft(ui, ui_page):
     assert _stored(ui) == {"mode": "allow", "entries": ["example.org"]}
 
 
+def test_what_was_blocked_is_listed_and_goes_into_the_draft_by_a_click(world, ui, ui_page):
+    """Listing it changes nothing, and neither does the click before the rule is saved."""
+    for address, user in (("192.168.249.2", "routines/alpha"), ("192.168.249.3", "routines/beta")):
+        world.sessions.blocked.holds(address, user)
+        world.helper.unread.append({"from": address, "to": "pypi.org", "port": "",
+                                    "at": world.clock.now})
+    world.helper.unread.append({"from": "192.168.249.2", "to": "203.0.113.9", "port": "tcp 443",
+                                "at": world.clock.now - 60})
+    view = _open(ui, ui_page)
+    listed = view.locator("[data-net-blocked] li")
+    expect(listed).to_have_count(2)
+    expect(listed.first).to_contain_text(re.compile("pypi.org.*(alpha, beta|beta, alpha)"))
+    expect(listed.nth(1)).to_contain_text("203.0.113.9 (tcp 443)")
+    listed.first.get_by_role("button").click()
+    expect(_entry(view)).to_have_value("pypi.org")
+    expect(listed.first.get_by_role("button")).to_have_count(0)
+    expect(view).to_contain_text("Not saved yet")
+    round_trip(ui_page)
+    assert _stored(ui) is None
+
+
 def test_the_page_fits_a_phone(ui, ui_page):
     ui_page.set_viewport_size(PHONE)
     view = _open(ui, ui_page)

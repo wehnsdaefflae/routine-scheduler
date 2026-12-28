@@ -3,12 +3,15 @@ policy, and the job store's follows the routine's own `jobs` dial."""
 
 from __future__ import annotations
 
+import pytest
+
 from helpers import action_ctx, run_context, server_config
 from rsched.engine.files import seals
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.files.read import do_read_file
 from rsched.engine.files.write import do_edit_file, do_write_file
 from rsched.engine.loop.run_context import RunContext
+from rsched.fleet import jobs
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.sandbox import sealtable
 
@@ -129,56 +132,30 @@ def _dial_ctx(routine_dir, tmp_path, **fields):
                        server=server_config(libraries_home=tmp_path / "libraries"), **fields)
 
 
-def _write_own_jobs_json(routine_dir, ctx):
-    return do_write_file({"kind": "write_file",
-                          "path": str(routine_dir / "state" / "jobs.json"),
-                          "content": OWN_RECORD}, ctx)
-
-
-def test_a_routine_without_the_job_layer_writes_its_own_jobs_json(make_routine, tmp_path):
-    """With the layer off, `state/jobs.json` is the routine's own file under a name it happens to
-    share."""
+@pytest.mark.parametrize("grants", [None, GrantPolicy(jobs="off"), GrantPolicy(jobs="on")],
+                         ids=["no policy", "off", "on"])
+def test_no_run_writes_the_job_store(make_routine, tmp_path, grants):
+    """A generic write could fake a checkpoint. The folder is the engine's own, so the seal does
+    not ask whether the routine keeps jobs."""
     d = make_routine()
-    ctx = _dial_ctx(d, tmp_path, grants=GrantPolicy(jobs="off"))
+    ctx = _dial_ctx(d, tmp_path, grants=grants)
 
-    obs = _write_own_jobs_json(d, ctx)
-
-    assert not obs.get("error"), obs.get("error")
-    assert (d / "state" / "jobs.json").read_text(encoding="utf-8") == OWN_RECORD
-
-
-def test_a_routine_that_keeps_jobs_is_still_refused_its_job_store(make_routine, tmp_path):
-    """A generic write could fake a checkpoint."""
-    d = make_routine()
-    ctx = _dial_ctx(d, tmp_path, grants=GrantPolicy(jobs="on"))
-
-    obs = _write_own_jobs_json(d, ctx)
+    obs = do_write_file({"kind": "write_file", "path": str(d / ".jobs" / "jobs.json"),
+                         "content": OWN_RECORD}, ctx)
 
     assert "job store" in obs["error"]
-    assert not (d / "state" / "jobs.json").exists()
+    assert not (d / ".jobs").exists()
 
 
-def test_without_a_policy_the_job_store_stays_sealed(make_routine, tmp_path):
-    """No policy is not knowledge that the dial is off."""
+def test_a_routines_own_file_in_state_may_be_called_jobs_json(make_routine, tmp_path):
     d = make_routine()
-    ctx = _dial_ctx(d, tmp_path, grants=None)
+    ctx = _dial_ctx(d, tmp_path, grants=GrantPolicy(jobs="on"))
+    path = d / "state" / "jobs.json"
 
-    assert "job store" in _write_own_jobs_json(d, ctx)["error"]
+    obs = do_write_file({"kind": "write_file", "path": str(path), "content": OWN_RECORD}, ctx)
 
-
-def test_a_policy_from_the_old_build_keeps_the_seal_rather_than_failing_open(make_routine,
-                                                                            tmp_path):
-    """A policy object held across a release cannot answer `jobs_on`, so the routine's own
-    capabilities are read; the one thing it must not do is unseal."""
-    d = make_routine()
-
-    class _Held:                                   # a policy that has no `jobs_on` to ask
-        tasks_on = True
-
-    ctx = _dial_ctx(d, tmp_path, grants=_Held())
-    ctx.routine.capabilities["jobs"] = "on"
-
-    assert "job store" in _write_own_jobs_json(d, ctx)["error"]
+    assert not obs.get("error"), obs.get("error")
+    assert path.read_text(encoding="utf-8") == OWN_RECORD
 
 
 def test_the_obligations_store_is_sealed_whatever_the_jobs_dial_says(make_routine, tmp_path):
@@ -191,15 +168,11 @@ def test_the_obligations_store_is_sealed_whatever_the_jobs_dial_says(make_routin
         assert err == sealtable.OBLIGATIONS_REFUSAL, dial
 
 
-def test_a_removal_of_the_tree_follows_the_dial_too(make_routine, tmp_path):
-    """The removal gate asks the same question of everything a delete would take WITH it, and
-    reads the same dial: a kept store cannot be removed by deleting its directory, while the
-    routine that owns its own file may remove it."""
-    for dial, expect_refusal in (("on", True), ("off", False)):
-        d = make_routine(f"rm{dial}")
-        (d / "state" / "jobs.json").write_text(OWN_RECORD, encoding="utf-8")
-        ctx = _dial_ctx(d, tmp_path, grants=GrantPolicy(jobs=dial))
+def test_the_job_store_cannot_be_removed_with_its_folder(make_routine, tmp_path):
+    d = make_routine()
+    jobs.save(d, jobs.empty())
+    ctx = _dial_ctx(d, tmp_path, grants=GrantPolicy(jobs="on"))
 
-        err = seals.write_gate(ctx, (d / "state").resolve(), creates=False)
+    err = seals.write_gate(ctx, (d / ".jobs").resolve(), creates=False)
 
-        assert bool(err and "job store" in err) is expect_refusal, (dial, err)
+    assert err and "job store" in err

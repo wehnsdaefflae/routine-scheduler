@@ -90,3 +90,17 @@ def test_any_folder_both_may_write_counts_whichever_lies_in_the_other(vm, mine, 
     inside = routine(home, "alpha", "vm", vm.home / mine)
     routine(home, "beta", "landlock", vm.home / theirs)
     assert bool(isolation.refusal(vm.server, inside)) == refused
+
+
+def test_a_grant_names_who_writes_there_from_the_other_side(vm):
+    """The card's one line; a grant that crosses nothing has none."""
+    home = vm.server.routines_home
+    routine(home, "beta", "landlock", vm.home / "work")
+    routine(home, "gamma", "landlock", vm.home / "work/inner")
+    routine(home, "delta", "vm", vm.home / "work")
+    asks = routine(vm.server.conversations_home, "c-1", "vm")
+    said = isolation.grant_warning(vm.server, asks, [str(vm.home / "work"), str(vm.home / "elsewhere")])
+    assert said.startswith(f"{vm.home / 'work'} is also written by beta, gamma, whose commands run in "
+                           "the Landlock jail")
+    assert "elsewhere" not in said and "delta" not in said
+    assert isolation.grant_warning(vm.server, asks, [str(vm.home / "elsewhere")]) == ""

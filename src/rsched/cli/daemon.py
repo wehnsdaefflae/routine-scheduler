@@ -11,6 +11,7 @@ import logging
 import os
 
 from rsched.config import first_boot, machine_migration, retired_setting
+from rsched.fleet import jobs_migration
 from rsched.git import ownview
 from rsched.library import seed_declarations, seed_sync
 from rsched.utils.library import ensure_library
@@ -58,6 +59,9 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
     retired_setting.migrate_retired_setting(server.routines_home)
     machine_migration.migrate_grants(server.routines_home, server.conversations_home,
                                      server.background_home)
+    # MIGRATION(expires=2027-02-01): before anything reads a job.
+    jobs_migration.migrate_stores(server.routines_home, server.conversations_home,
+                                  server.background_home)
     for line in problems:
         log.warning("config: %s", line)
     # Environment overrides, so a container can bind the LAN and remap the port without editing

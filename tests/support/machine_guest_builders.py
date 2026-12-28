@@ -24,6 +24,7 @@ from machine.guest.supervisor.users import Users  # noqa: E402
 from machine.guest.supervisor.wire import RefusedError  # noqa: E402
 
 UID = 20000
+ADDRESSES = {"commands": "192.0.2.2", "screens": "192.0.2.130"}
 #: `launch` without the namespaces and the keyring, which a container may not make: what is left
 #: starts the program and reports of it.
 _LAUNCH = """
@@ -125,6 +126,11 @@ class PlainSystem:
     def add_account(self, uid: int, user: str, home: str) -> None:
         self.jobs.append(("system", "add_account", (uid, user, home)))
 
+    def add_networks(self, uid: int, addresses: dict[str, str]) -> None:
+        self.jobs.append(("system", "add_networks", (uid, addresses)))
+        if "add_networks" in self.fail:
+            raise RefusedError("ip failed: File exists")
+
     def remove_account(self, uid: int) -> None:
         self.jobs.append(("system", "remove_account", uid))
 
@@ -194,7 +200,7 @@ class Guest:
         home = self.system.base / "home"
         home.mkdir(exist_ok=True)
         assert self.ask("login", uid=uid, user="routines/alpha", home=str(home),
-                        disk=f"home-{uid}") == {"ok": True}
+                        disk=f"home-{uid}", **ADDRESSES) == {"ok": True}
         if paths:
             assert self.ask("mount_tree", uid=uid, tag=f"tree-{uid}", paths=list(paths)) == {"ok": True}
 

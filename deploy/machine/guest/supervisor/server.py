@@ -19,6 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import commands, screens
+from .links import KINDS
 from .users import User, Users
 from .wire import Channel, Message, RefusedError, fields
 
@@ -56,7 +57,8 @@ def _login(users: Users, request: Message, _channel: Channel) -> Message:
     if "/" in request["disk"]:
         raise RefusedError(f"{request['disk']!r} is not the name of a disk")
     users.login(request["uid"], request["user"], request["home"],
-                f"/dev/disk/by-id/virtio-{request['disk']}")
+                f"/dev/disk/by-id/virtio-{request['disk']}",
+                {kind: request[kind] for kind in KINDS})
     return {}
 
 
@@ -107,7 +109,8 @@ _PATHS = "list of absolute paths"
 OPERATIONS: dict[str, tuple[dict[str, str], Operation]] = {
     "hello": ({}, _hello),
     "set_clock": ({"time": "time in seconds since 1970"}, _set_clock),
-    "login": ({**_UID, "user": "string", "home": "absolute path", "disk": "string"}, _login),
+    "login": ({**_UID, "user": "string", "home": "absolute path", "disk": "string",
+              **dict.fromkeys(KINDS, "string")}, _login),
     "mount_tree": ({**_UID, "tag": "string", "paths": _PATHS}, _mount_tree),
     "update_tree": ({**_UID, "paths": _PATHS}, _update_tree),
     "end_user": (_UID, _end_user),

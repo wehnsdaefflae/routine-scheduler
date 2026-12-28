@@ -14,7 +14,7 @@ a bare `on` as true, and the loader accepts that.
 
 ## A job
 
-A job is a record in `state/jobs.json`, a file the engine owns:
+A job is a record in `.jobs/jobs.json`, a file the engine owns:
 
 | Field | Meaning |
 |---|---|
@@ -28,7 +28,7 @@ A job is a record in `state/jobs.json`, a file the engine owns:
 | `origin` | the routine this job used to be ([Merging routines](#merging-routines)) |
 
 File actions cannot write the store, since a write that cleared a carry or faked a checkpoint would defeat the gate on the
-finish. The jail does not protect it from a script or a shell command ([sandboxing](sandboxing.md)). A run changes jobs with the
+finish. No script or shell command can either, in the jail or in the virtual machine ([sandboxing](sandboxing.md)). A run changes jobs with the
 `job` action, whose verbs are `list`, `create`, `update`, `open`, `checkpoint` and `delete`. The operator uses the routine page. The
 store is `rsched/fleet/jobs.py`, the action `engine/jobs/`.
 

@@ -26,6 +26,7 @@ from rsched.engine.finish import exitchecks, outcome
 from rsched.engine.loop import machinelease
 from rsched.engine.observations.commands import _jail_note
 from rsched.execution import exchange, scriptenv, scripts, shellrun, utils_run
+from rsched.fleet import jobs
 from rsched.sandbox import jailnotes, landlock, sandbox
 from rsched.sandbox.machine import client as machineclient
 from rsched.sandbox.machine import place
@@ -277,23 +278,22 @@ def test_what_the_host_writes_under_a_lock_is_never_writable_in_the_machine(vm):
     """A lock does not cross the share (unit 0: the host held SQLite's write lock, the guest
     wrote anyway, the host's commit failed and the guest's row was lost), so every file the
     engine writes under one while a run's commands work is settled on the host side and seen
-    read-only here: `.git` (the autocommit's lock), `inbox` (`inbox/.lock`) and
-    `state/jobs.json` (the `job` action's). Each stays readable.
+    read-only here: `.git` (the autocommit's lock), `inbox` (`inbox/.lock`) and `.jobs` (the
+    `job` action's). Each stays readable, and none takes `state/` along: a command creates files
+    there whether the routine keeps jobs or not.
     """
     ctx = vm.ctx()
     home = ctx.routine.dir
     (home / "routine.yaml").write_text("slug: alpha\n")
     for name in (".git", "inbox", "state"):
         (home / name).mkdir()
-    (home / "state" / "jobs.json").write_text("{}")
-    (home / "state" / "mine.json").write_text("{}")
+    jobs.save(home, jobs.empty())
     rows = {row["path"]: row["mode"]
             for row in sandbox.run_tree(sandbox.policy_for_ctx(ctx), ctx.server.libraries_home)}
     assert rows[str(home / ".git")] == "ro"
     assert rows[str(home / "inbox")] == "ro"
-    assert rows[str(home / "state")] == "list"
-    assert rows[str(home / "state" / "jobs.json")] == "ro"
-    assert rows[str(home / "state" / "mine.json")] == "rw", "the routine's own state still is"
+    assert rows[str(home / ".jobs")] == "ro"
+    assert rows[str(home / "state")] == "rw"
 
 
 def _child(ctx):

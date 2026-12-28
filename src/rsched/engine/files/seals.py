@@ -12,7 +12,6 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from rsched.engine.loop import buildskew
 from rsched.permissions import rundepth
 from rsched.permissions.grantpolicy import is_recipe_path
 from rsched.permissions.reach import routine_dirs
@@ -54,20 +53,8 @@ def write_gate(ctx: RunContext, resolved: Path, *, creates: bool = True) -> str 
             or _refusal(ctx, resolved, _AFTER_REMOVAL, creates=creates))
 
 
-def _keeps_jobs(ctx: RunContext) -> bool:
-    """Does this routine keep jobs — answered so that only POSITIVE knowledge of "off" unseals:
-    with no policy nothing says the layer is off, so the seal stays. (`jobs/ledger.enabled` answers
-    another question: it is False without a policy, and in a child run.)
-    """
-    return ctx.grants is None or buildskew.setting_on(ctx, "jobs")
-
-
 def _applies(seal: sealtable.Seal, ctx: RunContext) -> bool:
-    """Is this row sealed for THIS run? With the job layer off, `state/jobs.json` is the
-    routine's own file; the recipe-authoring permission lifts the recipe's rows.
-    """
-    if seal.jobs_dial:
-        return _keeps_jobs(ctx)
+    """Is this row sealed for THIS run? The recipe-authoring permission lifts the recipe's."""
     if seal.recipe:
         return ctx.grants is not None and not ctx.grants.recipe_unlocked
     return True

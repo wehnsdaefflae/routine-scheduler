@@ -7,6 +7,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
+from .blocked import Blocked
 from .guest import Guest, GuestLostError, GuestRefusedError
 from .leases import HUNG_UP, MACHINE_GOES, Lease
 from .wire import RefusalError, Wire
@@ -21,8 +22,9 @@ _FRAMES = ({"started"}, {"stdout"}, {"stderr"}, {"exit"})
 class Call:
     """A command in the guest, from the request to its exit."""
 
-    def __init__(self, guest: Guest, caller: Wire, lease: Lease) -> None:
+    def __init__(self, guest: Guest, caller: Wire, lease: Lease, blocked: Blocked) -> None:
         self._guest = guest
+        self._blocked = blocked
         self._caller = caller
         self._lease = lease
         self._far: Wire | None = None
@@ -34,6 +36,7 @@ class Call:
         """Run `command` as `uid` and relay it. RefusalError when it did not run, and with unknown
         effects when its end is not known. GuestLostError never leaves here: `lost` says it.
         """
+        begun = self._blocked.mark()
         try:
             far = self._guest.open("run", uid=uid, **command)
         except GuestLostError as exc:
@@ -43,7 +46,7 @@ class Call:
             self._far = far
         try:
             self._lease.when_over(self._kill)
-            self._relay(far)
+            self._relay(far, begun)
         finally:
             for timer in self._timers:
                 timer.cancel()
@@ -54,7 +57,7 @@ class Call:
         """A request that broke off while it was sent may have arrived whole."""
         return "unknown" if exc.sent else "none"
 
-    def _relay(self, far: Wire) -> None:
+    def _relay(self, far: Wire, begun: int) -> None:
         listening, started = True, False
         while True:
             try:
@@ -72,8 +75,12 @@ class Call:
             started = started or "started" in frame
             if self._lease.why in MACHINE_GOES and (frame.get("exit") or {}).get("signal"):
                 raise self._ended_unseen("it was ended")    # not by anything the command did
+            blocked = (self._blocked.since(begun, str(self._lease.user))
+                       if listening and "exit" in frame else [])
             if listening:
                 try:
+                    if blocked:
+                        self._caller.send({"blocked": blocked})
                     self._caller.send(frame)
                 except OSError:
                     listening = False       # still followed to its exit: only that says it is gone

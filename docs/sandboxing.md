@@ -197,10 +197,11 @@ sealed paths, `rsched/sandbox/sealtable.py`:
 | `routine.yaml` | refused | read-only |
 | `LEDGER.md`, `.ledger/` | refused | read-only |
 | `.memory/` | refused, reading too; use the `memory_*` actions | read-only |
+| `.jobs/` | refused; use the `job` action | read-only |
 | `runs/`, `.util_outputs/`, `.doc_cache/` | refused | read-only |
 | `main.md`, `stages/`, `tuning.yaml` | refused without the recipe-authoring permission | read-only without it |
 | `state/finish-line.json`, `state/obligations.json` | refused | **writable** |
-| `state/jobs.json`, and a job's own `.memory/`, `main.md` and `stages/` | refused | **writable** |
+| a job's own `.memory/`, `main.md` and `stages/` | refused | **writable** |
 
 The jail works on top-level names, so the nested files in the last two rows are protected only from
 the file actions. Withholding a file inside `state/` would mean mounting `state/` child by child, and then

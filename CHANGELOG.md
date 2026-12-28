@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.3.0] — 2026-12-28
+
+### Added
+
+- **Every routine in the virtual machine has a `localhost` of its own**, and its screen has another. A
+  server that a command starts there is reached by the same routine alone. Until now all commands
+  shared one network and all screens another. Each user now has two network namespaces in the guest and
+  one address on each link; no user reaches another's.
+- **What the machine's network rule blocks is named.** A command's output ends with a line that lists
+  the host names and addresses it was kept from, and the machine's network page lists the last day's
+  with the routine that tried. A click puts one into the draft of the rule; only a save changes it.
+- **The card for a write permission warns** when a routine on the other side of the machine's boundary
+  also writes in that folder, because file locks do not reach across.
+
+### Changed
+
+- **The job list lies in `.jobs/`, a protected folder of its own, no longer in `state/`.** Sealed inside
+  `state/` it kept every command in the machine from creating a file beside it. The daemon moves an
+  existing one at its first start. A recipe or script of a routine that names `state/jobs.json` has to
+  be changed by hand.
+- A connection the rule blocks is refused at once. It was dropped, and the command waited for its own
+  timeout.
+- The manual says which overlaps between the machine and the host are allowed, and what they risk
+  (`docs/machine.md`).
+
+The `machine` image carries this: `docker compose build machine && docker compose up -d`.
+
 ## [2.2.0] — 2026-12-28
 
 ### Fixed

@@ -32,6 +32,7 @@ _CONNECT_S = 5.0
 
 EXIT_NOT_RUN = 97            # `landlock.EXIT_SANDBOX_FAILED`: with `_REFUSED`, nothing was run
 EXIT_EFFECTS_UNKNOWN = 98    # the command was given to the machine and its end was not seen
+_BLOCKED_NAMED = 10          # targets the line about blocked traffic names before it counts
 _REFUSED = "sandbox: "       # `landlock.REFUSED`
 _NO_MESSAGE = "the virtual machine's broker sent something that is no message"
 
@@ -178,6 +179,14 @@ def _end_as(code: int | None, signum: int | None) -> int:
     return 128 + signum
 
 
+def _blocked(targets: list[str]) -> str:
+    """The line about what the operator's network rule kept from the command."""
+    rest = len(targets) - _BLOCKED_NAMED
+    return ("\n[machine] The network rule of the virtual machine blocked: "
+            f"{', '.join(targets[:_BLOCKED_NAMED])}{f' and {rest} more' if rest > 0 else ''}. "
+            "Only the operator can change that rule.\n")
+
+
 def _relay(connection: Connection) -> int:
     """Carry the command's frames to this process's own streams; its exit status."""
     while (frame := connection.next()) is not None:
@@ -185,6 +194,8 @@ def _relay(connection: Connection) -> int:
             _write(1, base64.b64decode(frame["stdout"]))
         elif "stderr" in frame:
             _write(2, base64.b64decode(frame["stderr"]))
+        elif "blocked" in frame:
+            _write(2, _blocked(frame["blocked"]).encode())
         elif "exit" in frame:
             return _end_as(frame["exit"].get("code"), frame["exit"].get("signal"))
     raise MachineError("lost", "the connection to the virtual machine ended. The command had been "

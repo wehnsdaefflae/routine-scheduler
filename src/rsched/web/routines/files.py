@@ -97,6 +97,7 @@ NOT_EDITABLE_HERE: tuple[tuple[str, str], ...] = (
     # the index alone: the notes beside it have no other surface a person can edit them on
     (".memory/INDEX.md", "the engine (memory_write keeps it, one line per note's `about`)"),
     ("LEDGER.md", "the engine (one entry per finished run, from its finish summary)"),
+    (".jobs/", "the engine (change a job on the Jobs panel)"),
     (".ledger/", "the engine (it rotates older LEDGER.md entries there)"),
     (".git/", "git"),
     ("runs/", "the engine"),

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from rsched.fleet.jobs import JOBS_FILE
+from rsched.fleet.jobs import STORE_DIR
 from rsched.permissions.capabilities import CONFIG_FILE, RECIPE_PREFIXES
 from rsched.permissions.rundepth import RUNS_DIR
 
@@ -46,7 +46,6 @@ class Seal:
     by_name: bool = False           # refused by file name ANYWHERE, and in any removed tree
     recipe: bool = False            # lifted by the recipe-authoring permission
     removal: bool = False           # a removal may not take it with it
-    jobs_dial: bool = False         # sealed only while the routine keeps jobs
 
     @property
     def jailed(self) -> bool:
@@ -77,7 +76,7 @@ LEDGER_REFUSAL = ("LEDGER.md is the engine's: it writes one entry per finished r
 LEDGER_ARCHIVE_REFUSAL = (f"{LEDGER_ARCHIVE_DIR}/ is the engine's archive of older LEDGER.md "
                           "entries — read_file it; the engine moves entries there itself. "
                           "Nothing was written.")
-JOBS_REFUSAL = ("state/jobs.json is the engine's job store — change a job with the `job` "
+JOBS_REFUSAL = (".jobs/ is the engine's job store — change a job with the `job` "
                 "action (create / update / checkpoint / delete), which keeps the run's ledger "
                 "and the gate that holds your finish in step with it")
 RUNS_REFUSAL = ("runs/ is engine-owned and read-only — transcripts and results are written by "
@@ -115,7 +114,7 @@ SEALS: tuple[Seal, ...] = (
     Seal(LEDGER_FILE, "file", LEDGER_REFUSAL, precedes_removal=True, removal=True),
     Seal(LEDGER_ARCHIVE_DIR, "dir", LEDGER_ARCHIVE_REFUSAL, precedes_removal=True,
          removal=True),
-    Seal(JOBS_FILE, "file", JOBS_REFUSAL, precedes_removal=True, removal=True, jobs_dial=True),
+    Seal(STORE_DIR, "dir", JOBS_REFUSAL, precedes_removal=True, removal=True),
     RUNS,
     Seal(OUTPUTS_DIR, "dir",
          f"{OUTPUTS_DIR}/ is engine-owned and read-only for the run — it is the saved full "

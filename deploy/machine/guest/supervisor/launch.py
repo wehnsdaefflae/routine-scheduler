@@ -43,10 +43,9 @@ def _prctl(option: int, value: int) -> None:
 def enter(job: Job) -> None:
     """Join the user's namespaces, and make those this program has to itself."""
     os.setns(job["space"], os.CLONE_NEWNS)
-    if job["net"] is not None:
-        os.setns(job["net"], os.CLONE_NEWNET)
-        os.close(job["net"])
-    os.close(job["space"])          # the program would inherit both
+    os.setns(job["net"], os.CLONE_NEWNET)
+    for inherited in (job["space"], job["net"]):
+        os.close(inherited)
     os.unshare(os.CLONE_NEWNS | os.CLONE_NEWPID | os.CLONE_NEWIPC)
     # A folder that is given or taken while the program runs must still reach it.
     mounts.propagate(mounts.SLAVE)

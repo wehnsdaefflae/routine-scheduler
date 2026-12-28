@@ -1,5 +1,5 @@
 """The container's only root process and the broker's way to it: staging a user's folders, and the
-network filter. It answers four narrow requests from the operator's uid and judges each itself, so
+network filter. It answers five narrow requests from the operator's uid and judges each itself, so
 the broker, which strangers' requests reach, needs no privilege.
 """
 
@@ -10,6 +10,7 @@ import os
 import socket
 import socketserver
 import struct
+import subprocess
 import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -41,11 +42,13 @@ class HelperServer(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
     def __init__(self, env: Environment, caller_uid: int,
-                 resolve: Callable[[str, list[str]], None], apply=links.apply) -> None:
+                 forwarders: Forwarders, apply=links.apply,
+                 take_blocked: Callable[[], Iterable[dict]] = links.take_blocked) -> None:
         self.env = env
         self.caller_uid = caller_uid
         self.apply = apply
-        self.resolve = resolve
+        self.forwarders = forwarders
+        self.take_blocked = take_blocked
         self.judge = Judge(env.share_roots, env.run_homes, env.system_shares,
                            (env.control, env.state))
         self.stages: dict[int, Stage] = {}
@@ -66,10 +69,18 @@ class HelperServer(socketserver.ThreadingUnixStreamServer):
                     raise RefusalError("refused", f"{name!r} is no host name")
             try:
                 self.apply(row["mode"], row["addresses"])
-                self.resolve(row["mode"], row["names"])
+                self.forwarders.follow(row["mode"], row["names"])
             except (OSError, ValueError) as exc:
                 raise RefusalError("refused", f"the network rule was not applied: {exc}") from None
             return {"ok": True}
+        if op == "blocked":
+            fields(message, {"op": str})
+            try:
+                return {"ok": True,
+                        "blocked": [*self.take_blocked(), *self.forwarders.take_refused()]}
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                raise RefusalError("refused", "what the network rule blocked cannot be read: "
+                                              f"{exc}") from None
         shapes: dict = {"bind": {"entries": list}, "unbind": {"paths": list}, "unstage": {}}
         if op not in shapes:
             raise RefusalError("bad_request", f"no such request: {op!r}")
@@ -118,7 +129,7 @@ def serve(env: Environment, user: str, caller_uid: int) -> None:
     links.bring_up(user)
     forwarders = Forwarders()
     forwarders.start()
-    server = HelperServer(env, caller_uid, forwarders.follow)
+    server = HelperServer(env, caller_uid, forwarders)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     raise SystemExit(forwarders.wait())
 
@@ -146,6 +157,10 @@ class Helper:
     def firewall(self, mode: str, addresses: Iterable[str], names: Iterable[str]) -> None:
         self._ask({"op": "firewall", "mode": mode, "addresses": list(addresses),
                    "names": list(names)})
+
+    def blocked(self) -> list[dict]:
+        """What the network rule kept from whom since this was last asked."""
+        return self._ask({"op": "blocked"})["blocked"]
 
     def _ask(self, message: dict) -> dict:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

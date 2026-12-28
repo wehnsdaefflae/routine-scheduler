@@ -4,6 +4,7 @@ filter in both of its modes, and the rule kept in force while names change their
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
 from machine.broker import forwarders, links
+from machine.broker.blocked import Blocked
 from machine.broker.config import NetworkRule, Settings
 from machine.broker.network import Network, lookup, resolve
 from machine.broker.wire import RefusalError
@@ -25,7 +27,7 @@ GATEWAY = "172.30.7.5"
 
 def _verdict(text: str, *, came: str, to: str, went: str = "eth0") -> str:
     """What the filter does to a new packet from the guest on the tap `came`: its rules, walked."""
-    source = {link.tap: link.guest for link in links.LINKS}[came]
+    source = {link.tap: link.address(7) for link in links.LINKS}[came]
     chains: dict[str, list[list[str]]] = {}
     for line in text.splitlines():
         if line.startswith("-A "):
@@ -44,7 +46,7 @@ def _verdict(text: str, *, came: str, to: str, went: str = "eth0") -> str:
 
     def walk(chain: str) -> str:
         for words in chains[chain]:
-            if matches(words):
+            if "SET" not in words and matches(words[:words.index("-j")]):
                 target = words[words.index("-j") + 1]
                 found = walk(target) if target in chains else target
                 if found:
@@ -55,8 +57,8 @@ def _verdict(text: str, *, came: str, to: str, went: str = "eth0") -> str:
 
 
 @pytest.mark.parametrize(("mode", "listed", "unlisted", "public"), [
-    ("allow", "ACCEPT", "DROP", "DROP"), ("block", "DROP", "ACCEPT", "ACCEPT"),
-    ("closed", "DROP", "DROP", "DROP")])
+    ("allow", "ACCEPT", "REJECT", "REJECT"), ("block", "REJECT", "ACCEPT", "ACCEPT"),
+    ("closed", "REJECT", "REJECT", "REJECT")])
 def test_commands_reach_what_the_operators_mode_says(mode, listed, unlisted, public):
     text = links.rules(mode, ["198.51.100.0/24", GATEWAY])
     for to, verdict in ((GATEWAY, listed), ("198.51.100.77", listed), ("172.30.7.6", unlisted),
@@ -74,11 +76,38 @@ def test_screens_reach_the_internet_and_nothing_private_whatever_the_rule(mode):
         assert _verdict(text, came="mchscr", to=private) == "DROP", private
 
 
-def test_no_mode_lets_one_link_reach_the_other():
+def test_no_mode_lets_one_user_or_one_link_reach_the_other():
     for mode in links.MODES:
         text = links.rules(mode, ["0.0.0.0/0"])
-        assert _verdict(text, came="mchcmd", went="mchscr", to=links.SCREENS.guest) == "DROP"
-        assert _verdict(text, came="mchscr", went="mchcmd", to=links.COMMANDS.guest) == "DROP"
+        for came in links.LINKS:
+            for went in links.LINKS:
+                assert _verdict(text, came=came.tap, went=went.tap, to=went.address(8)) == "DROP"
+
+
+def test_what_the_rule_refuses_is_written_down_and_answered():
+    """And nothing else is: what the screens may never reach is not the rule's doing."""
+    lines = links.rules("allow", [GATEWAY]).splitlines()
+    assert [line for line in lines if line.startswith("-A MACHINE-NO")] == [
+        "-A MACHINE-NO -j SET --add-set machine-blocked src,dst,dst --exist",
+        "-A MACHINE-NO -j REJECT --reject-with icmp-admin-prohibited"]
+    assert [line for line in lines if line.endswith("-j MACHINE-NO")] == [
+        "-A MACHINE-CMD -j MACHINE-NO"]
+
+
+def test_what_was_written_down_is_taken_once_with_its_time():
+    ran = []
+
+    def run(argv, text=None):
+        ran.append(" ".join(argv[1:]))
+        return ("create machine-blocked-read hash:ip,port,ip family inet timeout 86400\n"
+                "add machine-blocked-read 192.168.249.7,tcp:443,203.0.113.9 timeout 86390\n"
+                "add machine-blocked-read 192.168.249.8,icmp:8/0,198.51.100.1 timeout 86400\n")
+
+    assert list(links.take_blocked(run, lambda: 1000.0)) == [
+        {"from": "192.168.249.7", "to": "203.0.113.9", "port": "tcp 443", "at": 990.0},
+        {"from": "192.168.249.8", "to": "198.51.100.1", "port": "icmp 8/0", "at": 1000.0}]
+    assert ran == ["swap machine-blocked machine-blocked-read", "save machine-blocked-read",
+                   "flush machine-blocked-read"], "nothing falls between two readings"
 
 
 def test_a_rule_is_replaced_in_one_step_and_lets_only_dns_into_the_container():
@@ -87,7 +116,7 @@ def test_a_rule_is_replaced_in_one_step_and_lets_only_dns_into_the_container():
     inward = [line for line in text.splitlines() if line.startswith("-A MACHINE-IN")]
     assert [line.split("-A MACHINE-IN ")[1] for line in inward[1:]] == [
         *(f"-i {tap} -d {gateway}/32 -p {proto} --dport 53 -j ACCEPT"
-          for tap, gateway in (("mchcmd", "192.168.249.1"), ("mchscr", "192.168.249.5"))
+          for tap, gateway in (("mchcmd", "192.168.249.1"), ("mchscr", "192.168.249.129"))
           for proto in ("udp", "tcp")),
         "-j DROP"], "the commands may not ask the forwarder that answers everything"
 
@@ -106,6 +135,9 @@ def test_the_links_come_up_closed_before_anything_is_forwarded():
     assert ran[filled][1] == links.rules("closed", [])
     assert filled < commands.index("iptables -A FORWARD -j MACHINE-FWD")
     assert "ip tuntap add dev mchcmd mode tap user operator" in commands
+    assert "ip addr replace 192.168.249.1/25 dev mchcmd" in commands
+    made = next(i for i, command in enumerate(commands) if "create machine-blocked " in command)
+    assert made < filled, "a rule that names a set which is not there is not taken"
     assert "ip6tables -P FORWARD DROP" in commands
     assert not any(" -F" in command for command in commands), "Docker's resolver has rules here"
 
@@ -123,6 +155,7 @@ def test_under_an_allow_list_a_question_about_another_name_goes_nowhere(tmp_path
         "--server=/gateway.example.org/127.0.0.11"]
     nothing = forwarders.words(links.COMMANDS, (), conf)
     assert "--no-resolv" in nothing and not any(w.startswith("--server") for w in nothing)
+    assert "--address=/machine/127.0.1.1" in nothing, "the guest's own name is not blocked"
     assert f"--resolv-file={conf}" in forwarders.words(links.SCREENS, None, conf)
     conf.write_text("")
     with pytest.raises(OSError, match="no name server"):
@@ -152,6 +185,89 @@ def test_a_forwarder_is_replaced_when_its_names_change_and_missed_when_it_ends()
     finally:
         for proc in both._running.values():
             proc.kill()
+
+
+_LOG = """dnsmasq[90]: started, version 2.91 cachesize 150
+dnsmasq[90]: 1 192.168.249.7/38743 query[A] pypi.org from 192.168.249.7
+dnsmasq[90]: 2 192.168.249.8/111 query[AAAA] a.example from 192.168.249.8
+dnsmasq[90]: 1 192.168.249.7/38743 config error is REFUSED (EDE: not ready)
+dnsmasq[90]: 2 192.168.249.8/111 forwarded a.example to 127.0.0.11
+dnsmasq[90]: 3 192.168.249.7/38744 query[A] evil\\010 [machine] from 192.168.249.7
+dnsmasq[90]: 3 192.168.249.7/38744 config error is REFUSED (EDE: not ready)
+"""
+
+
+def test_a_forwarder_tells_whose_question_it_did_not_take_up(capfd):
+    """What it says of itself goes on to the container's log, the questions do not."""
+    reading, writing = os.pipe()
+    refused = forwarders.Refused(reading, lambda: 5.0)
+    half = _LOG.index("config error") + 4
+    os.write(writing, _LOG[:half].encode())
+    assert refused.take() == []
+    os.write(writing, _LOG[half:].encode())
+    assert refused.take() == [{"from": "192.168.249.7", "to": "pypi.org", "port": "", "at": 5.0}]
+    assert refused.take() == []
+    os.close(writing)
+    assert capfd.readouterr().err == "dnsmasq[90]: started, version 2.91 cachesize 150\n"
+
+
+def test_what_a_replaced_forwarder_refused_is_not_forgotten():
+    def compose(link, only):
+        if link is links.SCREENS or only is None or not list(only):
+            return ["sleep", "60"]
+        return ["bash", "-c", f"printf '%s' '{_LOG}' >&2; sleep 60"]
+
+    both = forwarders.Forwarders(compose)
+    both.start()
+    try:
+        both.follow("allow", ["a.example"])
+        machine_builders.until(lambda: both._refused is not None and both._refused._names)
+        both.follow("closed", ())
+        assert [row["to"] for row in both.take_refused()] == ["pypi.org"]
+    finally:
+        for proc in both._running.values():
+            proc.kill()
+
+
+# ---- what is known of it ------------------------------------------------------------------------
+
+
+def test_a_command_hears_what_was_blocked_while_it_ran_and_the_operator_everything():
+    rows: list[dict] = []
+    clock = machine_builders.Clock()
+
+    def read() -> list[dict]:
+        out, rows[:] = list(rows), []
+        return out
+
+    def seen(address: str, to: str, port: str = "") -> None:
+        rows.append({"from": address, "to": to, "port": port, "at": clock.now})
+
+    blocked = Blocked(read, clock)
+    blocked.holds("192.168.249.7", "routines/alpha")
+    seen("192.168.249.7", "before.example")
+    begun = blocked.mark()
+    seen("192.168.249.7", "203.0.113.9", "tcp 443")
+    seen("192.168.249.9", "nobody.example")
+    assert blocked.since(begun, "routines/alpha") == ["203.0.113.9 (tcp 443)"]
+    assert blocked.since(begun, "routines/beta") == []
+    seen("192.168.249.7", "late.example")
+    blocked.holds("192.168.249.7", "routines/beta")
+    clock.now += 1
+    seen("192.168.249.7", "new.example")
+    shown = [(row["user"], row["to"]) for row in blocked.describe()]
+    assert shown[0] == ("routines/beta", "new.example")
+    assert ("routines/alpha", "late.example") in shown, "the address had another holder"
+    clock.now += 25 * 3600
+    assert blocked.describe() == []
+
+
+def test_a_reading_that_fails_is_said_and_stops_no_command():
+    def read() -> list[dict]:
+        raise RefusalError("refused", "ipset is gone")
+
+    blocked = Blocked(read, machine_builders.Clock())
+    assert blocked.since(blocked.mark(), "routines/alpha") == [] and blocked.error == "ipset is gone"
 
 
 def test_a_name_that_leaves_the_rule_is_no_longer_answered(keeper):

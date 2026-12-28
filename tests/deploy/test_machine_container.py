@@ -113,8 +113,7 @@ def test_a_clean_boot_starts_the_image_with_both_links_and_a_vsock(programs, env
 
 def test_the_kernel_command_line_carries_what_the_guest_needs():
     assert kernel_words("Europe/Berlin").split()[-3:] == [
-        "rsched.commands=192.168.249.2/30,192.168.249.1",
-        "rsched.screens=192.168.249.6/30,192.168.249.5", "rsched.tz=Europe/Berlin"]
+        "rsched.commands=192.168.249.1/25", "rsched.screens=192.168.249.129/25", "rsched.tz=Europe/Berlin"]
 
 
 def test_a_save_pauses_writes_and_ends_and_a_restore_lets_it_run_on(programs, tmp_path):

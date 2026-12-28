@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
+from machine.broker.blocked import Blocked
 from machine.broker.config import Environment, read_settings
 from machine.broker.engineenv import EngineEnv
 from machine.broker.guest import Guest
@@ -276,6 +277,8 @@ class FakeHelper:
         self.staged: dict[int, dict[str, str]] = {}
         self.rules: list[tuple[str, list[str]]] = []
         self.names: list[str] = []
+        #: What the network rule refused and nobody has read yet.
+        self.unread: list[dict] = []
         self.refuse: dict[str, str] = {}
 
     def stage_dir(self, uid: int) -> Path:
@@ -321,6 +324,12 @@ class FakeHelper:
             raise RefusalError("refused", self.refuse["firewall"])
         self.rules.append((mode, list(addresses)))
         self.names = list(names)
+
+    def blocked(self) -> list[dict]:
+        if "blocked" in self.refuse:
+            raise RefusalError("refused", self.refuse["blocked"])
+        unread, self.unread = self.unread, []
+        return unread
 
 
 class FakeDaemon:
@@ -413,6 +422,7 @@ class World:
                                lambda: settings().max_screens, self.clock)
         self.sessions = Sessions(env, self.machine, self.hypervisor, guest, self.helper,
                                  self.users, self.screens,
+                                 Blocked(self.helper.blocked, self.clock),
                                  lambda _stage, _sock, _log, uid: FakeDaemon(self.log, uid))
         self.network = Network(settings, self.helper, self.clock,
                                lambda name: self.names.get(name, set()))

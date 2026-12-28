@@ -156,7 +156,7 @@ def test_memory_and_notes_follow_the_open_job_and_its_store_is_sealed(make_routi
         {"say": "Remember.", "kind": "memory_write", "name": "partner-quirks",
          "content": "# quirks", "about": "alpha partner quirks",
          "note": "alpha: the partner answers on Fridays"},
-        write_file(str(d / "state/jobs.json"), content="{}"),   # refused: engine-owned
+        write_file(str(d / ".jobs/jobs.json"), content="{}"),   # refused: engine-owned
         _job("checkpoint", id="alpha", outcome="advanced", summary="noted"),
         _job("checkpoint", id="beta", outcome="no-work", summary="quiet"),
         finish(summary="done"),
