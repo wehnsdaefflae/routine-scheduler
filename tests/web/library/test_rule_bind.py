@@ -1,8 +1,7 @@
 """Binding ONE library rule to MANY routines in one operator act: the preview, the confirmation
-it owes, and what the bind writes per routine.
-
-A new rule binds nobody, and reaching 33 routines one config card at a time is a shape nobody
-clicks through — so the rule the operator asked for reaches no run at all (R4384).
+it owes, and what the bind writes per routine — a new rule binds nobody, and reaching 33 routines
+one config card at a time is a shape nobody clicks through, so the rule the operator asked for
+reaches no run at all (R4384).
 """
 
 from __future__ import annotations
