@@ -71,7 +71,7 @@ def host(tmp_path: Path) -> dict:
           '  "ps --format {{.Names}}") echo rsched ;;\n'
           f'  *"rsched drain --holder"*) exit "$(cat {tmp_path}/drain-exit 2>/dev/null || echo 0)" ;;\n'
           '  "compose version"*) echo v2.30.0 ;;\n'
-          '  "logs rsched-machine") echo "broker listening on /run/machine.sock" ;;\n'
+          '  "logs rsched-machine") echo "[machine] listening; the machine is off" ;;\n'
           'esac\nexit 0')
     _stub(bin_dir, "apparmor_parser", f'echo "apparmor_parser $*" >> {calls}')
     # sudo runs what follows it; install only reports, since /etc/apparmor.d is not ours here
@@ -84,14 +84,16 @@ def host(tmp_path: Path) -> dict:
         PATH=f"{bin_dir}:{os.environ['PATH']}",
         HOME=str(data),
         RSCHED_MACHINE_MIN_FREE_GB="1",
+        RSCHED_KVM_DEVICE=str(tmp_path / "kvm"),    # the engine's container, where this runs, has none
     )
+    (tmp_path / "kvm").touch()
     return {"repo": repo, "data": data, "env": env, "calls": calls}
 
 
-def _run(host: dict, *args: str) -> subprocess.CompletedProcess:
+def _run(host: dict, *args: str, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", str(host["repo"] / "deploy" / "machine" / SCRIPT.name), *args],
-        check=False, capture_output=True, text=True, env=host["env"], cwd=str(host["data"]),
+        check=False, capture_output=True, text=True, env=host["env"] | env, cwd=str(host["data"]),
     )
 
 
@@ -181,9 +183,37 @@ def test_it_refuses_a_host_that_cannot_run_the_machine(host: dict, tmp_path: Pat
     assert (host["repo"] / ".env").read_text().count("DESKTOP_VM_TOKEN") == 1
 
 
+def test_it_refuses_a_host_without_kvm(host: dict, tmp_path: Path) -> None:
+    (tmp_path / "kvm").unlink()
+    proc = _run(host, "--apply")
+    assert proc.returncode == 1 and "cannot run the machine" in proc.stderr
+    assert not host["calls"].exists()
+
+
 def test_the_transform_leaves_an_already_migrated_override_alone() -> None:
     proc = subprocess.run(
         ["python3", str(TRANSFORM), "--selftest"], check=False, capture_output=True, text=True
     )
     assert proc.returncode == 0, proc.stderr
     assert "selftest ok" in proc.stdout
+
+
+def test_a_profile_list_that_only_root_may_read_does_not_stop_the_move(host, tmp_path):
+    """The kernel's list looks readable to everybody and is not. A folder is like that for `cat`."""
+    done = _run(host, "--apply", RSCHED_APPARMOR_LIST=str(tmp_path))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "accepted the profile" in done.stdout
+
+
+def test_a_profile_the_kernel_does_not_list_stops_the_move(host, tmp_path):
+    listed = tmp_path / "profiles"
+    listed.write_text("docker-default (enforce)\n")
+    done = _run(host, "--apply", RSCHED_APPARMOR_LIST=str(listed))
+    assert done.returncode != 0 and "did not load" in done.stderr
+
+
+def test_the_script_waits_for_the_words_the_broker_says():
+    """Another wording would cost two minutes of waiting for what had already happened."""
+    broker = (REPO / "deploy" / "machine" / "broker" / "__main__.py").read_text()
+    assert 'log.info("listening; ' in broker
+    assert r"grep -q '\[machine\] listening'" in SCRIPT.read_text()

@@ -142,6 +142,18 @@ def decode(argv: list[str]) -> tuple[dict, list[str]] | None:
     return spec, argv[at + 1:]
 
 
+def _open_entry(name: str, dir_fd: int) -> int:
+    """An fd on the entry `name`, itself when it is a link. A folder is opened AS one: in the
+    virtual machine a shared folder may be another mount that appears only then, and a rule put on
+    what is there before would hold for an empty placeholder and not for the folder.
+    """
+    flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
+    try:
+        return os.open(name, flags | os.O_DIRECTORY, dir_fd=dir_fd)
+    except NotADirectoryError:
+        return os.open(name, flags, dir_fd=dir_fd)
+
+
 def _open_real(path: str) -> int:
     """An fd on `path`, reached through no symbolic link. The spec names real paths, so a link met
     here was put there after the jail was composed and leads somewhere nobody judged.
@@ -150,7 +162,7 @@ def _open_real(path: str) -> int:
     for part in path.split("/"):
         if part:
             try:
-                entry = os.open(part, os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=fd)
+                entry = _open_entry(part, fd)
             finally:
                 os.close(fd)
             fd = entry
@@ -201,7 +213,7 @@ def _add_entry_rules(libc: ctypes.CDLL, ruleset_fd: int, parent: str, names: lis
     try:
         for name in names:
             try:
-                fd = os.open(name, os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=dir_fd)
+                fd = _open_entry(name, dir_fd)
             except OSError:
                 continue
             _add_rule(libc, ruleset_fd, f"{parent}/{name}", fd, access)

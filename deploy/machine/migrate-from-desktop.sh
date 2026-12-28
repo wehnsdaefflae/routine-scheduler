@@ -45,8 +45,9 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 
 # ---------------------------------------------------------------- 0. can this host run it
 say "Checking the host"
-[ -e /dev/kvm ] || die "no /dev/kvm — this host cannot run the machine"
-[ -r /dev/kvm ] && [ -w /dev/kvm ] || printf '    note    /dev/kvm is not writable by you; the container uses its own gid\n'
+KVM="${RSCHED_KVM_DEVICE:-/dev/kvm}"         # another in the tests
+[ -e "$KVM" ] || die "no $KVM — this host cannot run the machine"
+[ -r "$KVM" ] && [ -w "$KVM" ] || printf '    note    /dev/kvm is not writable by you; the container uses its own gid\n'
 ok "/dev/kvm is present"
 command -v docker >/dev/null || die "docker is not on PATH"
 docker compose version >/dev/null 2>&1 || die 'this docker has no "compose" subcommand'
@@ -181,9 +182,10 @@ run sudo apparmor_parser -r /etc/apparmor.d/rsched-machine
 if [ "$APPLY" = 1 ]; then
   # the kernel's own list is root-only on many hosts; when it cannot be read, the parser's
   # exit status (checked by set -e above) is the evidence, and `docker compose up` is the rest
-  LOADED=/sys/kernel/security/apparmor/profiles
-  if [ -r "$LOADED" ]; then
-    grep -q 'rsched-machine' "$LOADED" \
+  LOADED="${RSCHED_APPARMOR_LIST:-/sys/kernel/security/apparmor/profiles}"   # another in the tests
+  # Reading is tried, not asked for: the file's mode allows everybody what the kernel then refuses.
+  if profiles="$(cat "$LOADED" 2>/dev/null)"; then
+    grep -q 'rsched-machine' <<<"$profiles" \
       && ok "profile is loaded in the kernel" \
       || die "the profile did not load — the container will refuse to start"
   else
@@ -201,7 +203,7 @@ else
   if [ "$APPLY" = 1 ]; then
     printf '    waiting for the broker '
     for _ in $(seq 1 60); do
-      if docker logs rsched-machine 2>&1 | grep -q 'broker listening'; then printf ' up\n'; break; fi
+      if docker logs rsched-machine 2>&1 | grep -q '\[machine\] listening'; then printf ' up\n'; break; fi
       printf '.'; sleep 2
     done
     docker logs rsched-machine 2>&1 | tail -15

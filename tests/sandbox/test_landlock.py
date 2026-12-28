@@ -1,6 +1,7 @@
 """What the kernel enforces of a jail spec: a throwaway child behind the real wrapper, and what it can
 and cannot open. How a spec is composed is test_jail_composition.py's."""
 
+import os
 import subprocess
 import sys
 
@@ -135,3 +136,25 @@ def test_fs_mask_by_abi():
     assert landlock.fs_mask(4) == (1 << 15) - 1        # ABI 4 adds net, no new fs bits
     assert landlock.fs_mask(5) == (1 << 16) - 1
     assert landlock.fs_mask(99) == (1 << 16) - 1       # future ABIs cap at what we know
+
+
+def test_a_folder_is_opened_as_a_folder_before_a_rule_is_put_on_it(tmp_path, monkeypatch):
+    """In the virtual machine a shared folder can be a mount that appears only when it is opened so.
+    A rule put on the placeholder before allows nothing in the folder, and no host can show it."""
+    (tmp_path / "data").mkdir()
+    (tmp_path / "notes.txt").write_text("x")
+    (tmp_path / "link").symlink_to("data")
+    entered, plain_open = [], os.open
+
+    def spy(path, flags, *args, **kwargs):
+        fd = plain_open(path, flags, *args, **kwargs)
+        if flags & os.O_DIRECTORY:
+            entered.append(path)
+        return fd
+
+    monkeypatch.setattr(os, "open", spy)
+    os.close(landlock._open_real(str(tmp_path / "data")))
+    assert entered == [part for part in str(tmp_path / "data").split("/") if part]
+    os.close(landlock._open_real(str(tmp_path / "notes.txt")))
+    with pytest.raises(landlock.SandboxApplyError):
+        landlock._open_real(str(tmp_path / "link"))

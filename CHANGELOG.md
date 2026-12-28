@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.1.0] — 2026-12-28
+
+The first run of 2.0.0 on a real machine showed what no test on the host can.
+
+### Fixed
+
+- **A command in the machine can create files in its routine's folders again.** Each writable folder
+  of a routine is a mount of its own inside the machine, which appears only when it is opened as a
+  folder. The jail opened it otherwise and put its rule on the empty placeholder: files that existed
+  could be read and overwritten, and every new file was refused, the `desktop` util's screenshots in
+  `state/` among them. The jail now opens a folder as one (`sandbox/landlock.py`). The `machine`
+  image carries a copy: `docker compose build machine && docker compose up -d`.
+- **`migrate-from-desktop.sh` no longer stops after loading the profile.** The kernel's list of
+  profiles looks readable to everybody and is not, and the script took that refusal for a profile
+  that had not loaded. It also waited two minutes for words the broker never says.
+- **The tests of that script bring their own KVM device.** They looked for the engine container's,
+  which 2.0.0 took away, so the gate would have failed for every later release.
+
+### Changed
+
+- `docs/machine.md` says that a routine with a job store cannot create new files directly in
+  `state/` from inside the machine.
+
 ## [2.0.0] — 2026-12-28
 
 **Your steps on the host come first.** `deploy/machine/migrate-from-desktop.sh` does all of them

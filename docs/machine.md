@@ -58,7 +58,7 @@ A command there differs from one on the host in this:
   |---|---|---|
   | `<routine>/.git` | the run-end autocommit, a settings commit, a migration — under `.git/rsched-commit.lock` | readable, never writable. The `git` util inside would take its own copy of the same lock |
   | `<routine>/inbox` | the daemon and the console, filing messages under `inbox/.lock` while the run works | readable, never writable |
-  | `<routine>/state/jobs.json` | the `job` action, under `.git/rsched-jobs.lock` | readable, never writable; a command that needs the job store has the action |
+  | `<routine>/state/jobs.json` | the `job` action, under `.git/rsched-jobs.lock` | readable, never writable; a command that needs the job store has the action. While the file exists, commands can change what is in `state/` and in its folders, but create nothing directly in `state/` |
   | a store two routines may write | — | the run does not start at all (`rsched/runs/isolation.py`) |
   | the engine's own databases | the engine | never shown to a command |
 
