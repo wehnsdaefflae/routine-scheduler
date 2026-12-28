@@ -1,6 +1,43 @@
 # Changelog
 
-## [2.5.0] — 2026-12-28
+## [2.6.0] — 2026-12-28
+
+### Fixed
+
+- **One measure a routine could not compute threw away every measure it could.** A run whose
+  outcome script honestly left one number out had its WHOLE reading recorded as an error, with
+  the numbers it did produce sitting unread in the same record. berlin-flat-hunt lost 15 real
+  numbers across three runs that way. A reading now keeps every measure that was a number and
+  names the ones that were absent; only a reading with no number at all is an error. The
+  outcome panel says, beside a measure, how many runs of the window could not compute it.
+- **A gate check pointed at a FILE admitted every fire for as long as it stood.** Such a check
+  can never be answered, an unanswerable check counts as work, and nothing anywhere said so —
+  invisibly, because the gate's other reasons usually admit the fire anyway.
+  tv-show-tracker-seedbox-manager had been in that state since at least 2026-12-20. Now
+  `rsched validate` fails on it, naming the check and the path, and a gate a run writes with
+  the same mistake is set aside for the routine's own. A folder that does not exist YET is
+  still fine: a routine may watch a folder its first fire creates.
+- **The gate's memory figure in a verdict was the one that cannot carry an alarm.** The number
+  it showed counts reclaimable page cache, which the kernel fills to the limit by design, so it
+  reads 96-100% on a stage in no trouble at all — and it had already produced one false alarm
+  about this box running out of memory. Every stage verdict now carries, beside it, the share
+  that is actually held and the count of reclaim-at-the-limit events, and says in words which
+  one an alarm rests on.
+- **Every routine was taught one rule about when its conversation gets archived, and met
+  another.** The line each run reads named a size threshold that on today's large windows
+  almost never fires; what really fires is the stage boundary, and a budget share. A run that
+  plans its durable writes against the wrong trigger loses what it meant to keep. The line now
+  names all three, and says to write what must survive BEFORE leaving a stage.
+- **A gate a run wrote for itself was diagnosed by nothing.** The two findings that catch a
+  check which never idles or can never be read skipped run-written gates entirely — the very
+  gates that change week to week. They are now read too, against their own fire counts, and
+  the run's digest says so.
+
+### Changed
+
+- Three declared vocabularies the code never enforced — a wrong-turn reason, a hook's delivery,
+  a hook point — are now held at the places a value enters, so a misspelt one is refused by the
+  suite instead of being filed under a name no reader counts.
 
 ### Fixed
 
