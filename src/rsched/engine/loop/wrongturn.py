@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from rsched.engine.actions.canon import canon
 from rsched.health.log import log_health_event
 from rsched.health.stream import health_records
-from rsched.redaction.commandscreen import screened_capped
+from rsched.redaction.commandscreen import screened_capped, screened_tail
 
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from .run_context import RunContext
@@ -69,6 +69,25 @@ def specimen(action: object) -> str | None:
     return screened_capped(canon(action)) or None
 
 
+def evidence(action: object) -> str | None:
+    """The END of the rejected action, bounded — what `specimen` cut off, or None.
+
+    The row exists so a refusal can be judged without the run directory, and for the class
+    that dominates this stream it could not be: an `ask_user` card refused for a missing
+    recommendation is a median 1,602 characters whose missing part belongs AFTER the options,
+    so the first 200 characters can never contain the evidence. Worse, the rejected attempt
+    survives nowhere else — the transcript keeps the CORRECTED retry — and retention had
+    already deleted 6 of 25 such runs by the time anyone asked (F1090).
+
+    A SECOND field rather than a wider `action_line`, because that one is a match target for
+    reminder regexes and rule triggers: raising its cap changes what every future pattern
+    sees. None for an action short enough that the specimen already holds it whole.
+    """
+    if not isinstance(action, dict):
+        return None
+    return screened_tail(canon(action)) or None
+
+
 def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
            streak: int | None = None, action: object = None,
            wire_schema: bool | None = None) -> None:
@@ -98,6 +117,7 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
             routine=ctx.routine.slug, run_id=run_id,
             detail=f"turn {turn}: {detail}" if detail else f"turn {turn}: {reason}",
             reason=reason, turn=turn, streak=streak, action_line=specimen(action),
+            action_evidence=evidence(action),
             model=ctx.main_model or None,
             effort=ctx.routine.efforts.get("main") or None,
             wire_schema=wire_schema)

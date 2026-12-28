@@ -1,6 +1,8 @@
 """`wrong_turn_detected`: a turn that came back well-formed and wrong files one durable health row,
 once per (reason, turn), carrying the model, whether the provider held the reply to the grammar,
-and a bounded specimen of the action. It is a measurement: the run goes exactly as it would have."""
+and a bounded specimen of the action — its capped head, which patterns are matched against, plus the
+END of a longer one, where a refusal's evidence usually is. It is a measurement: the run goes exactly
+as it would have."""
 
 from __future__ import annotations
 
@@ -153,6 +155,7 @@ def test_a_rejected_action_is_filed_with_its_own_rendering(make_routine, scripte
     [row] = _rows(home)
     assert row["action_line"] == HALF_EDIT_LINE and row["detail"]
     assert set(row) - COMMON_KEYS <= set(EVENTS[wrongturn.EVENT].fields)
+    assert "action_evidence" not in row, "this action fits the line whole"
 
 
 def test_a_reply_that_is_no_action_carries_no_specimen(make_routine, scripted):
@@ -169,6 +172,32 @@ def test_a_specimen_is_the_engines_rendering_capped():
     long_action = {"kind": "util", "name": "code-search", "args": ["x" * 900]}
     assert len(canon(long_action)) > 200
     assert len(wrongturn.specimen(long_action)) == 200
+
+
+def test_a_long_action_keeps_its_END_too_so_the_refusal_can_be_judged():
+    """The evidence a refusal turns on is routinely PAST the 200-character cap — what an
+    `ask_user` card is missing lives after its options — and the rejected attempt survives
+    nowhere else, the transcript keeping only the corrected retry (F1090)."""
+    # The refusal reads the QUESTION for a recommendation stem (`engine/asks/grammar`), and
+    # `canon` renders an ask_user as `question=…` — so the evidence an auditor needs is the
+    # END of the question, which is exactly what the 200-character head cannot reach.
+    verdict = "Recommended: the first, because it is the only reversible one."
+    long_action = {"kind": "ask_user", "question": "context. " * 180 + verdict,
+                   "options": ["a", "b", "c"]}
+    line, tail = wrongturn.specimen(long_action), wrongturn.evidence(long_action)
+    whole = canon(long_action)
+    assert len(line) == 200, "the LINE is a match target and must not widen"
+    assert verdict not in line, "the premise of this item: the head cannot hold the evidence"
+    assert tail and tail in whole and whole.endswith(tail)
+    assert verdict in tail, "the row must show what the auditor has to judge"
+    assert len(tail) <= commandscreen.TAIL_CAP
+
+
+def test_an_action_the_line_already_holds_whole_carries_no_evidence_field():
+    """ABSENT, not a duplicate of the line: a reader must be able to tell "nothing was cut"
+    from "the end is this"."""
+    assert wrongturn.evidence(HALF_EDIT) is None
+    assert wrongturn.evidence(None) is None and wrongturn.evidence(PROSE) is None
 
 
 def test_a_credential_in_the_rejected_action_is_screened_out():

@@ -56,6 +56,24 @@ def screened_capped(text: str, cap: int = 200) -> str:
     return screened(text)[:cap]
 
 
+#: How much of a long action's END a record may keep beside the capped head. A refusal's
+#: evidence is routinely at the end — what an `ask_user` card is missing lives AFTER its
+#: options — so a record holding only the head cannot show what was refused.
+TAIL_CAP = 400
+
+
+def screened_tail(text: str, cap: int = 200, tail: int = TAIL_CAP) -> str:
+    """The END of `text`, screened — what `screened_capped` cut off, bounded to `tail`.
+
+    "" when nothing was cut, so a short action carries no second field at all rather than a
+    duplicate of the first. The head stays exactly what it was: it is a MATCH TARGET (a
+    reminder regex, a rule trigger) and widening it would change what every stored specimen
+    offers a future pattern. This is a separate, read-only field for the auditor.
+    """
+    whole = screened(text)
+    return whole[cap:][-tail:] if len(whole) > cap else ""
+
+
 def screened_action(action: dict) -> dict:
     """A COPY of `action` whose command text is screened — what a record stores. The copy is
     shallow and only the screened fields are rebuilt, so an action carrying no command text

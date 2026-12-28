@@ -732,7 +732,13 @@ and asked again. The run went on, so it is not blocked work. `wrong_turn_detecte
 | `varied_failures` | three different calls of one kind failing in a row; `shell` is exempt |
 
 A row also has `turn`, `streak`, `model`, `effort`, and `action_line`: the rejected action on one line,
-screened for credentials, when the reply held an action at all. `wire_schema` says whether the provider
+screened for credentials, capped at 200 characters, when the reply held an action at all. Where the
+action was longer, `action_evidence` carries its END, screened and bounded — because the evidence a
+refusal turns on is routinely past that cap (what an `ask_user` card is missing lives AFTER its
+options), and the rejected attempt survives nowhere else: the transcript keeps the corrected retry, and
+retention eventually deletes the run directory altogether. The LINE stays short on purpose — it is what
+a reminder regex and a rule trigger are matched against, so widening it would change what every stored
+specimen offers a future pattern. `wire_schema` says whether the provider
 enforced the schema on that attempt. Failures with and without enforcement are not comparable, and an
 absent value means it was not measured. The event changes nothing about the run; it is a measurement.
 

@@ -331,9 +331,15 @@ EVENTS: dict[str, Event] = {
         "a repeat; `wire_schema` says whether the provider held that attempt to the contract "
         "— the two populations are not comparable; `action_line` is the rejected action's "
         "one-line rendering, screened and capped, absent when the reply was no action object. "
+        "`action_evidence` is the END of a longer one, bounded, absent when the line already "
+        "holds it whole — a refusal's evidence is routinely past the cap (what an `ask_user` "
+        "card is missing lives after its options), and the rejected attempt survives nowhere "
+        "else, the transcript keeping only the corrected retry. The LINE stays short because "
+        "it is a match target for reminder regexes and rule triggers. "
         "One row per (reason, turn). Never cooled down — a rate suppressed by the hour is not "
         "a rate — and not blocked work: the turn is re-driven and the run goes on.",
-        fields=("reason", "turn", "streak", "model", "effort", "wire_schema", "action_line")),
+        fields=("reason", "turn", "streak", "model", "effort", "wire_schema", "action_line",
+                "action_evidence")),
     "tool_param_salvaged": Event(
         "A tool parameter that swallowed the ones written after it was put back before "
         "validation (`engine/actions/paramsalvage`). `carrier` is the field that swallowed, "
