@@ -21,12 +21,13 @@ from rsched.permissions.admin import (
     clear_admin_marker,
     write_admin_marker,
 )
+from rsched.runs import isolation
 from rsched.runs.conversations import attachment_note
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.runs.revise import clear_revise_marker, write_revise_marker
 from rsched.web.files.attachments import save_attachments
 
-from .draining import NOT_SAVED, refuse_while_draining
+from .draining import NOT_SAVED, UNSAVED, refuse_while_draining
 from .lookup import find_run, owner_dir, run_state
 
 router = APIRouter(tags=["run-control"])
@@ -92,6 +93,8 @@ async def converse(request: Request, run_id: str, text: Annotated[str, Form()],
     cfg, _ = load_routine(owner)
     if cfg is None:
         raise HTTPException(404, f"routine {slug!r} not found")
+    if why := isolation.refusal(request.app.state.server, cfg):
+        raise HTTPException(409, f"{UNSAVED} — {why}")
     await _file_message(owner, text, files, via="web-converse")
     if recipe_edit:
         write_revise_marker(run_dir, text.strip())

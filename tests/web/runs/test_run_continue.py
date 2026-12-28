@@ -192,6 +192,24 @@ def test_a_rewind_archives_what_it_cuts(tmp_path):
     assert rewind_transcript(run_dir, keep_through_turn=99) is None
 
 
+@pytest.mark.parametrize(("act", "sent"), [
+    ("converse", {"data": {"text": "go on"}}), ("rewind", {"json": {"turn": 1}}),
+    ("resume-run", {})])
+def test_a_run_that_cannot_have_its_isolation_is_left_as_it_is(api_client, make_routine, act,
+                                                               sent):
+    """Refused before the message is filed and before the transcript is cut."""
+    client, _ = api_client
+    routine_dir = make_routine(slug="talker")
+    run_dir = mk_run(routine_dir, TS, "failed", transcript=EVENTS)
+    assert client.patch("/api/routines/talker", json={"isolation": "vm"}).status_code == 200
+    r = client.post(f"{RUN}/{act}", **sent)
+    assert r.status_code == 409 and "`isolation: vm`" in r.json()["detail"]
+    assert _inbox(routine_dir) == [] and _turns(run_dir) == [1, 2, 3]
+    assert client.get("/api/routines/talker").json()["isolation"] == "vm"
+    assert any("`isolation: vm`" in p
+               for p in client.get("/api/routines/talker").json()["problems"])
+
+
 # ---- a routine whose config is gone ------------------------------------------------------------
 
 

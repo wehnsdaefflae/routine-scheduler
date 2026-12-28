@@ -5,7 +5,7 @@ import { tagsEditor } from "/static/components/settings/tags.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";
 import { api } from "/static/data/api.js";
 import { navigate } from "/static/lib/router.js";
-import { el, toastError } from "/static/lib/util.js";
+import { el, toast, toastError } from "/static/lib/util.js";
 import { branchControls } from "/static/views/conversations/branches.js";
 import { modelLine } from "/static/views/conversations/model-line.js";
 import { settingsPanel } from "/static/views/conversations/settings-panel.js";
@@ -33,7 +33,8 @@ function deleteButton(slug) {
     if (!(await confirmDialog("Delete this conversation? It is unversioned — this cannot be undone.",
       { confirmLabel: "delete" }))) return;
     try {
-      await api(`/api/conversations/${slug}`, { method: "DELETE" });
+      const { home_kept: kept } = await api(`/api/conversations/${slug}`, { method: "DELETE" });
+      if (kept) toast(`deleted, but its home in the virtual machine was kept: ${kept}`, 8000);
       navigate("#/conversations");
     } catch (err) { toastError(err); }
   };

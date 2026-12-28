@@ -10,6 +10,7 @@ from helpers import tmp_server
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
 from rsched.endpoints.catalog import limits
+from rsched.sandbox.machine import settings as machine_settings
 from run_builders import FakeRunner
 
 
@@ -70,3 +71,20 @@ async def test_a_slow_limits_refresh_is_never_stacked_by_later_ticks(tmp_path, m
     upkeep.refresh_limits()
     await upkeep._tasks["model-limits"]
     assert len(calls) == 2
+
+
+async def test_every_pass_keeps_the_machines_settings_as_the_instance_has_them(tmp_path,
+                                                                               monkeypatch):
+    """The broker grants nothing without them, and an edit of config.yaml reaches it no other way."""
+    control = tmp_path / "control"
+    control.mkdir()
+    monkeypatch.setenv("MACHINE_CONTROL", str(control))
+    server = tmp_server(tmp_path, create=False)
+    sched = Scheduler(server, FakeRunner(), EventBus())
+    written = control / machine_settings.SETTINGS_FILE
+
+    await sched.upkeep.publish_machine_settings()
+    assert written.is_file()
+    server.machine_max_screens = 7
+    await sched.upkeep.publish_machine_settings()
+    assert '"max_screens": 7' in written.read_text(encoding="utf-8")

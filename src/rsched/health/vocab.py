@@ -71,11 +71,14 @@ EVENTS: dict[str, Event] = {
     "fire_refused": Event(
         "A fire produced no run; run_id is empty. An overrun (the routine is still active) or "
         "a draining daemon is filed for a SCHEDULED fire only — a resume, trigger, manual or "
-        "lane fire overruns legitimately. A stale `main` model role is filed for every fire "
-        "reason: no run of that routine can start until the name is fixed. A global pause and "
+        "lane fire overruns legitimately. A stale `main` model role, and an `isolation` no run "
+        "can have, are filed for every fire reason: no run of that routine can start until its "
+        "config is changed. A background task and a lane member are retried at every tick, so "
+        "theirs is filed once a day. A global pause and "
         "`enabled: false` are the operator's own acts and are never this event.",
         blocked="a fire produced no run — the routine was still active, the daemon was "
-                "draining, or its `main` model role names a model the catalog no longer serves"),
+                "draining, its `main` model role names a model the catalog no longer serves, or "
+                "it is set to run where this instance cannot run it (`isolation`)"),
     "lane_fire_refused": Event(
         "A due scheduled lane fire armed nothing because the lane's previous chain is still "
         "in flight. routine = the lane id, run_id empty. One overlap is benign; a run of "

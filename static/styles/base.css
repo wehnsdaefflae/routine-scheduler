@@ -362,11 +362,11 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
 .lt-list { padding: var(--s1); display: flex; flex-direction: column; gap: 2px; }
 .lt-empty { padding: var(--s4) var(--s3); color: var(--ink-3); text-align: center; }
 
-/* ── the screen docks: the browser preview and the desktop preview ─────────────────────────
+/* ── the screen docks: the machine preview and the browser preview ─────────────────────────
    Permanent windows onto a relayed noVNC screen (components/screens/dock.js), above the LLM dock.
 
    READ-ONLY IS A PROPERTY OF THIS BLOCK: `pointer-events: none` on the frame sends a click through
-   to the page instead of into a live session. Taking over is a trip to #/browser or #/desktops.
+   to the page instead of into a live session. Taking over is a trip to #/browser or #/machine.
 
    An open dock lies ON the reading column unless the page leaves a margin beside it, so
    screens/dock.js starts it collapsed below the width that does. */
@@ -386,9 +386,9 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   color: var(--ink); text-decoration: none; font-size: var(--t-s); flex: 0 0 auto;
 }
 .sd-title:hover { color: var(--signal); }
-/* which desktop: a name when one runs, a picker when several do */
+/* what the machine is doing; whose screen to look at */
 .sd-extra { display: flex; min-width: 0; }
-.sd-which {
+.sd-state {
   font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }

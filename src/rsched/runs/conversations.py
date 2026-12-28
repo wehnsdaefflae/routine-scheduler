@@ -24,6 +24,7 @@ from rsched.config import (
     ServerConfig,
     write_tuning,
 )
+from rsched.config.base import DEFAULT_ISOLATION, Isolation
 from rsched.config.timezone import server_tz
 from rsched.core.ids import run_ts, tag_list
 from rsched.core.paths import atomic_write_yaml, read_yaml
@@ -175,7 +176,8 @@ def create_conversation(server: ServerConfig, *, slug: str, first_message: str, 
                         fs_read_roots: list[str] | None = None,
                         fs_write_roots: list[str] | None = None,
                         rules: list[str] | None = None,
-                        connections: dict[str, str] | None = None) -> Path:
+                        connections: dict[str, str] | None = None,
+                        isolation: Isolation = DEFAULT_ISOLATION) -> Path:
     """Create `<conversations_home>/<slug>` ready to run and return its directory: the
     materialized `converse` recipe, `instruction.md`, a schedule-less `routine.yaml` and
     `tuning.yaml`. Never a git repo. Raises ValueError when the directory exists.
@@ -235,6 +237,7 @@ def create_conversation(server: ServerConfig, *, slug: str, first_message: str, 
         "permissions": active_perms,
         "rules": active_rules,
         **({"connections": dict(connections)} if connections else {}),
+        **({"isolation": isolation} if isolation != DEFAULT_ISOLATION else {}),
         "capabilities": capabilities,
         "budgets": {**CONVERSATION_BUDGETS,
                     **{k: int(v) for k, v in (budgets or {}).items() if k in DEFAULT_BUDGETS}},

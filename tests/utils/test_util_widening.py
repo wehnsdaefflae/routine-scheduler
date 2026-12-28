@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from rsched.engine.actions import authoring
 from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.sandbox.machine.place import Place
 from rsched.utils import headercheck, library
 
 
@@ -26,6 +27,7 @@ def test_widening_names_what_is_new():
 def _loop(home, confirm):
     ctx = SimpleNamespace(server=SimpleNamespace(libraries_home=home, libraries_remote="",
                                                  routines_home=None),
+                          place=Place("routines", "r", whole=False),
                           depth=0, routine=SimpleNamespace(dir=home, slug="r"),
                           grants=GrantPolicy(actions=frozenset({"write_util", "revise_util"}),
                                              confirm=confirm),
@@ -39,7 +41,7 @@ def _write(tmp_path, monkeypatch, confirm, content):
                         lambda _loop, ask, _poll, **_: asked.append(ask["question"]) or
                         {"answered": False, "qid": "q-1"})
     monkeypatch.setattr(authoring.utils_stage.utils_run, "selftest", lambda *a, **k: (True, "ok"))
-    monkeypatch.setattr(authoring.sandbox, "base_policy", lambda _server: None)
+    monkeypatch.setattr(authoring.sandbox, "base_policy", lambda *_: None)
     monkeypatch.setattr(authoring.libgit, "commit", lambda *a, **k: True)
     monkeypatch.setattr(authoring, "_impact_note", lambda *a: "")
     out = authoring.handle_write_util(_loop(tmp_path, confirm),

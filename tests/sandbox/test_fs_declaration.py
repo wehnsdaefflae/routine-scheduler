@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from rsched.permissions import fsroots
-from rsched.sandbox import landlock, sandbox
+from rsched.sandbox import grantroots, landlock, sandbox
 
 CMD = ["uv", "run", "--script", "/x/utils/demo/main.py", "--json"]
 
@@ -190,7 +190,7 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
     store = tmp_path / "ssh"
     store.mkdir()
     monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
-    sandbox._warned.clear()
+    grantroots._warned.clear()
     planted = tmp_path / "granted"
     planted.symlink_to(store)
     lib = _lib_with(tmp_path / "lib", plain="roots")

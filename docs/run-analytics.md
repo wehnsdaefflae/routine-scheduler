@@ -390,8 +390,7 @@ its children's.
 `readmodels/stats/util_calls.py` joins three sources: the library's git history (created, last
 revised), the usage stream (outcomes, first and last call), and the retained transcripts of runs
 whose rows carry no `utils` key. Those transcripts hold executed calls only, so their denied and
-rejected counts are missing. A row names the util's `isolation_profile`, and `isolation` in the
-payload says what running it in a micro-VM would add per call.
+rejected counts are missing.
 
 The Stats tab computes the table on each request. A second copy is written for the `util-stats`
 util, which runs in a jail and cannot read the stream: `daemon/watches/util_stats_snapshot.py` rewrites

@@ -22,7 +22,7 @@ router = APIRouter()
 
 
 class ServerBody(BaseModel):
-    """The runtime knobs. The three addresses belong to the DEPLOYMENT: whether such a port is
+    """The runtime knobs. The two addresses belong to the DEPLOYMENT: whether such a port is
     reachable depends on the host's networking, so nothing can derive them.
     """
 
@@ -31,8 +31,7 @@ class ServerBody(BaseModel):
     registry_rescan_s: int | None = None
     github_client_id: str | None = None
     browser_view_url: str | None = None      # the noVNC page showing the shared browser
-    desktop_broker_url: str | None = None    # the broker listing the agent desktops
-    desktop_view_url: str | None = None      # the noVNC page showing every desktop's screen
+    machine_view_url: str | None = None      # the noVNC page showing the machine's screens
 
 
 class ServerPatch(ServerBody):
@@ -61,8 +60,7 @@ class ServerPatch(ServerBody):
 #: The address fields, each with the example its refusal offers.
 URL_FIELDS = {
     "browser_view_url": "http://host:6080/vnc.html",
-    "desktop_broker_url": "http://172.30.7.20:8790",
-    "desktop_view_url": "http://172.30.7.20:6080/vnc.html",
+    "machine_view_url": "http://172.30.7.21:6080/vnc.html",
 }
 
 

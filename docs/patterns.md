@@ -94,7 +94,7 @@ routine against the pattern:
   and the page marks each one. A routine in a scheduled lane runs on the lane's clock, so its own
   schedule is not compared.
 - **Never governed**: the name and description, which make one routine that routine, and the
-  operator's own switches `chain_actions` and `root_check`. A trigger's id and webhook token are
+  operator's own switches `chain_actions`, `root_check` and `isolation`. A trigger's id and webhook token are
   identity, so two routines that each hold a webhook trigger hold the same setting.
 
 `GET /api/routines/{slug}/settings` returns the routine's values (`fields`), the field vocabulary

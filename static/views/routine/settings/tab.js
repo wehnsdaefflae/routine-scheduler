@@ -25,6 +25,7 @@ import { identityGroup } from "/static/views/routine/settings/identity.js";
 import { limitsGroup } from "/static/views/routine/settings/limits.js";
 import { modelsGroup } from "/static/views/routine/settings/models.js";
 import { scheduleGroup } from "/static/views/routine/settings/schedule.js";
+import { whereGroup } from "/static/views/routine/settings/where.js";
 
 /** A set of callbacks that are told together. */
 function signal() {
@@ -107,8 +108,8 @@ export function renderSettings(view, d, settings, { slug, showName, showStatus, 
     heldBanner,
     patternBar(form),
     el("div", { class: "rgroups", "data-settings-groups": "" },
-      scheduleGroup(ctx), goal.node, abilitiesGroup(ctx), accessGroup(ctx), limitsGroup(ctx),
-      modelsGroup(ctx), identityGroup(ctx, { recipeFile })),
+      scheduleGroup(ctx), goal.node, abilitiesGroup(ctx), whereGroup(ctx), accessGroup(ctx),
+      limitsGroup(ctx), modelsGroup(ctx), identityGroup(ctx, { recipeFile })),
     acceptBar(form, {
       onAccepted: async (next) => {
         if (next.fields?.name) showName(next.fields.name);

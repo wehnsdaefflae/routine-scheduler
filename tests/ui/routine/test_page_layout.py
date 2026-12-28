@@ -72,8 +72,8 @@ def test_every_settings_section_sits_in_a_named_group(ui, ui_page):
     ui_page.wait_for_selector(".rgroup")
     titles = ui_page.locator(".rgroup-title").all_inner_texts()
     assert [t.strip().lower() for t in titles] == [
-        "schedule & gate", "goal", "abilities", "secrets & access", "limits & reach", "models",
-        "identity & recipe"]
+        "schedule & gate", "goal", "abilities", "where it runs", "secrets & access",
+        "limits & reach", "models", "identity & recipe"]
     stray = ui_page.evaluate("""() => [...document.querySelectorAll('h2[id^="sec-"]')]
       .filter((h) => h.id !== 'sec-settings' && !h.closest('.rgroup')).map((h) => h.id)""")
     assert stray == [], f"sections outside every group: {stray}"

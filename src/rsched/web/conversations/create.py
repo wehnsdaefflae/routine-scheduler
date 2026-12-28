@@ -12,12 +12,19 @@ import asyncio
 import json
 import shutil
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast, get_args
 
 from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict
 
-from rsched.config import DEFAULT_DELIBERATION, DELIBERATION_LEVELS, ServerConfig, load_routine
+from rsched.config import (
+    DEFAULT_DELIBERATION,
+    DELIBERATION_LEVELS,
+    RoutineConfig,
+    ServerConfig,
+    load_routine,
+)
+from rsched.config.base import DEFAULT_ISOLATION, Isolation
 from rsched.connections import store as oauth_store
 from rsched.connections.providers import PROVIDERS
 from rsched.core.paths import atomic_write_json
@@ -26,6 +33,7 @@ from rsched.library import reads, workflows
 from rsched.library import rules as rules_mod
 from rsched.permissions.declarations import library_requires
 from rsched.runs import conversations as conv_mod
+from rsched.runs import isolation as isolation_mod
 from rsched.settings.config_fields import validate_efforts, validate_models, validate_roots
 from rsched.web.files.attachments import save_attachments
 from rsched.web.routines.authority import (
@@ -76,6 +84,7 @@ class ComposerForm(BaseModel):
     fs_write_roots: str = ""
     rules: str = ""             # JSON array of library rule slugs
     connections: str = ""       # JSON {provider: connected account}
+    isolation: str = ""         # where its commands run: landlock | vm
     files: list[UploadFile] = []   # the first message's attachments
 
 
@@ -174,6 +183,21 @@ def _efforts(raw: str) -> dict[str, str] | None:
     return validate_efforts(_role_map(raw, "efforts", "level")) or None
 
 
+def _isolation(server: ServerConfig, raw: str, slug: str) -> Isolation:
+    """Where the conversation's commands run; refused while no run could have it, because the
+    first reply fires at once.
+    """
+    chosen = raw.strip() or DEFAULT_ISOLATION
+    if chosen not in get_args(Isolation):
+        raise HTTPException(400, f"isolation: {chosen!r} is not one of "
+                                 f"{', '.join(get_args(Isolation))}")
+    mode = cast("Isolation", chosen)
+    probe = RoutineConfig(slug=slug, dir=server.conversations_home / slug, isolation=mode)
+    if why := isolation_mod.refusal(server, probe):
+        raise HTTPException(409, f"the conversation was NOT created — {why}")
+    return mode
+
+
 def _budgets(form: ComposerForm) -> dict[str, int] | None:
     budgets: dict[str, int] = {}
     for key in BUDGET_FIELDS:
@@ -230,13 +254,14 @@ async def create_conversation(request: Request,
     refuse_while_draining(request, _RESTARTING)
     server.conversations_home.mkdir(parents=True, exist_ok=True)
     slug = conv_mod.new_slug(server.conversations_home)
+    isolation = _isolation(server, form.isolation, slug)
     try:
         conv_dir = conv_mod.create_conversation(
             server, slug=slug, first_message=text, workdir=workdir, models=models,
             efforts=efforts, permissions=permissions, capabilities=capabilities,
             deliberation=deliberation, playbook_slug=playbook, budgets=budgets,
             fs_read_roots=read_roots, fs_write_roots=write_roots, rules=rules,
-            connections=connections)
+            connections=connections, isolation=isolation)
     except (FileNotFoundError, SyntaxError, ValueError) as exc:
         raise HTTPException(
             500, workflows.unusable_reason(conv_mod.CONVERSE_WORKFLOW, exc)) from exc

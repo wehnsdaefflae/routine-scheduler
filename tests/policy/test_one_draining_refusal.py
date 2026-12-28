@@ -40,4 +40,4 @@ def test_one_route_seam_turns_the_draining_flag_into_a_refusal():
 
 def test_only_the_seam_spells_what_the_person_is_told():
     sites = sorted(p.relative_to(SRC).as_posix() for p, hit in _spells_the_wording().items() if hit)
-    assert sites == [SEAM], "import draining.NOT_SAVED"
+    assert sites == [SEAM], "import draining.NOT_SAVED, or UNSAVED for another reason"

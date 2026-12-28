@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A bearer-token door in front of protocols that have none of their own.
 
-Chrome's DevTools port and a VNC screen authenticate NOTHING, and the desktop broker leaves it to
-this door: whoever reaches the socket drives a signed-in browser or a whole computer. The engine
+Chrome's DevTools port and a VNC screen authenticate NOTHING: whoever reaches the
+socket drives a signed-in browser or a whole computer. The engine
 container shares a docker network with both sidecars, and `net:` in a util's header is a BOOLEAN, so
 any util with network access could reach those ports. This makes reaching them a CREDENTIAL: the
 engine injects the token only into a util that declares it, for a routine that was granted it.
@@ -161,7 +161,7 @@ async def _main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--map", action="append", required=True, metavar="LISTEN=TARGET:LABEL",
                     help="one listener, e.g. 0.0.0.0:9222=127.0.0.1:9223:cdp (repeatable)")
-    # The desktop sidecar runs this same door with its own token (DESKTOP_VM_TOKEN).
+    # The machine's container runs this same door with its broker's key.
     ap.add_argument("--token-env", default="BROWSER_CDP_TOKEN")
     args = ap.parse_args()
     token = os.environ.get(args.token_env, "").strip()

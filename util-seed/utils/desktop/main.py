@@ -2,9 +2,9 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""desktop — drive this routine's own DESKTOP (a VM running XFCE) the way a person would.
+"""desktop — work at this routine's own SCREEN in the machine, the way a person would.
 
-usage: gu desktop status | stop
+usage: gu desktop status
        gu desktop shot [--marks] [--grid [STEP]] [--scope active|all|APP] [--all] [--out PNG]
        gu desktop zoom X Y [--radius PX] [--factor N] [--out PNG]
        gu desktop tree [--scope active|all|APP] [--all] [--json]
@@ -18,26 +18,21 @@ usage: gu desktop status | stop
        gu desktop put LOCAL REMOTE | get REMOTE LOCAL
        gu desktop mount FOLDER [--rw] [--name NAME] | unmount NAME | mounts
        gu desktop --selftest
-       DESKTOP_HEADLESS=1 in the environment boots this routine's desktop with NO screen
-         (Xvfb instead of Xvnc): same XFCE, same accessibility tree, same screenshots, but
-         nothing to connect noVNC to. Set it before the FIRST command of a run — the display
-         server is chosen when the desktop boots, and `status` reports the mode it is in.
 calls: (none)
 tags: desktop, gui, vm, computer-use, screenshot, accessibility
-secrets: DESKTOP_VM_TOKEN
-net: outbound
+net: none
 fs: roots
 
-Every routine has a desktop of its OWN: a KVM guest in the `desktop` sidecar
-(docs/desktop-sessions.md) running Debian + XFCE on an X11 server, so every mouse, keyboard and
-window operation a person can make is available, and every GTK/Qt/Firefox widget is NAMED in the
-accessibility tree with its screen box. It starts on the routine's first command (~15 s), keeps
-its home folder between runs, and stops after a while idle (`stop` ends it now). When every
-desktop slot is taken the command says by whom — carry on with work that needs no screen.
+The screen is a Debian + XFCE session on an X11 server in the instance's virtual machine, under
+this routine's own Linux user, so every mouse, keyboard and window operation a person can make is
+available, and every GTK/Qt/Firefox widget is NAMED in the accessibility tree with its screen box.
+It is open while the run is working and closes when the run ends, or stops to wait for a person:
+every program ends then. What was saved in the desktop's home folder stays for the next run, so
+save before you finish. The operator can watch the screen and take it over.
 
-FOLDERS: `mount FOLDER` shows one of the run's granted folders live inside the desktop at
-~/mnt/<name> (read-only; --rw to let desktop apps write it). Only folders this run may read (or,
-with --rw, write) can be mounted, and never a routine's own root read-write — mount a subfolder.
+FOLDERS: `mount FOLDER` shows one of the run's granted folders live to the screen's programs, at
+~/mnt/<name> (read-only; --rw to let them write it). They see no other folder of the run. A
+routine's own root cannot be mounted read-write — mount a subfolder such as artifacts/.
 
 FINDING WHAT TO CLICK — in this order:
   1. `find TEXT` / `tree`: elements by role and name, each with a NUMBER. Then `click --el N`,
@@ -52,31 +47,32 @@ Numbers are valid until the next listing (tree, find, shot --marks) replaces the
 Every acting command (click, move, drag, scroll, type, key, act, set-text, focus, window,
 workspace, launch) waits for the screen to settle and saves the screenshot AFTER it to
 state/desktop-view.png (--out to change, --no-shot to skip) — look at it with your image-viewing
-action to see what the action did. Files move through the guest user's home only (put / get).
+action to see what the action did. put / get copy single files to and from the desktop's home.
 
-Reaches http://172.30.7.20:8790 (DESKTOP_VM_URL overrides) with `Authorization: Bearer
-$DESKTOP_VM_TOKEN`, and proves WHICH routine is calling by writing a one-time file into its own
-working directory — something only this routine's sandbox can do. Every request fits inside the
-call's deadline (RSCHED_UTIL_TIMEOUT_S).
---selftest is offline: it serves a fake desktop on loopback and drives every command at it."""
+It runs in the machine, as the routine's user, and talks to that user's desktop agent on a Unix
+socket only that user can open: the uid says who is calling, so there is no token and nothing to
+declare. Folders are shown by the machine itself, at a door the screen's programs cannot reach. Every request fits inside the call's deadline (RSCHED_UTIL_TIMEOUT_S).
+--selftest is offline: it serves a fake agent on a Unix socket and drives every command at it."""
 from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
+import http.client
 import json
 import os
-import secrets
-import stat
+import socket
 import sys
-import urllib.error
-import urllib.request
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-DEFAULT_URL = "http://172.30.7.20:8790"
-TOKEN_VAR = "DESKTOP_VM_TOKEN"
+#: Names another agent socket than the user's own (`agent_socket`); the tests serve one.
+SOCKET_VAR = "DESKTOP_AGENT_SOCKET"
+#: Names another door than `DOOR`; the tests serve one.
+DOOR_VAR = "DESKTOP_DOOR"
+#: Where the machine is asked to show a folder on the screen, by commands and by nothing on it.
+DOOR = "/run/screen-door.sock"
 VIEW = "state/desktop-view.png"
 ZOOM_VIEW = "state/desktop-zoom.png"
 REQUEST_TIMEOUT_S = 90
@@ -84,9 +80,11 @@ REQUEST_TIMEOUT_S = 90
 REPORT_MARGIN_S = 5
 #: The most elements one listing prints.
 LEGEND_MAX = 200
-PROOF_PREFIX = ".desktop-proof-"
 
-#: One of the desktop's JSON answers.
+#: Ends a failure that leaves open whether the operation was done.
+MAYBE_DONE = "It may still have been carried out: look at the screen before repeating it."
+
+#: One of the agent's JSON answers.
 Reply = dict[str, Any]
 
 
@@ -104,93 +102,102 @@ def _timeout() -> float:
     return REQUEST_TIMEOUT_S
 
 
-def _write_proof(directory: Path) -> tuple[Path, str]:
-    """A one-time file only a caller allowed to write `directory` can make: 'NAME:VALUE'."""
-    name = PROOF_PREFIX + secrets.token_hex(8)
-    value = secrets.token_hex(32)
-    path = directory / name
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(value)
-    return path, f"{name}:{value}"
+def agent_socket() -> str:
+    """Where this user's desktop agent listens. The directory is the user's alone, so which
+    screen a caller reaches follows from its uid and from nothing it says."""
+    return os.environ.get(SOCKET_VAR) or f"/run/user/{os.getuid()}/desktop-agent.sock"
 
 
-def listing_digest(directory: Path) -> str:
-    """The proof of READ access to a folder: sha256 over its sorted top-level entries (name,
-    type, size, mtime_ns), proof files left out. The broker computes the same function
-    (deploy/desktop-broker/proof.py), which a util script cannot import."""
-    rows = []
-    with os.scandir(directory) as entries:
-        for entry in entries:
-            if entry.name.startswith(PROOF_PREFIX):
-                continue
-            st = entry.stat(follow_symlinks=False)
-            rows.append(f"{entry.name}\0{stat.S_IFMT(st.st_mode)}\0{st.st_size}\0"
-                        f"{st.st_mtime_ns}")
-    if not rows:
-        raise Failure(f"{directory} is empty — read access to it cannot be shown; mount it "
-                      "--rw, or put a file in it first")
-    rows.sort()
-    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+class _AgentConnection(http.client.HTTPConnection):
+    """HTTP to the desktop agent over its Unix socket."""
+
+    def __init__(self, path: str, timeout: float) -> None:
+        super().__init__("localhost", timeout=timeout)
+        self._path = path
+
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self._path)
 
 
-def _refusal(op: str, exc: urllib.error.HTTPError) -> Failure:
-    """The broker's own words for why it answered with an error status."""
-    body = exc.read().decode("utf-8", "replace")
+def _error_text(body: bytes) -> str:
+    """The agent's own words for why it answered with an error status."""
+    text = body.decode("utf-8", "replace").strip()
     try:
-        detail = json.loads(body).get("error", body)
-    except ValueError:
-        detail = body.strip()
-    if exc.code == 401:
-        return Failure(f"the desktop refused the token: {detail}")
-    if exc.code == 503:
-        return Failure(f"no desktop available right now: {detail}")
-    return Failure(f"desktop /{op} failed ({exc.code}): {detail}")
+        return str(json.loads(text)["error"])
+    except (ValueError, KeyError, TypeError):
+        return text
 
 
-def call(op: str, payload: dict[str, Any] | None = None, *,
-         folder_proof: Path | None = None) -> Reply:
-    """POST one operation to this routine's desktop and return its JSON reply. The proof files
-    that say who is calling (and that `folder_proof` is writable) live only for the request."""
-    url = os.environ.get("DESKTOP_VM_URL", DEFAULT_URL).rstrip("/") + "/" + op
-    token = os.environ.get(TOKEN_VAR, "").strip()
-    if not token:
-        raise Failure(f"{TOKEN_VAR} is not set — the desktop's door needs it. Declare it on the "
-                      "routine's secrets (it is in the store as soon as the sidecar is set up).")
-    workdir = Path.cwd().resolve()
-    made: list[Path] = []
+def _no_screen(path: str, exc: OSError) -> Failure:
+    return Failure(f"no screen is open for this user ({path}: {exc.strerror}). A screen opens with "
+                   "the run of a routine that has the `desktop-sessions` permission; no command "
+                   "here starts one. From a `shell` command, call this util as a `util` action "
+                   "instead; otherwise carry on with work that needs no screen.")
+
+
+def folders(op: str, **request: object) -> Reply:
+    """One request about the folders shown on this user's screen, at the machine's door."""
+    path, timeout = os.environ.get(DOOR_VAR) or DOOR, _timeout()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as door:
+        door.settimeout(timeout)
+        try:
+            door.connect(path)
+        except (FileNotFoundError, ConnectionRefusedError) as exc:
+            raise _no_screen(path, exc) from None
+        except OSError as exc:
+            raise Failure(f"the machine cannot be asked about folders ({path}: "
+                          f"{exc.strerror or exc}); nothing was changed.") from None
+        try:
+            door.sendall(json.dumps({"op": op, **request}).encode() + b"\n")
+            with door.makefile("rb") as answer:
+                reply: Reply = json.loads(answer.readline())
+        except TimeoutError:
+            raise Failure(f"the machine gave no answer about folders within {timeout:g} s; "
+                          "`mounts` says what is shown now.") from None
+        except (OSError, ValueError) as exc:
+            raise Failure(f"the machine broke off while it was asked about folders ({exc}); "
+                          "`mounts` says what is shown now.") from None
+    if "error" in reply:
+        raise Failure(str(reply["error"]["message"]))
+    return reply
+
+
+def call(op: str, payload: dict[str, Any] | None = None) -> Reply:
+    """POST one operation to this user's desktop agent and return its JSON reply. A failure says
+    whether the operation can have happened: an acting one must not be repeated blindly."""
+    path, timeout = agent_socket(), _timeout()
+    agent = _AgentConnection(path, timeout)
     try:
-        proof_path, proof = _write_proof(workdir)
-        made.append(proof_path)
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}",
-                   "X-Desktop-Workdir": str(workdir), "X-Desktop-Proof": proof}
-        # an env choice, not a flag: the display server is picked once, when the desktop boots,
-        # and a per-command flag would promise a switch mid-session
-        if os.environ.get("DESKTOP_HEADLESS", "").strip() in ("1", "true", "yes"):
-            headers["X-Desktop-Headless"] = "1"
-        if folder_proof is not None:
-            try:
-                folder_path, folder = _write_proof(folder_proof)
-            except OSError as exc:
-                raise Failure(f"cannot write into {folder_proof} ({exc.strerror}) — this run "
-                              "may not write there, so it cannot mount it read-write") from None
-            made.append(folder_path)
-            headers["X-Desktop-Folder-Proof"] = folder
-        req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(),
-                                     method="POST", headers=headers)
-        with urllib.request.urlopen(req, timeout=_timeout()) as resp:  # noqa: S310 — fixed URL
-            reply: Reply = json.loads(resp.read() or b"{}")
-            return reply
-    except urllib.error.HTTPError as exc:
-        raise _refusal(op, exc) from None
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-        raise Failure(f"the desktop sidecar is not reachable at {url}: {exc}. Is the `desktop` "
-                      "compose profile running? (docs/desktop-sessions.md)") from None
-    except OSError as exc:
-        raise Failure(f"could not prove this routine's identity: {exc}") from None
+        try:
+            agent.connect()
+        except (FileNotFoundError, ConnectionRefusedError) as exc:
+            raise _no_screen(path, exc) from None
+        except BlockingIOError:         # more callers wait at the agent's door than it holds
+            raise Failure(f"the screen is busy with other commands; /{op} was not carried out. "
+                          "Try it again.") from None
+        except OSError as exc:
+            raise Failure(f"the screen cannot be reached ({path}: {exc.strerror or exc}); /{op} "
+                          "was not carried out.") from None
+        try:
+            agent.request("POST", f"/{op}", body=json.dumps(payload or {}).encode(),
+                          headers={"Content-Type": "application/json"})
+            answer = agent.getresponse()
+            status, body = answer.status, answer.read()
+        except TimeoutError:
+            raise Failure(f"/{op} got no answer within {timeout:g} s. {MAYBE_DONE}") from None
+        except (OSError, http.client.HTTPException) as exc:
+            raise Failure(f"the screen went away during /{op} ({exc or type(exc).__name__}). "
+                          f"{MAYBE_DONE}") from None
     finally:
-        for path in made:
-            path.unlink(missing_ok=True)
+        agent.close()
+    if status != http.client.OK:
+        # a 4xx is a refusal; a 5xx broke somewhere, perhaps after the action
+        doubt = f". {MAYBE_DONE}" if status >= http.client.INTERNAL_SERVER_ERROR else ""
+        raise Failure(f"desktop /{op} failed ({status}): {_error_text(body)}{doubt}")
+    reply: Reply = json.loads(body or b"{}")
+    return reply
 
 
 # ---- rendering -----------------------------------------------------------------------------
@@ -199,12 +206,17 @@ def compact(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def save_png(b64: str, out: str) -> str:
-    """Write a reply's screenshot to `out`; returns the path."""
+def save(b64: str, out: str) -> Path:
+    """Write a reply's bytes to `out`; returns the path. The reply is there, so what was asked of
+    the desktop is done: a failed write must not read as an action to repeat."""
     path = Path(out)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(base64.b64decode(b64))
-    return str(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(b64))
+    except OSError as exc:
+        raise Failure(f"the desktop did what was asked, but its answer cannot be written to "
+                      f"{path}: {exc.strerror or exc}. Name a place this run may write.") from None
+    return path
 
 
 def legend_line(el: dict[str, Any]) -> str:
@@ -234,37 +246,32 @@ def legend(elements: list[dict[str, Any]], truncated: bool | None = None) -> str
 # ---- commands that look or carry -----------------------------------------------------------
 
 def cmd_status(_args: argparse.Namespace) -> str:
-    r = call("vm_status")
-    used = f"{len(r['fleet'])}/{r['slots']} desktops in use"
-    vm = r.get("vm")
-    if not vm:
-        return (f"{r['name']}: no desktop running — it starts on the first desktop "
-                f"command (~15 s); {used}")
-    shared = f", folders: {', '.join(vm['shares'])}" if vm["shares"] else ""
-    screen = ", headless: no screen to watch" if vm.get("headless") else ""
-    return (f"{r['name']}: desktop {'running' if vm['ready'] else 'starting'} (up "
-            f"{vm['up_s'] // 60} min, idle {vm['idle_s'] // 60} min, stops after "
-            f"{r['idle_limit_s'] // 60} min idle{shared}{screen}); {used}")
-
-
-def cmd_stop(_args: argparse.Namespace) -> str:
-    return "desktop stopped" if call("vm_stop")["stopped"] else "no desktop was running"
+    r = call("health")
+    width, height = r["screen"]
+    active = f", active: {compact(r['active'])}" if r.get("active") else ""
+    return f"screen open: {width}x{height}, {r['windows']} window(s){active}"
 
 
 def cmd_mount(args: argparse.Namespace) -> str:
-    """Mount a folder, proving to the broker that this run may read it — or, with --rw, write."""
+    """Ask for a folder to be shown to the screen's programs. The machine decides, by the run's
+    own folders; what this run cannot list, or write with --rw, is answered here: the machine
+    repeats the mode it was asked for, also where every write would fail."""
     folder = (Path.cwd() / Path(args.folder).expanduser()).resolve()
-    if not folder.is_dir():
-        raise Failure(f"{folder} is not a folder this run can see")
-    payload = {"path": str(folder), "rw": args.rw, "name": args.name}
+    try:
+        with os.scandir(folder):
+            pass
+    except PermissionError:
+        raise Failure(f"this run may not read {folder}, so it cannot mount it") from None
+    except OSError:
+        raise Failure(f"{folder} is not a folder this run can see") from None
     if args.rw:
-        r = call("mount", payload, folder_proof=folder)
-    else:
         try:
-            payload["digest"] = listing_digest(folder)
-        except PermissionError:
-            raise Failure(f"this run may not read {folder}, so it cannot mount it") from None
-        r = call("mount", payload)
+            with tempfile.TemporaryFile(dir=folder):
+                pass
+        except OSError as exc:
+            raise Failure(f"cannot write into {folder} ({exc.strerror}) — this run may not write "
+                          "there, so it cannot mount it read-write") from None
+    r = folders("show", path=str(folder), rw=args.rw, name=args.name or "")
     return (f"mounted {r['path']} at {r['guest_path']} in the desktop "
             f"({'read-write' if r['rw'] else 'read-only'})")
 
@@ -276,17 +283,17 @@ def _share_listing(reply: Reply) -> str:
 
 
 def cmd_unmount(args: argparse.Namespace) -> str:
-    return f"unmounted {args.name}\n" + _share_listing(call("unmount", {"name": args.name}))
+    return f"unmounted {args.name}\n" + _share_listing(folders("hide", name=args.name))
 
 
 def cmd_mounts(_args: argparse.Namespace) -> str:
-    return _share_listing(call("mounts"))
+    return _share_listing(folders("shown"))
 
 
 def cmd_shot(args: argparse.Namespace) -> str:
     r = call("shot", {"marks": args.marks, "grid": args.grid or 0, "scope": args.scope,
                       "all": args.all, "scale": args.scale})
-    head = f"screenshot: {save_png(r['png'], args.out or VIEW)} ({r['size'][0]}x{r['size'][1]})"
+    head = f"screenshot: {save(r['png'], args.out or VIEW)} ({r['size'][0]}x{r['size'][1]})"
     if args.marks:
         return head + "\n" + legend(r.get("elements", []), r.get("truncated"))
     return head
@@ -295,7 +302,7 @@ def cmd_shot(args: argparse.Namespace) -> str:
 def cmd_zoom(args: argparse.Namespace) -> str:
     r = call("zoom", {"x": args.x, "y": args.y, "radius": args.radius, "factor": args.factor})
     x0, y0, x1, y1 = r["box"]
-    return (f"zoom: {save_png(r['png'], args.out or ZOOM_VIEW)} — screen box ({x0},{y0})-"
+    return (f"zoom: {save(r['png'], args.out or ZOOM_VIEW)} — screen box ({x0},{y0})-"
             f"({x1},{y1}) at {r['factor']}x; grid labels and the crosshair ({args.x},"
             f"{args.y}) are SCREEN coordinates")
 
@@ -334,9 +341,7 @@ def cmd_clipboard(args: argparse.Namespace) -> str:
 
 def cmd_get(args: argparse.Namespace) -> str:
     r = call("file_get", {"path": args.remote})
-    dest = Path(args.local)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(base64.b64decode(r["b64"]))
+    dest = save(r["b64"], args.local)
     return f"copied {r['path']} -> {dest} ({dest.stat().st_size} bytes)"
 
 
@@ -372,7 +377,7 @@ def acted(action: Action) -> Callable[[argparse.Namespace], str]:
         after = reply.get("after")
         if after and not args.no_shot:
             w, h = after.get("size", ["?", "?"])
-            parts.append(f"view: {save_png(after['png'], args.out or VIEW)} ({w}x{h})")
+            parts.append(f"view: {save(after['png'], args.out or VIEW)} ({w}x{h})")
         if reply.get("active") is not None:
             parts.append(f"active window: {compact(reply['active'])}")
         return f"ok — {what}" + (f"; {'; '.join(parts)}" if parts else "")
@@ -512,7 +517,6 @@ def _scoped(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
 
 def _session_commands(plain: Adder) -> None:
     plain("status", cmd_status)
-    plain("stop", cmd_stop)
     p = plain("mount", cmd_mount)
     p.add_argument("folder")
     p.add_argument("--rw", action="store_true", help="let desktop apps write it")
@@ -642,15 +646,14 @@ def _fake_replies() -> dict[str, Reply]:
     element = {"n": 1, "role": "push button", "name": "Save", "x": 10, "y": 20, "w": 80, "h": 24,
                "actions": ["click"], "focused": True}
     after = {"png": PIXEL, "size": [1280, 800]}
-    share = {"name": "data", "path": "/x/data", "rw": False, "guest_path": "/home/user/mnt/data"}
+    share = {"name": "data", "path": "/x/data", "rw": False,
+             "guest_path": "/home/operator/mnt/data"}
     return {
-        "vm_status": {"name": "routines--t", "slots": 2, "idle_limit_s": 1200,
-                      "fleet": [{"name": "routines--t"}],
-                      "vm": {"ready": True, "up_s": 300, "idle_s": 60, "shares": ["data"]}},
-        "vm_stop": {"stopped": True},
-        "mount": {"ok": True, **share},
-        "mounts": {"shares": [share]},
-        "unmount": {"shares": []},
+        "health": {"ok": True, "screen": [1280, 800], "display": ":1", "active": "Mousepad",
+                   "windows": 2},
+        "show": {"ok": True, **share},
+        "shown": {"ok": True, "shares": [share]},
+        "hide": {"ok": True, "shares": []},
         "shot": {"png": PIXEL, "size": [1280, 800], "elements": [element], "truncated": False},
         "zoom": {"png": PIXEL, "box": [540, 300, 740, 500], "factor": 3},
         "tree": {"elements": [element], "truncated": True},
@@ -660,8 +663,8 @@ def _fake_replies() -> dict[str, Reply]:
                     "text": "hello"},
         "windows": {"windows": [{"id": "0x01", "desktop": 0, "pid": 1, "x": 0, "y": 0,
                                  "w": 640, "h": 480, "title": "Mousepad", "active": True}]},
-        "file_get": {"b64": base64.b64encode(b"data").decode(), "path": "/home/user/a.txt"},
-        "file_put": {"ok": True, "path": "/home/user/b.txt", "size": 4},
+        "file_get": {"b64": base64.b64encode(b"data").decode(), "path": "/home/operator/a.txt"},
+        "file_put": {"ok": True, "path": "/home/operator/b.txt", "size": 4},
         "clipboard": {"text": "clip"},
         "launch": {"ok": True, "pid": 42, "window": "Firefox", "after": after,
                    "active": "Firefox"},
@@ -669,46 +672,57 @@ def _fake_replies() -> dict[str, Reply]:
 
 
 class _FakeDesktop:
-    """A desktop on loopback that checks each caller as the broker does and records what it was
-    asked, plus the commands run against it."""
+    """A desktop agent on a Unix socket at `path`, and the machine's door for folders at `door`.
+    It records what either was asked and by which uid, and runs commands against itself."""
 
-    def __init__(self) -> None:
+    def __init__(self, path: str, door: str) -> None:
         # the server stack loads only here: every other call is a client
+        import struct  # noqa: PLC0415
         import threading  # noqa: PLC0415
-        from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: PLC0415
+        from http.server import BaseHTTPRequestHandler  # noqa: PLC0415
+        from socketserver import StreamRequestHandler, UnixStreamServer  # noqa: PLC0415
 
+        self.path = path
         self.seen: list[tuple[str, dict[str, Any]]] = []
-        seen, replies = self.seen, _fake_replies()
+        self.callers: list[int] = []
+        self.refusal = ""               # the agent's reason, when it is to turn requests down
+        self.refusal_status = 400
+        fake, replies = self, _fake_replies()
 
-        class Door(BaseHTTPRequestHandler):
+        def note_caller(connection: socket.socket) -> None:
+            peer = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            fake.callers.append(struct.unpack("3i", peer)[1])
+
+        class Folders(StreamRequestHandler):
+            def handle(self) -> None:
+                note_caller(self.connection)
+                request = json.loads(self.rfile.readline())
+                op = request.pop("op")
+                fake.seen.append((op, request))
+                reply = ({"error": {"code": "refused", "message": fake.refusal}} if fake.refusal
+                         else replies[op])
+                self.wfile.write(json.dumps(reply).encode() + b"\n")
+
+        class Agent(BaseHTTPRequestHandler):
             def log_message(self, *_a: object) -> None:
                 pass
 
             def do_POST(self) -> None:
                 op = self.path.strip("/")
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                name, _, value = (self.headers.get("X-Desktop-Proof") or "").partition(":")
-                proof = Path(self.headers.get("X-Desktop-Workdir", "/nonexistent")) / name
-                ok = (self.headers.get("Authorization") == "Bearer t0ken"
-                      and self.headers.get("Content-Type") == "application/json"
-                      and self.headers.get("Origin") is None
-                      and proof.is_file() and proof.read_text() == value)
-                if folder := self.headers.get("X-Desktop-Folder-Proof"):
-                    body["_folder_proof"] = folder
-                seen.append((op, body))
-                data = json.dumps(replies[op] if ok else {"error": "no"}).encode()
-                self.send_response(200 if ok else 401)
+                note_caller(self.connection)
+                fake.seen.append(
+                    (op, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                data = json.dumps({"error": fake.refusal} if fake.refusal
+                                  else replies[op]).encode()
+                self.send_response(fake.refusal_status if fake.refusal else 200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
 
-        self.server = HTTPServer(("127.0.0.1", 0), Door)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return f"http://127.0.0.1:{self.server.server_port}"
+        self.servers = [UnixStreamServer(path, Agent), UnixStreamServer(door, Folders)]
+        for server in self.servers:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
 
     @property
     def last(self) -> dict[str, Any]:
@@ -726,32 +740,34 @@ class _FakeDesktop:
         return code, buf.getvalue()
 
     def close(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        for server in self.servers:
+            server.shutdown()
+            server.server_close()
 
 
 def _check_desktop_and_folders(fake: _FakeDesktop) -> None:
     code, text = fake.run("status")
-    assert code == 0 and "desktop running (up 5 min, idle 1 min" in text, text
-    assert "folders: data" in text and "1/2 desktops in use" in text, text
-    assert not list(Path.cwd().glob(PROOF_PREFIX + "*")), "a proof file was left behind"
+    assert code == 0 and text.strip() == (
+        'screen open: 1280x800, 2 window(s), active: "Mousepad"'), text
+    assert fake.callers == [os.getuid()], fake.callers
     folder = Path("folder")
     folder.mkdir()
     code, text = fake.run("mount", "folder")
-    assert code == 2 and "is empty" in text, text
-    (folder / "f.txt").write_text("x")
-    code, text = fake.run("mount", "folder")
     assert code == 0 and "read-only" in text, text
-    assert fake.last["digest"] == listing_digest(folder.resolve()), fake.last
+    assert fake.last == {"path": str(folder.resolve()), "rw": False, "name": ""}, fake.last
     fake.run("mount", "folder", "--rw", "--name", "work")
-    assert fake.last["rw"] is True and fake.last["_folder_proof"], fake.last
-    assert not list(folder.glob(PROOF_PREFIX + "*")), "folder proof left behind"
+    assert fake.last["rw"] is True and fake.last["name"] == "work", fake.last
+    assert not list(folder.iterdir()), "a mount left something in the folder"
+    code, text = fake.run("mount", "missing")
+    assert code == 2 and "not a folder this run can see" in text, text
     code, text = fake.run("mounts")
-    assert "data: /x/data -> /home/user/mnt/data (ro)" in text, text
+    assert "data: /x/data -> /home/operator/mnt/data (ro)" in text, text
     code, text = fake.run("unmount", "data")
     assert "unmounted data" in text and "(no folders mounted)" in text, text
-    code, text = fake.run("stop")
-    assert text.strip() == "desktop stopped", text
+    fake.refusal = "/x is not one of this run's folders"
+    code, text = fake.run("mount", "folder")
+    assert code == 2 and text.strip() == f"desktop: {fake.refusal}", text
+    fake.refusal = ""
 
 
 def _check_looking(fake: _FakeDesktop) -> None:
@@ -808,33 +824,33 @@ def _check_carrying(fake: _FakeDesktop) -> None:
 
 
 def _check_failures(fake: _FakeDesktop) -> None:
-    """A refused token, a missing one, a short deadline, and a sidecar that is gone."""
-    os.environ[TOKEN_VAR] = "wrong"
-    code, text = fake.run("windows")
-    assert code == 2 and "refused the token" in text, text
-    del os.environ[TOKEN_VAR]
-    code, text = fake.run("windows")
-    assert code == 2 and f"{TOKEN_VAR} is not set" in text, text
-    os.environ[TOKEN_VAR] = "t0ken"
+    """The agent's refusal in its own words, a short deadline, and a screen that is not open."""
+    fake.refusal = "no such window: 'x'"
+    code, text = fake.run("window", "focus", "--title", "x")
+    assert code == 2 and "/window failed (400): no such window: 'x'" in text, text
+    assert MAYBE_DONE not in text, text
+    fake.refusal_status = 500
+    code, text = fake.run("window", "focus", "--title", "x")
+    assert code == 2 and "/window failed (500)" in text and MAYBE_DONE in text, text
     os.environ["RSCHED_UTIL_TIMEOUT_S"] = "12"
     assert _timeout() == 7.0
     del os.environ["RSCHED_UTIL_TIMEOUT_S"]
     fake.close()
     code, text = fake.run("windows")
-    assert code == 2 and "not reachable" in text, text
+    assert code == 2 and "no screen is open" in text, text
+    code, text = fake.run("mounts")
+    assert code == 2 and "no screen is open" in text, text
 
 
 def selftest() -> int:
     """Drive every kind of command at the fake, offline, in a throwaway working directory."""
-    import tempfile  # noqa: PLC0415 — selftest only
-
-    fake = _FakeDesktop()
-    os.environ["DESKTOP_VM_URL"] = fake.url
-    os.environ[TOKEN_VAR] = "t0ken"
     home = Path.cwd()
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         try:
+            # a relative name: a socket's whole path may be 107 bytes at most
+            fake = _FakeDesktop("agent.sock", "door.sock")
+            os.environ[SOCKET_VAR], os.environ[DOOR_VAR] = "agent.sock", "door.sock"
             for check in (_check_desktop_and_folders, _check_looking, _check_acting,
                           _check_carrying, _check_failures):
                 check(fake)

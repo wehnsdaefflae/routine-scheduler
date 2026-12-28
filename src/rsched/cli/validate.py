@@ -15,6 +15,7 @@ from rsched.config import RoutineConfig, ServerConfig, load_routine
 from rsched.config.rolechecks import chain_problems, roles_problem, system_model_problems
 from rsched.fleet import lanes
 from rsched.lint.recipe import recipe_errors, recipe_notes, tool_name_breaches
+from rsched.runs import isolation
 from rsched.scheduling.gates import admit_script
 from rsched.setup.nodes import BLOCKS
 from rsched.setup.remedies import surface_lines
@@ -80,6 +81,8 @@ def routine_findings(server: ServerConfig, routine_dir: Path) -> list[Finding]:
     cfg, problems = load_routine(routine_dir)
     if cfg and server.models and (stale := roles_problem(server, cfg.models)):
         problems.append(stale)
+    if cfg and (refused := isolation.refusal(server, cfg)):
+        problems.append(refused)
     found = [Finding(f"- {problem}", fatal=True) for problem in problems]
     if cfg is None:
         return found

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from rsched.config.rungate import RunGateConfig
 from rsched.daemon.active_runs import ActiveRun
+from rsched.runs import isolation
 from rsched.scheduling.gates import admission
 from rsched.scheduling.gates import checks as gate_checks
 
@@ -57,6 +58,15 @@ async def test_gate(request: Request, slug: str, body: TestBody) -> dict:
             raise HTTPException(422, f"run_gate: {exc}") from exc
     if not cfg.run_gate.checks:
         raise HTTPException(422, "the gate lists no checks to test")
+    # asked before anything is: the predicate of a routine that works in the virtual machine runs
+    # there, and a fire that could not would never reach its gate
+    if why := isolation.refusal(server_of(request), cfg):
+        return {"decision": "error", "checks": [], "asked_of": [], "stderr": "",
+                "reason": f"a scheduled fire would be refused before its gate: {why}"}
+    # This one stays in /tmp where the engine's other scratch folders moved under the routine's
+    # own directory: nothing here is ever shown to a command. It is the throwaway run dir of a
+    # gate TEST, read on the host alone (gate.json, status.json, gate-stderr.txt), and the
+    # context a check is given carries the routine's dir and the homes, never this path.
     tmp = Path(tempfile.mkdtemp(prefix="gate-test-"))
     run = ActiveRun(slug=slug, run_id=f"{slug}:gate-test", run_ts="gate-test", run_dir=tmp)
     meta: dict = {}

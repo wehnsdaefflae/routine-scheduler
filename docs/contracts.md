@@ -245,7 +245,7 @@ A **document** (a PDF, or a docx, pptx or xlsx, recognised by its magic bytes) i
 instead and paged like text (`engine/files/docread.py`):
 
 - The library's `doc-read` util converts it in the run's jail, offline and without a secret.
-- It writes into a private drop directory in the system temp directory, and the engine moves the result
+- It writes into the routine's `.exchange/`, a folder made for this one call, and the engine moves the result
   into `.doc_cache/`. That cache is sealed against jailed commands, so the util could not write it.
 - At most `docread.MAX_PAGES` pages are converted, pages without a text layer are named, and a failed
   conversion is never cached.
@@ -686,10 +686,31 @@ test, by the engine, or stands because of a failure it prevents.
   concurrent writer (F337). It compares the file in the directory the command ran for, so a child's change
   to its routine's file goes unnamed.
 
-- **A bare `off` in YAML means off.** YAML reads an unquoted `off` as `false`. `sandbox`, `vm_isolation` and
+- **A bare `off` in YAML means off.** YAML reads an unquoted `off` as `false`. `sandbox` and
   `root_check` (`BareOff`, `rsched/config/lenient.py`) and a routine's `models.uncensored`
   (`rsched/config/routine.py`) take it as the word. Refused as a wrong type, it would be replaced by a
   default that is often the opposite of off.
+
+- **A containment setting that cannot be read is refused, never defaulted.** The loaders replace a bad value
+  by its default, and for these the default is a guess about what is contained. A `routine.yaml` whose
+  `isolation` is neither word does not load, and a `machine_network` rule with one bad entry is None, under
+  which nothing runs in the virtual machine (`rsched/config/machine_network.py`). `rsched/runs/isolation.py`
+  is the one answer to whether a routine's isolation can be had. The runner asks it before a fire and before
+  a resume, the engine at boot, and the console before it tests a run gate. No caller falls back to the jail.
+
+- **`sandbox.wrap` alone chooses the machine.** A policy carries its run's `place` (`sandbox/machine/place.py`),
+  settled once from the root routine. A command of a `vm` routine, and one whose `calls:` reach `desktop`,
+  becomes the client command that asks the broker; every runner hands `run_jailed` what `wrap` returned and
+  knows no difference. A file the engine and such a command exchange lies in `.exchange/`
+  (`execution/exchange.py`), never in `/tmp`, which is another one in the machine.
+
+- **The console shows the machine's door the broker's own key** (`web/screens/screen.py`), read from the
+  folder the two share. It is no stored secret: a copy in the store would go stale with the broker's, and a
+  routine could be granted it.
+
+- **File locks do not reach from the host into the machine.** So one side alone writes a file:
+  `runs/isolation.py` refuses a run whose write roots overlap those of a routine on the other side,
+  shared stores included. The engine's own databases are never shown to a command.
 
 - **The engine subprocess inherits nothing.** `engine-run` is a fresh interpreter, and defaults neither
   `--config` nor `--homes` (F394). It loads the config it was handed and refuses when that resolves to

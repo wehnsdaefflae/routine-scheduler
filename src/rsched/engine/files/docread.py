@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from rsched.core.paths import atomic_write_json, ensure_gitignored, read_json
 from rsched.engine.loop.run_context import work_dir
-from rsched.execution import utils_run
+from rsched.execution import exchange, utils_run
 from rsched.sandbox import sandbox, sealednames
 from rsched.utils import calltree, library
 
@@ -31,10 +31,6 @@ if TYPE_CHECKING:
 
 DOC_UTIL = "doc-read"
 CACHE_DIR = sealednames.DOC_CACHE_DIR
-#: Prefix of the per-conversion DROP DIRECTORY the util writes into. It is in the system temp dir
-#: because the cache is sealed against jailed subprocesses; the engine moves the result (`_store`).
-#: Named, so `_prune` can remove one a killed conversion left behind.
-DROP_PREFIX = "rsched-docread-"
 #: What bounds a conversion in place of read_file's byte cap: the pages converted, and the clock.
 MAX_PAGES = 200
 CONVERT_TIMEOUT_S = 300
@@ -94,15 +90,18 @@ def _run_util(ctx: RunContext, src: Path, out: Path) -> tuple[int, str, str]:
 
 
 def _store(part: Path, text: Path) -> None:
-    """Move the util's Markdown from its drop directory into the cache. Copied under a dot-name,
-    then renamed INSIDE the cache (a rename across filesystems fails), so a reader sees the
-    whole conversion or no file.
+    """Move the util's Markdown from the exchange folder into the cache, which is sealed against
+    the run's commands. Copied under a dot-name, then renamed INSIDE the cache (a rename across
+    filesystems fails), so a reader sees the whole conversion or no file. A link in its place is
+    an error: the engine would copy a file the run may not read.
     """
     fd, tmp_name = tempfile.mkstemp(dir=text.parent, prefix=f".{text.name}.", suffix=".part")
     os.close(fd)
     tmp = Path(tmp_name)
     try:
-        shutil.copyfile(part, tmp)
+        with os.fdopen(os.open(part, os.O_RDONLY | os.O_NOFOLLOW), "rb") as converted_text, \
+                tmp.open("wb") as cached:
+            shutil.copyfileobj(converted_text, cached)
         tmp.replace(text)
     except OSError:
         tmp.unlink(missing_ok=True)
@@ -120,7 +119,7 @@ def _summary(out: str) -> dict | None:
 
 def _prune(base: Path) -> None:
     """Keep the KEEP_DOCS most recently READ conversions (a hit refreshes its mtime), and drop
-    what a killed conversion left behind: a dotfile in the cache, a drop directory. Best effort.
+    the dotfile a killed conversion left behind. Best effort.
     """
     stale = time.time() - 2 * CONVERT_TIMEOUT_S
     try:
@@ -131,12 +130,6 @@ def _prune(base: Path) -> None:
         for leftover in base.glob(".*"):
             if leftover.is_file() and leftover.stat().st_mtime < stale:
                 leftover.unlink(missing_ok=True)
-    except OSError:
-        pass
-    try:
-        for drop in Path(tempfile.gettempdir()).glob(f"{DROP_PREFIX}*"):
-            if drop.is_dir() and drop.stat().st_mtime < stale:
-                shutil.rmtree(drop, ignore_errors=True)
     except OSError:
         return
 
@@ -164,25 +157,28 @@ def converted(ctx: RunContext, path: Path, kind: str) -> Conversion | str:
         ensure_gitignored(ctx.routine.dir, CACHE_DIR,
                           "documents read_file converted to Markdown (engine-owned, pruned)")
         base.mkdir(parents=True, exist_ok=True)
-        drop = Path(tempfile.mkdtemp(prefix=f"{DROP_PREFIX}{digest[:12]}."))
     except OSError as exc:
         return f"the conversion cache could not be prepared: {exc}"
-    part = drop / f"{digest}.md"
     try:
-        code, out, err = _run_util(ctx, path, part)
-        summary = _summary(out) if code == 0 else None
-        if summary is None:
-            said = " ".join((err or out or "").split())[-600:]
-            return (f"the {DOC_UTIL} util failed (exit {code}): {said or 'no output'}"
-                    if code != 0 else f"the {DOC_UTIL} util returned no summary: {said}")
-        _store(part, text)
-        # the util named the drop path it was given; the summary names where the text lives
-        atomic_write_json(meta_file, {**summary, "out": str(text)})
+        with exchange.folder(ctx.routine.dir, "document") as drop:
+            return _convert(ctx, path, drop / f"{digest}.md", text)
     except OSError as exc:
         return f"the converted text could not be stored: {exc}"
     finally:
-        shutil.rmtree(drop, ignore_errors=True)
-    _prune(base)
+        _prune(base)
+
+
+def _convert(ctx: RunContext, path: Path, part: Path, text: Path) -> Conversion | str:
+    """Convert `path` to `part`, and move it to `text` with its summary beside it."""
+    code, out, err = _run_util(ctx, path, part)
+    summary = _summary(out) if code == 0 else None
+    if summary is None:
+        said = " ".join((err or out or "").split())[-600:]
+        return (f"the {DOC_UTIL} util failed (exit {code}): {said or 'no output'}"
+                if code != 0 else f"the {DOC_UTIL} util returned no summary: {said}")
+    _store(part, text)
+    # the util named the path it was given; the summary names where the text lives
+    atomic_write_json(text.with_suffix(".json"), {**summary, "out": str(text)})
     return Conversion(text, summary)
 
 

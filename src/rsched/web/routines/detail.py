@@ -25,6 +25,7 @@ from rsched.fleet import lanes
 from rsched.machines import privilege
 from rsched.readmodels.run_view.rows import run_row
 from rsched.readmodels.stats.spend import monthly_spend
+from rsched.runs import isolation
 from rsched.runs.gate_history import verdict as gate_verdict
 from rsched.scheduling import triggers as triggers_mod
 from rsched.settings.config_fields import decision_picker, effort_picker
@@ -96,8 +97,9 @@ def routine_detail(request: Request, slug: str) -> dict:
     lane_of = lanes.scheduled_lane_by_member(server.routines_home)
     return {
         **routine_card(request, info, monthly=monthly, lane_of=lane_of),
-        # the loader cannot see the model catalog, so a stale role is added here
-        "problems": [*info.problems, *rolechecks.config_problems(server, cfg)],
+        # what the loader cannot see: the model catalog, and whether a run may start at all
+        "problems": [*info.problems, *rolechecks.config_problems(server, cfg),
+                     *filter(None, [isolation.refusal(server, cfg)])],
         # how often a refused turn was answered by the uncensored model
         "referrals_total": sum(int(c.get("referrals") or 0)
                                for c in (monthly["by_routine"].get(slug) or {}).values()),
@@ -119,6 +121,7 @@ def routine_detail(request: Request, slug: str) -> dict:
         "machines": list(cfg.machines),
         "machine_catalog": privilege.catalog_rows(server),
         "root_check": cfg.root_check,
+        "isolation": cfg.isolation,
         "deliberation": cfg.deliberation,
         **_ladder_fields(cfg),
         "rules": list(cfg.rules),

@@ -166,7 +166,7 @@ The section has two forms:
   ```text
   # ACTION SCHEMA (your every reply matches this)
   Your reply is ONE JSON object. `say` and `kind` are required on every action; `note`, `role_swap` and `background` are optional on any action that takes them. Every field's meaning is in the `action` tool's own schema, which this request carries and the endpoint enforces — the fields below are which ones each kind takes:
-  - `util`: name [args timeout_s sandboxprofile]
+  - `util`: name [args timeout_s]
   …
   ```
 
@@ -191,17 +191,18 @@ will refuse. In order (`capabilities.capabilities_digest`):
 
 1. the model and its context window in tokens;
 2. the action kinds usable this run;
-3. the decision models, where the instance has any and the run holds `util`;
-4. the gated kinds it holds, with what each does, its approval setting, and any one-time grant under
+3. where its commands run, for a routine that is set to run them in [the virtual machine](machine.md);
+4. the decision models, where the instance has any and the run holds `util`;
+5. the gated kinds it holds, with what each does, its approval setting, and any one-time grant under
    `Granted for THIS RUN only`, where an allow-once grant is marked `(one action only)`;
-5. the conduct note of each held permission, cut at 1,000 characters;
-6. how to write an interactive chart, where the routine's `charts` setting is on, with what its
+6. the conduct note of each held permission, cut at 1,000 characters;
+7. how to write an interactive chart, where the routine's `charts` setting is on, with what its
    sandboxed frame may do at runtime and how such a page hands work back;
-7. the secrets by name, the central store's and the routine's own apart;
-8. the bound machines, each with whether its share is mounted and its queue position when it is
+8. the secrets by name, the central store's and the routine's own apart;
+9. the bound machines, each with whether its share is mounted and its queue position when it is
    exclusive;
-9. the workflow patterns a child can be started from, as slugs;
-10. the utils by name, grouped by category. A reserved one the routine does not hold is marked
+10. the workflow patterns a child can be started from, as slugs;
+11. the utils by name, grouped by category. A reserved one the routine does not hold is marked
    `[reserved — not granted to this routine]`, and one the user refused for good is marked
    `[reserved — declined by the user]`. A util reserved verb by verb names the verbs.
 

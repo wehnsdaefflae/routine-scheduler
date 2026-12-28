@@ -27,6 +27,7 @@ from .auth import require_auth
 from .files.card import FileChecks, KeptVerdicts
 from .lifespan import make_lifespan
 from .live import ioload
+from .machine.viewers import Viewers
 from .screens.passes import ScreenPasses
 from .system import guides, skew
 from .system.console import STATIC_DIR, VENDOR_DIR
@@ -73,6 +74,7 @@ def _attach_state(app: FastAPI, server: ServerConfig) -> None:
     # relayed screen for as long as it lasts.
     state.stream_tickets = {}    # ticket -> monotonic expiry
     state.screen_passes = ScreenPasses()
+    state.machine_viewers = Viewers()
 
 
 def _config_file_missing(_request: Request, exc: Exception) -> JSONResponse:

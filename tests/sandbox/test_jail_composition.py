@@ -12,7 +12,8 @@ import pytest
 from helpers import needs_uv
 from rsched.execution import process, utils_run
 from rsched.redaction.captured_output import CapturedOutput
-from rsched.sandbox import landlock, sandbox
+from rsched.sandbox import grantroots, landlock, sandbox
+from rsched.sandbox.machine.place import Place
 from rsched.utils import library
 
 CMD = ["uv", "run", "--script", "/x/utils/demo/main.py", "--json"]
@@ -59,7 +60,7 @@ def test_unavailable_strict_refuses(tmp_path, monkeypatch):
 
 def test_unavailable_permissive_runs_bare_and_warns_once(tmp_path, monkeypatch, caplog):
     _force_abi(monkeypatch, 0)
-    monkeypatch.setattr(sandbox, "_warned", set())
+    monkeypatch.setattr(grantroots, "_warned", set())
     policy = sandbox.SandboxPolicy(mode="permissive")
     with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         assert sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=True, fs_roots=True, fs_paths=()) == CMD
@@ -71,7 +72,7 @@ def test_net_denial_needs_abi4(tmp_path, monkeypatch):
     """On a fs-only Landlock kernel (ABI < 4), net: none is unenforceable: strict refuses,
     permissive degrades to the filesystem jail with net open (warned once)."""
     _force_abi(monkeypatch, 3)
-    monkeypatch.setattr(sandbox, "_warned", set())
+    monkeypatch.setattr(grantroots, "_warned", set())
     with pytest.raises(sandbox.SandboxRefusal, match="ABI"):
         sandbox.wrap(CMD, policy=sandbox.SandboxPolicy(mode="strict"),
                      libraries_home=tmp_path, net=False, fs_roots=True, fs_paths=())
@@ -111,7 +112,7 @@ def test_wrap_creates_missing_granted_write_roots(tmp_path, monkeypatch, caplog)
     write root is created on the daemon side. A missing READ root is only warned about, since
     creating it would mask a config typo."""
     _force_abi(monkeypatch, 4)
-    monkeypatch.setattr(sandbox, "_warned", set())
+    monkeypatch.setattr(grantroots, "_warned", set())
     fresh = tmp_path / "sessions" / "4917"          # nested: parents are created too
     gone = tmp_path / "not-there"
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(gone,),
@@ -128,12 +129,13 @@ def _ctx(server, routine, extra_read=(), extra_write=()):
     """A live-run stand-in: the ctx surface policy_for_ctx consumes — the EFFECTIVE roots
     (config + one-time fs grants), exactly what RunContext.read_roots/write_roots return."""
     return SimpleNamespace(server=server, routine=routine, grants=None, depth=0,
+                           place=Place("routines", "r", whole=False),
                            read_roots=lambda: [*routine.fs_read_roots, *extra_read],
                            write_roots=lambda: [*routine.fs_write_roots, *extra_write])
 
 
 def test_policy_for_ctx_derives_from_the_run(tmp_path):
-    server = SimpleNamespace(sandbox="strict", vm_isolation="off")
+    server = SimpleNamespace(sandbox="strict")
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[Path("/data")],
                               fs_write_roots=[Path("/proj")])
     policy = sandbox.policy_for_ctx(_ctx(server, routine))
@@ -148,7 +150,7 @@ def test_policy_for_ctx_derives_from_the_run(tmp_path):
 def test_policy_for_ctx_carries_one_time_fs_grants(tmp_path):
     """A once-granted fs root reaches the util sandbox exactly like a configured one —
     one policy source, two enforcers (the engine path gates read the same ctx roots)."""
-    server = SimpleNamespace(sandbox="strict", vm_isolation="off")
+    server = SimpleNamespace(sandbox="strict")
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[], fs_write_roots=[])
     policy = sandbox.policy_for_ctx(_ctx(server, routine,
                                          extra_read=[Path("/granted-read")],
@@ -164,7 +166,7 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
     rhome = tmp_path / "rhome"
     ext = rhome / ".control" / "nopecha-extension"
     ext.mkdir(parents=True)
-    server = SimpleNamespace(sandbox="permissive", vm_isolation="off", routines_home=rhome)
+    server = SimpleNamespace(sandbox="permissive", routines_home=rhome)
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[Path("/data")],
                               fs_write_roots=[])
     policy = sandbox.policy_for_ctx(_ctx(server, routine))
@@ -174,11 +176,11 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
     policy2 = sandbox.policy_for_ctx(_ctx(
-        SimpleNamespace(sandbox="permissive", vm_isolation="off", routines_home=empty), routine))
+        SimpleNamespace(sandbox="permissive", routines_home=empty), routine))
     assert all("nopecha-extension" not in str(p) for p in policy2.read_roots)
 
     # A server double without routines_home degrades cleanly (no shared roots).
-    policy3 = sandbox.policy_for_ctx(_ctx(SimpleNamespace(sandbox="off", vm_isolation="off"), routine))
+    policy3 = sandbox.policy_for_ctx(_ctx(SimpleNamespace(sandbox="off"), routine))
     assert policy3.read_roots == (Path("/data"),)
 
 

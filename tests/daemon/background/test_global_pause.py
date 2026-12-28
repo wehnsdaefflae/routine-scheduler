@@ -31,7 +31,7 @@ def gate(tmp_path, monkeypatch):
     root = server.routines_home / "worker" / "runs" / "20260913-000000"
     root.mkdir(parents=True)
     statuses, suspended, waits = [], [], []
-    ctx = SimpleNamespace(root_run_dir=root, server=server,
+    ctx = SimpleNamespace(root_run_dir=root, server=server, place=None,
                           write_status=statuses.append, credit_suspended=suspended.append)
     monkeypatch.setattr(control.time, "sleep", lambda _s: waits.pop(0)())
     return SimpleNamespace(

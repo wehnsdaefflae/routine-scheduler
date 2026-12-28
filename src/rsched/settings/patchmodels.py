@@ -23,7 +23,7 @@ from pydantic import (
 )
 
 from rsched.config import schedule
-from rsched.config.base import DEFAULT_BUDGETS, RootCheck
+from rsched.config.base import DEFAULT_BUDGETS, Isolation, RootCheck
 from rsched.config.outcome import OutcomeConfig
 from rsched.config.rungate import RunGatePatch
 from rsched.config.timezone import known_tz
@@ -134,6 +134,7 @@ class RoutinePatch(BaseModel):
     grants: dict | None = None              # {entity-id: bool} decision rows
     machines: list[str] | None = None       # catalog machine names
     root_check: RootCheck | None = None
+    isolation: Isolation | None = None      # where its commands run
     name: str | None = None
     description: str | None = None
     tags: list[str] | None = None
@@ -171,6 +172,7 @@ class ConversationPatch(BaseModel):
     efforts: dict | None = None             # REPLACE wholesale
     machines: list[str] | None = None       # REPLACE wholesale
     root_check: RootCheck | None = None
+    isolation: Isolation | None = None      # where its commands run
     connections: dict | None = None         # {provider: account}
     deliberation: str | None = None         # TUNING — applies at the next reply
     fs_read_roots: list[str] | None = None  # REPLACE wholesale

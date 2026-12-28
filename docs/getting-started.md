@@ -34,12 +34,13 @@ and stop at the first failure. Every action and its result is in the transcript.
 shares. A routine holding the `util-authoring` permission can write new ones, and a util one
 routine builds is available to all. A routine may also keep scripts of its own for steps that
 need no judgment. The `shell` action is the escape hatch for a one-off command: it is off unless
-you grant it, runs in the same sandbox as a util, and gets no secret.
+you grant it, runs in the same sandbox as a util, and gets no secret. A routine whose code
+should not share the host's kernel can have all of it run in [a virtual machine](machine.md).
 
 ## The pieces around routines
 
 The console's rail has four groups. The first is the routines' work and what it needs from you:
-Conversations, Decisions, Messages. The second is the fleet: Routines, and Browser and Desktops
+Conversations, Decisions, Messages. The second is the fleet: Routines, and Browser and Machine
 where the instance runs them. The third, labelled **Develop**, is how the system is changing and
 whether that helps: Changes, Stats, Library. The last holds Settings and Help.
 

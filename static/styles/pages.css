@@ -1,4 +1,4 @@
-/* The small pages: Help, the Library, the Desktops and the full screens. */
+/* The small pages: Help, the Library and the full screens. */
 
 /* ---------- help (generated docs) ---------- */
 /* An index column beside the page, in the server's reading order: it sticks while the frame scrolls
@@ -66,23 +66,6 @@
   .pat-key { width: auto; }
 }
 
-/* the full screens at #/browser and #/desktops — these DO take the keyboard */
-.browser-screen-wrap, .desktop-screen-wrap {
-  border: 1px solid var(--rule-2); border-radius: var(--r3); overflow: hidden;
-}
-.browser-screen, .desktop-screen { display: block; width: 100%; height: min(72vh, 900px); border: 0; }
-
-/* ── the Desktops page (views/screens/desktops.js) ─────────────────────────────────────────
-   One card per running desktop, with its INTERACTIVE screen. Cards never
-   re-order: moving an <iframe> reloads it under the hands of whoever is typing into it. */
-.desktop-list { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); }
-.desktop-card { padding: var(--s3); }
-.desktop-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-.desktop-head .btn { margin-left: auto; }
-.desktop-owner { font-weight: 600; color: var(--ink); }
-a.desktop-owner { text-decoration: none; }
-a.desktop-owner:hover { color: var(--signal); }
-.desktop-folders { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin-top: var(--s2); }
-.desktop-folder { color: var(--ink-2); }
-.desktop-screen-wrap { margin-top: var(--s3); }
-.desktop-screen-note { padding: var(--s5) var(--s3); text-align: center; }
+/* the browser's full screen at #/browser — this one DOES take the keyboard */
+.browser-screen-wrap { border: 1px solid var(--rule-2); border-radius: var(--r3); overflow: hidden; }
+.browser-screen { display: block; width: 100%; height: min(72vh, 900px); border: 0; }

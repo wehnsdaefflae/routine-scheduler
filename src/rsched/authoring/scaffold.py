@@ -38,8 +38,8 @@ from .recipe import Recipe, write_recipe
 
 # What a run leaves in its directory that is never the routine's history: mnt/ is transient
 # remote-machine mounts; .util_outputs/ and .doc_cache/ hold whatever a util printed or a
-# document said, engine-owned and pruned.
-GITIGNORE = "runs/\ninbox/\nquestions/\nmnt/\n.util_outputs/\n.doc_cache/\n"
+# document said, engine-owned and pruned; .exchange/ is what the engine and a command hand over.
+GITIGNORE = "runs/\ninbox/\nquestions/\nmnt/\n.util_outputs/\n.doc_cache/\n.exchange/\n"
 
 
 # The parameter list IS routine creation's config surface (the creation conversation, an

@@ -56,6 +56,7 @@ def make_lifespan(
         set_sink(None)
         for task in reversed(tasks):
             await _stop(task)
+        await app.state.machine_viewers.close()
         _close_pools(app)
 
     return lifespan

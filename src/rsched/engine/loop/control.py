@@ -15,6 +15,8 @@ from rsched.core.paths import read_json
 from rsched.runs import abortmark
 from rsched.scheduling.pause import generation
 
+from . import machinelease
+
 #: How often a blocking wait in the engine wakes to look around, in seconds.
 POLL_S = 2.0
 
@@ -66,12 +68,14 @@ def pause_gate(loop, poll_s: float) -> None:
     ctx.write_status("paused")
     started = time.monotonic()
     try:
-        while True:
-            if loop._aborted():
-                raise RunAborted
-            time.sleep(poll_s)
-            if not held():
-                break
+        # a pause stops the whole tree of children, so any of them may give the machine back
+        with machinelease.given_back(ctx):
+            while True:
+                if loop._aborted():
+                    raise RunAborted
+                time.sleep(poll_s)
+                if not held():
+                    break
     finally:
         # an abort mid-pause credits the waited time too — paused waiting must never be
         # booked as active wall-clock in the final status

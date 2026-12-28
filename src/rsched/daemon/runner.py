@@ -19,9 +19,9 @@ from rsched.config import RoutineConfig, ServerConfig, rolechecks
 from rsched.core.ids import now_iso
 from rsched.core.ids import run_ts as make_run_ts
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.health.log import log_health_event
+from rsched.health.log import filed_within, log_health_event
 from rsched.runs import brief as brief_file
-from rsched.runs import registry
+from rsched.runs import isolation, registry
 from rsched.scheduling.gates import admission
 
 from . import active_runs, engine_process, runner_reap
@@ -49,6 +49,14 @@ BACKGROUND_SLOTS = 2
 #: other roles resolve only if the run makes such a call, so refusing over one would stop a
 #: routine that works; `rsched validate` reports them all.
 FIRE_BLOCKING_ROLES = ("main",)
+
+#: The refusals only a change of configuration ends: every fire is refused until then.
+_STANDING_CAUSES = frozenset({"stale_role", "isolation"})
+
+#: The fires asked for again at every tick until one starts: a background task's request and the
+#: lane member at the cursor. Filed each time, their standing refusal would bury the stream.
+_RETRIED_REASONS = frozenset({"detached", "lane"})
+_RETRIED_REFUSAL_HOURS = 24
 
 _PARKED_STATES = ("waiting_user", "paused")
 
@@ -114,13 +122,17 @@ class Runner:
         """File a refused fire, which otherwise leaves no trace at all.
 
         An overrun or a drain is ordinary outside the cron path, so those are filed for the
-        schedule alone. A stale role is a broken config that refuses every fire until somebody
-        fixes it, so it is filed whatever the reason. A disabled routine is the operator's own
-        switch and is never filed.
+        schedule alone. A standing cause refuses every fire until somebody changes the config, so
+        it is filed whatever the reason, once a day where the fire is retried. A disabled routine
+        is the operator's own switch and is never filed.
         """
-        if cause == "disabled" or (cause != "stale_role" and reason != "schedule"):
+        standing = cause in _STANDING_CAUSES
+        if cause == "disabled" or (not standing and reason != "schedule"):
             return
-        if cause == "stale_role":
+        if reason in _RETRIED_REASONS and filed_within(
+                self.server.routines_home, "fire_refused", cfg.slug, _RETRIED_REFUSAL_HOURS):
+            return
+        if standing:
             detail = (f"{reason} fire refused — {why}; no run started, so there is no "
                       f"half-booted run to explain")
         else:
@@ -145,6 +157,8 @@ class Runner:
         if live := self.active.get((self.home_of(cfg), cfg.slug)):
             return ("overrun",
                     f"another run of {cfg.slug} is already active ({live.run_id})")
+        if why := isolation.refusal(self.server, cfg):
+            return ("isolation", why)
         blocking = {role: name for role, name in (cfg.models or {}).items()
                     if role in FIRE_BLOCKING_ROLES}
         if problem := rolechecks.roles_problem(self.server, blocking):
@@ -191,7 +205,7 @@ class Runner:
             return f"another run of {cfg.slug} is already active ({live.run_id})"
         if not (cfg.dir / "runs" / ts).is_dir():
             return f"run directory for {ts} is gone"
-        return None
+        return isolation.refusal(self.server, cfg) or None
 
     async def resume(self, cfg: RoutineConfig, ts: str, *, reason: str = "resume") -> str | None:
         """Continue an ended run in its own dir, its transcript rehydrated. None when

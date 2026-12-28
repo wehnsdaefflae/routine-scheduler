@@ -15,7 +15,7 @@ DOCS = ROOT / "docs"
 #: library (rules, workflows, patterns and permissions carry the slugs and keys guides quote)
 #: and the build/runtime configuration (`CAP_SYS_ADMIN` lives in docker-compose.yml, not in
 #: Python). A token absent from ALL of these is absent from the system.
-#: `deploy/` is in it because the host scripts and the desktop broker ARE shipped source. THIS
+#: `deploy/` is in it because the host scripts and the machine's broker ARE shipped source. THIS
 #: module is excluded from the universe (`_source_words`): a check whose allowlist proves its own
 #: tokens exist checks nothing.
 SOURCE_GLOBS = ("src/**/*.py", "static/**/*.js", "static/**/*.css", "tests/**/*.py",

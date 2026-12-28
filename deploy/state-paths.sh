@@ -52,9 +52,12 @@ STATE_PATHS_OPTIONAL=(
 # Deliberately NOT carried, listed so the invariant check can tell a decision from an oversight.
 STATE_PATHS_NOT_CARRIED=(
   .cache/ms-playwright                 # a browser the `page-fetch` util downloads again on first use
-  desktop-vm                           # the agent desktops' disk images (docs/desktop-sessions.md):
-                                       # multi-GB files that change whenever a desktop is used, so
-                                       # every snapshot would store them whole
+  machine                              # the machine's disks (deploy/machine/PROTOCOL.md): multi-GB
+                                       # files that change whenever it is used, so every snapshot
+                                       # would store them whole. And its suspended memory, which may
+                                       # hold the secrets of the commands that ran in it
+  .local/share/rsched-vm/machine       # its broker's socket and key, made anew at a start, and its
+                                       # settings, which the daemon writes from config.yaml
 )
 # One mount has no HOME-relative path to list: tor-data, a named volume of Tor's guard/consensus
 # state, regenerable and meaningless elsewhere. The host's own disks (/mnt, /srv, /tmp) are not this

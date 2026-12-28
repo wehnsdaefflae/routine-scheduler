@@ -10,9 +10,11 @@ reports the same way. It NEVER fails a call — a missing or hostile sink books 
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+
+from rsched.execution import exchange
 
 #: env var naming the file a util appends its model-spend readings to. The NAME is the contract:
 #: utils read it env-first, like every other engine-injected value.
@@ -49,7 +51,7 @@ def _reading(row: object) -> dict[str, int]:
     return out
 
 
-def run_and_book(ctx: object, run: Callable[..., tuple[int, str, str]], /,
+def run_and_book(ctx: Any, run: Callable[..., tuple[int, str, str]], /,
                  extra_secrets: dict[str, str] | None = None,
                  **kwargs: object) -> tuple[int, str, str]:
     """Run one util through `run` with a spend sink, and BOOK what it bought against `ctx`.
@@ -70,8 +72,8 @@ def run_and_book(ctx: object, run: Callable[..., tuple[int, str, str]], /,
     declares is never hedged, because `ServerConfig` has them all by construction and a hedge
     would answer for a config-shape fault instead of raising it (`exec_env._llm_env`).
     """
-    with tempfile.TemporaryDirectory(prefix="rsched-spend-") as spend_dir:
-        sink = Path(spend_dir) / "usage.jsonl"
+    with exchange.folder(ctx.routine.dir, "spend") as shared:
+        sink = shared / "usage.jsonl"
         result = run(extra_secrets={**(extra_secrets or {}), SINK_VAR: str(sink)}, **kwargs)
         spent = collect(sink)
     if spent and callable(book := getattr(ctx, "add_usage", None)):

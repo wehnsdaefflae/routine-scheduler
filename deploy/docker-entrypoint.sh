@@ -40,6 +40,7 @@ for d in \
   "$HOME/.cache/ms-playwright" \
   "$HOME/.local/state" \
   "$HOME/.local/share/rsched-vm" \
+  "$HOME/.local/share/rsched-vm/machine" \
   "$HOME/.cache" \
   "$HOME/.cache/rsched-uv" ; do
   mkdir -p "$d"
@@ -53,27 +54,6 @@ find "$HOME/.cache/rsched-uv" ! -user "$user" -exec chown "$user:" {} + 2>/dev/n
 # ~/.local/state above is no bind, but Docker creates ~/.local as root for the library's bind under
 # ~/.local/share, and the daemon could then make no state directory of its own (the util-stats
 # snapshot is one).
-# /dev/kvm, when this host maps it into the container (its docker-compose.override.yml — see
-# deploy/DOCKER.md, "KVM for runs"), keeps the HOST's group id, which names nothing in this image,
-# so a bare device map leaves it unopenable by the run user: give the gid a name and that user the group,
-# exactly as deploy/desktop-entrypoint.sh does for the desktops. gosu takes a user's groups from
-# /etc/group, so the daemon and every run it spawns can open the device. No device, nothing done.
-if [ -c /dev/kvm ]; then
-  kvm_gid="$(stat -c %g /dev/kvm)"
-  kvm_group="$(getent group "$kvm_gid" | cut -d: -f1 || true)"
-  if [ -z "$kvm_group" ]; then
-    kvm_group=kvmhost
-    groupadd -g "$kvm_gid" "$kvm_group"
-  fi
-  usermod -aG "$kvm_group" "$user"
-fi
-# The micro-VM guests' network links (deploy/microvm/net-setup.sh): taps owned by the run user, NAT
-# and a DNS forwarder, made here because only root holds NET_ADMIN. Without the tun device or
-# the capability nothing is made, and every selected call says why it ran in the jail instead.
-if [ -c /dev/net/tun ] && [ -f /opt/rsched-vm/src/net-setup.sh ]; then
-  sh /opt/rsched-vm/src/net-setup.sh \
-    || echo "rsched-vm: guest links not made — selected util calls fall back to the jail" >&2
-fi
 # The gh device-flow token (mounted ~/.config/gh) is useless to git without the credential helper:
 # every in-container push would fail "could not read Username" while the host's pushes work.
 gosu "$user" sh -c 'command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && gh auth setup-git 2>/dev/null' || true

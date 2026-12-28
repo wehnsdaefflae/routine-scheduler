@@ -24,7 +24,7 @@ from deploy_state_builders import (
 )
 from dockerfiles import stages_of
 
-DOCKERFILES = [REPO / "Dockerfile", DEPLOY / "Dockerfile.chrome", DEPLOY / "Dockerfile.desktop"]
+DOCKERFILES = [REPO / "Dockerfile", DEPLOY / "Dockerfile.chrome"]
 
 
 def test_the_deploy_tree_names_no_persons_home():
@@ -51,7 +51,7 @@ def test_the_two_homes_reach_every_bind_the_environment_and_the_images(env, host
         if "HOME" in spec.get("environment", {}):
             assert spec["environment"]["HOME"] == container
     built = {name for name, spec in services.items() if spec.get("build", {}).get("args")}
-    assert built == {"rsched", "chrome", "desktop"}
+    assert built == {"rsched", "chrome"}
     assert {services[name]["build"]["args"]["CONTAINER_HOME"] for name in built} == {container}
 
 
@@ -70,7 +70,7 @@ def test_the_account_reaches_the_images_and_no_containers_settings(env, account)
     """A container's own settings stay as they are when the account gets a name: only a build has it."""
     services = resolved(env)["services"]
     built = [spec["build"]["args"] for spec in services.values() if spec.get("build", {}).get("args")]
-    assert [args["CONTAINER_USER"] for args in built] == [account] * 3
+    assert [args["CONTAINER_USER"] for args in built] == [account] * 2
     renamed = resolved({**env, "RSCHED_CONTAINER_USER": "somebody"})["services"]
     for name, spec in services.items():
         assert {k: v for k, v in spec.items() if k != "build"} == \
@@ -93,21 +93,10 @@ def test_an_image_makes_the_account_it_was_built_for_and_writes_its_name_down(do
     assert dockerfile.read_text(encoding="utf-8").count("ARG CONTAINER_USER=operator\n") == len(steps)
 
 
-def test_the_guest_runs_its_session_and_its_one_root_action_as_the_images_account():
-    """Its units and sudo rule are files, so the build writes the name into them."""
-    [step] = [args for stage in stages_of(DEPLOY / "Dockerfile.desktop")
-              for keyword, args in stage["body"] if keyword == "RUN" and "sudoers.d" in args]
-    assert "printf '[Service]\\nUser=%s\\n' \"${CONTAINER_USER}\"" in step
-    assert "printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/desktop-mount\\n' \"${CONTAINER_USER}\"" in step
-    unit = (DEPLOY / "desktop-guest/system/desktop.service").read_text(encoding="utf-8")
-    assert not re.search(r"^(User|Group)=", unit, re.MULTILINE)
-
-
 def test_every_script_of_an_image_reads_the_account_from_the_image():
     """The name is a setting, so one written into a script holds on the host that wrote it alone."""
-    scripts = [*DEPLOY.glob("*entrypoint.sh"), DEPLOY / "microvm/net-setup.sh",
-               DEPLOY / "desktop-guest/desktop-mount.sh", DEPLOY / "desktop-guest/desktop-home-init.sh"]
-    assert len(scripts) == 6
+    scripts = [*DEPLOY.glob("*entrypoint.sh"), DEPLOY / "machine/entrypoint.sh"]
+    assert len(scripts) == 3
     named = re.compile(r"\b(?:gosu|passwd|-user|mode tap user|usermod -aG \S+|install -d -o)\s+(\S+)")
     for script in scripts:
         text = script.read_text(encoding="utf-8")
@@ -254,7 +243,8 @@ def test_a_bind_moved_to_the_override_leaves_the_digest_as_it_was():
     line = "      - ${RSCHED_HOME:-${HOME}}/background:${RSCHED_CONTAINER_HOME:-/home/operator}/background\n"
     text = COMPOSE.read_text(encoding="utf-8")
     assert text.count(line) == 2
-    override = f"services:\n  rsched:\n    volumes:\n{line}  desktop:\n    volumes:\n{line}"
+    override = "services:\n" + "".join(f"  {name}:\n    volumes:\n{line}"
+                                       for name in ("rsched", "machine"))
     whole, split = resolved(INSTANCE_ENV), resolved(INSTANCE_ENV, override, text=text.replace(line, ""))
     assert whole != split                       # the order differs, and nothing else
     assert _digest(whole).stdout == _digest(split).stdout

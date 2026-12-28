@@ -1,8 +1,8 @@
 """RUNNING a library util: `run_util` and the `--selftest` built on it.
 
 A util runs under `uv run`, inside the Landlock jail the run's policy and the util's own `net:`
-and `fs:` declarations describe, with only the secrets its call tree declares (`childenv`). A
-call whose profile selects a micro-VM runs that same jailed command in a guest (`microvm`).
+and `fs:` declarations describe, with only the secrets its call tree declares (`childenv`). One
+whose policy or call tree belongs in the virtual machine runs there whole, and never in the jail.
 Installing its PEP 723 dependencies is a separate, network-open phase (`prewarm_script_deps`),
 so a util that declares no network can still be built.
 """
@@ -14,8 +14,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from rsched.core.ids import is_slug
-from rsched.sandbox import landlock, sandbox, sandboxprofile
-from rsched.sandbox.microvm import microvm
+from rsched.sandbox import landlock, sandbox
+from rsched.sandbox.machine.place import SCREEN_UTIL
+from rsched.sandbox.refusal import SandboxRefusal
 from rsched.utils import calltree
 from rsched.utils.catalog import list_utils
 from rsched.utils.library import exists, util_dir
@@ -28,19 +29,23 @@ _PREWARM_TIMEOUT_S = 180
 
 
 def prewarm_script_deps(script: str, policy: sandbox.SandboxPolicy, home: Path, *,
-                        aborted: Callable[[], bool] | None = None) -> None:
+                        aborted: Callable[[], bool] | None = None,
+                        screen: bool = False) -> None:
     """Resolve and install a PEP 723 script's dependencies with the network OPEN and the
-    filesystem jailed as `policy` says. Best-effort: the outcome is discarded, because the run
-    that follows reports the genuine error. `aborted` ends it with its run.
+    filesystem jailed as `policy` says, where the script itself will run (`screen`: it drives the
+    routine's screen). Best-effort: the outcome is discarded, because the run that follows
+    reports the genuine error. `aborted` ends it with its run.
     """
-    try:
-        cmd = sandbox.wrap(["uv", "sync", "--script", script],
-                           policy=policy, libraries_home=home, net=True,
-                           fs_roots=False, fs_paths=())
-    except sandbox.SandboxRefusal:
-        return
-    process.run_jailed(cmd, env=childenv.build_environ(), cwd=home, timeout=_PREWARM_TIMEOUT_S,
-                       label="the dependency prewarm", aborted=aborted)
+    with policy.command():
+        try:
+            cmd = sandbox.wrap(["uv", "sync", "--script", script],
+                               policy=policy, libraries_home=home, net=True,
+                               fs_roots=False, fs_paths=(), screen=screen)
+        except SandboxRefusal:
+            return
+        process.run_jailed(cmd, env=childenv.build_environ(), cwd=home,
+                           timeout=_PREWARM_TIMEOUT_S, label="the dependency prewarm",
+                           aborted=aborted)
 
 
 def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFAULT_TIMEOUT_S,  # noqa: PLR0913 — keyword-only, each one axis of the ONE controlled runner (jail, env, clock, the two stops, the offline narrowing); a bundle would only relocate the list
@@ -50,7 +55,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
              cwd: Path | None = None,
              aborted: Callable[[], bool] | None = None,
              cancelled: Callable[[], bool] | None = None,
-             offline: bool = False, authored: bool = False) -> tuple[int, str, str]:
+             offline: bool = False, stand_in: bool = False) -> tuple[int, str, str]:
     """Run util `name` of the library at `home` with `args`; returns `(exit, out, err)`.
 
     `policy` is the caller's jail, which the util's declarations narrow and never widen. `cwd`
@@ -58,7 +63,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
     actions do; the library when unset. `aborted` ends the call with its run, `cancelled` this
     one call (`process.run_jailed`). `offline` denies TCP for one call whatever the call tree
     declares — the engine's, for an invocation that takes none of the networked paths.
-    `authored` marks code the model just wrote, the micro-VM's second profile.
+    `stand_in` marks a selftest: it drives a stand-in, so it needs no routine that has a screen.
     """
     if not is_slug(name):
         return 2, "", f"invalid util name {name!r}"
@@ -72,30 +77,22 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
     needs = calltree.util_needs(home, name)
     net = needs.net and not offline
     script = str(util_dir(home, name) / "main.py")
-    profile = (sandboxprofile.MODEL_AUTHORED_CODE if authored
-               else sandboxprofile.profile_for_needs(needs))
-    # A networked util installs inside its own `uv run`. One without the network cannot, and a
-    # guest's cache is an overlay that forgets what it installed — both are prewarmed.
-    if not net or (profile and policy.vm_isolation != "off"):
-        prewarm_script_deps(script, policy, home, aborted=aborted)
-    try:
-        cmd = sandbox.wrap(["uv", "run", "--script", script, *args],
-                           policy=policy, libraries_home=home, net=net,
-                           fs_roots=needs.fs_roots, fs_paths=needs.fs_paths)
-    except sandbox.SandboxRefusal as exc:
-        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
+    screen = SCREEN_UTIL in needs.tree and not stand_in
+    # A networked util installs inside its own `uv run`; one without the network cannot.
+    if not net:
+        prewarm_script_deps(script, policy, home, aborted=aborted, screen=screen)
 
-    def go(command: list[str]) -> process.Jailed:
-        return process.run_jailed(
-            command, env=env, cwd=cwd or home, timeout=timeout, label=f"util {name!r}",
+    with policy.command():
+        try:
+            cmd = sandbox.wrap(["uv", "run", "--script", script, *args],
+                               policy=policy, libraries_home=home, net=net,
+                               fs_roots=needs.fs_roots, fs_paths=needs.fs_paths, screen=screen)
+        except SandboxRefusal as exc:
+            return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
+        res = process.run_jailed(
+            cmd, env=env, cwd=cwd or home, timeout=timeout, label=f"util {name!r}",
             config_seal=policy.own_dir, aborted=aborted, cancelled=cancelled,
             secrets=childenv.injected_secrets(env, extra_secrets))
-
-    try:
-        res = microvm.run(cmd, go, mode=policy.vm_isolation, profile=profile,
-                          own_dir=policy.own_dir, env=env, cwd=cwd or home)
-    except sandbox.SandboxRefusal as exc:
-        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
     return res.exit_code, res.stdout, res.stderr
 
 
@@ -111,7 +108,7 @@ def selftest(home: Path, name: str, *, timeout: int = 120,
         prewarm_script_deps(str(util_dir(home, name) / "main.py"), policy, home,
                             aborted=aborted)
     code, out, err = run_util(home, name, ["--selftest"], timeout=timeout, policy=policy,
-                              aborted=aborted, authored=True)
+                              aborted=aborted, stand_in=True)
     if code == 0:
         return True, (err or out).strip()
     parts = [f"exit {code}"]

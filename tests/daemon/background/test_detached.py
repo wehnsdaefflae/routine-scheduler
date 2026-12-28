@@ -6,6 +6,7 @@ interrupted by a restart, neither starts a task twice nor hands one back twice.
 import os
 import threading
 
+import pytest
 import yaml
 
 import rsched.daemon.background.detached as detached_mod
@@ -16,6 +17,7 @@ from detached_fakes import (
     detached_server,
     detached_task,
 )
+from rsched.config import load_routine
 from rsched.core.paths import read_json
 from rsched.daemon.background.detached import DetachedManager
 from rsched.engine.children import build
@@ -52,6 +54,21 @@ async def test_intake_copies_and_strips_owner_capabilities(tmp_path):
     assert ry["fs_write_roots"] == ["/proj"]                       # project access copied
     assert "write_util" not in ry["capabilities"]["actions"]       # gated kinds stripped
     assert "memory_read" not in ry["capabilities"]["actions"]
+
+
+@pytest.mark.parametrize("owners", ["vm", "landlock", None])
+async def test_a_task_runs_where_its_owner_does(tmp_path, owners):
+    """The task's config is written key by key, so a key left out would mean the default: the jail,
+    for the task of an owner that was moved out of it."""
+    server = detached_server(tmp_path)
+    owner = detached_owner(server)
+    path = owner / "routine.yaml"
+    raw = yaml.safe_load(path.read_text())
+    path.write_text(yaml.safe_dump({**raw, **({"isolation": owners} if owners else {})}))
+    detached_request(server, "bg-1", owner)
+    await DetachedManager(server, DetachedFakeRunner()).tick()
+    task, _ = load_routine(server.background_home / "bg-1")
+    assert task.isolation == (owners or "landlock")
 
 
 async def test_intake_adds_the_owners_run_granted_folders(tmp_path):

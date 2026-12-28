@@ -1,5 +1,5 @@
 {
- "version": "1.1",
+ "version": "2.0",
  "names": {
   "ACTION_KINDS": "tuple",
   "API_VERSION": "str",
@@ -10,6 +10,7 @@
   "DEFAULT_CAPABILITIES": "dict",
   "DEFAULT_CONTEXT_TOKENS": "int",
   "DEFAULT_DELIBERATION": "str",
+  "DEFAULT_ISOLATION": "str",
   "DEFAULT_LADDER": "dict",
   "DEFAULT_MODEL_MAX_TOKENS": "int",
   "DEFAULT_PERMISSIONS": "list",
@@ -67,6 +68,7 @@
    "fs_write_roots",
    "grants",
    "improve",
+   "isolation",
    "keep_runs",
    "kind",
    "ladder",
@@ -104,13 +106,17 @@
    "decision_media_model",
    "decision_model",
    "decision_models",
-   "desktop_broker_url",
-   "desktop_view_url",
    "endpoints",
    "gateways",
    "github_client_id",
    "libraries_home",
    "libraries_remote",
+   "machine_fresh_boot_h",
+   "machine_idle_suspend_min",
+   "machine_max_screens",
+   "machine_memory_mb",
+   "machine_network",
+   "machine_view_url",
    "machines",
    "max_concurrent_runs",
    "models",
@@ -130,8 +136,7 @@
    "system_tool_call_model",
    "system_uncensored_effort",
    "system_uncensored_model",
-   "token",
-   "vm_isolation"
+   "token"
   ],
   "Signal": [
    "name",

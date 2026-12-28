@@ -187,6 +187,7 @@ class Scheduler:
                 await asyncio.to_thread(registry.scan, self.server, home)
         except Exception as exc:
             self._log_loop_failure("boot rescan", exc)
+        await self.upkeep.publish_machine_settings()    # a run re-opened below may need them
         fixed, resumable = 0, list[resume.RestartOrphan]()
         try:
             fixed = self._recover_orphans(resumable)

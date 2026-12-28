@@ -170,6 +170,15 @@ its disposition says what closed it.
 
 The entries below are closed. They stay because their CHANGELOG clause names no other disposition.
 
+## The machine's console log has no size cap
+
+- **Not covered:** the guest's serial console goes to `machine/vm/serial.log` on the host, and nothing limits the file. A clean boot starts it anew, which happens at the first use after `machine_fresh_boot_h`.
+- **Evidence:** `Hypervisor.boot` in `deploy/machine/broker/hypervisor.py` passes the hypervisor a plain file, and `log_tail` reads it whole. Found by the security review of the release.
+- **Declared:** 2.0.0 (2026-12-28)
+- **Clause:** "the log of the machine's own console, `machine/vm/serial.log`, has no size cap"
+- **Would matter when:** something in the guest gets to be root there, or its kernel writes without end: the file can then fill the disk of the host. An ordinary user of the machine can add only the kernel's few lines for each program it ends for lack of memory.
+- **Disposition:** nothing is being done. The cap would be the broker reading the console through a pipe and keeping its tail.
+
 ## Closed: the fast stage and a live run did not both fit the memory ceiling
 
 - **Not covered:** a release gate's fast stage and a live routine run could not both be guaranteed inside one memory ceiling, so the gate was refused rather than run smaller.

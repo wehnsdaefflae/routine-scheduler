@@ -15,8 +15,8 @@ TRANSPORTS only (docs/architecture.md).
   the `shell` capability. Every util, script and `shell` command runs in a Landlock jail scoped to
   the run's permissions (intersected with a util's own `fs:` declaration), through ONE process
   seam, `process.run_jailed` (docs/sandboxing.md); any other module that starts a process owes a row in
-  `tests/policy/test_one_jail_seam.py`. A call `sandboxprofile` selects runs in a per-call micro-VM
-  (`sandbox/microvm/`, `vm_isolation:`) or falls back, saying so
+  `tests/policy/test_one_jail_seam.py`. `isolation: vm` runs all of a routine's commands in the one
+  virtual machine (`sandbox/machine/`, docs/machine.md), with no fallback to the jail
 - A run never writes `routine.yaml`: withheld at the action gate AND in the jail (`ownseal`, `rootseal`),
   both reading ONE table of sealed paths, `rsched/sandbox/sealtable.py`. Where no jail engages
   (`sandbox: off`, no Landlock) `run_jailed` only names a change it finds afterwards
@@ -55,7 +55,7 @@ is `docs/contracts.md`** (the reason and the invariant to keep); the test suites
 - `docs/status-pages.md` — why a routine publishes no status page; `docs/playground.md` — experimental retrieval
 - `docs/items.md`, `docs/messages.md` — the maintenance-item index and a routine's four message folders
 - `docs/sandboxing.md`, `docs/endpoints.md`, `docs/decision-models.md`, `docs/oauth-connections.md`,
-  `docs/remote-machines.md`, `docs/browser-sessions.md`, `docs/desktop-sessions.md`,
+  `docs/remote-machines.md`, `docs/browser-sessions.md`, `docs/machine.md`,
   `docs/darknet.md`, `docs/usenet.md`, `docs/notifications.md` — the outward-facing surfaces
 - `docs/search.md`, `docs/run-analytics.md`, `docs/authoring.md`, `docs/examples.md`,
   `docs/getting-started.md` — read models, authoring, onboarding
@@ -202,6 +202,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   for at every finish (D200) and land through a narrow revise leg
 - **Global chrome is positioned by `styles/base.css` ALONE** — deleting its block fails silently;
   `tests/ui/shell/test_global_chrome.py` pins it. The docks are one flex column
+- **A containment setting that cannot be read is REFUSED, never defaulted** (`isolation`,
+  `machine_network`); `runs/isolation.py` alone says whether a run may have what it asks for
 - **The engine subprocess INHERITS NOTHING**: `engine-run` defaults neither `--config` nor
   `--homes` — never give them defaults (the fallback is production); `-P`: nor imports from its cwd
 - **No jail may write what the scheduler executes** (`sandbox/owncode.py`: its Python, packages, source and

@@ -27,9 +27,10 @@ from rsched.library.recipe_versions import current_recipe_commit
 from rsched.machines import mounts as share_mounts
 from rsched.machines.privilege import ensure_probed
 from rsched.runs import brief as brief_mod
+from rsched.runs import isolation
 from rsched.runs.transcript import Transcript
 
-from . import runend
+from . import control, machinelease, runend
 from .loop import EngineLoop
 from .run_context import RunContext
 
@@ -95,6 +96,10 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
     cfg, problems = load_routine(routine_dir)
     if cfg is None:
         raise RuntimeError("; ".join(problems))
+    # asked here too: `run-once` has no runner before it, and the file may have changed since the
+    # runner read it
+    if why := isolation.refusal(server, cfg):
+        raise RuntimeError(why)
     # every non-fatal load problem is best-effort by design (the registry surfaces them);
     # only an unloadable file (cfg None) stops a run
     if model_overrides:
@@ -133,11 +138,12 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
     ctx.unavailable_shares = unavailable
     ensure_probed(server, list(cfg.machines or []))   # who each bound machine's login is
     try:
-        engine = EngineLoop(ctx, body, instruction,
-                            allowed_tools=allowed_tools, resume=bool(resume_from))
-        status = engine.run()
-        runend.record(ctx, status, workflow_slug=prov.get("slug") or "", orch_ref=orch_ref,
-                      revise_leg=bool(reviseleg.active(engine)))
+        with machinelease.held(ctx, lambda: control.abort_requested() or ctx.aborted()):
+            engine = EngineLoop(ctx, body, instruction,
+                                allowed_tools=allowed_tools, resume=bool(resume_from))
+            status = engine.run()
+            runend.record(ctx, status, workflow_slug=prov.get("slug") or "", orch_ref=orch_ref,
+                          revise_leg=bool(reviseleg.active(engine)))
         return status, run_dir
     finally:
         share_mounts.unmount_routine_shares(mounts)

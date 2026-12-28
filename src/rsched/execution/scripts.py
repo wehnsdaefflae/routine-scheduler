@@ -15,6 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from rsched.sandbox import landlock, sandbox
+from rsched.sandbox.machine.place import SCREEN_UTIL
+from rsched.sandbox.refusal import SandboxRefusal
 from rsched.utils import calltree, library
 from rsched.utils.header import GU_CALL_RE, parse_header
 
@@ -121,6 +123,12 @@ def _callee_fs_paths(header: dict, libraries_home: Path) -> tuple[tuple[str, str
     return tuple(out)
 
 
+def _drives_the_screen(header: dict, libraries_home: Path) -> bool:
+    """Does a util on the `calls:` line reach the one that drives the routine's screen?"""
+    return any(SCREEN_UTIL in calltree.util_needs(libraries_home, callee).tree
+               for callee in header["calls"])
+
+
 def call_problems(routine_dir: Path, name: str, libraries_home: Path) -> list[str]:
     """The two ways a script's util access is declared wrong, each leaving it to run WITHOUT the
     access it needs: it execs `gu <util>` its `calls:` line never names, or it declares a util
@@ -184,9 +192,10 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
     calls = header is not None and bool(header["calls"])
     net = header is not None and _needs(header, libraries_home)[1]
     stores = () if header is None else _callee_fs_paths(header, libraries_home)
+    screen = header is not None and _drives_the_screen(header, libraries_home)
     if problem := scriptenv.ensure_env(routine_dir, name, policy=policy,
                                        libraries_home=libraries_home, fs_paths=stores,
-                                       aborted=aborted):
+                                       aborted=aborted, screen=screen):
         # A build the run's abort ended reports the abort's code, as the script itself would.
         stopped = aborted is not None and aborted()
         return (process.ABORT_EXIT if stopped else 2), "", problem
@@ -202,16 +211,17 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
     api = header is not None and scriptapi.wants_api(header)
     path = script_path(routine_dir, name)
     program = scriptapi.start(path, env) if api else [str(path)]
-    try:
-        cmd = sandbox.wrap(
-            [str(scriptenv.interpreter(routine_dir, name)), *program, *[str(a) for a in args]],
-            policy=policy, libraries_home=libraries_home,
-            net=net, fs_roots=True, fs_paths=stores, engine_api=api)
-    except sandbox.SandboxRefusal as exc:
-        return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
-    res = process.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
-                             label=f"script {name!r}", config_seal=seal_dir or routine_dir,
-                             aborted=aborted, cancelled=cancelled, secrets=env_secrets)
+    with policy.command():
+        try:
+            cmd = sandbox.wrap(
+                [str(scriptenv.interpreter(routine_dir, name)), *program, *[str(a) for a in args]],
+                policy=policy, libraries_home=libraries_home,
+                net=net, fs_roots=True, fs_paths=stores, engine_api=api, screen=screen)
+        except SandboxRefusal as exc:
+            return landlock.EXIT_NOT_COMPOSED, "", f"{landlock.REFUSED}{exc}"
+        res = process.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
+                                 label=f"script {name!r}", config_seal=seal_dir or routine_dir,
+                                 aborted=aborted, cancelled=cancelled, secrets=env_secrets)
     note = "" if calls else _gu_note(path, res.exit_code, res.stderr)
     if not api:
         note += scriptapi.missing_note(path, res.exit_code, res.stderr)

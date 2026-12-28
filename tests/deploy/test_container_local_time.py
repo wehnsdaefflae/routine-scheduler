@@ -66,7 +66,7 @@ def _mount_over_local_time(body: list[tuple[str, str]], root: Path) -> tuple[byt
     return link.read_bytes(), entry.read_bytes()
 
 
-@pytest.mark.parametrize("service", ["rsched", "uitest", "chrome", "desktop"])
+@pytest.mark.parametrize("service", ["rsched", "uitest", "chrome", "machine"])
 def test_mounting_the_hosts_local_time_leaves_the_zone_databases_utc_alone(service, tmp_path):
     dockerfile = _dockerfiles_receiving_local_time()[service]
     held = _mount_over_local_time(stages_of(dockerfile)[-1]["body"], tmp_path)
@@ -77,7 +77,7 @@ def test_mounting_the_hosts_local_time_leaves_the_zone_databases_utc_alone(servi
 
 
 def test_every_service_that_mounts_local_time_is_checked_above():
-    assert set(_dockerfiles_receiving_local_time()) == {"rsched", "uitest", "chrome", "desktop"}
+    assert set(_dockerfiles_receiving_local_time()) == {"rsched", "uitest", "chrome", "machine"}
 
 
 @pytest.mark.parametrize("after", [

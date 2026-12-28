@@ -84,7 +84,7 @@ GUIDE_ORDER = ["getting-started", "examples", "authoring", "conversations", "pla
                "reminders", "items", "messages", "status-pages", "run-analytics", "search",
                "notifications", "sandboxing", "admin", "endpoints", "model-gateway",
                "decision-models",
-               "oauth-connections", "remote-machines", "browser-sessions", "desktop-sessions",
+               "oauth-connections", "remote-machines", "browser-sessions", "machine",
                "darknet", "usenet",
                "output-compression", "revise-recipe", "playground",
                "prompt-anatomy", "architecture", "contracts", "testing", "designs", "limits"]

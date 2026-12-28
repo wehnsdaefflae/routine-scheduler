@@ -194,8 +194,8 @@ def test_an_offbox_folder_named_for_one_run_is_not_replaced_by_the_files_ssh_tar
 # ---- no tracked file names a target ------------------------------------------------------------
 
 
-#: The micro-VM guests' two private links and the ranges the desktop firewall closes are the product's.
-PRODUCT_NETS = ("192.168.249.", "192.168.250.", "192.168.0.0/16", "10.0.0.0/8")
+#: The machine's two private links and the ranges its firewall closes are the product's.
+PRODUCT_NETS = ("192.168.249.", "192.168.0.0/16", "10.0.0.0/8")
 DOCUMENTATION = [ipaddress.ip_network(net) for net in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
 
 

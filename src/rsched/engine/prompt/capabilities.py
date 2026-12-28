@@ -126,6 +126,18 @@ def _secret_notes(ctx: RunContext) -> list[str]:
     return out
 
 
+def _where_commands_run(ctx: RunContext, kinds: Collection[str]) -> str:
+    """The one line of a run whose commands are not on the host, with what differs for them. A run
+    in the jail beside the engine sees no difference and is told nothing.
+    """
+    if ctx.routine.isolation != "vm" or not {"util", "script", "shell"} & set(kinds):
+        return ""
+    return ("Your commands (utils, scripts, shell) run in this instance's virtual machine, as a "
+            "user of this routine's own: your folders are there under the same paths, HOME and "
+            "/tmp are other ones, and the network reaches only what the operator's rule allows. "
+            "File actions run on the host.")
+
+
 def _machine_notes(ctx: RunContext) -> str:
     """The bound remote machines, one row each, so reaching one costs no discovery turn.
 
@@ -146,7 +158,9 @@ def _machine_notes(ctx: RunContext) -> str:
         tags = f" [{', '.join(mac.tags)}]" if mac.tags else ""
         if name in ctx.mounted_shares:
             share = (f" · files mounted at mnt/{name}/ (read/write remote files there with "
-                     "normal file utils)")
+                     + ("the file actions: this routine's commands run in the virtual machine, "
+                        "which does not show it)" if ctx.routine.isolation == "vm"
+                        else "normal file utils)"))
         elif name in ctx.unavailable_shares:
             share = (f" · SHARE NOT MOUNTED this run ({ctx.unavailable_shares[name]}) — there "
                      f"is no mnt/{name}/ directory; move files with the remote machine's own "
@@ -346,7 +360,8 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
     model_line, multimodal = _model_line(ctx)
     parts = [model_line,
              "Action kinds usable this run: " + ", ".join(kinds) + ". Anything else is "
-             "rejected by the engine before it becomes a turn."]
+             "rejected by the engine before it becomes a turn.",
+             _where_commands_run(ctx, kinds)]
     # A decision model and a bound machine are both reached through a util, so a run that
     # cannot call one is told about neither — the reach test the permissions take.
     if "util" in kinds:

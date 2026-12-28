@@ -176,13 +176,28 @@ def test_a_bare_off_in_a_routine_is_the_word_off(tmp_path):
     assert cfg.models == {"main": "m", "uncensored": "off"}
 
 
-def test_the_isolation_modes_are_no_routine_keys(tmp_path):
-    """The jail is the instance's: a routine naming either key is told so and changes nothing."""
-    d = _mk_routine(tmp_path, {"slug": "testr", "description": "d", "sandbox": "off",
-                               "vm_isolation": "off"})
+@pytest.mark.parametrize(("written", "loaded"), [({}, "landlock"), ({"isolation": "vm"}, "vm"),
+                                                 ({"isolation": "landlock"}, "landlock")])
+def test_a_routine_says_where_its_commands_run(tmp_path, written, loaded):
+    cfg, problems = load_routine(_mk_routine(tmp_path, {"description": "d", **written}))
+    assert (cfg.isolation, problems) == (loaded, [])
+
+
+@pytest.mark.parametrize("written", ["VM", "vmm", "", None, False, ["vm"]])
+def test_an_isolation_that_cannot_be_read_fails_the_load(tmp_path, written):
+    """Read as the default it would run in the weaker jail, and only a problem line would say so."""
+    cfg, problems = load_routine(_mk_routine(tmp_path, {"description": "d", "isolation": written}))
+    assert cfg is None
+    assert [p for p in problems if p.startswith("isolation: ") and "landlock, vm" in p]
+
+
+def test_the_instances_jail_mode_is_no_routine_key(tmp_path):
+    """How hard the jail is insisted on is the instance's: a routine naming the key is told so
+    and changes nothing; its own choice is `isolation`."""
+    d = _mk_routine(tmp_path, {"slug": "testr", "description": "d", "sandbox": "off"})
     cfg, problems = load_routine(d)
     assert cfg is not None
-    assert [line.split(":")[0] for line in problems] == ["sandbox", "vm_isolation"]
+    assert [line.split(":")[0] for line in problems] == ["sandbox"]
 
 
 def test_routine_structural_problems(tmp_path):

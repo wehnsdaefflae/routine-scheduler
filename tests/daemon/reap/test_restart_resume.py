@@ -136,6 +136,23 @@ async def test_resume_asks_the_runner_and_leaves_the_leg_a_note(make_routine, se
     assert read_json(run.dir / "restart-resume.json")["resumes"] == 1
 
 
+async def test_a_refused_re_open_is_logged_with_its_own_reason(make_routine, server, caplog):
+    """The runner refuses for more than one reason, and an operator who is told of another run looks
+    for one that is not there while the machine is what is missing."""
+    d = _orphan(make_routine, "isolated")
+    path = d / "routine.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + "isolation: vm\n", encoding="utf-8")
+    cfg, _ = load_routine(d)
+    runner = Runner(server, EventBus())
+    assert resume.resume_after_restart(runner, cfg, run_index(d, "isolated")[0], "daemon restart")
+    resume.resume_for_stranded(runner, cfg)
+    for _ in range(3):
+        await asyncio.sleep(0)
+    said = [r.getMessage() for r in caplog.records if "could not resume" in r.getMessage()
+            or "could not be resumed" in r.getMessage()]
+    assert len(said) == 2 and all("`isolation: vm`" in line for line in said)
+
+
 async def test_a_global_pause_holds_the_restart_resume(make_routine, server):
     d = _orphan(make_routine, "held")
     cfg, _ = load_routine(d)

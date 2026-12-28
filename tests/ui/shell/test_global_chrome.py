@@ -9,19 +9,19 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from ui_helpers import desktop, run_desktops
+from machine_console import use_machine
 
 # (label, selector, route, a selector proving the route rendered, viewport width)
 # The rail and the LLM dock are on every page at every width, so both are asserted on the
 # narrowest one the console supports — where the rail is the bottom bar and the dock parks above
-# it. The screen docks mount only once their screen is configured (the desktop dock: and a
-# desktop runs), and only where there is a rail to sit beside (base.css hides them below 861px),
+# it. The screen docks mount only once there is such a screen (the machine dock: once a
+# routine has one), and only where there is a rail to sit beside (base.css hides them below 861px),
 # so they are asserted at a laptop width with one set.
 CHROME = [
     ("llm-dock", "#llm-tasks", "#/routines", "table.list", 390),
     ("nav-rail", ".topbar", "#/routines", "table.list", 390),
     ("browser-dock", "#browser-dock", "#/routines", "table.list", 1400),
-    ("desktop-dock", "#desktop-dock", "#/routines", "table.list", 1400),
+    ("machine-dock", "#machine-dock", "#/routines", "table.list", 1400),
 ]
 
 #: True when the element, or an ancestor, is `position: fixed` — what "held to the viewport"
@@ -33,14 +33,14 @@ FIXED = """e => { for (let n = e; n; n = n.parentElement)
 
 @pytest.mark.parametrize(("label", "selector", "route", "ready", "width"), CHROME,
                          ids=[c[0] for c in CHROME])
-def test_global_chrome_is_positioned_by_the_stylesheet(ui, ui_page, monkeypatch, label,
-                                                       selector, route, ready, width):
+def test_global_chrome_is_positioned_by_the_stylesheet(ui, ui_page, label, selector, route,
+                                                       ready, width):
     """Each piece is `position: fixed`, itself or through the column that holds it: without its rule
     it lies in the document's flow, under the last card of the page."""
     if label == "browser-dock":
         ui.server_cfg.browser_view_url = "http://127.0.0.1:6080/vnc.html"
-    if label == "desktop-dock":
-        run_desktops(ui, monkeypatch, desktop("routines--uir", "a" * 32))
+    if label == "machine-dock":
+        use_machine(ui, "uir")
     ui_page.set_viewport_size({"width": width, "height": 900})
     ui_page.goto(f"{ui.url}/{route}")
     ui_page.wait_for_selector(ready)
@@ -98,17 +98,18 @@ def test_the_browser_dock_and_the_section_index_stand_apart(ui, ui_page):
 def _open_every_dock(page) -> None:
     """Every dock at its fullest: a screen frame in both previews, as when their screens are live,
     and a stack of calls in the model-call panel."""
-    for dock in ("#desktop-dock", "#browser-dock"):
+    for dock, note in (("#machine-dock", "state is unknown"), ("#browser-dock", "screen unreachable")):
         toggle = page.locator(f"{dock} .sd-toggle")
         if toggle.inner_text() == "show":
             toggle.click()
-        # the dial settles first (nothing listens behind these screens), so the frame added
-        # below is not swept away by its answer
-        expect(page.locator(f"{dock} .sd-note")).to_contain_text("screen unreachable")
-    # a connected screen is a frame: give each preview one, at its real size
+        # each settles first (no broker and no screen answers here), so the frame added below is
+        # not swept away by the answer
+        expect(page.locator(f"{dock} .sd-note")).to_contain_text(note)
+    # a connected screen is a frame over one line: give each preview that, at its real size
     page.evaluate("""() => { for (const b of document.querySelectorAll('#docks .sd-body')) {
-                               const f = document.createElement('iframe');
-                               f.className = 'sd-frame'; b.prepend(f); } }""")
+                               const f = document.createElement('iframe'), n = b.firstElementChild;
+                               f.className = 'sd-frame'; n.textContent = 'read-only';
+                               b.replaceChildren(f, n); } }""")
     if page.locator(".lt-pill").is_visible():      # the panel's open state is remembered
         page.locator(".lt-pill").click()
     page.evaluate("""() => {
@@ -122,19 +123,19 @@ def _open_every_dock(page) -> None:
 
 
 @pytest.mark.parametrize(("width", "height"), [(900, 700), (1280, 800), (1960, 1100)])
-def test_open_docks_never_cover_each_other(ui, ui_page, monkeypatch, width, height):
+def test_open_docks_never_cover_each_other(ui, ui_page, width, height):
     """The docks are children of ONE fixed column, so opening one moves the others: at the narrowest
     width that shows the previews, on a laptop and on a wide screen."""
     ui.server_cfg.browser_view_url = "http://127.0.0.1:1/vnc.html"
-    run_desktops(ui, monkeypatch, desktop("routines--uir", "a" * 32))
+    use_machine(ui, "uir")
     ui_page.set_viewport_size({"width": width, "height": height})
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("table.list")
-    expect(ui_page.locator("#desktop-dock")).to_be_visible()
+    expect(ui_page.locator("#machine-dock")).to_be_visible()
     expect(ui_page.locator("#browser-dock")).to_be_visible()
     _open_every_dock(ui_page)
 
-    boxes = ui_page.evaluate("""() => ['#desktop-dock', '#browser-dock', '#llm-tasks'].map(s => {
+    boxes = ui_page.evaluate("""() => ['#machine-dock', '#browser-dock', '#llm-tasks'].map(s => {
         const r = document.querySelector(s).getBoundingClientRect();
         return { s, top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })""")
     for i, a in enumerate(boxes):

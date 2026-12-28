@@ -155,7 +155,7 @@ def handle_write_util(loop: EngineLoop, action: dict, poll_s: float) -> dict:  #
     # Selftest BEFORE the library holds the text: tested under a throwaway slug,
     # `utils/<name>` written only on green, so no `gu <name>` ever reaches an untested script.
     ok, output = utils_stage.write_selftested(
-        home, name, content, policy=sandbox.base_policy(ctx.server),
+        home, name, content, policy=sandbox.base_policy(ctx.server, sandbox.place_for_ctx(ctx)),
         message=f"{'create' if creating else 'revise'} {name}",
         routines_home=ctx.server.routines_home, aborted=ctx.aborted)
     if not ok:

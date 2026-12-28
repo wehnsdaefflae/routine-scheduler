@@ -4,7 +4,8 @@
 already decides, and otherwise builds a jail and execs into it: one jail for the declarative
 checks (what the listed kinds need and nothing else, entered at `kit/run.py`), one for a
 routine's own `scripts/admit.py` (built from that script's header). Both are STRICT whatever
-the server's sandbox mode says: admission never degrades silently.
+the server's sandbox mode says: admission never degrades silently. The declarative checks are the
+engine's own code and stay in the jail for every routine, so an idle fire wakes no machine.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from rsched.config import RoutineConfig, ServerConfig
 from rsched.execution import childenv, scriptapi, scriptenv, scripts
 from rsched.permissions import rundepth
 from rsched.sandbox import ownseal, sandbox
+from rsched.sandbox.machine.place import place_of
+from rsched.sandbox.refusal import JailUnavailableError, SandboxRefusal
 from rsched.secrets import store as secrets
 from rsched.utils.header import parse_header
 
@@ -45,11 +48,12 @@ def request(cfg: RoutineConfig, server: ServerConfig, *, run_id: str, reason: st
         "mode": mode,
         "routine": {**cfg.model_dump(mode="json", include={
             "slug", "dir", "grants", "fs_read_roots", "fs_write_roots",
-            "run_gate", "capabilities"}),
+            "run_gate", "capabilities", "isolation"}),
             # nested as the config file spells it, which is where the model reads the zone from
             "schedule": {"tz": cfg.tz}},
         "server": server.model_dump(
-            mode="json", include={"libraries_home", "routines_home", "sandbox"}),
+            mode="json", include={"libraries_home", "routines_home", "conversations_home",
+                                  "background_home", "sandbox"}),
         "context": {"version": 1, "routine": cfg.slug, "run_id": run_id, "reason": reason},
     }).encode()
 
@@ -86,7 +90,7 @@ def _wrap(cmd: list[str], policy: sandbox.SandboxPolicy, server: ServerConfig, *
         return sandbox.wrap(cmd, policy=policy, libraries_home=server.libraries_home,
                             net=net, fs_roots=fs_roots, fs_paths=fs_paths,
                             engine_api=engine_api)
-    except sandbox.JailUnavailableError as exc:
+    except JailUnavailableError as exc:
         # Keep the capability diagnosis, not the util-mode fallback advice that follows it.
         diagnosis = str(exc).split(" — ", 1)[0]
         raise GateError(
@@ -94,12 +98,14 @@ def _wrap(cmd: list[str], policy: sandbox.SandboxPolicy, server: ServerConfig, *
             "isolation; enable the required kernel/LSM support, use an intentional manual "
             "run (which bypasses admission), or explicitly disable run_gate. Changing "
             "server sandbox mode cannot relax admission isolation.") from None
-    except sandbox.SandboxRefusal as exc:
+    except SandboxRefusal as exc:
         raise GateError(str(exc)) from None
 
 
 def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str], dict]:
-    """`(cmd, env)`: the jail for the routine's own `scripts/admit.py`, built from its header."""
+    """`(cmd, env)`: the jail for the routine's own `scripts/admit.py`, built from its header — in
+    the virtual machine for a routine whose commands run there, unlike the engine's own checks.
+    """
     root = cfg.dir.resolve()
     path = scripts.script_path(root, admit_script.ADMIT).resolve(strict=True)
     if not path.is_relative_to(root / "scripts") or not path.is_file():
@@ -123,7 +129,8 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
     policy = sandbox.SandboxPolicy(
         mode="strict", own_dir=root,
         read_roots=(*cfg.fs_read_roots, *sandbox.shared_read_roots(server)),
-        write_roots=tuple(cfg.fs_write_roots), homes=sandbox.run_homes(server))
+        write_roots=tuple(cfg.fs_write_roots), homes=sandbox.run_homes(server),
+        place=place_of(server, cfg))
     env = _scrubbed_env(injected, declared)
     api = scriptapi.wants_api(header)
     program = scriptapi.start(path, env) if api else [str(path)]

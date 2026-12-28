@@ -201,17 +201,15 @@ ignore = [
 "deploy/browser-auth-proxy.py" = ["T201", "INP001"]
 # …the config digest prints its digests: that is the command's output.
 "deploy/config-digest.py" = ["T201", "INP001"]
-# The agent desktop's two script trees run INSIDE their own images (the broker in the sidecar,
-# the agent inside every guest VM), as sibling modules beside each other — never a package this
-# repo imports — and stdout/stderr is their only log surface.
-"deploy/desktop-broker/*.py" = ["T201", "INP001"]
-"deploy/desktop-guest/agent/*.py" = ["T201", "INP001"]
 # The browser-stage container's runner and its client run as scripts beside each other (one in
 # the `uitest` service, one wherever a caller is) — never a package this repo imports.
 "deploy/uitest/*.py" = ["T201", "INP001"]
 # The merge step runs from a gate script, a routine's close-out and a person's terminal alike —
 # never a package this repo imports — and stdout IS its answer to each of those three callers.
 "deploy/merge-to-main.py" = ["T201", "INP001"]
+# The desktop-to-machine migration's override rewriter is run by the shell script beside it and
+# by a person checking the diff first; the rewritten file IS stdout and the refusals are stderr.
+"deploy/machine/override_to_machine.py" = ["T201", "INP001"]
 # The release gate and its two helpers run as scripts beside each other, from a routine's script,
 # a child run and a person's terminal — never a package this repo imports — and stdout IS the
 # verdict each caller reads. PLR0911: the stage loop returns once per verdict it can leave with,
@@ -284,7 +282,9 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # deleting either field would make the ladder's settings controls save nothing while the page
 # reported success.
 # `do_GET`/`log_message` are `http.server.BaseHTTPRequestHandler` hooks, called by name
-# (`do_<METHOD>`) by the stdlib — tests/daemon/test_postdeploy_probe.py serves real sockets with them.
+# (`do_<METHOD>`) by the stdlib, like the screen agent's `do_POST`/`address_string`/`server_version`;
+# its `op_*` methods are its operations, found by a request's path. tests/daemon/test_postdeploy_probe.py serves
+# real sockets with them.
 # `frequency` is the third REQUEST-CONTRACT case, on settings/patchmodels.FriendlySpec: the model is
 # `extra="forbid"`, so declaring the field is precisely what lets a caller send the key that
 # SELECTS the cadence — deleting it would make every friendly schedule patch a 422. It is read
@@ -294,8 +294,9 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # `triggers_remove` is the fourth, on RoutinePatch: `apply_updates` pops it from the dumped dict
 # and hands it to `patch_merge.without_triggers`; without the field, the one-click removal 422s.
 # `_gate_evidence` is an imported autouse fixture (tests/support/gate_builders.py): pytest calls it.
+# `daemon_threads`/`request_queue_size` are `socketserver` class settings, read by the stdlib.
 # `process_redirect` is a hook of `websockets.connect`, which calls it on the relay's subclass.
-ignore_names = ["model_config", "pytestmark", "should_exit", "shouldstop", "pytest_*", "capture_output",
+ignore_names = ["op_*", "do_POST", "address_string", "server_version", "model_config", "pytestmark", "should_exit", "shouldstop", "pytest_*", "capture_output",
                 "stage", "child_main", "ladder_turn_interval", "oversight_turns", "do_GET",
                 "log_message", "frequency", "triggers_remove", "_gate_evidence",
-                "process_redirect"]
+                "process_redirect", "daemon_threads", "request_queue_size"]

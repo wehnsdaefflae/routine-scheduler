@@ -169,7 +169,7 @@ def test_a_root_with_no_sealed_path_beneath_it_is_one_rule(world, tmp_path):
     (plain / "sub").mkdir(parents=True)
     spec = spec_of(granted(own, server, plain))
     assert str(plain) in spec["rw"] and str(plain / "sub") not in spec["rw"]
-    assert "carved" not in spec
+    assert "under" not in spec
 
 
 def test_a_plain_root_looks_at_no_home_and_composes_whole_tree_rules(world, tmp_path, monkeypatch):

@@ -243,7 +243,7 @@ as a routine's script. The **scripts** card lists them.
 ## Capabilities, budgets, and model
 
 The model line in the header switches models and efforts. The panel **⚙ capabilities & budgets** under it holds the
-rest: budgets, folders, deliberation, the escalation ladder, permissions, connections, machines, secrets and general
+rest: budgets, folders, where its commands run, deliberation, the escalation ladder, permissions, connections, machines, secrets and general
 rules. Each control saves by itself, and the next reply starts with the change. A reply in progress is told what
 changed. At its next turn it takes over the budgets, the deliberation level, changed grants, the root check and an
 added rule (`settings/configflow.py`), and a main or uncensored model picked in the header.
@@ -324,7 +324,8 @@ playbook it started from. See [playbooks](playbooks.md).
 
 ## Deleting
 
-Deleting a conversation removes its directory and its background tasks, and cannot be undone. Keep what matters in a
+Deleting a conversation removes its directory, its background tasks and its home in
+[the virtual machine](machine.md), and cannot be undone. Keep what matters in a
 project repository, or copy it out first. The nightly backup may still hold a copy, but only of a conversation that
 existed on a night whose snapshot is kept (`deploy/backup.sh`).
 

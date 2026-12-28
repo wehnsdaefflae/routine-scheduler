@@ -8,6 +8,7 @@ import { rulePicker } from "/static/components/abilities/rule-picker.js";
 import { connectionsCard } from "/static/components/settings/connections.js";
 import { deliberationControl } from "/static/components/settings/deliberation.js";
 import { rootsEditor } from "/static/components/settings/fs-roots.js";
+import { isolationControl, SHARED_MACHINE } from "/static/components/settings/isolation.js";
 import { settingsSection } from "/static/components/settings/section.js";
 import { effortOptions, effortSelect, modelOption } from "/static/components/ui/model-picker.js";
 import { api } from "/static/data/api.js";
@@ -121,6 +122,7 @@ export function newConversationSettings() {
   let permissions = null;      // the panel and the picker, once the defaults arrived
   let rules = null;
   let connections = {};
+  let place = "landlock";      // chosen on the page and always sent, so what it shows is what runs
 
   api("/api/conversations/defaults").then((d) => {
     if (d.deliberation) deliberation.set(d.deliberation);
@@ -161,6 +163,8 @@ export function newConversationSettings() {
       el("div", {},
         el("div", { class: "faint small" }, "read + write"), writeRoots.node,
         el("div", { class: "faint small mt" }, "read-only"), readRoots.node)),
+    ...settingsSection("Where its commands run", SHARED_MACHINE,
+      isolationControl(place, { onChange: (chosen) => { place = chosen; } })),
     ...settingsSection("Budgets",
       "Optional ceilings. The per-reply limits bound one turn of the agent's work; the "
       + "whole-conversation cap bounds the entire thread. Blank keeps the default; -1 means unlimited.",
@@ -196,6 +200,7 @@ export function newConversationSettings() {
       const writes = union(writeRoots.value(), confirmed.fs_write_roots);
       if (reads.length) appendJson(form, "fs_read_roots", reads);
       if (writes.length) appendJson(form, "fs_write_roots", writes);
+      form.append("isolation", place);
       budgets.append(form);
       form.append("deliberation", deliberation.value);
       if (permissions) {

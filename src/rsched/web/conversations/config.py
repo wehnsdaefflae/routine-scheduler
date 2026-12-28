@@ -71,6 +71,8 @@ def patch_conversation(request: Request, slug: str, patch: ConversationPatch) ->
         raw["machines"] = validate_machines(server, updates["machines"])
     if "root_check" in updates:
         raw["root_check"] = updates["root_check"]
+    if "isolation" in updates:
+        raw["isolation"] = updates["isolation"]
     repaired: list[str] = []
     if "ladder" in updates:
         repaired += apply_ladder(raw, dict(updates))

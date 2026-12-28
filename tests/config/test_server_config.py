@@ -116,24 +116,23 @@ def test_server_bounds_hold_for_a_hand_edited_file(tmp_path):
     assert server.machines["gpu"].port == 22
 
 
-@pytest.mark.parametrize("key", ["sandbox", "vm_isolation"])
 @pytest.mark.parametrize("written", ["off", '"off"', "false"])
-def test_a_bare_off_switches_an_isolation_layer_off(tmp_path, key, written):
-    """YAML reads a bare `off` as false. Refused, it would leave the layer on its default —
-    for the jail the opposite of what the file says."""
+def test_a_bare_off_switches_the_jail_off(tmp_path, written):
+    """YAML reads a bare `off` as false. Refused, it would leave the jail on its default, the
+    opposite of what the file says."""
     p = tmp_path / "config.yaml"
-    p.write_text(f"{key}: {written}\n", encoding="utf-8")
+    p.write_text(f"sandbox: {written}\n", encoding="utf-8")
     cfg, problems = load_server_config(p)
-    assert (getattr(cfg, key), problems) == ("off", [])
+    assert (cfg.sandbox, problems) == ("off", [])
 
 
 def test_only_a_bare_off_is_taken_as_an_isolation_word(tmp_path):
     """A bare `on` names neither strict nor permissive, so it stays a reported problem."""
     p = tmp_path / "config.yaml"
-    p.write_text("sandbox: on\nvm_isolation: on\n", encoding="utf-8")
+    p.write_text("sandbox: on\n", encoding="utf-8")
     cfg, problems = load_server_config(p)
-    assert (cfg.sandbox, cfg.vm_isolation) == ("permissive", "off")
-    assert [line.split(":")[0] for line in problems] == ["sandbox", "vm_isolation"]
+    assert cfg.sandbox == "permissive"
+    assert [line.split(":")[0] for line in problems] == ["sandbox"]
 
 
 def test_server_unknown_system_model_and_model_endpoint_flagged(tmp_path):

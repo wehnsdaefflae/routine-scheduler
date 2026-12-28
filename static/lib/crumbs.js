@@ -8,7 +8,7 @@ const TITLES = { "": "Conversations", questions: "Decisions" };
 const titleOf = (top) => TITLES[top] ?? top.charAt(0).toUpperCase() + top.slice(1);
 
 // The pages addressed `#/<top>/<name>…`, and how many names the trail shows.
-const NAMED_DEPTH = { changes: 1, help: 1, conversations: 1, library: 2 };
+const NAMED_DEPTH = { changes: 1, help: 1, conversations: 1, library: 2, machine: 1 };
 
 // A truncated link can carry a broken escape, and decodeURIComponent THROWS on one: such a segment
 // is shown as typed.

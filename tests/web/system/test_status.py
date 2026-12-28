@@ -31,8 +31,7 @@ def test_the_running_build_is_served_beside_the_one_on_disk(tmp_path, monkeypatc
     assert (body["disk_build"], body["build_skew"]) == (disk, skewed)
 
 
-@pytest.mark.parametrize("field", ["public_url", "browser_view_url", "desktop_broker_url",
-                                   "desktop_view_url"])
+@pytest.mark.parametrize("field", ["public_url", "browser_view_url", "machine_view_url"])
 def test_an_address_of_the_deployment_is_served_live_and_empty_when_unset(api_client, field):
     """The process cannot derive one from its own bind address, and the operator sets them at
     runtime. The console hides a surface whose address is empty, so the key is always there."""
@@ -40,15 +39,6 @@ def test_an_address_of_the_deployment_is_served_live_and_empty_when_unset(api_cl
     assert client.get("/api/status").json()[field] == ""
     setattr(client.app.state.server, field, "https://host.ts.net")
     assert client.get("/api/status").json()[field] == "https://host.ts.net"
-
-
-def test_the_desktops_are_configured_once_both_addresses_are_set(api_client):
-    client, _ = api_client
-    server = client.app.state.server
-    for broker, view, configured in (("http://b", "", False), ("http://b", "http://v", True),
-                                     ("", "http://v", False)):
-        server.desktop_broker_url, server.desktop_view_url = broker, view
-        assert client.get("/api/status").json()["desktops"] is configured
 
 
 def test_the_live_runs_are_served_with_their_states_under_the_same_keys(api_client):

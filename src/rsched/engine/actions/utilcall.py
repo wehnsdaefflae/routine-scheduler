@@ -77,9 +77,11 @@ def do_util(action: dict, ctx: RunContext) -> dict:
            **notes}
     if ended is not None:
         obs[ended] = True   # not a failure, so no repair route
-    elif code != 0 and not refused:
+    elif code != 0 and not refused and "machine_effects_unknown" not in obs:
         # A failed call teaches the correct one — and the repair path, so a broken util is
-        # fixed or escalated instead of silently worked around.
+        # fixed or escalated instead of silently worked around. Except where the machine was
+        # lost mid-call: there the call may have DONE its work, and a hint to repair and try
+        # again is the opposite of what that note says.
         entry = next((u for u in catalog.list_utils(home) if u["name"] == name), None)
         if entry and entry.get("usage"):
             obs["usage"] = entry["usage"]

@@ -20,7 +20,7 @@ def shell(obs: dict) -> str:
         return f"OBSERVATION (shell NOT run — the jail refused it): {refused}"
     where = f", in {obs['cwd']}" if obs.get("cwd") else ""
     return (f"OBSERVATION (shell, exit {obs['exit']}{where}{exit_attribution.note(obs)}):\n"
-            + _output(obs) + _carved_note(obs) + _killed_note(obs))
+            + _output(obs) + _jail_note(obs) + _killed_note(obs))
 
 
 def util(obs: dict) -> str:
@@ -90,7 +90,7 @@ def _call(obs: dict, kind: str) -> str:
             body += ("\n[free retry] This was the tool's own USAGE REFUSAL, so it cost this "
                      "run NO TURN: your next action lands on the same turn index. Correct "
                      "the call from the usage above and emit it now.")
-    body += _withheld_secrets(obs) + _carved_note(obs)
+    body += _withheld_secrets(obs) + _jail_note(obs)
     if obs.get("hint"):
         body += f"\n[hint] {obs['hint']}"
     return f"OBSERVATION ({kind} {obs['name']}, exit {obs['exit']}):\n{body}{_killed_note(obs)}"
@@ -104,11 +104,18 @@ def _output(obs: dict) -> str:
     return body + outputs.pointer_note(obs)
 
 
-def _carved_note(obs: dict) -> str:
-    """Why a command was refused inside a write root its run holds (`sandbox/jailnotes.py`)."""
-    if not (carved := obs.get("carved_roots")):
-        return ""
-    return f"\n[note] {', '.join(carved['paths'])}: {carved['note']}"
+def _jail_note(obs: dict) -> str:
+    """Why a command was refused inside a write root its run holds, or found no login where it ran
+    (`sandbox/jailnotes.py`).
+    """
+    said = ""
+    if carved := obs.get("carved_roots"):
+        said += f"\n[note] {', '.join(carved['paths'])}: {carved['note']}"
+    if missed := obs.get("machine_logins"):
+        said += f"\n[note] {missed['note']}"
+    if unknown := obs.get("machine_effects_unknown"):
+        said += f"\n[note] {unknown['note']}"
+    return said
 
 
 def _killed_note(obs: dict) -> str:

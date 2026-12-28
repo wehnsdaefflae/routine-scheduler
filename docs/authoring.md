@@ -189,12 +189,12 @@ reaches the utils a script calls, which run on other interpreters. The engine in
 script through a small file of its own (`execution/apistart.py`), which loads `rsched` from the
 engine's folder before the script runs. The gate starts `scripts/admit.py` the same way.
 
-What it offers, version `1.1` (`API_VERSION`):
+What it offers, version `2.0` (`API_VERSION`):
 
 | Name | What it is |
 |---|---|
 | `API_VERSION` | `<major>.<minor>` of this surface |
-| `DEFAULT_BUDGETS`, `DEFAULT_PERMISSIONS`, `DEFAULT_CAPABILITIES`, `DEFAULT_RULES`, `DEFAULT_DELIBERATION`, `DEFAULT_LADDER`, `DEFAULT_TURN_INTERVAL`, `DEFAULT_ROOT_CHECK` | what a routine.yaml that leaves the key out means |
+| `DEFAULT_BUDGETS`, `DEFAULT_PERMISSIONS`, `DEFAULT_CAPABILITIES`, `DEFAULT_RULES`, `DEFAULT_DELIBERATION`, `DEFAULT_LADDER`, `DEFAULT_TURN_INTERVAL`, `DEFAULT_ROOT_CHECK`, `DEFAULT_ISOLATION` | what a routine.yaml that leaves the key out means |
 | `DEFAULT_CONTEXT_TOKENS`, `DEFAULT_MODEL_MAX_TOKENS` | the limits of a model nobody measured or typed |
 | `MODEL_KINDS`, `ROUTINE_MODEL_ROLES`, `DECISION_ROLES`, `UNCENSORED_OFF` | the model roles, and the word that turns referral off |
 | `EFFORT_LEVELS`, `DELIBERATION_LEVELS`, `LADDER_KEYS`, `TUNING_KEYS`, `MIN_OVERSIGHT_TURNS` | the words and floors of those settings |

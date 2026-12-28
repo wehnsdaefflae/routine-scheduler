@@ -57,7 +57,7 @@ before it; `tests/policy/test_layers.py` holds the order and fails on a new impo
 | `redaction` | credential needles and the screens that keep them out of records |
 | `utils` | the global util library: header contract, catalog, verbs, call-tree needs |
 | `permissions` | capabilities, grants, the grant policy, read depth |
-| `sandbox` | the Landlock jail, sealed paths, toolchain roots, the micro-VM |
+| `sandbox` | the Landlock jail, sealed paths, toolchain roots, the client of the virtual machine |
 | `execution` | the one jailed-process seam and its environment, `shell`, routine scripts, util staging |
 | `machines` | remote machines: access, mounts, privilege, the compute queue |
 | `library` | rules, permission docs, patterns, playbooks, workflow patterns, seeds |
@@ -455,6 +455,7 @@ creation, and a run follows its own copy.
 | `questions/pending/` | open decisions | the engine |
 | `runs/<ts>/` | transcript, status, result, history, children | that run's engine |
 | `.util_outputs/`, `.doc_cache/` | output too large for its observation; converted documents | the engine |
+| `.exchange/` | what the engine and one command hand each other, gone when the command ends | both |
 
 **Config and recipe are different authorities.** `routine.yaml` is the operator's and no run
 writes it. The file is the boundary: a knob a run may tune lives in `tuning.yaml`. An unknown key
@@ -646,7 +647,8 @@ secrets, network and file needs, and that header decides what the subprocess get
 checks the header and runs `--selftest` on a staged copy before the live script is replaced
 (`execution/utils_stage.py`). A util a person deleted is not written again without their yes. Every
 util runs in a Landlock jail limited to the run's roots and the util's own declarations
-([sandboxing](sandboxing.md)).
+([sandboxing](sandboxing.md)), on the host or, for a routine set so, in
+[the instance's virtual machine](machine.md).
 
 **Seeding is add-only** (`library/seed_sync.py`). At boot the daemon installs what the live library
 lacks. It never overwrites a document, because every one is the operator's to edit, and never
@@ -769,8 +771,8 @@ There are two bearer tokens in `config.yaml`. `token` is the operator's and auth
 
 Reading is limited too, so that the API does not show a run what its jail hides.
 `ROUTINE_TOKEN_DENIED_READS` (`web/auth.py`) refuses the host's directories, the daemon's internals,
-settings, search, secret names, the hook stream, the judge's cases and the agent desktops with
-their screens.
+settings, search, secret names, the hook stream, the judge's cases, and the
+virtual machine (`web/machine/`) with its screens.
 
 What carries no bearer token proves itself another way, apart from the static files, which hold
 nothing private. The webhook ingest and the OAuth callback carry an unguessable value of their own.

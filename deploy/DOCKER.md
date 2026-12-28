@@ -8,7 +8,7 @@ isn't dies in the container's writable layer on the next recreate.
 
 Compose defines three **sidecar services**, for the same reason each time: the engine image stays
 engine-only and the daemon supervises no second process. `docker compose build` builds every image
-(the engine, `tor`, `chrome`, and `desktop` on a host that runs it); compose pulls none.
+(the engine, `tor`, `chrome`, and `machine` on a host that runs it); compose pulls none.
 
 - **`tor`** (`deploy/Dockerfile.tor`) — the SOCKS proxy the `darknet` util egresses through,
   reachable only from the compose network. Its state is the one named volume (`tor-data`,
@@ -21,13 +21,11 @@ engine-only and the daemon supervises no second process. `docker compose build` 
   `${RSCHED_HOME}/chrome-profile` is a **bind mount and part of the tarball** — lose it and every
   site is signed out. A person signs in over noVNC, published on the host's loopback only. See
   `docs/browser-sessions.md`.
-- **`desktop`** (`deploy/Dockerfile.desktop`, behind the `desktop` profile) — the agent
-  desktops: one Cloud Hypervisor microVM per routine running XFCE, booted on demand and
-  stopped when idle, which the `desktop` util drives. It needs `/dev/kvm` on the host. Two
-  tokens, never equal: `DESKTOP_VM_TOKEN` (the routines', in front of the broker) and
-  `DESKTOP_OPERATOR_TOKEN` (the console's, in front of every screen). Its disks under
-  `${RSCHED_HOME}/desktop-vm` are deliberately NOT carried — see
-  [The agent desktops](#the-agent-desktops) and `docs/desktop-sessions.md`.
+- **`machine`** (`deploy/Dockerfile.machine`, built from the engine's image, behind the `machine`
+  profile) — the one virtual machine for routines set to run in it, each as a Linux user of its
+  own, and for the screens of those that have one. It needs `/dev/kvm` and an AppArmor profile loaded on
+  the host. Its disks under `${RSCHED_HOME}/machine` are deliberately NOT carried — see
+  [The machine](#the-machine) and `docs/machine.md`.
 
 **No model transport runs here.** Every model call leaves through a separate gateway stack,
 [llm-interfaces](https://github.com/wehnsdaefflae/llm-interfaces) — Otari on the docker host's
@@ -56,7 +54,7 @@ The account's name is built in the same way (build argument `CONTAINER_USER`), a
 to `/etc/rsched-user`, where its scripts read it. Outside the image only the account's uid counts
 (`RSCHED_UID`, 1000 by default), so the commands here say `-u 1000`: put your own number there if you
 set another. An instance that names another account in `.env` than its engine image was built with is
-refused at the start, and told to rebuild. The browser and the desktops need no such check: nothing
+refused at the start, and told to rebuild. The browser needs no such check: nothing
 they mount or serve carries the name.
 
 ---
@@ -119,12 +117,13 @@ interactive `claude /login` token — the only credential carrying the `user:pro
 subscription-quota read needs). A host adds its own **project workspaces** to that list
 ([Project workspaces](#project-workspaces)).
 
-Three mounts are deliberately left out, so their absence is a decision rather than an oversight:
-`.cache/ms-playwright` is a browser `page-fetch` downloads again on first use; `desktop-vm` holds
-the agent desktops' disk images, multi-GB files that change whenever a desktop is used; and `tor-data`
-is a named volume of regenerable guard state that means nothing on a new host. A folder an override
-mounts from outside `RSCHED_HOME`, such as a document store under `/srv`, is the host's and not this
-instance's state: mount it on the new host, the tarball does not bring it.
+Four mounts are deliberately left out, so their absence is a decision rather than an oversight:
+`.cache/ms-playwright` is a browser `page-fetch` downloads again on first use; `machine` holds
+the machine's disk images, multi-GB files that change whenever it is used, and its suspended memory; `.local/share/rsched-vm/machine` is the broker's
+socket and key, made anew at a start; and `tor-data` is a named volume of regenerable guard state that
+means nothing on a new host. A folder an override mounts from outside `RSCHED_HOME`, such as a document
+store under `/srv`, is the host's and not this instance's state: mount it on the new host, the tarball
+does not bring it.
 
 On a **live instance the tarball is not a consistent snapshot.** `tar` exits 1 with warnings when
 a file changes under it, which the chrome sidecar guarantees by rewriting its profile
@@ -142,8 +141,8 @@ A folder one instance's routines work inside is that host's own, so the tracked 
 Three untracked places do, and the checkout carries all three to a new host:
 
 1. **The binds**, in `docker-compose.override.yml`, which Compose merges into the tracked file. A
-   workspace is mounted for the engine and, on a host that runs the agent desktops, again for
-   `desktop` with the same mode; so is a read-only folder beneath `/srv`, which the desktops' `/srv`
+   workspace is mounted for the engine and, on a host that runs the machine, again for
+   `machine` with the same mode; so is a read-only folder beneath `/srv`, which the machine's `/srv`
    bind would otherwise make writable. `create_host_path: false` on each: by default Docker invents
    an empty root-owned directory for a missing source, which a routine would read as an empty folder
    rather than as a broken mount.
@@ -166,12 +165,12 @@ services:
         target: /srv/documents/project-a
         read_only: true
         bind: { create_host_path: false }
-  desktop:
+  machine:
     volumes: *workspaces
 ```
 
-2. **The folders a desktop may share**, in `.env`: the container paths of those workspaces, joined
-   by `:`. Compose adds them to the product's own list. A folder beneath `/srv` or `/mnt` needs no
+2. **The folders a user of the machine may be given**, in `.env`: the container paths of
+   those workspaces, joined by `:`. Compose adds them to the product's own list. A folder beneath `/srv` or `/mnt` needs no
    entry.
 
 ```bash
@@ -440,7 +439,7 @@ command's flags:
 
 | Line in `.env` | Written by | Present while |
 | --- | --- | --- |
-| `COMPOSE_PROFILES=desktop` | you, once, when the agent desktops are set up ([The agent desktops](#the-agent-desktops)) | the host runs `desktop` |
+| `COMPOSE_PROFILES=machine` | you, once, when the machine is set up ([The machine](#the-machine)); several profiles are joined by commas | the host runs `machine` |
 | `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:compose.nat64.yml` | `deploy/nat64.sh on`, naming the override only when it exists; `off` deletes the line | NAT64 is on ([Caveats](#caveats)) |
 
 So `build`, `up -d`, `exec`, `logs`, `stop` and `start` take no file flag and no profile flag —
@@ -488,7 +487,7 @@ any tracked file that gives a compose command a selection of its own.
   go direct. The model gateway is another repository's stack and is not touched. Every later
   compose command reads the same line, so a rebuild keeps the resolvers. The script refuses,
   changing nothing, while a service that has a container here is outside the selection — on a
-  host running the agent desktops, while `.env` lacks `desktop` in `COMPOSE_PROFILES`.
+  host running the machine, while `.env` lacks `machine` in `COMPOSE_PROFILES`.
   `deploy/nat64.sh status` shows the selection and each
   container's resolvers. Turn it `off` the day IPv4 returns: a third party's gateway then sees
   the destination of every IPv4-only call for no benefit.
@@ -507,7 +506,8 @@ any tracked file that gives a compose command a selection of its own.
 ## The image
 
 Every image is built here — `Dockerfile` (the engine), `deploy/Dockerfile.chrome`,
-`deploy/Dockerfile.tor` and `deploy/Dockerfile.desktop` — and none is pulled as is. **Every image
+`deploy/Dockerfile.tor` and `deploy/Dockerfile.machine` (from the
+engine's image, which compose builds first) — and none is pulled as is. **Every image
 any of them reads is pinned by digest, its tag kept beside it** (the full digests live in the
 files):
 
@@ -516,8 +516,7 @@ files):
 | `python:3.12-slim-trixie@sha256:5b5fe805…` | Python 3.12.16 on Debian 13 | the engine's base |
 | `node:24-trixie-slim@sha256:83079001…` | Node 24.23.0, npm 11.21.3 | the engine copies `node`, npm, npx, corepack and the headers out of it |
 | `ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0…` | uv 0.13.15 | the engine copies `uv` and `uvx` out of it |
-| `debian:trixie-slim@sha256:a29215f6…` | Debian 13 | the `chrome` and `tor` bases, and the desktop sidecar |
-| `debian:bookworm-slim@sha256:3783cc01…` | Debian 12 | the desktop's GUEST, and the stage that makes its disk image |
+| `debian:trixie-slim@sha256:a29215f6…` | Debian 13 | the `chrome` and `tor` bases, and the stage that makes the machine's disk image |
 
 A tag moves — it is pushed again for every Debian point release and Python patch — so without a
 digest two builds of one commit could differ with nothing in the repository to say why. Docker reads
@@ -556,7 +555,7 @@ Not Playwright: its Python wheel carries its own Node driver. Node 24 is maintai
 ### Local time
 
 Compose mounts the host's `/etc/localtime` (its zone's rules) and `/etc/timezone` (its name) into the
-engine, `uitest`, `chrome` and `desktop`, so logs, `date` and schedules follow the host. Docker
+engine, `uitest`, `chrome` and `machine`, so logs, `date` and schedules follow the host. Docker
 resolves a symlink at a mount's destination, and in the Debian base images `/etc/localtime` is one, to
 `/usr/share/zoneinfo/Etc/UTC`. Mounted through it, the host's zone replaces the zone database's UTC
 entry: `ZoneInfo("UTC")`, `TZ=UTC date` and a schedule in `UTC` all give the host's local time, and
@@ -571,7 +570,7 @@ failure as a health event. The other containers are checked by hand, each line e
 because a host on British time agrees with UTC in winter):
 
 ```bash
-for c in rsched rsched-uitest rsched-chrome rsched-desktop; do   # leave out one this host does not run
+for c in rsched rsched-uitest rsched-chrome rsched-machine; do   # leave out one this host does not run
   docker exec -e TZ=UTC "$c" date -d 2026-07-15 "+$c %z"
 done
 docker exec rsched date +%z                                      # the host's own offset
@@ -596,8 +595,7 @@ done
 
 A MAJOR move changes the tag as well, and each one has a second place that moves with it: Python
 with `.python-version` (`tests/policy/test_python_pin.py` holds the two together), Node with `NODE_MAJOR`,
-Debian (`trixie` → its successor) in every Dockerfile that names it — the desktop GUEST stage
-is its own release (docs/desktop-sessions.md) and moves on its own.
+Debian (`trixie` → its successor) in every Dockerfile that names it.
 
 ### Rebuilding
 
@@ -613,7 +611,7 @@ docker compose exec -u 1000 rsched /opt/rsched-venv/bin/rsched postdeploy   # th
 
 Both run bare, from the checkout's root: they read this host's files and profiles from `.env`
 ([one compose selection per host](#one-compose-selection-per-host)), so the rebuilt fleet keeps
-the override's memory ceilings, the NAT64 resolvers while they are on, and `desktop` on a host
+the override's memory ceilings, the NAT64 resolvers while they are on, and `machine` on a host
 that runs it. A file
 flag or a profile flag here would replace that selection for the one command.
 
@@ -804,67 +802,88 @@ a restart starts a fresh cgroup, and the kill leaves nothing in these files. Tha
 the host's alone — `journalctl -k | grep 'Memory cgroup out of memory'`. Set `mem_limit` from a
 week of these peaks, not from one run.
 
-## The agent desktops
+## The machine
 
-Opt-in per host (`docs/desktop-sessions.md` says what they are). The host needs hardware
-virtualisation (`ls -l /dev/kvm`) and RAM for `RSCHED_DESKTOP_MAX_VMS` × `RSCHED_DESKTOP_MEM_MB`
-(defaults 2 × 3072 MiB) on top of everything else; add a `mem_limit` for the `desktop` service
-to this host's `docker-compose.override.yml` with that headroom.
+Opt-in per host (`docs/machine.md` says what it is). Routines set to run in the machine share ONE
+virtual machine, each as a Linux user of its own; it runs while one of them needs it and is suspended to disk otherwise. The host needs
+hardware virtualisation (`ls -l /dev/kvm`), memory for the machine and what surrounds it, about 20 GB
+of disk for the image and the running system, and a Docker Compose that can build one service's image
+from another's (`additional_contexts` with `service:`).
+
+Its container mounts each user's folders, which Docker's default AppArmor profile forbids, so it has a
+profile of its own. **Load it on the host first, and again after a change to the file**: Docker refuses
+to start the container without it, and the container refuses to run under another.
 
 ```bash
 cd ~/git-repos/routine-scheduler
-# two DIFFERENT tokens; the entrypoint refuses to start with either missing or with them equal
-grep -q '^DESKTOP_VM_TOKEN=' .env || printf 'DESKTOP_VM_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-grep -q '^DESKTOP_OPERATOR_TOKEN=' .env || printf 'DESKTOP_OPERATOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-# add `desktop` to the host's profile list (keep whatever is there)
-if grep -q '^COMPOSE_PROFILES=' .env; then sed -i 's/^COMPOSE_PROFILES=\(.*\)$/COMPOSE_PROFILES=\1,desktop/' .env
-else echo 'COMPOSE_PROFILES=desktop' >> .env; fi
-docker compose build desktop          # ~3 min: the guest OS, its disk image, the VMM
-docker compose up -d desktop
-docker logs rsched-desktop | tail     # "[broker] listening on … — 2 slot(s)"
+sudo install -m 0644 deploy/machine/apparmor/rsched-machine /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/rsched-machine
+# add `machine` to the host's profile list (keep whatever is there)
+if grep -q '^COMPOSE_PROFILES=' .env; then sed -i 's/^COMPOSE_PROFILES=\(.*\)$/COMPOSE_PROFILES=\1,machine/' .env
+else echo 'COMPOSE_PROFILES=machine' >> .env; fi
+docker compose build machine          # the engine's image first, then the guest's system and its disk
+docker compose up -d
+docker logs rsched-machine | tail
 ```
 
-Then put the SAME two values into **Settings → Secrets** under the same names: the console's
-relay reads both, and a routine is granted `DESKTOP_VM_TOKEN` — never the operator's. Like every
-code change, a rebuild of the guest only reaches a desktop at its next boot: `gu desktop stop`
-from the routine, or the console's Stop, starts the next one on the new image.
+Then set `machine_view_url` in **Settings → Server** to `http://172.30.7.21:6080/vnc.html`, so the console can
+show its screens. The door in front of them checks the broker's own key, which the console reads itself; there
+is no token to put anywhere.
 
-## KVM for runs
+| Line in `.env` | Default | What it sets |
+| --- | --- | --- |
+| `RSCHED_MACHINE_MEM_LIMIT` | `6g` | the container's ceiling. Keep it 2 GB above the machine's memory, which is a setting of the console: above it the kernel ends the machine |
+| `RSCHED_MACHINE_CPUS` | `2` | the machine's processors |
+| `RSCHED_MACHINE_HOME_GB` | `16` | the most one user's home disk may grow to |
+| `RSCHED_MACHINE_ROOT_GB` | `12` | the running system's disk, made new at every clean boot. Never below the image's own size |
 
-Opt-in per host, like the desktops, and for the same reason: a `devices:` entry naming a device
-the host lacks makes the container fail to START, and Docker's restart manager gives up after one
-failed start — so the core service's tracked compose file carries no such entry. A host with
-hardware virtualisation (`ls -l /dev/kvm`) that wants its RUNS to reach KVM — the per-call
-micro-VM a selected util call boots under `vm_isolation:` (docs/sandboxing.md) — maps the device in its own
-`docker-compose.override.yml`, which compose merges into the `rsched` service's list:
+A rebuilt image reaches the machine at its next clean boot, which the broker makes instead of resuming
+a machine that was suspended under another image.
 
-```yaml
-services:
-  rsched:
-    devices:
-      - /dev/kvm
+### From the desktop container
+
+<!-- MIGRATION(expires=2027-02-01): this section goes with `rsched/config/machine_migration.py`. -->
+An instance that ran the `desktop` service, which gave every routine a virtual machine of its own, owes these
+steps once, **before the first `docker compose` command on the new checkout**. A routine that had a desktop keeps
+its permission and its home; where its commands run does not change.
+
+`deploy/machine/migrate-from-desktop.sh` does all of them, in order. It says what it would do and
+changes nothing until `--apply`, each step is skipped when it is already done — so a second run after
+a failure is safe — and it copies `.env` and `docker-compose.override.yml` beside themselves before
+it edits either. It stops rather than guessing: no `/dev/kvm`, no `apparmor_parser`, too little disk,
+or an override file it cannot rewrite safely, and it exits having changed nothing. It pauses scheduling
+and waits for the runs in flight first, and resumes scheduling once the new containers answer.
+
+```bash
+cd ~/git-repos/routine-scheduler
+./deploy/machine/migrate-from-desktop.sh            # what would happen
+./deploy/machine/migrate-from-desktop.sh --apply    # do it
 ```
 
-The device keeps the HOST's group id, which names nothing in the image, so a bare map is not
-enough: `deploy/docker-entrypoint.sh` gives that gid a name and adds the run user to it before dropping
-root (the desktop entrypoint's own fix), and the daemon and every run it spawns inherit the group.
-`/dev` is read-write inside the Landlock jail (`sandbox.SYSTEM_RW`), so a util, script or `shell`
-command can open it. The change needs the container RECREATED (`docker compose build rsched`,
-then `docker compose up -d rsched`), which kills live runs — `rsched drain` first. Check it from
-a process with the daemon's groups: `docker exec rsched gosu 1000 sh -c 'id; test -r /dev/kvm -a
--w /dev/kvm && echo kvm ok'`. The image itself carries the rest of the guest path —
-`cloud-hypervisor` and `ch-remote` (pinned static releases), `virtiofsd`, which serves a run's
-roots into a guest and is Debian's own package, the one the desktop sidecar runs, and the guest
-itself under `/opt/rsched-vm` (Debian's cloud kernel and a busybox initramfs, built by
-`deploy/microvm/build-guest.sh`). The host needs KVM and nothing else: virtio-fs is a guest
-driver, and `virtiofsd` belongs beside the hypervisor, in the container.
+What it does, should you prefer to do it by hand:
 
-A guest's NETWORK needs the three entries the tracked compose file gives `rsched` — `/dev/net/tun`,
-`NET_ADMIN` and `net.ipv4.ip_forward=1` — every Linux host has the tun device, so they are safe
-there. The entrypoint uses them as root to make the taps (`rsvm0`…, `RSCHED_VM_TAPS`, default 6),
-the NAT and a DNS forwarder (`deploy/microvm/net-setup.sh`) before dropping to the run user, who never
-holds the capability. Check: `docker exec rsched ip -br link | grep rsvm`. Without them every
-selected call says on its stderr that it ran in the jail instead.
+```bash
+cd ~/git-repos/routine-scheduler
+docker stop -t 45 rsched-desktop && docker rm rsched-desktop      # closes every home disk cleanly
+# the home disks: the machine takes them over under the same names, and hands each to its user
+data="$(sed -n 's/^RSCHED_HOME=//p' .env)"; data="${data:-$HOME}"
+mkdir -p "$data/machine/homes" && chmod 700 "$data/machine" "$data/machine/homes"
+mv -n "$data"/desktop-vm/homes/{routines,conversations}--*.img "$data/machine/homes/"
+# .env: the profile's new name, and the lines nothing reads any more
+sed -i -e '/^COMPOSE_PROFILES=/s/\bdesktop\b/machine/' -e '/^\(RSCHED_\)\?DESKTOP_/d' .env
+```
+
+- In `docker-compose.override.yml`, delete the `desktop:` block: with no such service left, compose refuses
+  the whole file. A workspace it mounted belongs under `machine:` now ([Project workspaces](#project-workspaces)).
+  Delete what the override gave `rsched` for virtual machines too (`/dev/kvm`, `/dev/net/tun`, `NET_ADMIN`): the
+  engine starts none.
+- Load the AppArmor profile, then build and start as above; `.env` already names the profile. The engine's
+  image changed as well.
+- The daemon's next start moves its own settings: it renames the screens' address in `config.yaml`, drops the keys
+  nothing reads, takes the old token's grant from every `routine.yaml`, and gives the live library the released
+  `desktop` util and `desktop-sessions` permission text.
+- Delete the two desktop tokens in **Settings → Secrets**. Once every routine found its files,
+  delete `desktop-vm` and the image `rsched-desktop:latest`.
 
 ## When the console goes slow
 

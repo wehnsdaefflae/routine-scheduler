@@ -152,7 +152,7 @@ def test_one_stall_leaves_one_snapshot_and_every_victim_points_at_it(held):
     already listed in the snapshot: it points there and owes no reading of its own until it has
     waited long enough for the next one."""
     watch, clock = held
-    paths = ["/api/desktops", "/api/llm-tasks", "/api/questions"]
+    paths = ["/api/machine", "/api/llm-tasks", "/api/questions"]
     tokens = []
     for path in paths:
         tokens.append(watch.arm("GET", path))
@@ -192,7 +192,7 @@ def test_the_victims_are_pointed_before_the_snapshot_appears(held, monkeypatch):
     """A request finishing between the write and the pointing would lose the one name its row
     carries."""
     watch, clock = held
-    tokens = [watch.arm("GET", p) for p in ("/api/desktops", "/api/questions")]
+    tokens = [watch.arm("GET", p) for p in ("/api/machine", "/api/questions")]
     at_write: list[list[str]] = []
     real = stall_watch.atomic_write_json
     monkeypatch.setattr(stall_watch, "atomic_write_json", lambda path, body: (
@@ -206,7 +206,7 @@ def test_the_victims_are_pointed_before_the_snapshot_appears(held, monkeypatch):
 
 def test_a_snapshot_that_could_not_be_written_takes_its_pointers_back(held, monkeypatch):
     watch, clock = held
-    tokens = [watch.arm("GET", p) for p in ("/api/desktops", "/api/questions")]
+    tokens = [watch.arm("GET", p) for p in ("/api/machine", "/api/questions")]
 
     def refuse(path, body):
         raise OSError(30, "Read-only file system")
@@ -227,7 +227,7 @@ def test_a_snapshot_that_failed_costs_no_other_request_its_own_reading(held, mon
         raise OSError(30, "Read-only file system")
 
     monkeypatch.setattr(stall_watch, "atomic_write_json", refuse)
-    due = watch.arm("GET", "/api/desktops")
+    due = watch.arm("GET", "/api/machine")
     clock.advance(8.0)
     listed = watch.arm("GET", "/api/questions")
     watch._tick()

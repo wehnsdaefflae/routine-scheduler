@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from rsched.config import ROUTINE_MODEL_ROLES
 from rsched.config.base import DEFAULT_LADDER
@@ -22,9 +22,10 @@ from rsched.execution import scripts
 from rsched.machines import privilege
 from rsched.readmodels import playbook_offer
 from rsched.runs import conversations as conv_mod
-from rsched.runs import registry
+from rsched.runs import isolation, registry
 from rsched.settings.config_fields import decision_picker, effort_picker
 from rsched.web.files import artifacts
+from rsched.web.machine import broker
 from rsched.web.routines.authority import permission_layers_detail
 from rsched.web.routines.busy import guard_not_active
 from rsched.web.routines.lookup import conversation_info
@@ -80,6 +81,7 @@ def detail(request: Request, slug: str) -> dict:
         "machines": list(cfg.machines),
         "machine_catalog": privilege.catalog_rows(server),
         "root_check": cfg.root_check,
+        "isolation": cfg.isolation,
         "permissions": permissions,
         "capabilities": capabilities,
         "rules": list(cfg.rules),
@@ -95,19 +97,28 @@ def detail(request: Request, slug: str) -> dict:
         "final": last.final if last else None,
         "runs": [{"run_id": r.run_id, "ts": r.ts, "state": r.state} for r in info.runs],
         "background": background_rows(request, slug),
-        "problems": info.problems,
+        "problems": [*info.problems, *filter(None, [isolation.refusal(server, cfg)])],
     }
 
 
 @router.delete("/conversations/{slug}")
 async def delete_conversation(request: Request, slug: str) -> dict:
-    """Delete a conversation and the background tasks it launched; 409 mid-reply."""
+    """Delete a conversation, the background tasks it launched and its user in the virtual machine;
+    409 mid-reply, or while that user is logged in. `home_kept` says why its home there could not
+    be deleted, "" when nothing of it is left.
+    """
     info = conversation_info(request, slug)
     guard_not_active(request, info, noun="conversation")
     await teardown_background(request, slug)
+    try:
+        kept = await broker.forget(broker.User("conversations", info.cfg.dir.name))
+    except broker.BrokerError as exc:
+        raise HTTPException(409, "this conversation is still in the virtual machine: close its "
+                                 "screen, or wait until its last command has ended, then delete "
+                                 f"it again ({exc})") from exc
     # in a thread: a long conversation is thousands of files, and this handler is on the loop
     await asyncio.to_thread(shutil.rmtree, info.cfg.dir)
-    return {"ok": True}
+    return {"ok": True, "home_kept": kept}
 
 
 @router.get("/conversations/{slug}/phasegraph")

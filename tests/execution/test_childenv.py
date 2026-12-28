@@ -113,8 +113,7 @@ def test_optional_secret_injected_when_present_absent_otherwise(tmp_path, monkey
 #: Everything the daemon's or a sidecar's environment is given as a credential or bearer: what
 #: `src/` reads from it, what the compose files pass, what the model gateway and backup take.
 DAEMON_CREDENTIALS = (
-    "RSCHED_ADMIN_TOKEN", "RSCHED_API_TOKEN", "BROWSER_CDP_TOKEN", "DESKTOP_VM_TOKEN",
-    "DESKTOP_OPERATOR_TOKEN", "OTARI_API_KEY", "CLIPROXY_MANAGEMENT_KEY", "DISCORD_BOT_TOKEN",
+    "RSCHED_ADMIN_TOKEN", "RSCHED_API_TOKEN", "BROWSER_CDP_TOKEN", "OTARI_API_KEY", "CLIPROXY_MANAGEMENT_KEY", "DISCORD_BOT_TOKEN",
     "RSCHED_MIRROR_SSH_KEY", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_PAT", "GOOGLE_CLIENT_SECRET",
     "VAPID_PRIVATE_KEY", "OPENROUTER_VISION_KEY", "SMTP_PASSWORD", "PGPASSWORD", "MYSQL_PWD",
     "SESSION_COOKIE", "GOOGLE_APPLICATION_CREDENTIALS", "TELEGRAM_API_HASH", "REGISTRY_AUTH",
@@ -221,7 +220,7 @@ def test_every_credential_a_compose_service_is_given_is_named_as_one():
     services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
     names = {n for spec in services.values() for n in spec.get("environment") or {}}
     assert {n for n in names if childenv.credential_name(n)} == {
-        "BROWSER_CDP_TOKEN", "DESKTOP_VM_TOKEN", "DESKTOP_OPERATOR_TOKEN"}
+        "BROWSER_CDP_TOKEN"}
 
 
 def test_a_url_loses_its_password_unless_the_call_declares_the_variable(monkeypatch):

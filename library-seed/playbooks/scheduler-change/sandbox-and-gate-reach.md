@@ -5,7 +5,7 @@ grant opens it. Permission walls right at the start usually mean that the setup 
 
 ## Probe, don't assume
 
-- `read_file` and a command run in different jails, and a command may run in a micro-VM. A refusal
+- `read_file` and a command run in different jails, and a command may run in the virtual machine. A refusal
   in one says nothing about the other, and an empty listing from a command can be its own wall
   rather than an empty directory. Test the jail you intend to use.
 - An "allow once" grant is spent by the first action it covers; the observation that spends it says

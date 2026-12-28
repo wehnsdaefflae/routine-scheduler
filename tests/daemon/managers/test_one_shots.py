@@ -12,8 +12,10 @@ import pytest
 from helpers import tmp_server
 from once_builders import once_routine
 from rsched.core.paths import read_json
+from rsched.daemon.events import EventBus
 from rsched.daemon.managers import schedule_once as manager_mod
 from rsched.daemon.managers.schedule_once import OneShotManager
+from rsched.daemon.runner import Runner
 from rsched.hooks import store as hookstore
 from rsched.messages import inbox as inbox_mod
 from rsched.readmodels.hook_activity import next_fires
@@ -73,6 +75,24 @@ async def test_the_wake_up_text_goes_through_the_one_inbox_writer(tmp_path, monk
     await _up(server, FakeRunner()).tick(registry.scan(server))
     assert [f["via"] for f in filed] == ["schedule_once"]
     assert filed[0]["name"] == f"once-{rec['id']}" and filed[0]["dir"] == d
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+async def test_a_refused_fire_is_recorded_with_its_own_reason(tmp_path, resumed):
+    """The request is consumed all the same, so its ending is the one place that says why no run
+    came of it."""
+    server = tmp_server(tmp_path)
+    d = once_routine(server)
+    with (d / "routine.yaml").open("a", encoding="utf-8") as fh:
+        fh.write("isolation: vm\n")
+    (d / "runs" / "20260717-120000").mkdir(parents=True)
+    request = _arm(server, minutes=1)
+    manager = _up(server, Runner(server, EventBus()))
+    info = registry.scan(server)["oneshot"]
+    due = manager._earliest_due("oneshot")
+    await manager._fire("oneshot", info.cfg, due, resume_ts="20260717-120000" if resumed else None)
+    [ending] = [r for r in hookstore.read_hooks(server.routines_home) if r.id == request["id"]]
+    assert "was refused: oneshot is set to run in the virtual machine" in ending.payload["detail"]
 
 
 async def test_a_fired_one_shot_is_not_due_again(tmp_path):

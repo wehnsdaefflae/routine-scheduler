@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from rsched.sandbox import landlock, sandbox
+from rsched.sandbox.refusal import SandboxRefusal
 
 from . import childenv, process
 
@@ -52,13 +53,14 @@ def run_shell(command: str, *, policy: sandbox.SandboxPolicy, libraries_home: Pa
         return _refused("empty command")
     env = childenv.scoped_env(set())
     childenv.add_library_handle(env, libraries_home)
-    try:
-        cmd = sandbox.wrap(["bash", "-c", command], policy=policy,
-                           libraries_home=libraries_home, net=True, fs_roots=True, fs_paths=())
-    except sandbox.SandboxRefusal as exc:
-        return _refused(f"{landlock.REFUSED}{exc}")
-    res = process.run_jailed(cmd, env=env, cwd=cwd, timeout=timeout, label="the command",
-                             config_seal=policy.own_dir, aborted=aborted, cancelled=cancelled)
+    with policy.command():
+        try:
+            cmd = sandbox.wrap(["bash", "-c", command], policy=policy,
+                               libraries_home=libraries_home, net=True, fs_roots=True, fs_paths=())
+        except SandboxRefusal as exc:
+            return _refused(f"{landlock.REFUSED}{exc}")
+        res = process.run_jailed(cmd, env=env, cwd=cwd, timeout=timeout, label="the command",
+                                 config_seal=policy.own_dir, aborted=aborted, cancelled=cancelled)
     return {"exit": res.exit_code,
             "stdout": res.stdout, "stderr": res.stderr,
             "truncated": res.stdout.capture_truncated or res.stderr.capture_truncated,

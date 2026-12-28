@@ -203,7 +203,9 @@ The checks and the predicate each run in a strict Landlock jail, whatever the se
 says; a kernel that cannot provide it makes the gate fail to answer, it is never relaxed. The
 environment is scrubbed to the secrets the gate names. The checks' jail is read-only: none of the
 routine's write roots, and the routine's own directory to read only. The predicate's jail carries the
-routine's write roots, and leaves the unsealed part of its own directory writable.
+routine's write roots, and leaves the unsealed part of its own directory writable. For a routine whose
+commands run in [the machine](machine.md), the predicate runs there too, and waking the machine counts against
+the deadline; the checks stay on the host.
 
 The whole evaluation runs in killable child processes under one deadline, `timeout_s`, preparation
 included. When it ends, the child's process group is killed. Each output stream is limited to 16 KiB.

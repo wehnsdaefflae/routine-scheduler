@@ -9,14 +9,17 @@ import { grantPass, relayReachable, screenSrc } from "/static/components/screens
 const note = (...children) => el("div", { class: "sd-note faint small" }, ...children);
 
 /**
- * Show one screen of the relay `prefix` in `body`. A screen is `{key, token}`; `fullPage()` builds a
- * link to the interactive one, with the words it is given. Returns:
+ * Show one screen of the relay `prefix` in `body`. A screen is `{key, token}`, or `{key, text}` for one
+ * that cannot be shown now: the words then stand in the frame's place and nothing is dialled.
+ * `fullPage()` builds a link to the interactive one, with the words it is given. `renewPass` mints a
+ * new pass for every dial, for a dock whose screens may first come long after the page loaded.
+ * Returns:
  *   key          what the body shows or is connecting to, or null
  *   show(screen) dial it, unless it is what the body shows; what a dial found, a frame or
  *                "unreachable" with its retry, stands until another key or a release
  *   release()    hang up
  */
-export function createViewer(body, { prefix, frameTitle, fullPage }) {
+export function createViewer(body, { prefix, frameTitle, fullPage, renewPass = false }) {
   const dials = newestRead();     // a newer dial or a release makes an answer on its way land nowhere
   let key = null;
 
@@ -32,15 +35,16 @@ export function createViewer(body, { prefix, frameTitle, fullPage }) {
       el("div", { class: "row", style: "gap:6px;margin-top:4px" },
         fullPage("btn small ghost", "open the full page"),
         el("button", { class: "btn small ghost", type: "button",
-          onclick: () => dial(screen, { renewPass: true }) }, "retry")));
+          onclick: () => dial(screen, { pass: true }) }, "retry")));
   }
 
-  async function dial(screen, { renewPass = false } = {}) {
+  async function dial(screen, { pass = renewPass } = {}) {
     const isNewest = dials.begin();
+    if (screen.text) { body.replaceChildren(note(screen.text)); return; }
     body.replaceChildren(note("connecting…"));
     // a pass expires, and a restarted daemon knows none of the old ones: without a new one, a retry
     // could only fail again
-    if (renewPass) await grantPass(prefix).catch(() => {});
+    if (pass) await grantPass(prefix).catch(() => {});
     if (!isNewest()) return;
     const reachable = await relayReachable(prefix, { token: screen.token });
     if (!isNewest()) return;

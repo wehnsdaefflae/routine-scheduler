@@ -1,0 +1,145 @@
+# The one virtual machine and its container: a Cloud Hypervisor guest in which every routine set to
+# run there has a Linux user of its own, and in which a routine may have a screen. deploy/machine/
+# holds both sides, PROTOCOL.md what they say to each other.
+#
+# `engine` is this checkout's own engine image, which compose hands in by name
+# (`additional_contexts`), never a pulled one. Both the guest and the container are built from it: a
+# command moved into the machine must find the same programs, libraries and Python as in the engine's
+# jail, and the container keeps a copy of the engine's Python environment that the guest reads.
+#
+# Three stages. `guest` installs the guest's system as an ordinary image. `disk` turns that file tree
+# into an ext4 disk plus the kernel and initrd, which the hypervisor boots directly. The last one
+# is the container: hypervisor, folder server, network tools, broker and noVNC. The guest's system
+# disk is an overlay made new at every clean boot, so a new image reaches the machine at the next one.
+
+FROM engine AS guest
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# The initrd has to find the root disk before any module loader runs, so the drivers are named
+# instead of left to initramfs-tools' guess about the container it is built in.
+RUN mkdir -p /etc/initramfs-tools \
+    && printf '%s\n' virtio_pci virtio_blk virtio_net virtio_console ext4 \
+        > /etc/initramfs-tools/modules
+
+# linux-image + systemd   — a bootable system. Debian 13's kernel, because the supervisor refuses
+#                           one whose Landlock cannot judge network ports
+# libpam-systemd          — brings logind, which turns the hypervisor's power button into a shutdown
+# xfce4-*, thunar, …      — the desktop, its file manager, terminal and editor
+# tigervnc-standalone     — Xvnc: the X server AND the VNC server, rendering into memory
+# xdotool wmctrl xclip    — input, windows, clipboard: the agent's hands
+# python3-pyatspi + at-spi2-core — the accessibility tree: the agent's names for things
+# python3-pil scrot       — screenshots and the marks / grid / zoom overlays
+# firefox-esr             — a browser on the screen (not the shared signed-in Chrome)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        linux-image-amd64 initramfs-tools systemd systemd-sysv udev dbus dbus-bin dbus-x11 \
+        libpam-systemd kmod iproute2 procps util-linux ca-certificates less nano \
+        xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfconf xfce4-notifyd \
+        xfce4-appfinder thunar xfce4-terminal mousepad ristretto \
+        elementary-xfce-icon-theme adwaita-icon-theme \
+        tigervnc-standalone-server xauth x11-xserver-utils x11-utils \
+        xdotool wmctrl xclip scrot \
+        python3 python3-pil python3-gi python3-pyatspi gir1.2-atspi-2.0 at-spi2-core \
+        dconf-cli dconf-gsettings-backend \
+        firefox-esr fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY deploy/machine/guest/ /usr/local/lib/rsched-machine/machine/guest/
+# The engine's own wrapper: one file judges a command on both sides.
+COPY src/rsched/sandbox/landlock.py /usr/local/lib/rsched-machine/landlock.py
+
+# The panel's own default layout goes into the skeleton: without a user configuration XFCE opens on
+# a modal "first start of the panel" question. No log-in prompt on any console, and no timer: a
+# suspended machine would run every missed one at its next resume, in some routine's time.
+RUN cd /usr/local/lib/rsched-machine/machine/guest \
+    && /usr/bin/python3 -m compileall -q /usr/local/lib/rsched-machine \
+    && install -D -m 0644 -t /etc/systemd/system \
+        system/machine-boot.service system/machine-supervisor.service \
+    && install -D -m 0644 system/journald.conf /etc/systemd/journald.conf.d/machine.conf \
+    && install -D -m 0644 system/system.conf /etc/systemd/system.conf.d/machine.conf \
+    && install -D -m 0644 system/modules-load.conf /etc/modules-load.d/machine.conf \
+    && install -D -m 0644 system/modprobe.conf /etc/modprobe.d/machine.conf \
+    && install -D -m 0644 system/firefox-policies.json /usr/lib/firefox-esr/distribution/policies.json \
+    && install -D -m 0644 system/00-a11y /etc/dconf/db/local.d/00-a11y \
+    && install -D -m 0644 system/dconf-profile-user /etc/dconf/profile/user \
+    && dconf update \
+    && cp -r skel/. /etc/skel/ \
+    && install -D -m 0644 /etc/xdg/xfce4/panel/default.xml \
+        /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml \
+    && printf '%s\n' '/dev/vda / ext4 rw,relatime,x-systemd.growfs 0 1' > /etc/fstab \
+    && passwd -l root \
+    && systemctl enable machine-boot.service machine-supervisor.service \
+    && systemctl set-default multi-user.target \
+    && systemctl mask apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
+        e2scrub_all.timer fstrim.timer systemd-tmpfiles-clean.timer \
+        getty@tty1.service serial-getty@ttyS0.service
+
+FROM debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f AS disk
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN apt-get update && apt-get install -y --no-install-recommends e2fsprogs \
+    && rm -rf /var/lib/apt/lists/*
+
+# The guest stage is MOUNTED, not copied: a bind of its snapshot keeps every owner, mode and setuid bit
+# as dpkg left them, which a COPY does not promise. It is staged with `cp -a` because the mount is
+# read-only and the files Docker manages during a build (hostname, hosts, resolv.conf) have to be
+# written for the guest. Each is a regular file: the boot step writes the name servers, and a user's
+# namespace mounts over them.
+#
+# The engine's Python environment leaves the tree; its place stays for the container's own copy to be
+# mounted on.
+#
+# `image-id` names these very bytes, so a machine suspended under another image is recognised.
+RUN --mount=type=bind,from=guest,source=/,target=/guest \
+    mkdir -p /out /rootfs \
+    && cp -a /guest/. /rootfs/ \
+    && mv "$(ls /rootfs/boot/vmlinuz-* | sort -V | tail -1)" /out/vmlinuz \
+    && mv "$(ls /rootfs/boot/initrd.img-* | sort -V | tail -1)" /out/initrd.img \
+    && rm -rf /rootfs/.dockerenv /rootfs/opt/rsched-venv /rootfs/var/cache/rsched-uv \
+    && mkdir -p /rootfs/opt/rsched-venv \
+    && : > /rootfs/etc/machine-id \
+    && echo machine > /rootfs/etc/hostname \
+    && printf '127.0.0.1 localhost\n127.0.1.1 machine\n' > /rootfs/etc/hosts \
+    && rm -f /rootfs/etc/resolv.conf && touch /rootfs/etc/resolv.conf \
+    && size_mb=$(( $(du -sm /rootfs | cut -f1) * 115 / 100 + 256 )) \
+    && mkfs.ext4 -q -L machine-root -d /rootfs /out/root.img "${size_mb}M" \
+    && rm -rf /rootfs \
+    && cat /out/vmlinuz /out/initrd.img /out/root.img | sha256sum | cut -d' ' -f1 > /out/image-id
+
+FROM engine
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Named in full, although the engine's image has some of them today: what this container runs on must
+# not go away with a change over there.
+# iproute2 iptables dnsmasq-base — the guest's two links: a tap each, NAT out, DNS forwarded
+# qemu-utils  — qemu-img: the running system's disk is a qcow2 overlay on the read-only base
+# e2fsprogs   — makes a user's home disk at its first log-in
+# virtiofsd   — serves a user's staged folders into the running guest
+# novnc websockify — a person's view of each screen, behind the bearer-token proxy
+# tzdata      — the zone database, which the local-time file below is copied from
+ARG CH_VERSION=v53.0
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl iproute2 iptables dnsmasq-base e2fsprogs qemu-utils \
+        virtiofsd novnc websockify gosu procps tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}" \
+    && curl -fsSL -o /usr/local/bin/cloud-hypervisor "$base/cloud-hypervisor-static" \
+    && curl -fsSL -o /usr/local/bin/ch-remote "$base/ch-remote-static" \
+    && printf '%s\n' \
+        '448af3d4e59b22c2987f7df94c213ad40fb53a10d437e42b5ee6c4fce7c29ecc  /usr/local/bin/cloud-hypervisor' \
+        '13f32ba952e6791fd901f2279be2055fbacc64005f96c42a8e90d58860df84a7  /usr/local/bin/ch-remote' \
+        | sha256sum -c - \
+    && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote \
+    && cloud-hypervisor --version && ch-remote --version \
+    && /usr/libexec/virtiofsd --version
+
+# A file, never a symlink into the zone database: compose mounts the host's local time here, and
+# through the symlink it would replace `UTC`. The engine's Dockerfile says more.
+RUN rm -f /etc/localtime && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
+
+COPY --from=disk /out/ /opt/machine/
+COPY deploy/browser-auth-proxy.py /usr/local/bin/browser-auth-proxy.py
+COPY deploy/machine/ /usr/local/lib/rsched-machine/machine/
+COPY deploy/machine/entrypoint.sh /usr/local/bin/machine-entrypoint.sh
+RUN chmod +x /usr/local/bin/machine-entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/machine-entrypoint.sh"]
+CMD []

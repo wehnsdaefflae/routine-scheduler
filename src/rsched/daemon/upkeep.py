@@ -20,6 +20,7 @@ from rsched.daemon.watches.migration_deadlines import MarkerWatch
 from rsched.daemon.watches.owed import OwedWatch
 from rsched.endpoints.catalog import limits
 from rsched.machines import jobqueue
+from rsched.sandbox.machine import settings as machine_settings
 
 from .oauth_refresh import OAuthRefreshManager
 
@@ -46,6 +47,7 @@ class Upkeep:
 
     def start(self) -> None:
         """Start every pass that is due and not still running."""
+        self._off_tick("machine-settings", self.publish_machine_settings)
         self.refresh_limits()
         self.refresh_machine_queues()
         self._off_tick("oauth", self.oauth.tick)
@@ -62,6 +64,17 @@ class Upkeep:
         running = self._tasks.get(key)
         if running is None or running.done():
             self._tasks[key] = asyncio.create_task(work())
+
+    async def publish_machine_settings(self) -> None:
+        """Keep the virtual machine's settings as config.yaml has them: its broker grants nothing
+        without them. Never fatal: the broker goes on refusing with its reason, and the next tick
+        tries again.
+        """
+        try:
+            if await asyncio.to_thread(machine_settings.publish, self.server):
+                log.info("the virtual machine's settings were written")
+        except OSError as exc:
+            log.warning("the virtual machine's settings could not be written: %s", exc)
 
     def refresh_machine_queues(self) -> None:
         """Mirror every EXCLUSIVE machine's job queue, so its readers need no SSH round-trip.

@@ -44,14 +44,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #   build-essential — a C toolchain for util dependency installs: uv builds a util's declared
 #     dependencies at call time, and a package with no wheel for this platform needs a compiler
 #     right there. The full chain, because some need g++ or make
-#   virtiofsd — serves a run's granted roots into its micro-VM guest. It runs where the hypervisor
-#     runs, in this container: virtio-fs is a GUEST kernel driver, so the host needs KVM alone
-#   iproute2 iptables dnsmasq-base — the micro-VM guests' network links (deploy/microvm/
-#     net-setup.sh): a tap per slot, NAT out, DNS forwarded — the desktop sidecar's own trio
-#   cpio xz-utils — the guest build below packs the initramfs and unpacks the kernel's modules
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git curl ca-certificates gnupg sshfs rsync build-essential virtiofsd \
-        iproute2 iptables dnsmasq-base cpio xz-utils \
+        git curl ca-certificates gnupg sshfs rsync build-essential \
     # GitHub CLI apt repo
     && mkdir -p -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -70,37 +64,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         wngerman wswiss wamerican \
         xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
-
-# cloud-hypervisor — boots the micro-VM a selected util call runs in (docs/sandboxing.md § Micro-VM
-# isolation). Static binaries from the project's own GitHub release, verified against a pinned sha256.
-# The version and checksums are the same as deploy/Dockerfile.desktop's, bumped in both files
-# together (tests/deploy/test_deploy_image.py): one hypervisor across the deployment. ch-remote asks a
-# running VM to shut down. /dev/kvm reaches this service through the host's
-# docker-compose.override.yml, never the tracked file: a device the host lacks stops the container
-# from starting.
-ARG CH_VERSION=v53.0
-RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}" \
-    && curl -fsSL -o /usr/local/bin/cloud-hypervisor "$base/cloud-hypervisor-static" \
-    && curl -fsSL -o /usr/local/bin/ch-remote "$base/ch-remote-static" \
-    && printf '%s\n' \
-        '448af3d4e59b22c2987f7df94c213ad40fb53a10d437e42b5ee6c4fce7c29ecc  /usr/local/bin/cloud-hypervisor' \
-        '13f32ba952e6791fd901f2279be2055fbacc64005f96c42a8e90d58860df84a7  /usr/local/bin/ch-remote' \
-        | sha256sum -c - \
-    && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote \
-    && cloud-hypervisor --version
-
-# virtiofsd on PATH beside the hypervisor it serves (Debian installs it under /usr/libexec). Running
-# it makes a broken package fail the build rather than the first shared root, inside a run.
-RUN ln -s /usr/libexec/virtiofsd /usr/local/bin/virtiofsd && virtiofsd --version
-
-# The micro-VM GUEST: Debian's own cloud kernel and an initramfs of a static busybox, the guest init
-# and four modules. Fetched through apt, so the kernel is the distribution's signed package rather
-# than a URL that disappears when the mirror moves on. Everything the call runs is this image's own
-# tree, shared read-only per call. net-setup.sh rides along for the entrypoint.
-COPY deploy/microvm/ /opt/rsched-vm/src/
-RUN apt-get update \
-    && sh /opt/rsched-vm/src/build-guest.sh /opt/rsched-vm /opt/rsched-vm/src/init \
-    && rm -rf /var/lib/apt/lists/* && ls -l /opt/rsched-vm
 
 # Node 24 LTS (the `node-dist` stage) for what runs on Node in this container:
 #   the claude CLI's install — `@anthropic-ai/claude-code` is a native binary placed by its npm
@@ -192,7 +155,7 @@ RUN UV_CACHE_DIR=/var/cache/rsched-uv uv sync --locked --no-install-project \
 # to say so. The Dockerfile is copied in and hashed here, so the value comes from the bytes that built
 # the image; the copy stays because the digest is only meaningful beside what it is over.
 # `web/system/skew.py` reads it and compares it with the checkout's Dockerfile — with this file alone:
-# a changed entrypoint or micro-VM file needs a rebuild that the stamp does not report.
+# a changed entrypoint needs a rebuild that the stamp does not report.
 COPY Dockerfile /opt/rsched-image/Dockerfile
 RUN printf 'sha256:%.12s\n' "$(sha256sum /opt/rsched-image/Dockerfile | cut -d' ' -f1)" \
         > /opt/rsched-image/dockerfile.sha256 \

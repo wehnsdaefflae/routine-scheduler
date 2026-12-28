@@ -1,0 +1,31 @@
+[Unit]
+Description=Log the machine's users in, run their commands and their screens
+Requires=machine-boot.service
+After=machine-boot.service
+# A new supervisor would know no user and nothing of what is still mounted. The power goes off instead,
+# which the broker sees at once: it tells everybody and boots a clean system for the next user.
+FailureAction=poweroff-force
+
+[Service]
+Environment=PYTHONPATH=/usr/local/lib/rsched-machine
+ExecStart=/usr/bin/python3 -s -P -m machine.guest.supervisor
+# The users' processes get control groups beside the supervisor's own (supervisor/cgroups.py), and end
+# with it.
+Delegate=yes
+DelegateSubgroup=supervisor
+KillMode=control-group
+Restart=no
+# On the serial line, which the broker keeps as a file: the journal goes with the system.
+StandardOutput=journal+console
+StandardError=journal+console
+RuntimeDirectory=rsched-machine
+RuntimeDirectoryMode=0755
+OOMScoreAdjust=-900
+OOMPolicy=continue
+TimeoutStopSec=10
+LimitNOFILE=65536:524288
+LimitCORE=0
+TasksMax=infinity
+
+[Install]
+WantedBy=multi-user.target

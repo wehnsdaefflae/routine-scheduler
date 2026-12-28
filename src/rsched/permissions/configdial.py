@@ -29,6 +29,7 @@ SEALED: frozenset[str] = frozenset({
     "grants",           # the decision rows: secret exposure and deny-forever tombstones
     "connections",      # OAuth account bindings — which account's data it reaches
     "machines",         # the SSH hosts it may act on
+    "isolation",        # where its commands run: leaving the machine weakens its containment
     "root_check",       # it lifts the risk rating of the calls a root login makes
 })
 

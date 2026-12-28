@@ -97,22 +97,38 @@ def _asset(screen: Screen):
 
 def _socket(screen: Screen):
     async def relay_socket(ws: WebSocket) -> None:
-        """Relay the VNC stream, for a handshake carrying the same pass that admitted the page."""
-        server = ws.app.state.server
-        try:
-            upstream = screen.ws_upstream_for(server, ws.query_params.get("token", ""))
-        except ValueError as exc:
-            await ws.close(code=1008, reason=str(exc)[:120])
+        """Relay the VNC stream, for a handshake carrying the same pass that admitted the page. An
+        interactive one names its lease, which is held while the stream lasts; a preview names the
+        screen's token and holds nothing.
+        """
+        lease = ws.query_params.get("lease", "") if screen.takes_token else ""
+        if not lease:
+            await _relay(ws, screen, ws.query_params.get("token", ""))
             return
-        if upstream is None:
-            await ws.close(code=1011, reason=f"no {screen.label} configured")
-            return
-        if server.token and not ws.app.state.screen_passes.admit(screen,
-                                                                 ws.cookies.get(screen.cookie)):
-            await ws.close(code=1008, reason=f"missing or invalid {screen.key}-view pass")
-            return
-        await _bridge(ws, upstream, screen)
+        with ws.app.state.machine_viewers.watching(lease) as token:
+            if token is None:
+                await ws.close(code=1008, reason="this screen was closed — open it again")
+                return
+            await _relay(ws, screen, token)
     return relay_socket
+
+
+async def _relay(ws: WebSocket, screen: Screen, token: str) -> None:
+    """Admit the handshake, then carry its stream to the end."""
+    server = ws.app.state.server
+    try:
+        upstream = screen.ws_upstream_for(server, token)
+    except ValueError as exc:
+        await ws.close(code=1008, reason=str(exc)[:120])
+        return
+    if upstream is None:
+        await ws.close(code=1011, reason=f"no {screen.label} configured")
+        return
+    if server.token and not ws.app.state.screen_passes.admit(screen,
+                                                             ws.cookies.get(screen.cookie)):
+        await ws.close(code=1008, reason=f"missing or invalid {screen.key}-view pass")
+        return
+    await _bridge(ws, upstream, screen)
 
 
 class _Dial(websockets.connect):

@@ -16,11 +16,13 @@ from rsched.core.paths import config_file
 from rsched.daemon import push
 from rsched.git import ownview
 from rsched.permissions import fsroots
+from rsched.sandbox.machine import client
 from rsched.secrets import store as secrets
 from rsched.settings import config_fields
 from servers import authed_client, make_test_server
 
-GUARDED = ["~/.config/routine-scheduler", "~/.credentials", "~/.ssh"]
+GUARDED = ["~/.config/routine-scheduler", "~/.credentials", "~/.ssh",
+           "~/.local/share/rsched-vm/machine"]
 
 
 def test_the_guard_names_the_stores_and_anything_over_them():
@@ -311,3 +313,13 @@ def test_the_written_form_answers_containment_both_ways(tmp_path, monkeypatch):
     assert fsroots.roots_naming_a_store([str(tmp_path / "home" / "other")]) == []
     assert fsroots.roots_naming_a_store(None) == []
     assert fsroots.roots_naming_a_store("~/.ssh") == []
+
+
+def test_the_machines_control_directory_is_guarded_where_the_environment_puts_it(monkeypatch,
+                                                                                 tmp_path):
+    """Its key authorises every caller, so a run that could read it would run as any routine."""
+    monkeypatch.setenv(client.CONTROL_VAR, str(tmp_path / "control"))
+    for root in (tmp_path / "control" / "key", tmp_path):
+        assert fsroots.guarded_roots([str(root)]) == [str(root)]
+    monkeypatch.delenv(client.CONTROL_VAR)
+    assert fsroots.guarded_roots([str(client.control_dir())]) == [str(client.control_dir())]

@@ -1,5 +1,5 @@
 """Per-util execution statistics: since when a util exists, when it was last revised, how often it
-ran, succeeded, was mis-called or was refused, and what its isolation profile costs.
+ran, succeeded, was mis-called or was refused.
 
 Joined from the library's git history (created, revised), the usage stream (the outcome counts
 each run recorded) and retained transcripts, scanned only for the runs whose usage record carries
@@ -24,8 +24,6 @@ from rsched.git import libgit
 from rsched.library import reads
 from rsched.runs.transcript import read_events
 from rsched.runs.usage_stream import usage_runs
-from rsched.sandbox import sandboxprofile
-from rsched.utils import calltree
 from rsched.utils.header import USAGE_ERROR_EXIT
 
 log = logging.getLogger("rsched.util_stats")
@@ -220,38 +218,9 @@ def util_stats(server: ServerConfig) -> dict:
             **counts,
             "first_executed": cell["first"] or None,
             "last_executed": cell["last"] or None,
-            # None = the Landlock jail, and so is a name the library no longer holds: with its
-            # header gone there is nothing to derive a profile from
-            "isolation_profile": (
-                sandboxprofile.profile_for_needs(calltree.util_needs(home, name))
-                if name in catalog else None),
         })
     rows.sort(key=lambda r: (-r["executed"], r["name"]))
-    return {"utils": rows, "stream_records": stream_runs, "backfill_runs": backfill_runs,
-            **_isolation_cost(rows, server.vm_isolation)}
-
-
-#: What one call in a micro-VM costs over the Landlock jail: added median latency, and the peak
-#: host memory it holds. MEASURED: re-measure them, never adjust them.
-_VM_ADDED_MS = 392
-_VM_HELD_MB = 179
-
-
-def _isolation_cost(rows: list[dict], mode: str = "off") -> dict:
-    """What selecting the untrusted-input profile costs, from the rows' own counts. The reader
-    divides `calls` by the run counts served beside it: the design is bounded by calls per run.
-    """
-    selected = [r for r in rows if r.get("isolation_profile")]
-    calls = sum(r["executed"] for r in selected)
-    return {"isolation": {"profile": sandboxprofile.UNTRUSTED_INPUT,
-                          "utils": len(selected),
-                          "calls": calls,
-                          "added_ms_per_call": _VM_ADDED_MS,
-                          "held_mb_per_call": _VM_HELD_MB,
-                          # what those calls actually get on this host under the configured
-                          # mode: the selected set alone would hide a fall back to the jail
-                          "effective": sandboxprofile.effective(
-                              sandboxprofile.UNTRUSTED_INPUT, mode=mode)}}
+    return {"utils": rows, "stream_records": stream_runs, "backfill_runs": backfill_runs}
 
 
 def snapshot_path() -> Path:

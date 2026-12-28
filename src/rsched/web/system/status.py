@@ -59,9 +59,7 @@ def status(request: Request) -> dict:
             # address is empty rather than link to a port nobody opened.
             "browser_view_url": server.browser_view_url,
             "public_url": server.public_url,
-            "desktop_broker_url": server.desktop_broker_url,
-            "desktop_view_url": server.desktop_view_url,
-            "desktops": server.desktops_configured,
+            "machine_view_url": server.machine_view_url,
             "action_limits": limits.LIMITS,
             "meta_routines": _meta_routines(server), **state.scheduler.snapshot()}
 

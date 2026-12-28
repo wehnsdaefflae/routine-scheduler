@@ -90,6 +90,11 @@ TUNING_KEYS = ("deliberation", "ladder_turn_interval", "oversight_turns")
 RootCheck = Literal["remote", "any", "off"]
 DEFAULT_ROOT_CHECK: RootCheck = "remote"
 
+#: Where a routine's commands run: on the host in a Landlock jail, or in the instance's virtual
+#: machine under a user of their own.
+Isolation = Literal["landlock", "vm"]
+DEFAULT_ISOLATION: Isolation = "landlock"
+
 
 def supervisor_role(models: dict[str, str] | None) -> str:
     """The role a supervisory child resolves through: `supervisor` once a routine names one,

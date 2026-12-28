@@ -64,8 +64,9 @@ def _run_ctx(tmp_path: Path):
 
 
 def test_the_conversion_destination_is_outside_every_sealed_dir(tmp_path, monkeypatch):
-    """`--out` may not name a path inside ANY sealed child of the routine dir, and its parent
-    must be somewhere the util jail actually mounts read-write.
+    """`--out` may not name a path inside ANY sealed child of the routine dir, and it must lie in
+    a child the jail opens for writing — which also the virtual machine shows, as it does no `/tmp`
+    of the host's.
     """
     state = _converter(tmp_path, monkeypatch)
     text_pdf(tmp_path / "fresh.pdf", ["Clause one applies."])
@@ -74,9 +75,8 @@ def test_the_conversion_destination_is_outside_every_sealed_dir(tmp_path, monkey
     out = state.outs[0]
     for name in ownseal.sealed_names(recipe_unlocked=True):
         assert not within(tmp_path / name, out), f"--out lands in the sealed {name}"
-    assert not within(tmp_path, out), "--out lands inside the routine dir, which is not writable"
-    rw = sandbox.toolchain()[1]
-    assert any(within(Path(root), out) for root in rw), (
+    rw = ownseal.writable_children(tmp_path, recipe_unlocked=False)
+    assert any(within(root, out) for root in rw), (
         f"{out} is under none of the jail's read-write roots {rw}")
 
 

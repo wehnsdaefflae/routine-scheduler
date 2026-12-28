@@ -10,20 +10,20 @@ from fastapi.testclient import TestClient
 
 from rsched.web.app import create_app
 from rsched.web.screens import passes
-from rsched.web.screens.screen import BROWSER, DESKTOP
+from rsched.web.screens.screen import BROWSER, MACHINE
 from servers import TEST_TOKEN, make_test_server
 from web_doubles import SteppedClock, stub_screen_upstream
 
 AUTH = {"Authorization": f"Bearer {TEST_TOKEN}"}
 PAGE = "http://novnc.test:6080/vnc.html"
-both_screens = pytest.mark.parametrize("screen", [BROWSER, DESKTOP], ids=lambda s: s.key)
+both_screens = pytest.mark.parametrize("screen", [BROWSER, MACHINE], ids=lambda s: s.key)
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     """A client without a credential, over an app whose screens answer every asset."""
     stub_screen_upstream(monkeypatch, httpx.Response(200, content=b"// noVNC"))
-    server = make_test_server(tmp_path, browser_view_url=PAGE, desktop_view_url=PAGE)
+    server = make_test_server(tmp_path, browser_view_url=PAGE, machine_view_url=PAGE)
     with TestClient(create_app(server, with_scheduler=False)) as c:
         yield c
 
@@ -59,8 +59,8 @@ def test_the_pass_is_sent_to_its_own_screen_and_opens_nothing_else(client, scree
 def test_a_pass_opens_only_the_screen_it_was_minted_for(client):
     """The cookie's path keeps a browser from sending the wrong one, the store from accepting
     one sent anyway."""
-    minted = {s: _mint(client, s).cookies[s.cookie] for s in (BROWSER, DESKTOP)}
-    for screen, other in ((BROWSER, DESKTOP), (DESKTOP, BROWSER)):
+    minted = {s: _mint(client, s).cookies[s.cookie] for s in (BROWSER, MACHINE)}
+    for screen, other in ((BROWSER, MACHINE), (MACHINE, BROWSER)):
         bare = TestClient(client.app, cookies={screen.cookie: minted[other]})
         assert bare.get(f"{screen.prefix}/app/ui.js").status_code == 401
 

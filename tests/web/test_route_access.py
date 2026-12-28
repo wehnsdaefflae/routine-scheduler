@@ -97,6 +97,13 @@ ROUTES: dict[str, dict[str, str]] = {
             DELETE /api/workflows/{slug}""",
     },
     "live": {},
+    "machine": {
+        SEALED_READ: "GET /api/machine",
+        WRITE: """
+            POST /api/machine/power-off
+            POST /api/machine/users/{home}/{slug}/screen/open
+            POST /api/machine/users/{home}/{slug}/screen/end""",
+    },
     "runs": {
         READ: """
             GET /api/runs
@@ -128,13 +135,13 @@ ROUTES: dict[str, dict[str, str]] = {
     "screens": {
         SEALED_READ: """
             GET /browser-view/{path:path}
-            GET /desktop-view/{path:path}""",
+            GET /machine-view/{path:path}""",
         WRITE: """
             POST /api/browser-view/pass
-            POST /api/desktop-view/pass""",
+            POST /api/machine-view/pass""",
         SOCKET: """
             WS /browser-view/websockify
-            WS /desktop-view/websockify""",
+            WS /machine-view/websockify""",
     },
     "system": {
         READ: """
@@ -146,10 +153,8 @@ ROUTES: dict[str, dict[str, str]] = {
         SEALED_READ: """
             GET /api/debug/threads
             GET /api/debug/slow
-            GET /api/desktops
             GET /api/fs/list""",
         WRITE: """
-            POST /api/desktops/{name}/stop
             POST /api/stream-ticket
             POST /api/push/subscribe
             POST /api/push/unsubscribe

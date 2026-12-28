@@ -96,6 +96,13 @@ def resolved(env: Mapping[str, str], override: str = "", *, text: str | None = N
     return config
 
 
+def guides_override() -> str:
+    """The workspace example of the deployment guide: what a person copies into their override."""
+    guide = (REPO / "deploy" / "DOCKER.md").read_text(encoding="utf-8")
+    section = guide[guide.index("\n### Project workspaces\n"):]
+    return section[section.index("```yaml\n") + 8:section.index("\n```\n", section.index("```yaml"))]
+
+
 def binds(spec: dict) -> list[dict]:
     """A resolved service's bind mounts."""
     return [v for v in spec.get("volumes", []) if v["type"] == "bind"]

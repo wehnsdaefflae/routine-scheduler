@@ -89,7 +89,8 @@ def test_the_server_surface_seals_the_authority_fields_by_omission():
     the day it lands, because the set names fields rather than excluding them."""
     for sealed in ("token", "routine_token", "bind", "port", "routines_home", "libraries_home",
                    "source_repo", "endpoints", "models", "machines", "decision_endpoints",
-                   "decision_models"):
+                   "decision_models", "machine_network", "machine_memory_mb",
+                   "machine_idle_suspend_min", "machine_max_screens", "machine_fresh_boot_h"):
         assert sealed not in configflow.SERVER_PATCH_FIELDS, sealed
 
 

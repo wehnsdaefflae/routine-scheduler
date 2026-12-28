@@ -17,7 +17,7 @@ DOCK_OPEN = {"width": 1960, "height": 950}
 DOCK_FOLDED = {"width": 1440, "height": 900}
 
 BROWSER = "browser-view"
-DESKTOP = "desktop-view"
+MACHINE = "machine-view"
 
 
 def dials(page, prefix: str) -> list[str]:

@@ -16,7 +16,6 @@ commands follow the same rules except where the text says otherwise.
 | Network | its `net:` line | its `net:` line | open |
 | The scheduler's code | none | its `uses: rsched-api` line: the engine's own `rsched` package, read-only | none |
 | Secrets | its `secrets:` line, transitively | its `secrets:` line and its `calls:` utils' | none |
-| Micro-VM | when its profile selects it | never | never |
 
 ## Where it lives
 
@@ -28,7 +27,8 @@ commands follow the same rules except where the text says otherwise.
 | `rsched/permissions/rundepth.py` | which of the routine's earlier runs are readable |
 | `rsched/permissions/fsroots.py` | the credential stores no routine may be granted |
 | `rsched/sandbox/jailnotes.py` | what the jail decided, as fields on the call's observation |
-| `rsched/sandbox/sandboxprofile.py`, `rsched/sandbox/microvm/` | the micro-VM selection and launch |
+| `rsched/sandbox/machine/` | the virtual machine: which commands go there, the client that carries them, the run's lease |
+| `rsched/sandbox/grantroots.py` | the granted roots at the moment of a call: a dead mount, a missing one, a planted link |
 | `rsched/execution/utils_run.py`, `rsched/execution/scripts.py`, `rsched/execution/shellrun.py` | the three callers: each composes its own jail |
 | `rsched/execution/process.py` | `run_jailed`, the one process seam all three go through |
 | `rsched/execution/childenv.py` | the command's environment |
@@ -93,7 +93,7 @@ and CLI utils need it, so treat those logins as belonging to the toolchain, not 
 The jail knows no forbidden names: it mounts what the run was granted. What keeps a credential
 store out is that no grant may name one. `fsroots` refuses `secrets.env`, `secrets.d/`,
 `connections.json`, the push key and `.mounts/` in the config directory, `~/.credentials`, `~/.ssh`,
-and any folder containing one of them. `config.yaml` alone may be granted, since it holds
+the virtual machine's control directory with its key, and any folder containing one of them. `config.yaml` alone may be granted, since it holds
 settings and no credential.
 
 - The routine page and an access request **refuse** such a root.
@@ -115,7 +115,8 @@ otherwise a write would land nowhere it was meant to. Both are named on the obse
 Landlock gives no reason for a refusal; the command sees a bare permission error. So the
 observation adds `run_depth` when earlier runs were withheld, `dead_fs_roots`, and, on a
 failed call, `blocked_paths`: paths the call named that exist on the host and that no mounted root
-covers, and `carved_roots`: write roots mounted entry by entry (below), when the call printed a permission error. File actions also name the absolute path whenever a relative one resolved outside the working
+covers, and `carved_roots`: write roots mounted entry by entry (below), when the call printed a permission error.
+A command that missed a login in the virtual machine is told so (`machine_logins`). File actions also name the absolute path whenever a relative one resolved outside the working
 directory (`engine/actions/pathecho.py`), because a util would resolve the same string elsewhere.
 
 ## The `fs:` line
@@ -169,8 +170,8 @@ The boundary has three limits:
 - It names **no destination**. `outbound` means every address, so a capability that must leave a
   particular way, such as [darknet](darknet.md), enforces that in the util's own code.
 - It therefore does not protect **neighbouring containers**. Any outbound util and any `shell`
-  command can open a socket to the browser and desktop sidecars, so those ports carry their own
-  protection ([browser sessions](browser-sessions.md), [desktop sessions](desktop-sessions.md)).
+  command can open a socket to the browser's container and to the machine's, so those ports carry their
+  own protection ([browser sessions](browser-sessions.md), [the machine](machine.md)).
 
 The engine may narrow the network for a call it makes itself and never widens it. Document
 conversion for `read_file` runs with TCP denied, although `doc-read` can reach an outbound util.
@@ -299,7 +300,7 @@ directory is mounted whole, so the depth does not hold inside it; the observatio
 ### An engine call obeys the same seal
 
 `read_file` caches a converted document under `.doc_cache/`, which the converting util may not write.
-So the util writes into a private temporary directory and the engine moves the result into the store.
+So the util writes into a folder made for the call under `.exchange/` and the engine moves the result into the store.
 Any engine call that needs a file inside a sealed directory works the same way.
 
 ## The run's own `.git`
@@ -433,67 +434,12 @@ The filesystem jail needs Linux 5.13. Denying TCP needs Landlock ABI 4 (Linux 6.
 **Settings → Server**, which applies from the next call, or in the file. `off` may be written bare or
 quoted.
 
-## Micro-VM isolation
+## Where a routine's commands run
 
-The jail is the default for every call. Above it, `vm_isolation:` lets selected library util calls run in
-a virtual machine of their own, which adds a kernel boundary the jail does not have. A boot costs far more than
-closing a jail, so only two profiles are selected (`sandboxprofile.py`):
-
-- **`untrusted-input`**: a util that opens the network and holds no credential of any kind, resolved over its
-  `calls:` tree. An optional secret counts as a credential, and so does a private `fs:` path, since a
-  messenger's session is a file.
-- **`model-authored-code`**: the selftest of a util a run is writing, because that code was written
-  moments earlier and has never run.
-
-| `vm_isolation:` | When a selected call cannot get a machine |
-|---|---|
-| `off` (default) | no call is selected |
-| `permissive` | runs in the jail, and the call's stderr says why |
-| `strict` | the call is refused |
-
-Any other value reads as `off`, so a typo never switches the escalation on. A machine needs
-`cloud-hypervisor`, `virtiofsd`, access to `/dev/kvm`, the guest image and a guest network link. The Stats
-page shows which utils are selected and whether isolation is in force.
-
-### What the guest gets
-
-The guest runs the same jailed command under the same Landlock spec, so it never widens a right. What
-differs is what exists there:
-
-| In the jail's spec | In the guest |
-|---|---|
-| a root: a system tree, the library, a granted folder | shared at its own path, read-only unless the spec grants writing |
-| `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`, `/var/log` | the guest's own |
-| `~/.claude`, `~/.claude.json`, `~/.config/gh` | **withheld** |
-| `~/.cache`, `~/.local/state` | readable; writes stay in guest memory, so a call cannot plant code for a later one |
-| the routine's own directory, and a write root mounted child by child | one writable share each, narrowed by the guest's own Landlock |
-
-A util that needs a withheld login therefore fails inside the guest. When a guest call exits non-zero, its stderr
-begins with an `[isolation]` line naming the stores this call would have had in the jail. A deadline, an abort or
-a cancel carries no such line.
-
-A call gets no guest when the jail itself is not in force, when a write root is a file, when its
-working directory is not among the shared roots, or when it needs more than 29 shares. A call that never started
-in the guest falls back as the table above says. One that started and then lost its guest exits 1 and is **never
-run a second time**.
-
-### How it is launched
-
-`microvm.run` composes the shares and a control directory under `~/.local/share/rsched-vm/`, readable only by
-the daemon's user, holding the command, its environment and its results; it is removed when the call
-returns. `launch.py` starts one `virtiofsd` per share and the hypervisor, inside the call's process group, so a
-deadline or an abort ends them all. `guest.py` runs the command in the guest as the engine's user, not
-as root. Each guest has 2 CPUs and 1 GB of memory.
-
-Each shared folder is checked against the composed path when its `virtiofsd` starts, and a replaced one means no
-guest. The daemon opens the path again when the guest mounts it, so a **parent** folder replaced by a link
-between those two moments is still followed on the host. A write root spelled through a link exists in the guest only at its real path.
-
-The guest image is built into the engine image by `deploy/microvm/build-guest.sh`. Its kernel is
-Debian's cloud kernel, and everything the call executes is the engine image's own tree, shared
-read-only. `deploy/microvm/net-setup.sh` creates the network links as root when the container starts. A guest
-reaches the internet and the neighbouring containers, as a jailed util does, but on the engine container only
-DNS, and no other guest.
+All of the above describes `isolation: landlock`, the default. Under `isolation: vm` every command of a routine
+runs in the instance's one virtual machine instead, as a Linux user of its own, with the same jail closed around it
+there. The `desktop` util runs there for every routine. A routine that cannot have the machine does not start; it
+never falls back to this jail. [The machine](machine.md) describes it.
 
 ## What the console serves
 

@@ -294,7 +294,7 @@ def test_the_time_a_run_is_paused_is_not_billed(tmp_path, monkeypatch, aborted):
 
     monkeypatch.setattr(control, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
     loop = SimpleNamespace(_aborted=lambda: aborted and clock[0] > 0, ctx=SimpleNamespace(
-        root_run_dir=tmp_path, write_status=lambda _state: None,
+        root_run_dir=tmp_path, place=None, write_status=lambda _state: None,
         credit_suspended=credited.append))
     with pytest.raises(control.RunAborted) if aborted else nullcontext():
         control.pause_gate(loop, poll_s=1)

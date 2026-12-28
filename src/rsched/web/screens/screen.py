@@ -2,19 +2,21 @@
 its relay may dial.
 
 Everything a caller chooses about the upstream hop is proved here. Scheme and host come from the
-operator's configured URL alone, an asset path that could climb out is refused, and a desktop's
-screen token must have the broker's shape.
+operator's configured URL alone, an asset path that could climb out is refused, and the token that
+picks one of the machine's screens must have the broker's shape.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from urllib.parse import unquote, urlencode, urlsplit, urlunsplit
 
 from rsched.config import ServerConfig
+from rsched.sandbox.machine.client import control_dir
 from rsched.secrets import store as secret_store
 
 log = logging.getLogger("rsched.web.screen_view")
@@ -27,7 +29,7 @@ DROP_HEADERS = frozenset({
     "content-length", "host",
 })
 
-#: A desktop's screen token as the broker makes it. Proved before it goes into an upstream URL, so
+#: A screen's token as the machine's broker makes it. Proved before it goes into an upstream URL, so
 #: the browser chooses WHICH screen and nothing else about the hop.
 SCREEN_TOKEN = re.compile(r"[0-9a-f]{32}")
 
@@ -38,13 +40,14 @@ class Screen:
     from the row, so no screen can miss one.
     """
 
-    key: str            # "browser" / "desktop": whose passes, and the log's word
+    key: str            # "browser" / "machine": whose passes, and the log's word
     prefix: str         # the mount point; static/components/screens/relay.js spells it too
     config_field: str   # the ServerConfig field naming the upstream noVNC page
-    secret_key: str     # the stored secret the upstream's bearer door checks
+    bearer: Callable[[], str]   # reads what the upstream's door checks; OSError: unreadable
     cookie: str         # the pass cookie's name
     label: str          # the noun of every refusal
-    takes_token: bool = False   # one upstream serves many screens; the socket's ?token= picks one
+    takes_token: bool = False   # one upstream serves many screens: ?token= picks one to look at,
+                                # and ?lease= one held open, whose token the lease knows
 
     def configured(self, server: ServerConfig) -> str:
         """The configured noVNC page address, "" when this screen is not published."""
@@ -90,31 +93,42 @@ class Screen:
         if self.takes_token:
             if not SCREEN_TOKEN.fullmatch(token or ""):
                 raise ValueError(f"the {self.label} socket needs ?token=<32 hex> — the token "
-                                 "/api/desktops reports for the desktop to open")
+                                 "/api/machine reports for the screen to open")
             query = urlencode({"token": token})
         ws_scheme = "wss" if scheme == "https" else "ws"
         return urlunsplit((ws_scheme, netloc, dirpath + "websockify", query, ""))
 
     def auth_headers(self) -> dict[str, str]:
         """The bearer the upstream's door requires, since VNC authenticates nothing itself. Empty
-        when the secret is not stored: the door's own 401 then names what is missing.
+        when there is none to read: the door's own 401 then names what is missing.
         """
         try:
-            token = (secret_store.load_secrets().get(self.secret_key) or "").strip()
+            token = self.bearer().strip()
         except OSError:
             return {}
         return {"Authorization": f"Bearer {token}"} if token else {}
 
 
+def _stored(name: str) -> str:
+    """A bearer of the central secrets store, "" when it holds none."""
+    return secret_store.load_secrets().get(name) or ""
+
+
+def _broker_key() -> str:
+    """The key the machine's broker makes at its first start. The operator never handles it, and no
+    run can read it.
+    """
+    return (control_dir() / "key").read_text(encoding="ascii")
+
+
 BROWSER = Screen(key="browser", prefix="/browser-view", config_field="browser_view_url",
-                 secret_key="BROWSER_CDP_TOKEN",  # noqa: S106 — a store KEY, not a value
-                 cookie="rsched_browser_view", label="browser screen")
-#: Its bearer is a secret no routine is granted, so a run holding the desktops' own token opens
-#: no screen.
-DESKTOP = Screen(key="desktop", prefix="/desktop-view", config_field="desktop_view_url",
-                 secret_key="DESKTOP_OPERATOR_TOKEN",  # noqa: S106 — a store KEY, not a value
-                 cookie="rsched_desktop_view", label="desktop screen", takes_token=True)
-SCREENS: tuple[Screen, ...] = (BROWSER, DESKTOP)
+                 bearer=partial(_stored, "BROWSER_CDP_TOKEN"), cookie="rsched_browser_view",
+                 label="browser screen")
+#: The screens in the one virtual machine, all behind one noVNC page.
+MACHINE = Screen(key="machine", prefix="/machine-view", config_field="machine_view_url",
+                 bearer=_broker_key, cookie="rsched_machine_view",
+                 label="screen in the machine", takes_token=True)
+SCREENS: tuple[Screen, ...] = (BROWSER, MACHINE)
 
 
 def screen_for_path(path: str) -> Screen | None:

@@ -1,0 +1,53 @@
+/* The virtual machine: its page, the network rule and the routine's "where it runs" choice. */
+
+/* two cards, one chosen: the network mode, and where a routine's commands run */
+.net-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--s3); margin-top: var(--s3); }
+.net-mode { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s3) var(--s4);
+  border: 1px solid var(--rule-2); border-radius: var(--r3); background: var(--plate); cursor: pointer; }
+.net-mode:hover { border-color: var(--ink-3); }
+.net-mode:has(input:checked) { border-color: var(--signal); background: var(--signal-dim); }
+.net-mode:has(input:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
+.net-mode > span { display: flex; flex-direction: column; gap: var(--s1); }
+
+/* one entry: what it is, what it is for, and under both what is wrong with it */
+.net-rows { display: flex; flex-direction: column; gap: var(--s2); }
+.net-row { display: grid; grid-template-columns: minmax(0, 5fr) 86px minmax(0, 6fr) auto;
+  gap: 2px var(--s2); align-items: center; }
+.net-entry, .net-note { width: 100%; }
+.net-kind { min-width: 0; }
+.net-verdict { grid-column: 1 / -1; color: var(--warn); }
+.net-verdict:empty { display: none; }
+.net-bad .net-entry { border-color: var(--err); }
+.net-bad .net-verdict { color: var(--err); }
+.net-none { padding: var(--s2) 0; }
+.net-add { margin-top: var(--s3); flex-wrap: wrap; }
+.net-force { margin-top: var(--s2); color: var(--ink-2); }
+.net-force[data-tone="warn"] { color: var(--warn); }
+.net-force[data-tone="err"] { color: var(--err); }
+.net-nothing { color: var(--warn); font-weight: 600; }
+.net-gateways { margin: var(--s2) 0 0; padding-left: var(--s4); }
+.net-gateways li[data-verdict="unreachable"] { color: var(--warn); }
+.net-save { align-items: center; gap: var(--s2); }
+@media (max-width: 640px) {
+  .net-row { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: var(--s2);
+    border-bottom: 1px solid var(--rule); }
+  .net-note { grid-column: 1; }
+}
+
+/* the Machine page: one card per user, each with its own screen. Cards never re-order: moving an
+   <iframe> reloads it under the hands of whoever is typing into it */
+.mach-list { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); }
+.mach-head { flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.mach-acts { margin-left: auto; gap: var(--s2); }
+.mach-who { font-weight: 600; color: var(--ink); }
+a.mach-who { text-decoration: none; }
+a.mach-who:hover { color: var(--signal); }
+.mach-facts { margin: var(--s3) 0 0; padding: 0; list-style: none; }
+.mach-facts li { margin-top: 2px; overflow-wrap: anywhere; }
+.mach-stage:not(:empty) { margin-top: var(--s3); border: 1px solid var(--rule-2); border-radius: var(--r3);
+  overflow: hidden; }
+.mach-note { padding: var(--s4) var(--s3); text-align: center; overflow-wrap: anywhere; }
+.mach-screen { display: block; width: 100%; height: min(72vh, 900px); border: 0; }
+.mach-limit { gap: var(--s4); align-items: flex-end; margin-bottom: var(--s3); flex-wrap: wrap; }
+.mach-limit .field { flex: 0 0 200px; }

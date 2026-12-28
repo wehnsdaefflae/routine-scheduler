@@ -18,7 +18,7 @@ import { renderSkewBanner } from "/static/components/chrome/skew-banner.js";
 import { initLlmActivity } from "/static/components/chrome/llm-activity.js";
 import { mountToc } from "/static/components/chrome/toc.js";
 import { initBrowserDock } from "/static/components/screens/browser-dock.js";
-import { initDesktopDock } from "/static/components/screens/desktop-dock.js";
+import { initMachineDock } from "/static/components/screens/machine-dock.js";
 
 installTracing();
 installFormPersistence();
@@ -35,7 +35,8 @@ const routes = [
   [/^#\/routine\/([a-z0-9-]+)$/, "dashboard", () => import("/static/views/routine/page.js")],
   [/^#\/run\/([a-z0-9-]+:[0-9-]+)$/, "dashboard", () => import("/static/views/run/page.js")],
   [/^#\/browser$/, "browser", () => import("/static/views/screens/browser.js")],
-  [/^#\/desktops$/, "desktops", () => import("/static/views/screens/desktops.js")],
+  [/^#\/machine$/, "machine", () => import("/static/views/machine/page.js")],
+  [/^#\/machine\/network$/, "machine", () => import("/static/views/machine/network.js")],
   [/^#\/changes$/, "changes", () => import("/static/views/changes/page.js")],
   [/^#\/changes\/([a-z0-9-]+)$/, "changes", () => import("/static/views/changes/routine.js")],
   [/^#\/stats$/, "stats", () => import("/static/views/stats/page.js")],
@@ -186,7 +187,7 @@ window.addEventListener("hashchange", route);
   initLlmActivity();
   // each preview, and its nav link, shows itself only where the instance has such a screen
   initBrowserDock().catch(() => { /* a preview is a nicety, never fatal */ });
-  initDesktopDock().catch(() => { /* likewise */ });
+  initMachineDock();
   initSearchBox();
   startTimeTicker();
   const s = await refreshStatus();

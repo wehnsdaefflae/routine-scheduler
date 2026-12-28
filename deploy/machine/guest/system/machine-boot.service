@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply this boot's network links and time zone from the kernel command line
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Wants=network-pre.target
+Before=network-pre.target sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
+Environment=PYTHONPATH=/usr/local/lib/rsched-machine
+ExecStart=/usr/bin/python3 -s -P -m machine.guest.boot
+
+[Install]
+WantedBy=sysinit.target

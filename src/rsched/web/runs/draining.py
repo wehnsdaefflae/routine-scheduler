@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from fastapi import HTTPException, Request
 
-#: What a person is told when the message could not be filed. It says NOT saved, because a
-#: resend after a "maybe" is how one message becomes two.
-NOT_SAVED = ("the server is restarting — your message was NOT saved. Resend it once, in a "
+#: What every refusal of a message says of the message itself, whatever refused it. It says NOT
+#: saved, because a resend after a "maybe" is how one message becomes two.
+UNSAVED = "your message was NOT saved"
+
+#: What a person is told when the message could not be filed because of the restart.
+NOT_SAVED = (f"the server is restarting — {UNSAVED}. Resend it once, in a "
              "moment, after the server is back (repeated resends only pile up duplicates).")
 
 

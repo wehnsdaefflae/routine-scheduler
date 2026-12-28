@@ -17,13 +17,15 @@ def call_server(home, **over):
     from rsched.config import ServerConfig
 
     over.setdefault("routines_home", home)
-    return ServerConfig(libraries_home=home, sandbox="off", vm_isolation="off", **over)
+    return ServerConfig(libraries_home=home, sandbox="off", **over)
 
 
 def call_ctx(home, grants=None):
     """The slice of a run context a util call reads, over `call_server(home)`."""
     from types import SimpleNamespace
-    return SimpleNamespace(server=call_server(home),
+
+    from rsched.sandbox.machine.place import Place
+    return SimpleNamespace(server=call_server(home), place=Place("routines", "demo", whole=False),
                            routine=SimpleNamespace(slug="demo", dir=home,
                                                    fs_read_roots=[],
                                                    fs_write_roots=[], connections={},

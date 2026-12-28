@@ -153,10 +153,15 @@ class OneShotManager:
         record = due.record
         inbox.file_message(cfg.dir, _fire_text(record), via="schedule_once",
                            name=f"once-{record.get('id')}")
+        refused = unexplained = "it could not be started"
         if resume_ts:
             rid = await self.runner.resume(cfg, resume_ts, reason="schedule_once")
+            if not rid:
+                refused = self.runner.resume_blocker(cfg, resume_ts) or unexplained
         else:
             rid = await self.runner.fire(cfg, reason="schedule_once")
+            if not rid and (blocker := self.runner.fire_blocker(cfg)):
+                refused = blocker[1]
         due.path.unlink(missing_ok=True)
         state = schedule_once.read_state(self.home, slug)
         state.update(last_fired=now_iso(), fires=int(state.get("fires") or 0) + 1)
@@ -165,12 +170,12 @@ class OneShotManager:
         # knows, so "did this one-shot's run happen?" is answerable from the stream alone.
         scheduleproj.record_event(self.home, hook_id=str(record.get("id") or ""), event="fired",
                                   detail=f"fired {slug} as {rid}" if rid
-                                  else f"fire of {slug} was refused; the reason is in its inbox")
+                                  else f"fire of {slug} was refused: {refused}")
         if rid:
             log.info("schedule-once fired routine=%s run=%s req=%s", slug, rid, record.get("id"))
         else:
-            log.error("schedule-once fire refused routine=%s req=%s — reason already injected "
-                      "as an inbox message; the next run picks it up", slug, record.get("id"))
+            log.error("schedule-once fire refused routine=%s req=%s: %s — its message stays in the "
+                      "inbox for the next run", slug, record.get("id"), refused)
 
 
 def _utc(value: object) -> datetime | None:

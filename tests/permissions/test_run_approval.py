@@ -8,6 +8,7 @@ import pytest
 from rsched.engine.actions import authoring
 from rsched.engine.children.build import inheritable_resources
 from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.sandbox.machine.place import Place
 
 BODY = '''"""sample — test.
 usage: gu sample
@@ -29,9 +30,10 @@ def test_only_the_exact_scoped_answer_spares_the_second_question(tmp_path, monke
     prompts = []
     tests = []
     ctx = SimpleNamespace(depth=0, server=SimpleNamespace(
-        libraries_home=tmp_path, libraries_remote="", sandbox="off", vm_isolation="off",
+        libraries_home=tmp_path, libraries_remote="", sandbox="off",
         routines_home=None),
-        grants=GrantPolicy(confirm="always"), granted_now=set(), aborted=lambda: False)
+        grants=GrantPolicy(confirm="always"), granted_now=set(), aborted=lambda: False,
+        place=Place("routines", "r", whole=False))
     loop = SimpleNamespace(ctx=ctx)
     monkeypatch.setattr(authoring.library, "ensure_library", lambda *a, **k: None)
     monkeypatch.setattr(authoring.library, "exists", lambda *a: False)

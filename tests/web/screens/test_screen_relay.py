@@ -14,22 +14,23 @@ from starlette.websockets import WebSocketDisconnect
 
 from rsched.secrets import store as secrets
 from rsched.web.screens import relay
-from rsched.web.screens.screen import BROWSER, DESKTOP
+from rsched.web.screens.screen import BROWSER, MACHINE
 from servers import authed_client, make_test_server
 from web_doubles import stub_screen_upstream
 
 TOKEN = "0123456789abcdef0123456789abcdef"
 PAGE = "http://novnc.test:6080/vnc.html"
-both_screens = pytest.mark.parametrize("screen", [BROWSER, DESKTOP], ids=lambda s: s.key)
+every_screen = pytest.mark.parametrize("screen", [BROWSER, MACHINE], ids=lambda s: s.key)
 
 
 @pytest.fixture
-def client(tmp_path):
-    """The operator's client, over an app with both screens configured and both bearers stored."""
-    for screen in (BROWSER, DESKTOP):
-        secrets.set_secret(screen.secret_key, f"{screen.key}-bearer")
+def client(tmp_path, monkeypatch):
+    """The operator's client, over an app with both screens configured and both bearers there."""
+    secrets.set_secret("BROWSER_CDP_TOKEN", "browser-bearer")
+    monkeypatch.setenv("MACHINE_CONTROL", str(tmp_path))
+    (tmp_path / "key").write_text("machine-bearer", encoding="ascii")
     with authed_client(make_test_server(tmp_path, browser_view_url=PAGE,
-                                        desktop_view_url=PAGE)) as c:
+                                        machine_view_url=PAGE)) as c:
         yield c
 
 
@@ -59,7 +60,7 @@ def dialled(monkeypatch):
     return seen
 
 
-@both_screens
+@every_screen
 def test_an_asset_comes_back_with_its_type_for_the_doors_bearer(client, monkeypatch, screen):
     """The page's query goes along: the console asks for `view_only` with it."""
     asked = stub_screen_upstream(monkeypatch, httpx.Response(
@@ -70,10 +71,11 @@ def test_an_asset_comes_back_with_its_type_for_the_doors_bearer(client, monkeypa
     assert r.headers["content-type"].startswith("text/html")
     assert "connection" not in r.headers
     assert asked["url"] == f"{PAGE}?{query}"
-    assert asked["headers"] == {"Authorization": f"Bearer {screen.key}-bearer"}
+    assert asked["headers"] == {
+        "Authorization": f"Bearer {screen.key}-bearer"}
 
 
-@both_screens
+@every_screen
 def test_a_redirect_of_the_upstream_is_refused_and_named(client, monkeypatch, screen):
     """This process reaches networks its caller does not, so a followed redirect would fetch from
     them for whoever controls the upstream."""
@@ -87,7 +89,7 @@ def test_a_redirect_of_the_upstream_is_refused_and_named(client, monkeypatch, sc
     assert "never-fetched" not in r.text
 
 
-@both_screens
+@every_screen
 def test_an_upstream_that_does_not_answer_is_named(client, monkeypatch, screen):
     """A blank frame would say nothing about what is wrong."""
     stub_screen_upstream(monkeypatch, httpx.ConnectError("refused"))
@@ -96,7 +98,7 @@ def test_an_upstream_that_does_not_answer_is_named(client, monkeypatch, screen):
     assert f"the {screen.label} upstream did not answer" in r.text
 
 
-@both_screens
+@every_screen
 def test_an_unconfigured_screen_names_the_setting(client, screen):
     setattr(client.app.state.server, screen.config_field, "")
     for r in (client.get(f"{screen.prefix}/vnc.html"), client.post(f"/api{screen.pass_route}")):
@@ -104,14 +106,14 @@ def test_an_unconfigured_screen_names_the_setting(client, screen):
         assert screen.config_field in r.text
 
 
-@both_screens
+@every_screen
 def test_a_path_that_climbs_out_never_reaches_the_upstream(client, monkeypatch, screen):
     asked = stub_screen_upstream(monkeypatch, httpx.Response(200))
     assert client.get(f"{screen.prefix}/..%2f..%2fetc%2fpasswd").status_code == 400
     assert asked == {}
 
 
-@both_screens
+@every_screen
 def test_the_stream_is_dialled_with_the_doors_bearer_and_reaches_the_browser(client, dialled,
                                                                              screen):
     client.post(f"/api{screen.pass_route}")
@@ -120,10 +122,11 @@ def test_the_stream_is_dialled_with_the_doors_bearer_and_reaches_the_browser(cli
         assert ws.receive_bytes() == b"RFB 003.008\n"
     query = f"?token={TOKEN}" if screen.takes_token else ""
     assert dialled["url"] == f"ws://novnc.test:6080/websockify{query}"
-    assert dialled["additional_headers"] == {"Authorization": f"Bearer {screen.key}-bearer"}
+    assert dialled["additional_headers"] == {
+        "Authorization": f"Bearer {screen.key}-bearer"}
 
 
-@both_screens
+@every_screen
 def test_a_redirect_of_the_socket_is_not_followed(client, screen):
     """The library follows one to any host by itself, so this dials a real upstream that sends the
     relay to a second one, and nothing may knock there."""
@@ -159,16 +162,16 @@ def _refused_socket(client, address: str) -> int:
 
 @pytest.mark.parametrize("query", ["", "?token=routines--alpha", f"?token={TOKEN}x"])
 def test_a_token_of_the_wrong_shape_is_refused_before_dialling(client, dialled, query):
-    client.post(f"/api{DESKTOP.pass_route}")
-    assert _refused_socket(client, f"/desktop-view/websockify{query}") == 1008
+    client.post(f"/api{MACHINE.pass_route}")
+    assert _refused_socket(client, f"/machine-view/websockify{query}") == 1008
     assert dialled == {}
 
 
 def test_a_socket_needs_the_pass_of_its_own_screen(client, dialled):
     """The bearer header does not open it either: a handshake is judged by the pass alone."""
-    address = f"/desktop-view/websockify?token={TOKEN}"
+    address = f"/machine-view/websockify?token={TOKEN}"
     assert _refused_socket(client, address) == 1008
     minted = client.post(f"/api{BROWSER.pass_route}").cookies[BROWSER.cookie]
-    assert _refused_socket(TestClient(client.app, cookies={DESKTOP.cookie: minted}),
+    assert _refused_socket(TestClient(client.app, cookies={MACHINE.cookie: minted}),
                            address) == 1008
     assert dialled == {}

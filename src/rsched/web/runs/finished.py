@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config import RoutineConfig, load_routine
-from rsched.runs import undo
+from rsched.runs import isolation, undo
 from rsched.runs.rewind import rewind_transcript
 
 from .lookup import find_run, owner_dir, require_terminal
@@ -51,6 +51,8 @@ async def rewind_run(request: Request, run_id: str, body: Rewind) -> dict:
     slug, run_dir = find_run(request, run_id)
     require_terminal(run_dir, "rewinds")
     cfg = _config(run_dir, slug)          # before the cut: a run nobody can resume keeps its tail
+    if why := isolation.refusal(request.app.state.server, cfg):
+        raise HTTPException(409, f"nothing was cut — {why}")
     info = rewind_transcript(run_dir, body.turn)
     if info is None:
         raise HTTPException(400,

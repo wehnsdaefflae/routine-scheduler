@@ -33,6 +33,8 @@ CLASSIFICATION: dict[str, tuple[str, str]] = {
     "efforts": (NEXT_RUN, ("the reasoning effort is bound per turn like the model; changing it "
                            "mid-run is the run page's model-switch control, not a config edit")),
     "connections": (NEXT_RUN, "OAuth tokens are injected into the util environment at boot"),
+    "isolation": (NEXT_RUN, ("where a run's commands execute is fixed when it starts: this one "
+                             "keeps the place it started in")),
     "machines": (NEXT_RUN, ("the share mounts are made by the daemon at binding time, so they "
                             "reach the NEXT run; an access-REQUEST for `machine:<name>` decided "
                             "mid-run DOES reach this one — `remote` resolves the catalog per "
@@ -111,7 +113,7 @@ SERVER_KEY = "server"
 SERVER_PATCH_FIELDS = frozenset({
     # the runtime knobs
     "sandbox", "max_concurrent_runs", "registry_rescan_s", "github_client_id",
-    "browser_view_url", "desktop_broker_url", "desktop_view_url",
+    "browser_view_url", "machine_view_url",
     # the single-name pointers INTO the catalogs — the pointer is patchable, the catalog is not
     "system_model", "system_effort", "compaction_model", "compaction_effort",
     "decision_model", "decision_media_model",

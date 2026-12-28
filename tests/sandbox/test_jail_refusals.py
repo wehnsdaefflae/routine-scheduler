@@ -19,7 +19,6 @@ from rsched.engine.actions import scriptcall, utilcall
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.observations.render import format_observation
 from rsched.sandbox import landlock, rootseal, sandbox
-from rsched.sandbox.microvm import microvm
 from sealed_routines import granted, jail_sh, sealed_world, spec_of, wrapped, wrapped_argv
 
 pytestmark = needs_landlock
@@ -67,21 +66,6 @@ def test_a_rule_set_past_the_backstop_is_refused_by_name(world, monkeypatch):
     with pytest.raises(sandbox.SandboxRefusal, match=str(own.parent)) as refused:
         wrapped(granted(own, server, own.parent), "true")
     assert re.search(rf"{own.parent}/other alone has \d+ entries", str(refused.value))
-
-
-def test_a_guest_shares_an_expanded_root_whole_and_its_own_landlock_narrows_it(world):
-    """The guest runs the same spec, so it needs the root present, not one share per child —
-    and a sealed FILE's unsealed neighbours must not cost the call its guest."""
-    own, _other, server = world
-    ctx = granted(own, server, own.parent)
-    spec = spec_of(ctx)
-    assert spec["carved"] == [str(own.parent.resolve())]
-    assert not any(Path(p) == own / "routine.yaml" for p in spec["rw"])
-    composed = microvm.compose(spec, own)
-    assert not isinstance(composed, str), composed
-    rows = {path: how for _tag, path, how in composed[0]}
-    assert rows[str(own.parent.resolve())] == "rw"
-    assert not any(p.startswith(f"{own.parent}/") for p in rows)
 
 
 def test_a_run_directory_that_arrives_while_composing_is_not_opened(world, monkeypatch):

@@ -223,7 +223,7 @@ def test_a_dead_fs_root_leaves_the_tool_surface_working_and_names_itself(util_ct
     import os as _os
     from pathlib import Path as _Path
 
-    from rsched.sandbox import sandbox
+    from rsched.sandbox import grantroots
 
     dead = tmp_path / "mnt" / "flaky"
     real_stat, real_resolve = _os.stat, _Path.resolve
@@ -240,7 +240,7 @@ def test_a_dead_fs_root_leaves_the_tool_surface_working_and_names_itself(util_ct
 
     monkeypatch.setattr(_os, "stat", fake_stat)
     monkeypatch.setattr(_Path, "resolve", fake_resolve)
-    monkeypatch.setattr(sandbox, "_warned", set())
+    monkeypatch.setattr(grantroots, "_warned", set())
     monkeypatch.setattr(util_ctx, "read_roots", lambda: [dead], raising=False)
 
     obs = dispatch({"kind": "util", "name": "echoer", "args": ["still", "here"]}, util_ctx)

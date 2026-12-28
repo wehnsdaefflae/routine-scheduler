@@ -178,12 +178,13 @@ def retry_sigkilled(runner: Runner, run: ActiveRun, cfg: RoutineConfig, hwm: int
         "if that means partial.", source="daemon", via="background")
 
     async def _wake() -> None:
+        refused = runner.resume_blocker(cfg, run.run_ts)
         rid = await runner.resume(cfg, run.run_ts, reason="sigkill-retry")
         if rid:
             log.warning("sigkill auto-resume: %s resumed as %s", run.run_id, rid)
         else:
-            log.warning("sigkill auto-resume refused for %s (active/draining/gone) — "
-                        "the recovery note stays durable in the inbox", run.run_id)
+            log.warning("sigkill auto-resume of %s refused: %s — the recovery note stays durable "
+                        "in the inbox", run.run_id, refused or "it could not be started")
     runner.spawn(_wake())
 
 

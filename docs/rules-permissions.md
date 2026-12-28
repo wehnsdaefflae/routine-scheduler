@@ -208,8 +208,9 @@ that patch becomes a decision card:
 | `never` | a patch naming any field that is not sealed, `schedule`, `enabled`, `run_gate`, `rules` and `outcome` included |
 
 The sealed fields always need your decision: `permissions`, `capabilities`, `fs_read_roots`,
-`fs_write_roots`, `models`, `grants`, `connections`, `machines` and `root_check`.
-No level lets a routine widen its own authority or lift the rating of a root login's calls. The dial
+`fs_write_roots`, `models`, `grants`, `connections`, `machines`, `root_check` and `isolation`.
+No level lets a routine widen its own authority, lift the rating of a root login's calls or move its
+commands to another place. The dial
 is enforced where the patch is applied, not in the run that asks. A patch is applied whole or not at
 all, and one that names another routine is always a card.
 
@@ -269,7 +270,7 @@ a reach outside the routine's own world.
 | `shell` | `shell` | run a host command in the run's own sandbox |
 | `outbound-mail` | `mail:send` | send email from the user's mailboxes |
 | `browser-sessions` | `browser-session` | drive the shared signed-in browser ([browser sessions](browser-sessions.md)) |
-| `desktop-sessions` | `desktop` | drive its own desktop ([desktop sessions](desktop-sessions.md)) |
+| `desktop-sessions` | `desktop` | work at a screen of its own ([the machine](machine.md)) |
 | `darknet` | `darknet` | read Tor hidden services ([darknet](darknet.md)) |
 | `usenet` | `usenet:post` | post articles ([usenet](usenet.md)) |
 | `notifications` | `ntfy` | push a notice to the user's own devices |
@@ -303,7 +304,8 @@ permissions, and each one's short body.
 
 A child run has permissions and capabilities off: no gated kind, no reserved util, no recipe write,
 no rules of its own. Budgets, filesystem roots and the schedule are plain config, not capabilities.
-The sandbox is a separate layer that every util, script and shell command runs in.
+The sandbox is a separate layer that every util, script and shell command runs in. So is
+[where those commands run](machine.md), on the host or in the instance's virtual machine.
 
 A run of a conversation that you put in admin mode has its capability checks lifted, and only those;
 [admin](admin.md) says how.

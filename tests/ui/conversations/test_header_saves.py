@@ -7,7 +7,14 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from ui_helpers import held_requests, round_trip, start_conversation, until
+from ui_helpers import (
+    confirm_modal,
+    held_requests,
+    round_trip,
+    start_conversation,
+    until,
+    visible_toast,
+)
 
 
 def _name(conv_dir) -> str:
@@ -36,6 +43,18 @@ def test_a_title_renamed_back_is_saved(ui, ui_page):
     _retitle(title, "")
     expect(title).to_have_text(original)
     assert _name(conv_dir) == original
+
+
+def test_a_deletion_that_left_the_home_in_the_machine_says_so(ui, ui_page):
+    """The conversation is gone from the console, so nothing else could tell that its files are not."""
+    slug, _conv_dir = start_conversation(ui, ui_page, "Plan the trip.")
+    ui_page.route(re.compile(rf"/api/conversations/{slug}$"), lambda r: r.fulfill(
+        json={"ok": True, "home_kept": "the broker is away"})
+        if r.request.method == "DELETE" else r.continue_())
+    ui_page.get_by_role("button", name="delete", exact=True).click()
+    confirm_modal(ui_page, "delete")
+    expect(visible_toast(ui_page)).to_contain_text("was kept: the broker is away")
+    expect(ui_page).to_have_url(re.compile(r"#/conversations$"))
 
 
 def test_a_double_click_saves_once(ui, ui_page):

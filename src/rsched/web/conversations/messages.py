@@ -25,12 +25,13 @@ from rsched.permissions.admin import (
     write_admin_marker,
 )
 from rsched.permissions.grantpolicy import load_policy
+from rsched.runs import isolation
 from rsched.runs.conversations import attachment_note
 from rsched.runs.registry import TERMINAL_STATES, RunInfo
 from rsched.web.files.attachments import save_attachments
 from rsched.web.routines.lookup import conversation_info
 from rsched.web.routines.queued_messages import MessageBody, rewrite_queued, withdraw_queued
-from rsched.web.runs.draining import NOT_SAVED, refuse_while_draining
+from rsched.web.runs.draining import NOT_SAVED, UNSAVED, refuse_while_draining
 
 from .common import fire_first_reply
 
@@ -67,6 +68,8 @@ async def message(request: Request, slug: str, text: Annotated[str, Form()],
     was_live = _live(last)
     if not was_live:
         refuse_while_draining(request, NOT_SAVED)
+        if why := isolation.refusal(request.app.state.server, info.cfg):
+            raise HTTPException(409, f"{UNSAVED} — {why}")
     rels = await save_attachments(info.cfg.dir, files)
     queued = inbox.file_message(info.cfg.dir, text.rstrip() + attachment_note(rels), via=VIA,
                                 extra={**({"command": True} if is_command else {}),

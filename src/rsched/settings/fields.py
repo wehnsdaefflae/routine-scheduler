@@ -59,6 +59,8 @@ FIELDS: tuple[Field, ...] = (
     Field("machines", "reach", "Machines", "set"),
     # The operator's own switch too: a pattern must not turn a safety check off.
     Field("root_check", "reach", "Root command check", "scalar", governable=False),
+    # Where the commands run is a security choice per routine, so no pattern carries it either.
+    Field("isolation", "reach", "Isolation", "scalar", governable=False),
     Field("models", "models", "Models", "map"),
     Field("efforts", "models", "Reasoning effort", "map"),
     Field("deliberation", "models", "Deliberation", "scalar"),
@@ -183,6 +185,7 @@ def snapshot(cfg: RoutineConfig) -> dict:
         "connections": dict(cfg.connections or {}),
         "machines": list(cfg.machines or []),
         "root_check": cfg.root_check,
+        "isolation": cfg.isolation,
         "models": dict(cfg.models or {}),
         "efforts": dict(cfg.efforts or {}),
         "deliberation": cfg.deliberation,

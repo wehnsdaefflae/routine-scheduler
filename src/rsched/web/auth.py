@@ -29,11 +29,11 @@ ROUTINE_TOKEN_DENIED_READS: tuple[str, ...] = (
     "/api/debug",                       # the daemon's own stacks
     "/api/settings",                    # every secret's name and the utils that declare it
     "/api/search",                      # every routine's transcripts, notes and ledgers
-    "/api/desktops",                    # the tokens that open each desktop's screen
+    "/api/machine",                     # the tokens that open each screen in the virtual machine
     "/api/routines/*/secrets",          # a routine's own secret names, and where its store lies
     "/api/conversations/*/secrets",
     "/browser-view",                    # the relayed screens: a keyboard and a mouse
-    "/desktop-view",
+    "/machine-view",
     "/api/hook-activity",               # what was said into every other routine's runs
     "/api/judge-evals",                 # transcript text of every routine
 )
@@ -43,7 +43,7 @@ _TIER_REFUSAL = (
     "the routine API token is read-only and reads no wider than the "
     "sandbox: config-mutating endpoints, the filesystem picker, the "
     "settings surface, a routine's secret names, cross-routine search, the "
-    "daemon's stacks, the desktop fleet and the relayed screens take the "
+    "daemon's stacks, the virtual machine and the relayed screens take the "
     "operator's primary token. A run that needs a "
     "config change proposes it via ask_user with config_patch; a file it may "
     "read is reached with read_file, and one outside its jail is an fs-read "

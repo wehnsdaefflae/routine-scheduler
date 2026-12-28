@@ -104,19 +104,15 @@ services:
       # Playwright's browser cache: page-fetch downloads Chromium here once, and the mount keeps it
       # across recreations. Its system libraries are in the image.
       - ${RSCHED_HOME:-${HOME}}/.cache/ms-playwright:${RSCHED_CONTAINER_HOME:-/home/operator}/.cache/ms-playwright
+      # The machine's broker: its socket, key and settings (the `machine` service). Empty on a host that
+      # does not run one.
+      - ${RSCHED_HOME:-${HOME}}/.local/share/rsched-vm/machine:${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/rsched-vm/machine
     # /dev/fuse + SYS_ADMIN + AppArmor unconfined: the engine sshfs-mounts a bound machine's `share`
     # into the routine's directory (docs/remote-machines.md).
-    # /dev/net/tun + NET_ADMIN + ip_forward: the micro-VM guests' links (deploy/microvm/
-    # net-setup.sh) — taps the entrypoint makes as root and hands to the run user, so a selected util
-    # call's guest reaches the network without the engine holding any privilege.
     devices:
       - /dev/fuse
-      - /dev/net/tun
-    sysctls:
-      net.ipv4.ip_forward: "1"
     cap_add:
       - SYS_ADMIN
-      - NET_ADMIN
       # Lets py-spy sample the daemon's stacks when the console goes slow (deploy/DOCKER.md).
       - SYS_PTRACE
     security_opt:
@@ -225,83 +221,82 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
 
-  # The AGENT DESKTOPS — one Cloud Hypervisor microVM per routine (Debian + XFCE), booted by the
-  # broker on a routine's first `desktop` call and stopped when idle (docs/desktop-sessions.md).
-  # OPT-IN through its profile: it needs /dev/kvm, a ~3 GB image and RAM per running desktop,
-  # so a host enables it by adding `desktop` to COMPOSE_PROFILES in .env rather than getting it
-  # with every `up`.
+  # THE MACHINE — one Cloud Hypervisor guest for the whole instance, in which every routine set to run
+  # there works as a Linux user of its own, and in which a routine may have a screen. The broker
+  # starts it when a run or a person needs it and suspends it afterwards (deploy/machine/PROTOCOL.md).
+  # OPT-IN through its profile: it needs /dev/kvm, an AppArmor profile the host has loaded
+  # (deploy/DOCKER.md, "The machine"), several GB of image and the machine's memory.
   #
-  # It sits on the browser's network at a FIXED address for the browser's reason: neither
-  # container may depend on the other's uptime. Like chrome, both of its ports are fronted by
-  # the bearer-token proxy — the broker port drives whole computers — and the entrypoint refuses
-  # to start without DESKTOP_VM_TOKEN. The token is `:-` here rather than chrome's `:?` because
-  # compose interpolates EVERY service on every command, profile or not: a `:?` would stop a
-  # host that never enabled the desktop from running compose at all.
-  desktop:
+  # Its image is built FROM THE ENGINE'S, which compose builds first and hands in as `engine`: a
+  # command finds in the machine what it finds in the engine's jail. The account and the home come
+  # with that image, so no build argument repeats them here.
+  machine:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.desktop
-      args:
-        UID: "${RSCHED_UID:-1000}"
-        GID: "${RSCHED_GID:-1000}"
-        CONTAINER_USER: "${RSCHED_CONTAINER_USER:-operator}"
-        CONTAINER_HOME: "${RSCHED_CONTAINER_HOME:-/home/operator}"
-    image: rsched-desktop:latest
-    profiles: ["desktop"]
+      dockerfile: deploy/Dockerfile.machine
+      additional_contexts:
+        engine: "service:rsched"
+    image: rsched-machine:latest
+    profiles: ["machine"]
     init: true
-    container_name: rsched-desktop
+    container_name: rsched-machine
     restart: unless-stopped
-    # The broker presses every guest's power button and waits up to 25 s for a clean shutdown,
-    # so no home disk is cut off mid-write.
-    stop_grace_period: 45s
+    # A stop writes the machine's memory to disk, or shuts the guest down when a run is in it.
+    stop_grace_period: 120s
+    # The guest's memory (the console's setting) and what surrounds it: the hypervisor, a file server per
+    # user, the broker. Above this ceiling the kernel ends the machine, never the engine.
+    mem_limit: "${RSCHED_MACHINE_MEM_LIMIT:-6g}"
     environment:
-      DESKTOP_VM_TOKEN: "${DESKTOP_VM_TOKEN:-}"
-      # The operator's: every screen and the fleet listing. Never granted to a routine.
-      DESKTOP_OPERATOR_TOKEN: "${DESKTOP_OPERATOR_TOKEN:-}"
-      # RAM is the limit: at most this many desktops run at once, each this size. A routine
-      # asking when all are taken is told who holds them and carries on without a screen.
-      DESKTOP_MAX_VMS: "${RSCHED_DESKTOP_MAX_VMS:-2}"
-      DESKTOP_CPUS: "${RSCHED_DESKTOP_CPUS:-2}"
-      DESKTOP_MEM_MB: "${RSCHED_DESKTOP_MEM_MB:-3072}"
-      DESKTOP_IDLE_MIN: "${RSCHED_DESKTOP_IDLE_MIN:-20}"
-      # The most a routine's own home disk may grow to, in GB (the disk is sparse).
-      DESKTOP_HOME_GB: "${RSCHED_DESKTOP_HOME_GB:-16}"
-      # The running system's own disk, in GB: a sparse overlay, removed when the desktop stops.
-      DESKTOP_ROOT_GB: "${RSCHED_DESKTOP_ROOT_GB:-12}"
-      # The folders a routine may mount into its desktop (`gu desktop mount`) live under these —
-      # exactly the targets of the shareable binds below, which mirror the engine's own, plus the
-      # workspaces the host's override file mounts: `.env` names those, joined by `:`.
-      DESKTOP_SHARE_ROOTS: "${RSCHED_CONTAINER_HOME:-/home/operator}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/background:${RSCHED_WORKSPACE_ROOTS:+${RSCHED_WORKSPACE_ROOTS}:}/mnt:/srv"
-    # /dev/kvm is the VMs; /dev/net/tun + NET_ADMIN build each guest's tap, the NAT and the
-    # firewall that keeps every guest off private networks and off each other — all inside
-    # THIS container's own network namespace, the only one NET_ADMIN reaches.
+      HOME: ${RSCHED_CONTAINER_HOME:-/home/operator}
+      MACHINE_CPUS: "${RSCHED_MACHINE_CPUS:-2}"
+      # The most a user's own home disk, and the running system's disk, may grow to, in GB (sparse).
+      MACHINE_HOME_GB: "${RSCHED_MACHINE_HOME_GB:-16}"
+      MACHINE_ROOT_GB: "${RSCHED_MACHINE_ROOT_GB:-12}"
+      MACHINE_CHECKOUT: ${RSCHED_CONTAINER_HOME:-/home/operator}/git-repos/routine-scheduler
+      # What every user sees, read-only: what the engine's own jail shows every command.
+      MACHINE_SYSTEM_SHARES: "/opt/rsched-venv:${RSCHED_CONTAINER_HOME:-/home/operator}/git-repos/routine-scheduler/src/rsched:${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/routine-scheduler-libraries"
+      # The folders a user may be given: exactly the targets of the mirrored binds below, and the
+      # workspaces the host's override file mounts (`.env` names those, joined by `:`).
+      MACHINE_SHARE_ROOTS: "${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/routine-scheduler-libraries:${RSCHED_CONTAINER_HOME:-/home/operator}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/background:${RSCHED_CONTAINER_HOME:-/home/operator}/telegram-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/signal-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/whatsapp-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/.config/gh:${RSCHED_CONTAINER_HOME:-/home/operator}/.claude:${RSCHED_CONTAINER_HOME:-/home/operator}/.cache/ms-playwright:${RSCHED_WORKSPACE_ROOTS:+${RSCHED_WORKSPACE_ROOTS}:}/mnt:/srv"
+    # SYS_ADMIN and the profile of its own are for the broker's root helper, which mounts exactly a run's
+    # folders into one tree per user. Docker's default profile refuses every mount; this one is that
+    # profile with mounts allowed below one directory. It is never `unconfined`: without the profile
+    # the container does not start. NET_ADMIN makes the guest's links and the firewall outside it.
     devices:
       - /dev/kvm
       - /dev/net/tun
     cap_add:
+      - SYS_ADMIN
       - NET_ADMIN
+    security_opt:
+      - apparmor=rsched-machine
     sysctls:
       net.ipv4.ip_forward: "1"
     networks:
       browser:
-        ipv4_address: 172.30.7.20     # broker endpoint http://172.30.7.20:8790 — named in the
-                                      # `desktop` util and docs/desktop-sessions.md
-    ports:
-      # noVNC, on the HOST'S LOOPBACK only — the same rule as chrome's screen. The console
-      # relays it (/desktop-view), which is how a person watches and takes over.
-      - "127.0.0.1:${RSCHED_DESKTOP_VNC_PORT:-6082}:6080"
+        ipv4_address: 172.30.7.21     # the screens: http://172.30.7.21:6080, for the console's relay
+                                      # alone, which shows the broker's key. No port is published.
     volumes:
-      # The VMs' disks: each routine's HOME disk (kept), the per-boot system overlays and the
-      # guests' console logs. Not carried by backup/bundle — see deploy/state-paths.sh.
-      - ${RSCHED_HOME:-${HOME}}/desktop-vm:${RSCHED_CONTAINER_HOME:-/home/operator}/desktop-vm
-      # THE SHAREABLE HOMES, mirrored from the engine at the SAME paths and modes: a run names a
-      # folder as the engine sees it, the broker checks the run's proof against the same file,
-      # and virtiofsd serves it. Never wider than the engine's — tests/deploy/test_desktop_compose.py
-      # holds every line here to an identical engine bind. An override that gives the engine a
-      # read-only folder beneath /srv repeats it here, or the /srv bind makes it writable.
+      # The machine's disks: one home per user (kept), the running system, its suspended memory.
+      # Not carried by backup/bundle — see deploy/state-paths.sh.
+      - ${RSCHED_HOME:-${HOME}}/machine:${RSCHED_CONTAINER_HOME:-/home/operator}/machine
+      # The broker's socket, its key and its settings, shared with the engine.
+      - ${RSCHED_HOME:-${HOME}}/.local/share/rsched-vm/machine:${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/rsched-vm/machine
+      # Its lock file says which Python packages the engine runs on; `src/rsched` is shown to users.
+      - ${RSCHED_HOME:-${HOME}}/git-repos/routine-scheduler:${RSCHED_CONTAINER_HOME:-/home/operator}/git-repos/routine-scheduler:ro
+      # WHAT A RUN MAY BE GIVEN, mirrored from the engine at the SAME paths and modes: a folder has one
+      # name everywhere. Never wider than the engine's (tests/deploy/test_machine_compose.py). An
+      # override that gives the engine a workspace, or a read-only folder beneath /srv, repeats it here.
+      - ${RSCHED_HOME:-${HOME}}/.local/share/routine-scheduler-libraries:${RSCHED_CONTAINER_HOME:-/home/operator}/.local/share/routine-scheduler-libraries
       - ${RSCHED_HOME:-${HOME}}/routines:${RSCHED_CONTAINER_HOME:-/home/operator}/routines
       - ${RSCHED_HOME:-${HOME}}/conversations:${RSCHED_CONTAINER_HOME:-/home/operator}/conversations
       - ${RSCHED_HOME:-${HOME}}/background:${RSCHED_CONTAINER_HOME:-/home/operator}/background
+      - ${RSCHED_HOME:-${HOME}}/telegram-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/telegram-sessions
+      - ${RSCHED_HOME:-${HOME}}/signal-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/signal-sessions
+      - ${RSCHED_HOME:-${HOME}}/whatsapp-sessions:${RSCHED_CONTAINER_HOME:-/home/operator}/whatsapp-sessions
+      - ${RSCHED_HOME:-${HOME}}/.config/gh:${RSCHED_CONTAINER_HOME:-/home/operator}/.config/gh
+      - ${RSCHED_HOME:-${HOME}}/.claude-daemon:${RSCHED_CONTAINER_HOME:-/home/operator}/.claude
+      - ${RSCHED_HOME:-${HOME}}/.cache/ms-playwright:${RSCHED_CONTAINER_HOME:-/home/operator}/.cache/ms-playwright
       - type: bind
         source: /mnt
         target: /mnt
@@ -339,7 +334,7 @@ networks:
   #
   # CHANGING ANYTHING HERE NEEDS EVERY SERVICE WITH A CONTAINER IN THE SELECTION. A network can
   # only be recreated once every container is off it, so an `up` that leaves a profiled service
-  # out (`desktop`, on a host that runs it) stops the others, fails to drop the network that one
+  # out (`machine`, on a host that runs it) stops the others, fails to drop the network that one
   # still holds, and leaves the fleet down. A host keeps its profiles in COMPOSE_PROFILES in
   # `.env`, which every command from the checkout's root reads (deploy/DOCKER.md, "One compose
   # selection per host"):

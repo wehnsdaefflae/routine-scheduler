@@ -16,7 +16,7 @@ read:
 | `tests/policy/` | scans of the tree for a convention, text that is itself the contract, and closed vocabularies; a ratchet file lies beside the test that enforces it |
 | `tests/docs/`, `tests/deploy/`, `tests/seeds/` | tests of those trees, `tests/seeds/` for `library-seed/` and `util-seed/` |
 | `tests/harness/` | tests of the suite's own machinery |
-| `tests/live/` | tests against real endpoints, skipped without `RSCHED_LIVE_TESTS=1`; `test_microvm_live.py` instead runs wherever the host can boot a guest |
+| `tests/live/` | tests against real endpoints, skipped without `RSCHED_LIVE_TESTS=1` |
 | `tests/support/` | every shared builder, imported by its bare name (`from helpers import …`) |
 
 A test that drives a route, a command or a scripted run belongs to the area that serves it.

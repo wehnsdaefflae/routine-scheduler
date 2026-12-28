@@ -16,16 +16,16 @@ from __future__ import annotations
 import importlib.metadata
 import sys
 import sysconfig
-import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 from rsched.core.paths import ensure_gitignored
 from rsched.sandbox import sandbox
+from rsched.sandbox.refusal import SandboxRefusal
 from rsched.utils.header import parse_header
 
-from . import childenv, process, scriptapi
+from . import childenv, exchange, process, scriptapi
 
 #: The venv's path relative to the routine dir, and its `.gitignore` entry.
 VENV_DIR = "scripts/.venv"
@@ -132,7 +132,7 @@ def _api_venv_steps(venv: Path) -> list[list[str]]:
 def ensure_env(routine_dir: Path, name: str, *,
                policy: sandbox.SandboxPolicy, libraries_home: Path,
                fs_paths: tuple[tuple[str, str], ...] = (),
-               aborted: Callable[[], bool] | None = None) -> str | None:
+               aborted: Callable[[], bool] | None = None, screen: bool = False) -> str | None:
     """Create the venv if missing and install this script's dependencies into it (a fast no-op
     when satisfied). Returns an error line, or None — at once for a script declaring none.
 
@@ -140,7 +140,8 @@ def ensure_env(routine_dir: Path, name: str, *,
     no network can still fetch its dependencies, and a failure surfaces here instead of as an
     unexplained import error. `aborted` ends it with its run, and the line returned is then the
     runner's own note. `fs_paths` are the private stores the script's declared utils claim
-    (`scripts.callee_fs_paths`).
+    (`scripts.callee_fs_paths`), and `screen` says that one of them drives the routine's screen, so
+    the script is built where it will run.
     """
     deps = script_deps(routine_dir, name)
     if not deps:
@@ -154,29 +155,30 @@ def ensure_env(routine_dir: Path, name: str, *,
     if not api:
         steps = [] if _python_of(venv).exists() else [["uv", "venv", str(venv)]]
         return _build([*steps, [*install, *deps]], routine_dir, policy=policy,
-                      libraries_home=libraries_home, fs_paths=fs_paths, aborted=aborted)
-    with tempfile.NamedTemporaryFile("w", prefix="rsched-pins-", suffix=".txt",
-                                     encoding="utf-8") as pins:
-        pins.write(_engine_pins())
-        pins.flush()
-        return _build([*_api_venv_steps(venv), [*install, "--constraint", pins.name, *deps]],
+                      libraries_home=libraries_home, fs_paths=fs_paths, aborted=aborted,
+                      screen=screen)
+    with exchange.folder(routine_dir, "pins") as shared:
+        pins = shared / "engine.txt"
+        pins.write_text(_engine_pins(), encoding="utf-8")
+        return _build([*_api_venv_steps(venv), [*install, "--constraint", str(pins), *deps]],
                       routine_dir, policy=policy, libraries_home=libraries_home,
-                      fs_paths=fs_paths, aborted=aborted)
+                      fs_paths=fs_paths, aborted=aborted, screen=screen)
 
 
 def _build(steps: list[list[str]], routine_dir: Path, *, policy: sandbox.SandboxPolicy,
            libraries_home: Path, fs_paths: tuple[tuple[str, str], ...],
-           aborted: Callable[[], bool] | None) -> str | None:
+           aborted: Callable[[], bool] | None, screen: bool) -> str | None:
     """Run the build's commands in the routine's jail, in order; the first failure's line."""
     for step in steps:
-        try:
-            cmd = sandbox.wrap(step, policy=policy, libraries_home=libraries_home,
-                               fs_roots=True, fs_paths=fs_paths, net=True)
-        except sandbox.SandboxRefusal as exc:
-            return str(exc)
-        r = process.run_jailed(cmd, env=childenv.build_environ(), cwd=routine_dir,
-                               timeout=_INSTALL_TIMEOUT_S, label=f"venv setup ({step[1]})",
-                               aborted=aborted)
+        with policy.command():
+            try:
+                cmd = sandbox.wrap(step, policy=policy, libraries_home=libraries_home,
+                                   fs_roots=True, fs_paths=fs_paths, net=True, screen=screen)
+            except SandboxRefusal as exc:
+                return str(exc)
+            r = process.run_jailed(cmd, env=childenv.build_environ(), cwd=routine_dir,
+                                   timeout=_INSTALL_TIMEOUT_S, label=f"venv setup ({step[1]})",
+                                   aborted=aborted)
         if r.aborted:
             return r.stderr.strip()
         if r.timed_out:

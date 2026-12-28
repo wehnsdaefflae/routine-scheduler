@@ -49,7 +49,7 @@ scheduler's tick. All state is on disk, so a restart needs no recovery of its ow
 4. **Digest.** The owner's `state/background.json` lists its tasks, and every reply sees them in its prompt.
 5. **Clean up.** The task's directory is removed an hour after delivery, once the owner has read the message.
 
-The task inherits the owner's models, permissions, capabilities and folders, including folders allowed for the
+The task inherits the owner's models, isolation, permissions, capabilities and folders, including folders allowed for the
 current run. It has its own budget: the default one with 60 minutes of wall clock. It cannot write or remove utils, use
 memory, or detach. It cannot wait for a person, so its questions are filed as deferred ones.
 

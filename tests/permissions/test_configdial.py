@@ -64,7 +64,7 @@ def test_own_fields_refuses_a_field_outside_the_allow_list():
 @pytest.mark.parametrize("level", ["always", "own_fields", "never"])
 @pytest.mark.parametrize("key", ["permissions", "capabilities", "fs_read_roots",
                                  "fs_write_roots", "models", "grants", "connections",
-                                 "machines", "root_check"])
+                                 "machines", "root_check", "isolation"])
 def test_a_sealed_key_is_refused_under_every_dial_value(level, key):
     """A role naming an absent model takes the routine dark, the root check rates the routine's own
     calls, and the rest are its authority surface — no dial value hands any of them to the

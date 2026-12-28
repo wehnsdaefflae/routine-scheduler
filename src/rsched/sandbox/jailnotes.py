@@ -15,7 +15,8 @@ from pathlib import Path
 
 from rsched.permissions import rundepth
 
-from . import landlock, rootseal, sandbox
+from . import grantroots, landlock, rootseal, sandbox
+from .machine import client as machineclient
 
 #: An absolute path as a command's own diagnostics print one — quoted, bare, or trailing a
 #: colon. Deliberately crude: a candidate is kept only when it exists on disk, so a
@@ -44,6 +45,20 @@ CARVED_NOTE = (
     "these write roots hold routine or conversation directories, so nothing can be created, "
     "renamed or removed directly in them or at the top level of such a directory. Write the "
     "existing file in place, or use the file actions (write_file, edit_file, delete, move).")
+
+MACHINE_NOTE = (
+    "this command ran in the routine's virtual machine, where no login of the host is present "
+    "unless the util's `fs:` line names it and this routine was granted it. If the command needs "
+    "a login, ask for that grant or use a declared secret instead of signing in there.")
+
+EFFECTS_UNKNOWN_NOTE = (
+    "the virtual machine was lost while this command was running there, so WHAT IT DID is "
+    "unknown: it may have finished, finished partly, or not started. Do not simply run it "
+    "again — find out what it changed first, and only then decide.")
+
+#: What a tool prints when it has no login.
+_NO_LOGIN = re.compile(r"not logged in|log ?in required|please (log|sign) ?in|unauthenticated|"
+                       r"authentication (failed|required)|gh auth login|\b401\b", re.IGNORECASE)
 
 #: What a tool prints when the kernel refused it.
 _DENIED = re.compile(r"permission denied|\bEACCES\b", re.IGNORECASE)
@@ -96,13 +111,14 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
     roots; `blocked_paths` the paths a FAILED call named that the jail does not contain;
     `jail_refused`, alone, why the jail did not run the command at all;
-    `carved_roots` the write roots whose own level takes no new entry, on a permission error.
+    `carved_roots` the write roots whose own level takes no new entry, on a permission error;
+    `machine_logins` that a command which missed a login ran in the virtual machine.
 
     The call's streams and exit code go in, so that whether it FAILED — the condition for
     asking about blocked paths at all — is decided here once and not at each call site.
     """
     notes = rundepth.note(policy.run_depth, policy.read_roots)
-    if dead := sandbox.unreadable_roots(policy):
+    if dead := grantroots.unreadable_roots(policy):
         notes["dead_fs_roots"] = {"paths": list(dead), "note": DEAD_ROOTS_NOTE}
     if code and (blocked := blocked_paths(policy, f"{out}\n{err}", engine_api=engine_api)):
         notes["blocked_paths"] = {"paths": blocked, "note": BLOCKED_NOTE}
@@ -110,4 +126,9 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
         return {"jail_refused": refused}
     if code and (carved := carved_roots(policy, f"{out}\n{err}")):
         notes["carved_roots"] = {"paths": carved, "note": CARVED_NOTE}
+    if code == machineclient.EXIT_EFFECTS_UNKNOWN:
+        notes["machine_effects_unknown"] = {"note": EFFECTS_UNKNOWN_NOTE}
+        return notes
+    if code and policy.in_machine() and _NO_LOGIN.search(f"{out}\n{err}"):
+        notes["machine_logins"] = {"note": MACHINE_NOTE}
     return notes

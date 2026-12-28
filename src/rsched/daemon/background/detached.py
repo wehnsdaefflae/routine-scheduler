@@ -158,8 +158,9 @@ class DetachedManager:
         return cfg
 
     def _task_yaml(self, taskid: str, req: dict, owner_dir: Path, workflow: str) -> dict:
-        """The task's routine.yaml: the owner's models, permissions, capabilities and folders
-        under the task's own budget. Read raw off the owner's file, so only what it SETS is copied.
+        """The task's routine.yaml: the owner's models, isolation, permissions, capabilities and
+        folders under the task's own budget. Read raw off the owner's file, so only what it SETS
+        is copied.
         """
         raw = read_yaml(owner_dir / "routine.yaml", {})
         label = str(req.get("label") or taskid)
@@ -173,6 +174,8 @@ class DetachedManager:
                          "library_commit": head_commit(self.server.libraries_home)},
             "owner": {"slug": str(req["owner"].get("slug", "")), "dir": str(owner_dir)},
             **({"models": raw["models"]} if raw.get("models") else {}),
+            # left out, the task would run in the jail its owner was moved out of
+            **({"isolation": raw["isolation"]} if "isolation" in raw else {}),
             "permissions": list(raw.get("permissions") or []),
             "capabilities": _strip_capabilities(raw.get("capabilities")),
             "budgets": dict(BACKGROUND_BUDGETS),

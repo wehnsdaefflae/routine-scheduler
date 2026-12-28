@@ -191,7 +191,7 @@ def test_a_root_above_the_routine_dir_is_reported_not_quietly_untrue(tmp_path):
 def test_no_depth_scope_adds_no_field(tmp_path):
     """A policy with no run behind it (a `base_policy`: write_util selftests, the notify
     channel) mounts no routine dir, so there is nothing to say about run history."""
-    assert jail_notes(sandbox.base_policy(SimpleNamespace(sandbox="permissive", vm_isolation="off"))) == {}
+    assert jail_notes(sandbox.base_policy(SimpleNamespace(sandbox="permissive"))) == {}
 
 
 # ---- the kernel --------------------------------------------------------------------------

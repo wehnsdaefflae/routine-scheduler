@@ -30,6 +30,16 @@ def test_a_failed_run_exits_one(cli_server, make_routine, scripted):
     assert main(["run-once", "failer", "--quiet"]) == 1
 
 
+def test_a_routine_set_to_the_machine_does_not_start(cli_server, make_routine, capsys):
+    """No runner stands before this command, so the engine itself refuses, before a run exists."""
+    d = make_routine(slug="contained")
+    with (d / "routine.yaml").open("a", encoding="utf-8") as f:
+        f.write("\nisolation: vm\n")
+    assert main(["run-once", "contained", "--quiet"]) == 2
+    assert "`isolation: vm`" in capsys.readouterr().err
+    assert not list((d / "runs").glob("*"))
+
+
 def test_a_model_override_names_any_role_and_the_last_one_wins():
     out = parse_model_overrides(["main=opus", "tool_call=fast", "uncensored=raw"])
     assert out == {"main": "opus", "tool_call": "fast", "uncensored": "raw"}

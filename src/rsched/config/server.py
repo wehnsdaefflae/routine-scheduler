@@ -18,11 +18,12 @@ from rsched.core.paths import config_file, expand, read_yaml
 from .base import EFFORT_LEVELS
 from .decisions import DecisionEndpointConfig, DecisionModelConfig, decision_problems
 from .lenient import BareOff, BlankableStr, ConfigModel, HomePath, validate_lenient
+from .machine_network import MachineNetwork, closed, read_rule
 from .machines import MachineConfig
 from .models import EndpointConfig, GatewayConfig, ModelConfig
 
-#: How hard an isolation layer is insisted on: `strict` refuses the call it cannot isolate,
-#: `permissive` falls back and says so, `off` never engages.
+#: How hard the jail is insisted on: `strict` refuses the call it cannot jail, `permissive` runs
+#: it bare and says so, `off` never engages.
 IsolationMode = Annotated[Literal["strict", "permissive", "off"], BareOff]
 
 #: The mapping sections whose entries are models of their own, by section.
@@ -75,11 +76,9 @@ class ServerConfig(ConfigModel):
     # Where a human can WATCH the shared signed-in browser the routines drive (a noVNC page).
     # An address of the deployment, like `public_url`; empty = the console shows no screen.
     browser_view_url: BlankableStr = ""
-    # The agent desktops (docs/desktop-sessions.md): the broker the console asks for the
-    # fleet, and the noVNC page every desktop's screen is relayed from. The console shows
-    # the Desktops page only when BOTH are set (`desktops_configured`).
-    desktop_broker_url: BlankableStr = ""
-    desktop_view_url: BlankableStr = ""
+    # The noVNC page every screen in the virtual machine is relayed from (docs/machine.md);
+    # empty = the console names those screens and can show none.
+    machine_view_url: BlankableStr = ""
     # The run semaphore's size: 0 would start no run ever.
     max_concurrent_runs: int = Field(2, ge=1)
     registry_rescan_s: int = Field(30, ge=1)
@@ -87,9 +86,17 @@ class ServerConfig(ConfigModel):
     # warns and runs unsandboxed where the kernel cannot jail, `strict` refuses. Secrets
     # scoping applies in every mode — it needs no kernel support.
     sandbox: IsolationMode = "permissive"
-    # The escalation above that jail: a per-call micro-VM for the calls
-    # `sandbox/sandboxprofile.py` selects. `off` keeps every call on the jail.
-    vm_isolation: IsolationMode = "off"
+    # THE virtual machine, one for the instance: where the commands of a routine with
+    # `isolation: vm` run. What they may reach there; None = the file's rule cannot be read, and
+    # then nothing runs in the machine.
+    machine_network: MachineNetwork | None = Field(default_factory=closed)
+    machine_memory_mb: int = Field(4096, ge=1024)
+    # Minutes without anything needing it before the machine is suspended to disk.
+    machine_idle_suspend_min: int = Field(5, ge=1)
+    # Routine screens open at once.
+    machine_max_screens: int = Field(3, ge=1)
+    # Hours after a boot from which the next use starts a clean system instead of resuming.
+    machine_fresh_boot_h: int = Field(24, ge=1)
     endpoints: dict[str, EndpointConfig] = Field(default_factory=dict)
     gateways: dict[str, GatewayConfig] = Field(default_factory=dict)
     # The model CATALOG: name → a provider model bound to an endpoint. Routines,
@@ -141,13 +148,6 @@ class ServerConfig(ConfigModel):
         file each. A routine's own reminders live in its state/, never here.
         """
         return self.libraries_home / "reminders"
-
-    @property
-    def desktops_configured(self) -> bool:
-        """Both desktop addresses are set: the one condition the console's Desktops page,
-        its nav link and its dock appear on.
-        """
-        return bool(self.desktop_broker_url.strip() and self.desktop_view_url.strip())
 
 
 def chain_names(server: ServerConfig, name: str) -> list[str]:
@@ -245,8 +245,14 @@ def load_server_config(path: Path | None = None) -> tuple[ServerConfig, list[str
         return ServerConfig(source=path), [f"{path}: expected a mapping at top level"]
 
     problems += _unknown_key_problems(raw)
-    cfg = validate_lenient(ServerConfig, {**raw, "source": path}, problems) \
+    # The network rule is judged whole and apart: the lenient loader would drop a bad entry and
+    # keep the rest, which under `block` opens what the entry closed.
+    rest = {key: value for key, value in raw.items() if key != "machine_network"}
+    cfg = validate_lenient(ServerConfig, {**rest, "source": path}, problems) \
         or ServerConfig(source=path)
+    if "machine_network" in raw:
+        cfg.machine_network, rule_problems = read_rule(raw["machine_network"])
+        problems += rule_problems
     for section in _ENTRY_SECTIONS:
         for name, entry in getattr(cfg, section).items():
             entry.name = name

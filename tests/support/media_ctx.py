@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 
 from rsched.endpoints.media_types import supports_media_type
+from rsched.sandbox.machine.place import Place
 from util_call_ctx import call_server
 
 
@@ -53,7 +54,8 @@ def vision_ctx(tmp_path, monkeypatch, *, grants=None):
                               connections={}, machines=[], grants=dict(grants or {}))
     return SimpleNamespace(server=call_server(home), routine=routine, read_roots=list,
                            write_roots=list, grants=None, depth=0, granted_now=set(), denied_now=set(),
-                           grant_args={}, aborted=lambda: False)
+                           grant_args={}, aborted=lambda: False,
+                           place=Place("routines", "seer", whole=False))
 
 
 def described(text: str) -> tuple[int, str, str]:

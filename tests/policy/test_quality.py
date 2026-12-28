@@ -34,9 +34,9 @@ def test_mypy_clean():
 
 def test_vulture_clean():
     """Dead code — symbols defined, exported and referenced by nothing, which ruff cannot see
-    because each file is locally consistent. `src`, the tests and the gate's scripts are scanned
-    together: a seam only its test uses is alive."""
-    _gate("vulture", "src", "tests", "deploy/gate", "--min-confidence", "60")
+    because each file is locally consistent. `src`, the tests, the gate's scripts and the
+    machine's two sides are scanned together: a seam only its test uses is alive."""
+    _gate("vulture", "src", "tests", "deploy/gate", "deploy/machine", "--min-confidence", "60")
 
 
 def test_uv_lock_matches_pyproject():

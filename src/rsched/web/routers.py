@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from fastapi import FastAPI
 from fastapi.params import Depends
 
-from . import conversations, questions, settings, system
+from . import conversations, machine, questions, settings, system
 from .diagnostics import traces
 from .fleet import (
     api_audit,
@@ -62,7 +62,7 @@ GUARDED = (
     run_reads, run_files, run_messages, run_control, finished_runs,
     schedule, api_stats, api_changes, api_health, finishline, api_judge_evals, api_hook_activity,
     questions, api_audit, api_items, routine_messages, recipe_revision, proposals,
-    traces, settings,
+    traces, settings, machine,
     overview, documents, impact, workflows, library_playbooks,
     api_lanes, api_search,
 )

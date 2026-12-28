@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from rsched.endpoints.usage import TOKEN_KEYS, fold_usage
 from rsched.engine.actions import utilspend
@@ -13,8 +14,9 @@ from rsched.engine.actions import utilspend
 class _Ctx:
     """A run context that records what was booked — the only thing this seam does to a run."""
 
-    def __init__(self) -> None:
+    def __init__(self, routine_dir: Path) -> None:
         self.booked: list[dict] = []
+        self.routine = SimpleNamespace(dir=routine_dir)
 
     def add_usage(self, usage: dict) -> None:
         self.booked.append(usage)
@@ -89,7 +91,7 @@ def test_run_and_book_hands_the_util_a_sink_and_books_what_it_wrote(tmp_path):
     `extra_secrets` — the channel RSCHED_API_TOKEN and RSCHED_ROUTINE already ride, so the util
     runner needs no parameter of its own (it is at its size ceiling) — whatever is written there
     is collected, and the reading reaches the run's meter. The call and its accounting in one."""
-    ctx = _Ctx()
+    ctx = _Ctx(tmp_path)
     seen: dict = {}
 
     def fake_run(*, extra_secrets: dict, **kwargs: object) -> tuple[int, str, str]:
@@ -109,7 +111,7 @@ def test_the_callers_own_injected_env_is_not_lost(tmp_path):
     ADDED to what the caller resolved — replacing that dict would strip a util of its routine's
     secrets, its API token and its inference endpoints, which is a far worse bug than an
     unbooked call."""
-    ctx = _Ctx()
+    ctx = _Ctx(tmp_path)
     seen: dict = {}
 
     def fake_run(*, extra_secrets: dict, **kwargs: object) -> tuple[int, str, str]:
@@ -124,7 +126,7 @@ def test_the_callers_own_injected_env_is_not_lost(tmp_path):
 
 def test_the_sink_is_cleaned_up_after_the_call(tmp_path):
     """A temporary directory per call, so one util's reading can never be read as another's."""
-    ctx = _Ctx()
+    ctx = _Ctx(tmp_path)
     paths: list[Path] = []
 
     def fake_run(*, extra_secrets: dict, **kwargs: object) -> tuple[int, str, str]:
@@ -141,17 +143,17 @@ def test_the_sink_is_cleaned_up_after_the_call(tmp_path):
 def test_a_util_that_bought_nothing_books_nothing(tmp_path):
     """Almost every call. Nothing is written, so `add_usage` is never reached — a run's meter
     must not gain a zero reading per util call."""
-    ctx = _Ctx()
+    ctx = _Ctx(tmp_path)
     utilspend.run_and_book(ctx, lambda *, extra_secrets, **kw: (0, "", ""))
     assert ctx.booked == []
 
 
-def test_a_context_stand_in_without_booking_still_runs_the_util():
+def test_a_context_stand_in_without_booking_still_runs_the_util(tmp_path):
     """Booking fails open: every util call passes here, and a reading that cannot be booked must
     not end the call."""
 
     class _Bare:
-        pass
+        routine = SimpleNamespace(dir=tmp_path)
 
     def fake_run(*, extra_secrets: dict, **kwargs: object) -> tuple[int, str, str]:
         Path(extra_secrets[utilspend.SINK_VAR]).write_text('{"in": 3, "out": 2}\n',

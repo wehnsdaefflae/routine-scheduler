@@ -10,6 +10,7 @@ import { settingsSection } from "/static/components/settings/section.js";
 import { act, asButton, el } from "/static/lib/util.js";
 import { renderConnections } from "/static/views/settings/connections.js";
 import { renderDecisions } from "/static/views/settings/decisions.js";
+import { renderMachineLink } from "/static/views/settings/machine-link.js";
 import { renderEndpoints } from "/static/views/settings/endpoints.js";
 import { renderGithub } from "/static/views/settings/github.js";
 import { renderMachines } from "/static/views/settings/machines.js";
@@ -36,6 +37,7 @@ const GROUPS = [
       { id: "github", nav: "GitHub", title: "GitHub", fill: renderGithub },
       { id: "connections", nav: "Connections", title: "Connections", fill: renderConnections },
       { id: "machines", nav: "Machines", title: "Machines", fill: renderMachines },
+      { id: "machine", nav: "Virtual machine", title: "Virtual machine", fill: renderMachineLink },
     ] },
   { label: "Code",
     blurb: "The Git repository that defines the scheduler itself. (The shared library repo has no settings surface — the library-sync routine manages it.)",

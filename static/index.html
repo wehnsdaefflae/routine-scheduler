@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/static/styles/abilities.css">
 <link rel="stylesheet" href="/static/styles/settings.css">
 <link rel="stylesheet" href="/static/styles/pages.css">
+<link rel="stylesheet" href="/static/styles/machine.css">
 <link rel="stylesheet" href="/static/styles/rail.css">
 <link rel="stylesheet" href="/static/styles/dev.css">
 <link rel="stylesheet" href="/static/styles/obs.css">
@@ -76,8 +77,8 @@
     <span class="nav-group" aria-hidden="true"></span>
     <a href="#/routines" data-nav="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="15" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/></svg>Routines</a>
     <a href="#/browser" data-nav="browser" id="nav-browser" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6.2" cy="6.5" r=".8" fill="currentColor" stroke="none"/><circle cx="8.8" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg>Browser</a>
-    <!-- Hidden until this instance is pointed at a desktop service; Browser above, at a screen. -->
-    <a href="#/desktops" data-nav="desktops" id="nav-desktops" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>Desktops</a>
+    <!-- Hidden until a routine or conversation uses the virtual machine. -->
+    <a href="#/machine" data-nav="machine" id="nav-machine" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>Machine</a>
     <!-- DEVELOPMENT, set apart from production by a hairline rule in every layout (base.css
          `.nav-zone.dev`): structure, not urgency. Its label is for screen readers. -->
     <div class="nav-zone dev" role="group" aria-labelledby="nav-dev-label">
@@ -111,11 +112,12 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <!-- The bottom-right docks, in ONE column fixed to the viewport (base.css #docks), so opening one
      pushes the others up instead of covering them. Outside the workspace, so navigation never
-     re-creates them: a dock's frame keeps its connection across pages. Top to bottom: the agent
-     desktop's and the shared browser's read-only previews (components/screens/), each hidden until
-     configured, and the LLM activity dock (components/chrome/llm-activity.js). -->
+     re-creates them: a dock's frame keeps its connection across pages. Top to bottom: the
+     read-only previews of the virtual machine's and the shared browser's screens (components/screens/),
+     each hidden while there is no such screen, and the LLM activity dock
+     (components/chrome/llm-activity.js). -->
 <div id="docks">
-  <div id="desktop-dock" class="screen-dock" hidden></div>
+  <div id="machine-dock" class="screen-dock" hidden></div>
   <div id="browser-dock" class="screen-dock" hidden></div>
   <div id="llm-tasks" hidden></div>
 </div>

@@ -18,7 +18,8 @@ Messages API ([docs/endpoints.md](docs/endpoints.md), [docs/model-gateway.md](do
 A routine runs code through a **global util**, a selftested script in a library every routine
 shares, or through one of its own `scripts/`. Every util, script and `shell` command runs in a
 Landlock jail scoped to the run's granted folders, declared secrets and declared network need
-([docs/sandboxing.md](docs/sandboxing.md)). `shell` is the escape hatch for a one-off command and
+([docs/sandboxing.md](docs/sandboxing.md)), on the host or in one virtual
+machine ([docs/machine.md](docs/machine.md)). `shell` is the escape hatch for a one-off command and
 is off unless the operator grants it. A run can also read and write files, start child runs,
 keep memory notes, ask the operator a question, file a report to another routine, and finish.
 
@@ -65,7 +66,7 @@ them).
 | **Decisions** | Everything the system asks of you: blocking questions, deferred ones, approvals and proposals. |
 | **Messages** | What routines told you: finish summaries, the maintenance items behind them, the hook and activity streams. |
 | **Routines** | The fleet: each routine's state, schedule and run history; a routine's page holds its settings, recipe, messages and runs. |
-| **Browser**, **Desktops** | The shared signed-in browser and the agent desktops, shown where an instance runs them. |
+| **Browser**, **Machine** | The shared signed-in browser, and the virtual machine with its screens, shown where an instance uses them. |
 | **Changes** | Whether a change to a routine, a model, a rule or the engine helped, judged on the runs before and after. |
 | **Stats** | Spend and token flow per routine, model and util. |
 | **Library** | The shared workflow patterns, rules, permissions, playbooks, settings patterns, reminders and utils. |
@@ -118,7 +119,7 @@ Each of these is off until the operator grants it on the routine's page:
 | Act on a third-party account connected by OAuth | [docs/oauth-connections.md](docs/oauth-connections.md) |
 | Run commands and jobs on a remote SSH machine | [docs/remote-machines.md](docs/remote-machines.md) |
 | Drive the shared signed-in browser | [docs/browser-sessions.md](docs/browser-sessions.md) |
-| Use a desktop computer of its own | [docs/desktop-sessions.md](docs/desktop-sessions.md) |
+| Work at a screen of its own, or run its commands in a virtual machine | [docs/machine.md](docs/machine.md) |
 | Read Tor hidden services | [docs/darknet.md](docs/darknet.md) |
 | Read and post to Usenet | [docs/usenet.md](docs/usenet.md) |
 | Message the operator on a channel | [docs/notifications.md](docs/notifications.md) |

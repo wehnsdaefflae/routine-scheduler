@@ -28,6 +28,7 @@ from . import status_snapshot
 
 if TYPE_CHECKING:
     from rsched.permissions.grantpolicy import GrantPolicy
+    from rsched.sandbox.machine.place import Place
 
 # Sentinel default for "argument not passed" where None is a meaningful value.
 _UNSET: Any = object()
@@ -102,6 +103,9 @@ class RunContext(RunMetering):
     # Whether this run is being stopped (installed by `construct.configure`). The jailed runner
     # polls it so a util/script/shell command ends with the run (process.run_jailed).
     aborted: Callable[[], bool] = _never_aborted
+    # Where the run's commands run in the virtual machine, with the lease it holds there: settled
+    # by the root run (engine/loop/machinelease.py) and shared by its whole tree of children.
+    place: Place | None = None
 
     turn: int = 0
     phase: str = ""

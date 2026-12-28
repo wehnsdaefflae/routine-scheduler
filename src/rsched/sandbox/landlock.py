@@ -6,7 +6,7 @@ length needs — which applies no_new_privs and the spec's ruleset (`{"ro": [...
 "ls": [...], "under": {dir: [names]}, "net": bool}`) to itself, then execs CMD in place. The
 wrapper is STRICT: a spec it cannot apply prints the reason and exits 97, never running the
 command bare. It imports nothing from this project, because it starts before the jail closes
-and is copied into a micro-VM guest. Only TCP is restrictable (`net: false`).
+and is part of the virtual machine's image. Only TCP is restrictable (`net: false`).
 """
 
 from __future__ import annotations

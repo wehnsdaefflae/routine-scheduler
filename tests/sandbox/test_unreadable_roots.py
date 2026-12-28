@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.sandbox import landlock, sandbox
+from rsched.sandbox import grantroots, landlock, sandbox
 
 CMD = ["uv", "run", "--script", "/x/utils/demo/main.py", "--json"]
 
@@ -16,7 +16,7 @@ CMD = ["uv", "run", "--script", "/x/utils/demo/main.py", "--json"]
 @pytest.fixture(autouse=True)
 def _a_kernel_with_every_right_and_nothing_warned_yet(monkeypatch):
     monkeypatch.setattr(landlock, "_abi", 4)
-    monkeypatch.setattr(sandbox, "_warned", set())
+    monkeypatch.setattr(grantroots, "_warned", set())
 
 
 def _make_unreadable(monkeypatch, victim: Path) -> None:
@@ -111,13 +111,13 @@ def test_every_granted_root_probe_in_wrap_goes_through_one_decision(tmp_path, mo
     """Every granted root is judged by the ONE probe, `_unreadable`: a second place that touches a
     root on its own can raise and abort the composition."""
     asked: list[str] = []
-    real = sandbox._unreadable
+    real = grantroots._unreadable
 
     def probe(root):
         asked.append(str(root))
         return real(root)
 
-    monkeypatch.setattr(sandbox, "_unreadable", probe)
+    monkeypatch.setattr(grantroots, "_unreadable", probe)
     rd, wr = tmp_path / "rd", tmp_path / "wr"
     rd.mkdir()
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(rd,), write_roots=(wr,),

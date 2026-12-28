@@ -15,6 +15,8 @@ REPO = Path(__file__).resolve().parents[2]
 HOST_HOME = DEFAULT_ENV["HOME"]
 #: The uid:gid those homes belong to, as compose spells it: the host user backup.sh and bundle.sh run as.
 INSTANCE_UID, INSTANCE_GID = "${RSCHED_UID:-1000}", "${RSCHED_GID:-1000}"
+#: How the engine's image is built, which another service's image may be built from.
+ENGINE_BUILD = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]["rsched"]["build"]
 
 
 def _binds() -> list[dict]:
@@ -56,12 +58,17 @@ def test_the_entrypoint_hands_every_writable_bind_to_the_runtime_user():
 def _drops_to_instance_user(build: dict) -> bool:
     """An image BUILT here runs as the instance user when it creates its account from the instance's
     uid/gid and its entrypoint ends by dropping root to it."""
-    args = build.get("args", {})
+    if "service:rsched" in build.get("additional_contexts", {}).values():
+        account = ENGINE_BUILD          # the image is the engine's, and its account came with it
+    else:
+        account = build
+    args = account.get("args", {})
     if (args.get("UID"), args.get("GID")) != (INSTANCE_UID, INSTANCE_GID):
         return False
     context = REPO / build.get("context", ".")
     dockerfile = (context / build.get("dockerfile", "Dockerfile")).read_text(encoding="utf-8")
-    if not re.search(r'useradd\b.*-u "\$\{UID\}" -g "\$\{GID\}"', dockerfile):
+    makes_it = (context / account.get("dockerfile", "Dockerfile")).read_text(encoding="utf-8")
+    if not re.search(r'useradd\b.*-u "\$\{UID\}" -g "\$\{GID\}"', makes_it):
         return False
     entry = re.search(r'^ENTRYPOINT \["([^"]+)"', dockerfile, re.MULTILINE)
     copied = entry and re.search(rf"^COPY (\S+) {re.escape(entry.group(1))}$", dockerfile,
@@ -128,18 +135,3 @@ def test_an_install_without_key_files_bundles(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "skipping .credentials" in proc.stderr
     assert "git-repos/routine-scheduler/data.txt" in archive_files(out)
-
-
-def test_the_entrypoint_names_the_kvm_devices_host_gid_before_dropping_root():
-    """A host that maps /dev/kvm into the engine must leave the device OPENABLE by the runtime
-    user. It keeps the host's gid, which names no group in the image, so the entrypoint names it
-    and adds that user before gosu, whose groups come from /etc/group. Guarded by the device's
-    presence; and the tracked compose file maps no such device, because a missing one stops the
-    container from starting at all."""
-    text = (DEPLOY / "docker-entrypoint.sh").read_text(encoding="utf-8")
-    stanza = text.index("if [ -c /dev/kvm ]; then")
-    assert "stat -c %g /dev/kvm" in text[stanza:]
-    assert "usermod -aG" in text[stanza:]
-    assert stanza < text.index('exec gosu "$user"')
-    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
-    assert "/dev/kvm" not in (compose["services"]["rsched"].get("devices") or [])

@@ -1,5 +1,48 @@
 # Changelog
 
+## [2.0.0] — 2026-12-28
+
+**Your steps on the host come first.** `deploy/machine/migrate-from-desktop.sh` does all of them
+(`deploy/DOCKER.md`, "From the desktop container"): stop and remove `rsched-desktop`, move the home
+disks into `machine/homes/`, edit `.env`, drop the `desktop:` block and the engine's
+virtual-machine rights from the override, install and load the AppArmor profile, then build and
+start. It changes nothing until `--apply` and backs up what it edits. Yours alone:
+`machine_view_url`, unless `desktop_view_url` was set, and deleting the two desktop tokens in
+Settings → Secrets. **The container must never run without the profile.**
+
+### Changed
+
+- **One virtual machine for the instance, not one per routine.** A routine runs landlocked
+  (default) or in THE machine — `isolation: landlock | vm`, sealed, applying from the next run —
+  under a Linux user of its own there, with its own home disk, processes and `/tmp`.
+  Independently it may have a screen in that machine under the same user (the existing
+  `desktop-sessions` permission). The engine runs the machine; no routine starts, stops or
+  suspends it. It wakes for the first lease and suspends to disk five minutes after the last,
+  boots clean at its first use after 24 hours, and a routine's user is logged in when its run
+  starts and off when it ends. **No routine moves to `vm` by itself** — the two routines with
+  screens keep them and stay landlocked.
+- **If the machine is unavailable, a `vm` routine does not run and the reason is recorded.** It
+  never falls back to the jail: the setting is a security measure. A machine lost mid-command
+  leaves that command's effects unknown, says so where the run reads it, and nothing reruns it.
+- **The engine container gave up `/dev/kvm`, `/dev/net/tun` and `NET_ADMIN`**, which now belong
+  to the machine's container alone. The per-call micro-VM, both sandbox profiles, the per-routine
+  desktop containers, their slots and `/api/desktops` are gone; `/api/machine` replaces it and
+  stays denied to routine tokens. `vm_isolation`, `desktop_broker_url` and `desktop_view_url`
+  leave `config.yaml` at the first boot, which also drops the retired token's grants.
+- **The console gains a Machine page**: its state, who needs it, memory, one card per user, its
+  network rule (an allow- or block-list, judged whole or refused), and a screen switcher. A
+  routine's settings say where its commands run and whether it has a screen.
+- **`rsched.api` is 2.0**: `ServerConfig` loses `vm_isolation`, `desktop_broker_url`,
+  `desktop_view_url` and `desktops_configured`, and gains `machine_view_url`, `machine_network`,
+  `machine_memory_mb`, `machine_idle_suspend_min`, `machine_max_screens`, `machine_fresh_boot_h`.
+  `DEFAULT_ISOLATION` is exported.
+- **What one shared machine gives up** is written down in `docs/machine.md`: routines are
+  separated by Linux users rather than by kernels, two `vm` routines working at once are exposed
+  to each other if the guest's kernel breaks and share one `localhost`, and file locks do not cross
+  the share — so the files both sides could write are listed there, each settled on one side.
+  **Known limit:** the log of the machine's own console, `machine/vm/serial.log`, has no size cap
+  while the machine runs.
+
 ## [1.7.0] — 2026-12-28
 
 ### Fixed

@@ -1,5 +1,5 @@
-# The build context of all four images. An ALLOWLIST: a new COPY source that is not named here fails
-# the build with "not found" on a file that is plainly present (tests/deploy/test_desktop_compose.py).
+# The build context of every image. An ALLOWLIST: a new COPY source that is not named here fails
+# the build with "not found" on a file that is plainly present (tests/deploy/test_deploy_image.py).
 *
 # The engine (Dockerfile). The Dockerfile copies itself in, so the build can digest the bytes that
 # built the image (web/system/skew.py publishes the comparison on /api/status).
@@ -7,14 +7,13 @@
 !pyproject.toml
 !uv.lock
 !deploy/docker-entrypoint.sh
-!deploy/microvm/
 # tor (deploy/Dockerfile.tor)
 !deploy/torrc
 # chrome (deploy/Dockerfile.chrome)
 !deploy/chrome-entrypoint.sh
-# The bearer-token proxy, shared by chrome and desktop
+# The bearer-token proxy, shared by chrome and machine
 !deploy/browser-auth-proxy.py
-# desktop (deploy/Dockerfile.desktop): the sidecar's entrypoint, the guest OS's own files, the broker
-!deploy/desktop-entrypoint.sh
-!deploy/desktop-guest/
-!deploy/desktop-broker/
+# machine (deploy/Dockerfile.machine): both sides of the virtual machine, and the engine's own jail
+# wrapper, which the guest runs a command under
+!deploy/machine/
+!src/rsched/sandbox/landlock.py

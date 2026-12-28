@@ -10,6 +10,7 @@ import { declinedAccessCard, heldGrantsCard } from "/static/components/settings/
 import { deliberationControl } from "/static/components/settings/deliberation.js";
 import { rootsEditor } from "/static/components/settings/fs-roots.js";
 import { ladderPanel } from "/static/components/settings/ladder.js";
+import { isolationControl, SHARED_MACHINE } from "/static/components/settings/isolation.js";
 import { machinesCard } from "/static/components/settings/machines.js";
 import { rootCheckControl } from "/static/components/settings/root-check.js";
 import { ownSecretsCard } from "/static/components/settings/routine-secrets.js";
@@ -152,6 +153,8 @@ export function settingsPanel(detail, { slug, isLive }) {
       foldersSection(detail, patch),
       deliberationSection(detail, { patch, isLive }),
       ladderSection(detail, patch),
+      explained(`where its commands run, from the next reply on. ${SHARED_MACHINE}`),
+      isolationControl(detail.isolation, { onSave: (isolation) => patch({ isolation }) }),
       accessSection(detail, slug, patch),
       rulesSection(detail, { slug, isLive })));
 }

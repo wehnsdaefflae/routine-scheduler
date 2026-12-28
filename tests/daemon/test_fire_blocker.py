@@ -107,6 +107,60 @@ async def test_the_blocker_names_the_cause_a_caller_would_otherwise_invent(make_
     await settled(runner)
 
 
+def _in_the_machine(make_routine, slug):
+    return _with(make_routine(slug=slug), isolation="vm")
+
+
+def _with(d, **config):
+    raw = yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))
+    (d / "routine.yaml").write_text(yaml.safe_dump({**raw, **config}), encoding="utf-8")
+    cfg, _ = load_routine(d)
+    assert cfg is not None
+    return cfg
+
+
+@pytest.mark.parametrize("reason", ["schedule", "manual", "trigger", "lane", "conversation"])
+async def test_a_routine_set_to_the_machine_is_refused_never_run_in_the_jail(make_routine, runner,
+                                                                             reason):
+    """Its operator chose the machine as a protection, so there is no weaker place to start it in.
+    The refusal comes before a run directory exists and says which setting asked for it."""
+    cfg = _in_the_machine(make_routine, "contained")
+    assert await runner.fire(cfg, reason=reason) is None
+    assert not runner.is_active("routines", "contained")
+    assert not list((cfg.dir / "runs").glob("*"))
+    cause, why = runner.fire_blocker(cfg)
+    assert cause == "isolation" and "`isolation: vm`" in why
+    [event] = _refusals(runner, "contained")
+    assert why in event["detail"]
+
+
+async def test_a_run_begun_in_the_jail_is_not_resumed_there_once_its_routine_left_it(make_routine,
+                                                                                    runner):
+    cfg = _in_the_machine(make_routine, "moved")
+    (cfg.dir / "runs" / "20260101-000000").mkdir(parents=True)
+    assert "`isolation: vm`" in runner.resume_blocker(cfg, "20260101-000000")
+    assert await runner.resume(cfg, "20260101-000000") is None
+    assert not runner.is_active("routines", "moved")
+
+
+async def test_an_unreadable_network_rule_is_named_as_the_reason(make_routine, runner):
+    runner.server.machine_network = None
+    _, why = runner.fire_blocker(_in_the_machine(make_routine, "unruled"))
+    assert "machine_network" in why
+
+
+@pytest.mark.parametrize("reason", ["detached", "lane"])
+@pytest.mark.parametrize("config", [{"isolation": "vm"}, {"models": {"main": "gone"}}])
+async def test_the_standing_refusal_of_a_retried_fire_is_filed_once(make_routine, runner, config,
+                                                                    reason):
+    """A background task's request and a lane's next member are retried at every tick, seconds
+    apart, until the config changes: an event for each would bury the stream."""
+    cfg = _with(make_routine(slug="bg-1"), **config)
+    for _ in range(3):
+        assert await runner.fire(cfg, reason=reason) is None
+    assert len(_refusals(runner, "bg-1")) == 1
+
+
 async def test_a_draining_daemon_starts_no_run(make_routine, runner):
     runner.draining = True
     cfg = _routine(make_routine, "late")

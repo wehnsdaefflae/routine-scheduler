@@ -34,6 +34,19 @@ def _compose() -> dict:
     return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
 
 
+def _engine_contexts(dockerfile: Path) -> set[str]:
+    """The names under which compose hands this Dockerfile an image a sibling service builds here."""
+    services = _compose()["services"]
+    named = {}
+    for spec in services.values():
+        build = spec.get("build", {})
+        if (REPO / build.get("dockerfile", "Dockerfile")).resolve() == dockerfile:
+            named.update(build.get("additional_contexts", {}))
+    for name, source in named.items():
+        assert "build" in services[source.removeprefix("service:")], f"{name}: {source}"
+    return {name.lower() for name in named}
+
+
 def _seconds(duration: str) -> float:
     """A compose duration ("30s", "5m", "1m30s") in seconds."""
     units = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}
@@ -56,7 +69,7 @@ def test_this_file_checks_every_dockerfile_compose_builds():
 
 @pytest.mark.parametrize("dockerfile", DOCKERFILES, ids=lambda p: p.name)
 def test_every_base_image_is_pinned_by_digest_and_keeps_its_tag(dockerfile):
-    names: set[str] = set()
+    names = _engine_contexts(dockerfile)
     for stage in stages_of(dockerfile):
         ref = stage["ref"]
         assert ref.lower() in names or PINNED.match(ref), (
@@ -231,34 +244,19 @@ def _hypervisor_installs() -> dict[Path, str]:
             if "cloud-hypervisor/releases/download" in text}
 
 
-def test_one_hypervisor_version_and_checksum_set_across_every_image_that_installs_it():
-    """Two images run guests, the desktop service's and the engine's, and a measurement made
-    against a different hypervisor build answers about the wrong binary. So the version and the
-    checksums are one set, bumped in both files together."""
-    installs = _hypervisor_installs()
-    assert len(installs) >= 2, (
-        f"only {sorted(p.name for p in installs)} installs cloud-hypervisor — this check needs "
-        "the engine image (D309) and the desktop image to compare")
-    versions, checksums = {}, {}
-    for path, text in installs.items():
-        pinned = re.search(r"^ARG CH_VERSION=(\S+)$", text, re.MULTILINE)
-        assert pinned, f"{path.name} downloads cloud-hypervisor without an ARG CH_VERSION pin"
-        versions[path.name] = pinned.group(1)
-        checksums[path.name] = dict(sorted(
-            (name, digest) for digest, name in
-            re.findall(r"'([0-9a-f]{64})\s+(/usr/local/bin/\S+)'", text)))
-        assert checksums[path.name], f"{path.name} names no sha256 for what it downloads"
-    assert len(set(versions.values())) == 1, f"the images disagree on the version: {versions}"
-    first = next(iter(checksums.values()))
-    assert all(digests == first for digests in checksums.values()), (
-        f"same version, different checksums — one of these is wrong: {checksums}")
+def test_the_machines_image_alone_installs_the_hypervisor_and_pins_it():
+    """A suspended machine resumes only on the build that suspended it, so the version is named."""
+    [(path, text)] = _hypervisor_installs().items()
+    assert path.name == "Dockerfile.machine"
+    assert re.search(r"^ARG CH_VERSION=v?\d[\w.]*$", text, re.MULTILINE)
+    assert re.search(r"'[0-9a-f]{64}\s+/usr/local/bin/cloud-hypervisor'", text), "no sha256"
 
 
 @pytest.mark.parametrize("dockerfile", sorted(_hypervisor_installs()), ids=lambda p: p.name)
 def test_a_downloaded_hypervisor_is_verified_and_then_actually_run(dockerfile):
     """A release asset is fetched over the network, so the build must prove it got the bytes it
     pinned AND that they run: `curl -fsSL` alone leaves a truncated or platform-wrong static
-    binary in place, and the failure then surfaces at the first micro-VM call inside a run,
+    binary in place, and the failure then surfaces at the first start of a guest,
     where nothing can act on it. This is the same reason the claude CLI's install ends in
     `claude --version`.
     """
@@ -267,35 +265,29 @@ def test_a_downloaded_hypervisor_is_verified_and_then_actually_run(dockerfile):
                 if keyword == "RUN" and "cloud-hypervisor/releases/download" in args)
     assert "sha256sum -c" in step, f"{dockerfile.name}: the download is never checksum-verified"
     assert "chmod +x" in step, f"{dockerfile.name}: the downloaded binary is never made executable"
-    if dockerfile != ENGINE:
-        return    # the desktop image does not run it yet; see the next test for why that is here
     runs_it = "cloud-hypervisor --version" in text or "cloud-hypervisor -V" in text
     assert runs_it, (
         f"{dockerfile.name}: nothing runs cloud-hypervisor during the build, so a stub or a "
         "wrong-platform binary ships as a green image")
 
 
-def test_the_desktop_image_still_does_not_run_what_it_downloaded():
-    """Held as it IS, not as it should be: `deploy/Dockerfile.desktop` verifies the checksum and
-    stops there, so a static binary that is intact but unrunnable in that image ships green and
-    fails at the first desktop VM. It reds the moment somebody fixes that image, which is the
-    signal to fold the two tests into one."""
-    desktop = REPO / "deploy" / "Dockerfile.desktop"
-    text = desktop.read_text(encoding="utf-8")
-    assert "cloud-hypervisor/releases/download" in text, "the desktop image no longer installs it"
-    assert "cloud-hypervisor --version" not in text, (
-        "the desktop image now runs the hypervisor it downloads — delete this test and drop the "
-        "`if dockerfile != ENGINE` escape from the one above, so both images are held to it")
+def _dockerignore_admits(path: str) -> bool:
+    admitted = False
+    for line in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        negate, pattern = line.startswith("!"), line.lstrip("!").rstrip("/")
+        if pattern in ("*", path) or path.startswith(pattern + "/"):
+            admitted = negate
+    return admitted
 
 
-def test_the_engine_image_installs_debians_virtiofsd_and_runs_it():
-    """A run's roots are shared into its micro-VM through virtiofsd, which runs where the
-    hypervisor runs: in this image, never on the host. The engine takes Debian's package, puts it
-    on PATH and runs it at build time, so a broken one reds the build rather than the first shared
-    root."""
-    final = stages_of(ENGINE)[-1]["body"]
-    installs = " ".join(args for keyword, args in final if keyword == "RUN")
-    assert re.search(r"apt-get install[^&]*\bvirtiofsd\b", installs), "virtiofsd is not installed"
-    assert any(keyword == "RUN" and "virtiofsd --version" in args for keyword, args in final), (
-        "nothing runs virtiofsd during the build")
-    assert not any(stage["name"] == "virtiofsd-build" for stage in stages_of(ENGINE))
+def test_every_file_the_dockerfiles_copy_is_admitted_to_the_build_context():
+    """The context is an allow-list, and a source it leaves out fails the build as "not found"."""
+    missing = [f"{dockerfile.name}: {source}" for dockerfile in DOCKERFILES
+               for line in dockerfile.read_text(encoding="utf-8").splitlines()
+               if line.startswith("COPY ") and "--from" not in line
+               for source in [w for w in line.split()[1:] if not w.startswith("--")][:-1]
+               if not _dockerignore_admits(source.rstrip("/"))]
+    assert not missing, f".dockerignore keeps these COPY sources out: {missing}"

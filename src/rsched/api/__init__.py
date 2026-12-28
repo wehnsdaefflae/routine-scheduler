@@ -29,6 +29,7 @@ from rsched.config.base import (
     DEFAULT_BUDGETS,
     DEFAULT_CAPABILITIES,
     DEFAULT_DELIBERATION,
+    DEFAULT_ISOLATION,
     DEFAULT_LADDER,
     DEFAULT_PERMISSIONS,
     DEFAULT_ROOT_CHECK,
@@ -82,7 +83,7 @@ from .runs import (
     usage_runs,
 )
 
-API_VERSION = "1.1"
+API_VERSION = "2.0"
 
 #: Every config constant offered here by name, each the very object exported under it, so a script
 #: that audits them need not guess which exports are config.
@@ -92,6 +93,7 @@ CONFIG_CONSTANTS: MappingProxyType[str, object] = MappingProxyType({
     "DEFAULT_CAPABILITIES": DEFAULT_CAPABILITIES,
     "DEFAULT_CONTEXT_TOKENS": DEFAULT_CONTEXT_TOKENS,
     "DEFAULT_DELIBERATION": DEFAULT_DELIBERATION,
+    "DEFAULT_ISOLATION": DEFAULT_ISOLATION,
     "DEFAULT_LADDER": DEFAULT_LADDER,
     "DEFAULT_MODEL_MAX_TOKENS": DEFAULT_MODEL_MAX_TOKENS,
     "DEFAULT_PERMISSIONS": DEFAULT_PERMISSIONS,
@@ -121,6 +123,7 @@ __all__ = [
     "DEFAULT_CAPABILITIES",
     "DEFAULT_CONTEXT_TOKENS",
     "DEFAULT_DELIBERATION",
+    "DEFAULT_ISOLATION",
     "DEFAULT_LADDER",
     "DEFAULT_MODEL_MAX_TOKENS",
     "DEFAULT_PERMISSIONS",

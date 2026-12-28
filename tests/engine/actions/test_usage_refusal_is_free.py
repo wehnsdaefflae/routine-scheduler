@@ -48,7 +48,7 @@ def _run(make_routine, scripted, monkeypatch, *, name="refuser", body=REFUSER, e
     d = make_routine(slug=f"freeretry{name}")
     _script(d, name, body)
     monkeypatch.setattr("rsched.execution.scripts.run_script",
-                        lambda rd, nm, args, **kw: (exit_code, "", "usage: wrong call"))
+                        lambda rd, _name, args, **kw: (exit_code, "", "usage: wrong call"))
     scripted(replies or [call(name), write_file("state/after.txt"), finish()])
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
     assert status == "ok", status

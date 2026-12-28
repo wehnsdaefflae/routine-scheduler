@@ -18,6 +18,7 @@ from rsched.config import RoutineConfig
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.messages.inbox import file_message
+from rsched.runs import isolation
 from rsched.runs.registry import RunInfo
 from rsched.scheduling import pause
 
@@ -57,8 +58,10 @@ def resume_for_stranded(runner: Runner, cfg: RoutineConfig) -> None:
     async def _wake() -> None:
         rid = await runner.resume_terminal(cfg, reason="converse")
         if not rid:
-            log.warning("post-finish inbox sweep could not resume %s — the message "
-                        "stays durable for the next run", cfg.slug)
+            log.warning("post-finish inbox sweep could not resume %s: %s — the message stays "
+                        "durable for the next run", cfg.slug,
+                        isolation.refusal(runner.server, cfg)
+                        or "it is active or draining, or its run has not ended")
     runner.spawn(_wake())
 
 
@@ -115,12 +118,13 @@ def resume_after_restart(runner: Runner, cfg: RoutineConfig, run: RunInfo,
                  source="daemon", via="background")
 
     async def _wake() -> None:
+        refused = runner.resume_blocker(cfg, run.ts)
         rid = await runner.resume(cfg, run.ts, reason="restart-resume")
         if rid:
             log.warning("restart orphan resumed: %s re-opened as %s", run.run_id, rid)
         else:
-            log.warning("restart orphan %s could not be resumed (active/draining/gone) — the "
-                        "recovery note stays durable in its inbox", run.run_id)
+            log.warning("restart orphan %s could not be resumed: %s — the recovery note stays "
+                        "durable in its inbox", run.run_id, refused or "it could not be started")
     runner.spawn(_wake())
     return True
 

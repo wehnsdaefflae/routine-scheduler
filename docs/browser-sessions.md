@@ -5,8 +5,8 @@ cookie jar inside a browser. The `chrome` compose service is that browser. It is
 headful Chrome; a person signs in **once** on its screen, and every later run inherits the session.
 
 It is a service of its own, so the engine image stays engine-only and the daemon supervises no
-second process. A computer for ONE routine, with none of these sessions in it, is a different thing:
-see [desktop sessions](desktop-sessions.md).
+second process. A screen for ONE routine, with none of these sessions in it, is a different thing:
+see [the machine](machine.md).
 
 ## How a routine gets it
 
@@ -89,8 +89,8 @@ there.
 Both views load from the console's own origin, `/browser-view/…`, relayed by
 `src/rsched/web/screens/relay.py`. An https page may not open an insecure `ws://`, and the relay
 needs no second certificate or hostname. It is one implementation for every screen: a row in
-`SCREENS` (`src/rsched/web/screens/screen.py`) names the mount point, the config field, the secret
-for the upstream door and the cookie.
+`SCREENS` (`src/rsched/web/screens/screen.py`) names the mount point, the config field, the
+credential for the upstream door and the cookie.
 
 An `<iframe>` cannot send a bearer header, so the console first asks for a pass
 (`POST /api/browser-view/pass`): an HttpOnly, `SameSite=Strict` cookie scoped to that path and valid

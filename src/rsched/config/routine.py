@@ -2,16 +2,17 @@
 grant decisions.
 
 What the file says is the whole of the routine's config — nothing is layered under it. The
-loader recovers per key: an unusable value is reported and reads as its default. Only an
-enabled run gate refuses that fallback, because a gate on defaults admits every fire. No run
-and no engine code writes this file; `record_grants` records a person's decision.
+loader recovers per key: an unusable value is reported and reads as its default. Two refuse that
+fallback: an enabled run gate, because a gate on defaults admits every fire, and `isolation`,
+because its default is the weaker one. No run and no engine code writes this file;
+`record_grants` records a person's decision.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, cast, get_args
 
 import yaml
 from pydantic import AliasPath, Field, ValidationError, ValidationInfo, field_validator
@@ -24,6 +25,7 @@ from .base import (
     DEFAULT_BUDGETS,
     DEFAULT_CAPABILITIES,
     DEFAULT_DELIBERATION,
+    DEFAULT_ISOLATION,
     DEFAULT_LADDER,
     DEFAULT_PERMISSIONS,
     DEFAULT_ROOT_CHECK,
@@ -33,6 +35,7 @@ from .base import (
     MODEL_KINDS,
     ROUTINE_MODEL_ROLES,
     UNCENSORED_OFF,
+    Isolation,
     RootCheck,
 )
 from .lenient import (
@@ -101,6 +104,9 @@ class RoutineConfig(ConfigModel):
     machines: list[str] = Field(default_factory=list)
     # while a bound machine logs in as root: which calls are risk-rated first
     root_check: Annotated[RootCheck, BareOff] = DEFAULT_ROOT_CHECK
+    # Where its commands run. The one key whose unusable value fails the load: read as the
+    # default, a misspelled `vm` would run in the weaker jail.
+    isolation: Isolation = DEFAULT_ISOLATION
     # Grant-decision rows (permissions/entities.py ids): deny-forever tombstones for any
     # entity, plus secret exposure, the one class with no native switch (absent = undecided,
     # asked on first use). Written only by the web layer recording a person's decision.
@@ -265,6 +271,16 @@ def _key_problems(raw: dict, slug: str, routine_dir: Path) -> list[str]:
     return problems
 
 
+def _isolation_problem(raw: dict) -> str:
+    """Why the file's `isolation` cannot be read, or "" — an absent key is the default."""
+    modes = get_args(Isolation)
+    value = raw.get("isolation", DEFAULT_ISOLATION)
+    if value in modes:
+        return ""
+    return (f"isolation: {value!r} — expected one of {', '.join(modes)}; the routine does not "
+            "load, because where its commands run is never guessed")
+
+
 def _scrub_models(cfg: RoutineConfig) -> list[str]:
     """Model roles the engine does not know, and efforts that are not a level of a chat role."""
     problems = []
@@ -349,8 +365,8 @@ def _normalize_owned_above(cfg: RoutineConfig) -> list[str]:
 
 def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
     """(config, problems) for <dir>/routine.yaml. None when the file cannot be read as a
-    mapping, when its run gate is invalid, or when per-key recovery gave up under an enabled
-    gate; every other problem is recovered from and reported.
+    mapping, when its run gate or its isolation is invalid, or when per-key recovery gave up
+    under an enabled gate; every other problem is recovered from and reported.
     """
     path = routine_dir / "routine.yaml"
     try:
@@ -368,11 +384,14 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
         gate = RunGateConfig.model_validate(raw.get("run_gate", {}))
     except ValidationError as exc:
         return None, [*problems, *problem_lines(exc, ("run_gate",))]
+    if wrong := _isolation_problem(raw):
+        return None, [*problems, wrong]
     cfg = validate_lenient(RoutineConfig, {**raw, "slug": slug, "dir": routine_dir}, problems)
     if cfg is None:
         if gate.enabled:
             return None, [*problems, "run_gate: enabled gate forbids whole-config fallback"]
-        cfg = RoutineConfig(slug=slug, dir=routine_dir)
+        cfg = RoutineConfig(slug=slug, dir=routine_dir,
+                            isolation=raw.get("isolation", DEFAULT_ISOLATION))
     cfg.run_gate = gate
     cfg.name = cfg.name or slug
     if not cfg.description:

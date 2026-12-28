@@ -33,8 +33,8 @@ libraries_remote: ""   # e.g. https://github.com/<you>/routine-scheduler-librari
 #                         # (docs/oauth-connections.md)
 # browser_view_url: ""    # where a person watches the shared signed-in browser
 #                         # (docs/browser-sessions.md); blank = the console shows no screen
-# desktop_broker_url: ""  # the agent desktops' broker and their screen relay
-# desktop_view_url: ""    # (docs/desktop-sessions.md); the Desktops page needs BOTH set
+# machine_view_url: ""    # where the screens in the virtual machine are served from
+#                         # (docs/machine.md); blank = the console can show none of them
 
 max_concurrent_runs: 2
 registry_rescan_s: 30
@@ -45,9 +45,19 @@ registry_rescan_s: 30
 #   strict               — refuse to run utils unsandboxed instead of warning
 #   off                  — never wrap (secrets scoping still applies)
 sandbox: permissive
-# The escalation above that jail: a per-call micro-VM for the calls that need one, with the
-# same three values. off keeps every call on the jail.
-# vm_isolation: "off"
+
+# The virtual machine a routine with `isolation: vm` runs its commands in: one for the whole
+# instance, suspended to disk while nothing needs it.
+# What its commands may reach. mode allow: only what is listed. mode block: everything except
+# what is listed. An entry is an address (192.0.2.7), a CIDR range (192.0.2.0/24) or a host name
+# (example.org). One bad entry puts the whole rule out of effect, and nothing runs there.
+# machine_network: {mode: allow, entries: []}
+# Its memory in MB, the minutes it may idle before it is suspended, how many routine screens may
+# be open at once, and the hours after which its next use starts a clean system.
+# machine_memory_mb: 4096
+# machine_idle_suspend_min: 5
+# machine_max_screens: 3
+# machine_fresh_boot_h: 24
 
 # Chat-completion endpoints — model TRANSPORTS only; this scheduler's engine is the one and only
 # harness. NONE are configured by default: add the ones you use in the web UI (Settings → LLM

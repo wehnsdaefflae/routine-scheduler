@@ -5,6 +5,7 @@
 import { plural } from "/static/lib/format.js";
 import { declinedIds } from "/static/components/settings/grants.js";
 import { WEEKDAYS_SHORT } from "/static/components/settings/friendly-spec.js";
+import { placeWord } from "/static/components/settings/isolation.js";
 import { exposureRows } from "/static/components/settings/secret-exposure.js";
 
 const BUDGET_WORDS = {
@@ -119,6 +120,7 @@ const LINES = {
   connections: (bound) => Object.entries(bound || {}).map(([p, account]) => `${p}: ${account}`)
     .join(", ") || "no accounts bound",
   machines: (names) => list(names, "no machines"),
+  isolation: placeWord,
   root_check: (mode) =>
     `root check: ${{ any: "every tool call", off: "off" }[mode] || "remote commands"}`,
   models: (byRole) => pairs(byRole, "system default"),

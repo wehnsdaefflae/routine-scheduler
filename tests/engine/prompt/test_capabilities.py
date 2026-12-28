@@ -67,6 +67,17 @@ def test_a_granted_kind_the_tools_list_leaves_out_is_not_advertised(make_routine
         assert kind not in narrow, kind
 
 
+def test_a_run_is_told_where_its_commands_run_when_that_is_the_machine(make_routine, tmp_path):
+    """Its HOME, /tmp and network are other ones there. One that can run no command, or runs them
+    beside the engine, has nothing to know."""
+    ctx = prompt_ctx(make_routine, tmp_path)
+    assert "virtual machine" not in capabilities_digest(ctx)
+    ctx.routine.isolation = "vm"
+    line = _line(capabilities_digest(ctx), "Your commands")
+    assert "virtual machine" in line and "same paths" in line and "HOME and /tmp" in line
+    assert "Your commands" not in capabilities_digest(ctx, {"read_file", "write_file", "finish"})
+
+
 @pytest.mark.parametrize(("kinds", "active", "named"), [
     ({"read_file", "write_file", "edit_file", "list_models", "report", "finish"},
      ("shell", "util-authoring", "recipe-authoring"), ["recipe-authoring"]),

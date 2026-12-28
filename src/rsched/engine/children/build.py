@@ -210,6 +210,7 @@ def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mod
         # ones are live along with the roots that reach them.
         mounted_shares=set(parent_ctx.mounted_shares),
         unavailable_shares=dict(parent_ctx.unavailable_shares),
+        place=parent_ctx.place,
     )
     transcript.header(run_id=f"{parent_ctx.run_id}#sub{n}", routine=parent_ctx.routine.slug,
                       workflow={"slug": recipe_slug, "commit": "", "version": 0},

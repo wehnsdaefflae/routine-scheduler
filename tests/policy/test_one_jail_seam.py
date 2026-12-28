@@ -22,8 +22,6 @@ STARTS_A_PROCESS = {
     "machines/access.py": "ssh, to install a key",
     "machines/mounts.py": "sshfs and its unmount",
     "sandbox/landlock.py": "the command, inside the jail it has just closed",
-    "sandbox/microvm/launch.py": "the micro-VM and its helpers",
-    "sandbox/microvm/guest.py": "the command, inside the guest",
     "scheduling/gates/prepare.py": "a run gate, as the jail command it has just composed",
     "scheduling/gates/kit/kit_local.py": "git, inside a gate's jail",
 }

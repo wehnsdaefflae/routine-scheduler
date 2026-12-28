@@ -1,7 +1,8 @@
 """What a FOLDER GRANT may be — an `fs_read_roots` / `fs_write_roots` entry, a conversation's
 workdir, an `fs-*` entity — and the credential stores no grant may open.
 
-The stores are the credential FILES in the instance's config dir, `~/.credentials` and `~/.ssh`:
+The stores are the credential FILES in the instance's config dir, `~/.credentials`, `~/.ssh` and the
+virtual machine's control directory:
 a run holding one reads every routine's secrets and the operator's own token. A path is guarded
 when it is a store, lies in one or CONTAINS one — so the config dir itself is refused, while a
 sibling holding no credential (`config.yaml`) is clean. Every door a grant comes through asks
@@ -10,6 +11,7 @@ here, so no edge holds a weaker answer than another.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from rsched.core import paths, rootresolve
@@ -22,11 +24,14 @@ from rsched.core.paths import expand
 #: this tuple equal to theirs, so a renamed store cannot become silently grantable.
 CONFIG_DIR_CREDENTIALS = ("secrets.env", "secrets.d", "connections.json", "vapid-private.pem",
                           ".mounts", "git-views")
-#: Credential stores outside the instance config dir.
-HOME_CREDENTIALS = ("~/.credentials", "~/.ssh")
+#: Credential stores outside the instance config dir. The last is the virtual machine's control
+#: directory at its default place: its key lets the holder run commands as any routine there.
+HOME_CREDENTIALS = ("~/.credentials", "~/.ssh", "~/.local/share/rsched-vm/machine")
 #: The config-dir entries at the DEFAULT config location.
 DEFAULT_CONFIG_CREDENTIALS = tuple(f"~/.config/routine-scheduler/{n}"
                                    for n in CONFIG_DIR_CREDENTIALS)
+#: Moves the control directory (`rsched/sandbox/machine/client.py` reads it).
+MACHINE_CONTROL_VAR = "MACHINE_CONTROL"
 #: Guarded wherever this instance's config dir is: a routine.yaml may still name the default
 #: location verbatim. Read at CALL time (`never_grantable_stores`).
 NEVER_GRANTABLE = (*DEFAULT_CONFIG_CREDENTIALS, *HOME_CREDENTIALS)
@@ -34,10 +39,11 @@ NEVER_GRANTABLE = (*DEFAULT_CONFIG_CREDENTIALS, *HOME_CREDENTIALS)
 #: Why a guarded root is refused, in the ONE wording every enforcer uses.
 GUARDED_ROOT_REASON = (
     "is an instance credential store. The credential files in the config dir (secrets.env, "
-    "secrets.d/, connections.json, the push key, .mounts/), ~/.credentials and ~/.ssh are "
-    "never grantable to a routine by design: a run holding one reads every other routine's "
-    "secrets and the operator's own token (docs/sandboxing.md). The config dir ITSELF is "
-    "refused because it contains them — grant the specific file you need instead, such as "
+    "secrets.d/, connections.json, the push key, .mounts/), ~/.credentials, "
+    "~/.ssh and the virtual machine's control directory are never grantable to a routine by "
+    "design: a run holding one reads every other routine's secrets and the operator's own token "
+    "(docs/sandboxing.md). The config dir ITSELF is refused because it contains them — grant the "
+    "specific file you need instead, such as "
     "config.yaml, which holds no credential")
 
 #: The resolved guarded set, kept between calls as a one-entry `{key: spellings}`; the key is
@@ -51,10 +57,13 @@ class RootGrantError(ValueError):
 
 def never_grantable_stores() -> tuple[str, ...]:
     """Every path no grant may open: the credential entries of the config dir this instance
-    actually LOADED (`RSCHED_CONFIG` may move it), plus `NEVER_GRANTABLE`.
+    actually LOADED (`RSCHED_CONFIG` may move it), the virtual machine's control directory where
+    the environment puts it, plus `NEVER_GRANTABLE`.
     """
     base = paths.config_file().parent     # looked up per call: a test relocates the dir there
-    return (*(str(base / name) for name in CONFIG_DIR_CREDENTIALS), *NEVER_GRANTABLE)
+    moved = os.environ.get(MACHINE_CONTROL_VAR)
+    return (*(str(base / name) for name in CONFIG_DIR_CREDENTIALS), *([moved] if moved else []),
+            *NEVER_GRANTABLE)
 
 
 def _spellings(path: str | Path) -> set[Path]:

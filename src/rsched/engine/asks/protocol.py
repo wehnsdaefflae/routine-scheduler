@@ -11,11 +11,13 @@ the wait at once with the operator's words (`dialog.py`), and nothing is granted
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from rsched.core.ids import question_id
+from rsched.engine.loop import machinelease
 from rsched.engine.loop.control import RunAborted
 from rsched.messages import inbox, questions
 from rsched.permissions import availability
@@ -212,8 +214,10 @@ def _wait(loop, d: _Decision, poll_s: float) -> dict:
                                **d.request_field})
     started = time.monotonic()
     try:
-        answer = _await_reply(loop, ctx.root_routine_dir, d.qid, d.qtype,
-                              deadline=started + timeout_min * 60, poll_s=poll_s)
+        # a child's question leaves its parents working, and the machine with them
+        with (machinelease.given_back(ctx) if ctx.depth == 0 else nullcontext()):
+            answer = _await_reply(loop, ctx.root_routine_dir, d.qid, d.qtype,
+                                  deadline=started + timeout_min * 60, poll_s=poll_s)
     except RunAborted:
         _leave_open(ctx, d)     # the run dies but the decision survives, for the next run
         raise

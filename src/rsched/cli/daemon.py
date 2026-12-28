@@ -10,7 +10,7 @@ import argparse
 import logging
 import os
 
-from rsched.config import first_boot, retired_setting
+from rsched.config import first_boot, machine_migration, retired_setting
 from rsched.git import ownview
 from rsched.library import seed_declarations, seed_sync
 from rsched.utils.library import ensure_library
@@ -34,6 +34,8 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
 
     logging.basicConfig(level=logging.INFO, format=instance.LOG_FORMAT)
     first_boot.ensure_config()   # a fresh deploy gets a config with tokens, so the API is not open
+    # MIGRATION(expires=2027-02-01): before the config is loaded.
+    machine_migration.migrate_server_config()
     server, problems = instance.read_config()
     homes = {"libraries_home": server.libraries_home, "routines_home": server.routines_home}
     ownview.prune()
@@ -50,8 +52,12 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
     seed_sync.sync_seed_rule_assists(**homes)
     seed_declarations.report(**homes)
     seed_sync.adopt_library_edits(**homes)   # out-of-band edits get history
+    # MIGRATION(expires=2027-02-01): after the adoption, so what it replaces is in the history.
+    machine_migration.migrate_library(**homes)
     # MIGRATION(expires=2027-02-01): before the app loads any routine.
     retired_setting.migrate_retired_setting(server.routines_home)
+    machine_migration.migrate_grants(server.routines_home, server.conversations_home,
+                                     server.background_home)
     for line in problems:
         log.warning("config: %s", line)
     # Environment overrides, so a container can bind the LAN and remap the port without editing

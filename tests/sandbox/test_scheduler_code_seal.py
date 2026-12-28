@@ -19,7 +19,6 @@ from helpers import needs_uv
 from jail_builders import needs_landlock
 from rsched.execution import process, shellrun, utils_run
 from rsched.sandbox import owncode, sandbox
-from rsched.sandbox.microvm import microvm
 from rsched.utils import library
 
 #: Opens each path for writing and changes nothing; prints those that opened.
@@ -164,24 +163,3 @@ def test_a_util_and_a_shell_command_use_the_jails_own_uv_cache(host, tmp_path):
     assert res["exit"] == 0, res["stderr"]
     assert Path(res["stdout"].strip()) == owncode.jail_uv_dir(host)
     assert sorted(p.name for p in (host / ".cache/uv").iterdir()) == ["archive-v0"]
-
-
-def test_a_guest_gets_the_cache_as_one_overlay(host, monkeypatch):
-    """Entry by entry, each would be a share of its own, writable on the host."""
-    ro, rw = sandbox.toolchain()
-    table, _shares = microvm.compose({"ro": ro, "rw": rw}, None)
-    assert [(path, how) for _tag, path, how in table if "/.cache" in path] \
-        == [(str(host / ".cache"), "ov")]
-
-
-@needs_landlock
-def test_a_guest_writes_a_granted_folder_inside_the_cache_on_the_host(host, tmp_path):
-    """The caches' own entries stay in guest memory; a folder a routine was granted does not."""
-    grants = (host / ".cache/ms-playwright", host / ".cache/deep/er", host / ".local/state/mine")
-    cmd = sandbox.wrap(["true"], policy=sandbox.SandboxPolicy(mode="strict", write_roots=grants),
-                       libraries_home=tmp_path, net=True, fs_roots=True, fs_paths=())
-    spec = microvm._spec(cmd)
-    assert spec is not None
-    table, _shares = microvm.compose(spec, None)
-    assert {path for _tag, path, how in table if how == "rw"} >= {str(g) for g in grants}
-    assert (str(host / ".cache"), "ov") in [(path, how) for _tag, path, how in table]

@@ -143,6 +143,8 @@ ROUTES: dict[str, dict[str, str]] = {
             GET /api/settings/endpoints/{name}/model-ids
             GET /api/settings/models
             GET /api/settings/decisions
+            GET /api/settings/machine
+            GET /api/settings/machine/network
             GET /api/settings/machines
             GET /api/settings/machines/{name}/install-command
             GET /api/settings/secrets
@@ -169,6 +171,9 @@ ROUTES: dict[str, dict[str, str]] = {
             DELETE /api/settings/decision-models/{name}
             POST /api/settings/decision-models/{name}/test
             PUT /api/settings/decision-defaults
+            PUT /api/settings/machine
+            PUT /api/settings/machine/network
+            POST /api/settings/machine/network/check
             PUT /api/settings/machines/{name}
             DELETE /api/settings/machines/{name}
             POST /api/settings/machines/scan
