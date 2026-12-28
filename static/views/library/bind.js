@@ -46,8 +46,10 @@ export function bindPanel(slug) {
   }
 
   async function paint() {
-    const routines = (await api("/api/routines")).routines || [];
-    const names = routines.map((r) => r.slug).sort();
+    // `/api/routines` answers a LIST of cards, not an object around one.
+    const routines = await api("/api/routines");
+    const names = (Array.isArray(routines) ? routines : []).map((r) => r.slug).filter(Boolean)
+      .sort();
     const preview = await api(`/api/library/rules/${slug}/bind/preview`,
                               { method: "POST", body: { slugs: names } });
     const holds = new Set(preview.already);
@@ -61,6 +63,13 @@ export function bindPanel(slug) {
       catch (err) { toastError(err, 5000); }
       finally { button.disabled = false; }
     };
+    if (!names.length) {
+      // An empty picker reads exactly like "no routines yet", which is why a wrong read of
+      // /api/routines went unnoticed until a browser test looked for a row.
+      node.replaceChildren(el("span", { class: "faint small", "data-bind-empty": "1" },
+        "no routine to bind this to — the fleet read came back empty"));
+      return;
+    }
     node.replaceChildren(
       el("div", { class: "small" }, el("b", {}, "binds this rule to routines"),
         el("div", { class: "faint small" },
