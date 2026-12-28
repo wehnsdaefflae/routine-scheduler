@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 
 from rsched.config import ServerConfig
 from rsched.core.ids import is_slug
+from rsched.messages import channels, inbox
 from rsched.readmodels import attention
 from rsched.readmodels.claims.audit import audit
 from rsched.readmodels.decisions import prospects
@@ -174,6 +175,21 @@ def run_plan(request: Request, run_id: str) -> dict:
     plan = owner_dir(run_dir) / "state" / "plan.md"
     text = plan.read_text(encoding="utf-8").strip() if plan.is_file() else ""
     return {"plan": text}
+
+
+@router.get("/runs/{run_id}/unread")
+def run_unread(request: Request, run_id: str) -> dict:
+    """What a person sent to this run that no run has read yet, oldest first. A message waits in
+    the inbox of the run's owner, so it is the NEWEST run's; an older run's page lists none.
+    """
+    slug, run_dir = find_run(request, run_id)
+    owner = owner_dir(run_dir)
+    newest = registry.newest_run(owner, slug)
+    if newest is None or newest.ts != run_dir.name:
+        return {"unread": []}
+    return {"unread": [{"text": str(obj.get("text") or ""), "ts": str(obj.get("ts") or "")}
+                       for _path, obj in inbox.queued(owner)
+                       if obj is not None and obj.get("via") in channels.USER_MESSAGE_VIAS]}
 
 
 @router.get("/runs/{run_id}/claims")

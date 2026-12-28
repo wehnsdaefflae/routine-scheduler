@@ -10,17 +10,20 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rsched.core.bounded import within_seconds
 from rsched.engine.loop.run_context import RunContext, resolve_action_path
 
 from . import docread, grounding, phases, readwindow, seals
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 #: The largest text file a read or an edit will open; a larger one is paged with shell or a util.
 READ_MAX_BYTES = 8 * 1024 * 1024
 #: A NUL byte in this much of the file's head marks it binary.
 BINARY_SNIFF_BYTES = 8 * 1024
+#: Seconds a directory's listing may take.
+LIST_S = 60.0
 
 
 def sniff(path: Path) -> tuple[int, bytes]:
@@ -37,13 +40,24 @@ def is_binary(head: bytes) -> bool:
     return b"\0" in head
 
 
-def _listing_lines(path: Path) -> Iterator[str]:
+def _listing(path: Path) -> list[str]:
+    """`_listing_lines` of a directory, or a TimeoutError when it does not answer in LIST_S."""
+    lines = within_seconds(LIST_S, lambda expired: list(_listing_lines(path, expired)))
+    if lines is None:
+        raise TimeoutError(f"the directory did not answer within {LIST_S:.0f} seconds — it may "
+                           "lie on a network share that is slow or gone")
+    return lines
+
+
+def _listing_lines(path: Path, expired: Callable[[], bool]) -> Iterator[str]:
     """A directory's content: one line per entry, sorted by name — `dir` / `file` / `link`, a
-    file's size in bytes, the name.
+    file's size in bytes, the name. Stops early once `expired`, when nobody reads it any more.
     """
     with os.scandir(path) as it:
         entries = sorted(it, key=lambda e: e.name)
     for e in entries:
+        if expired():
+            return
         if e.is_symlink():
             yield f"link {'-':>12}  {e.name} -> {Path(e.path).readlink()}"
         elif e.is_dir(follow_symlinks=False):
@@ -95,7 +109,7 @@ def _read_one(rel_path: str, action: dict, ctx: RunContext) -> dict:
             return {"path": rel_path, "error": err}
         directory = path.is_dir()
         if directory:
-            obs, _ = readwindow.page(rel_path, _listing_lines(path), action)
+            obs, _ = readwindow.page(rel_path, iter(_listing(path)), action)
         else:
             size, head = sniff(path)
             source = path

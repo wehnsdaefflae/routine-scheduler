@@ -6,7 +6,9 @@ from __future__ import annotations
 
 from helpers import action_ctx
 from rsched.engine.actions.validate import validate_action
+from rsched.engine.files import fsops, read, seals
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
+from slow_folder import unanswering
 
 # ---- validation -----------------------------------------------------------------------------
 
@@ -162,3 +164,46 @@ def test_a_stray_paths_field_is_named_as_stray_and_not_as_a_memory_access():
     for kind in ("read_file", "view_image"):
         refused = validate_action({"say": "s", "kind": kind, "paths": ["a", "./.memory/x"]})
         assert any(".memory/" in p for p in refused), (kind, refused)
+
+
+# ---- folders that do not answer --------------------------------------------------------------
+
+
+def _slow_tree(ctx, tmp_path):
+    root = tmp_path / "nas"
+    (root / "old").mkdir(parents=True)
+    (root / "old" / "a").write_text("x", encoding="utf-8")
+    ctx.routine.fs_write_roots = [root]
+    ctx.routine.fs_read_roots = [root]
+    ctx.seen_paths.add(str(root / "old"))
+    return root / "old"
+
+
+def test_a_tree_that_cannot_be_searched_is_not_removed(make_routine, tmp_path, monkeypatch):
+    """A file no run may remove could lie in it, and the search for one has to end."""
+    ctx = action_ctx(make_routine(), tmp_path)
+    tree = _slow_tree(ctx, tmp_path)
+    monkeypatch.setattr(seals, "HOLDS_S", 0.2)
+    with unanswering(monkeypatch, tree) as asked:
+        obs = do_delete({"path": str(tree), "recursive": True}, ctx)
+    assert "too large or too slow" in obs["error"] and asked
+    assert (tree / "a").is_file()
+
+
+def test_a_size_that_takes_too_long_is_left_out(make_routine, tmp_path, monkeypatch):
+    ctx = action_ctx(make_routine(), tmp_path)
+    tree = _slow_tree(ctx, tmp_path)
+    monkeypatch.setattr(fsops, "SIZE_S", 0.0)
+    obs = do_delete({"path": str(tree), "recursive": True}, ctx)
+    assert obs["removed"] is True and "bytes_freed" not in obs
+    assert not tree.exists()
+
+
+def test_a_directory_that_does_not_answer_is_an_error_not_a_wait(make_routine, tmp_path,
+                                                                 monkeypatch):
+    ctx = action_ctx(make_routine(), tmp_path)
+    tree = _slow_tree(ctx, tmp_path)
+    monkeypatch.setattr(read, "LIST_S", 0.2)
+    with unanswering(monkeypatch, tree):
+        obs = read.do_read_file({"path": str(tree)}, ctx)
+    assert "did not answer" in obs["error"]

@@ -43,6 +43,9 @@ def classify_cause(rc: int | None, *, user_cancel: bool = False,
       no_finish      — exited CLEANLY yet wrote no finish, which is an engine defect.
       unknown        — rc was never observed; honest, and filterable.
 
+    The daemon adds one of its own, `stalled`: it ended a run that had stopped moving
+    (`daemon/watches/stuck`).
+
     `vm_hwm_kb` is the dead engine's peak resident memory when one was captured. It only ever
     moves a verdict AWAY from `oom_kill`, and only when it is low enough to contradict it; an
     absent sample leaves the rc=-9 reading as it is.

@@ -43,6 +43,7 @@ class _Run:
 
     proc = None
     cancelled = user_cancel = False
+    stalled = ""
     holds_slot = False
 
     def __init__(self, slug: str, run_dir, ts: str):

@@ -15,7 +15,7 @@ from run_builders import FakeRunner
 
 
 @pytest.mark.parametrize("manager", ["oauth", "library", "backup", "markers", "owed",
-                                     "item_records"])
+                                     "item_records", "stuck"])
 async def test_a_hanging_pass_does_not_hold_the_next_fire(make_routine, tmp_path, monkeypatch,
                                                           manager):
     """Awaited inside the tick, a provider that is down would hold every cron fire, lane step and
@@ -33,7 +33,7 @@ async def test_a_hanging_pass_does_not_hold_the_next_fire(make_routine, tmp_path
     monkeypatch.setattr(pass_, "tick", hanging)
     key = {"oauth": "oauth", "library": "library-watch", "backup": "backup-watch",
            "markers": "marker-watch", "owed": "owed-watch",
-           "item_records": "item-record-watch"}[manager]
+           "item_records": "item-record-watch", "stuck": "stuck-watch"}[manager]
     real_off_tick = sched.upkeep._off_tick
     monkeypatch.setattr(sched.upkeep, "_off_tick",
                         lambda k, work: real_off_tick(k, work) if k == key else None)

@@ -11,6 +11,7 @@ import yaml
 from starlette.websockets import WebSocketDisconnect
 
 from rsched.engine.loop.runtime import run_routine
+from rsched.messages import inbox
 from rsched.runs.transcript import EVENT_TYPES, Transcript
 from run_builders import mk_run
 from scripted_endpoint import finish
@@ -154,3 +155,19 @@ def test_a_run_that_has_named_no_model_yet_shows_the_configured_one(pager):
     config.write_text(yaml.safe_dump(raw | {"models": {"main": "configured"}}), encoding="utf-8")
     mk_run(routine_dir, TS, "queued")
     assert client.get(RUN).json()["model"] == "configured"
+
+
+def test_a_message_no_run_has_read_is_listed_on_the_newest_run_alone(pager):
+    """A run held inside one step reads nothing, and an aborted one leaves the message to the next:
+    either way the page must say that it still waits. What a machine filed is not the person's."""
+    client, routine_dir = pager
+    mk_run(routine_dir, TS, "finished")
+    mk_run(routine_dir, "20260708-070000", "running")
+    newest = "/api/runs/pager:20260708-070000"
+    client.post(f"{newest}/inject", data={"text": "please upload it too"})
+    inbox.file_message(routine_dir, "REPORT R9", via="report")
+    [waiting] = client.get(f"{newest}/unread").json()["unread"]
+    assert waiting["text"] == "please upload it too" and waiting["ts"]
+    assert client.get(f"{RUN}/unread").json() == {"unread": []}
+    inbox.drain_messages(routine_dir, routine_dir / "consumed")
+    assert client.get(f"{newest}/unread").json() == {"unread": []}

@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.8.0] — 2026-12-28
+
+### Added
+
+- **The scheduler ends a run that is stuck.** The engine checks its limits between two steps, so a run
+  held inside one, by a folder on a network drive that does not answer for example, checked none and held
+  its lane for hours. The daemon now looks from outside every 30 seconds. A run that wrote nothing for its
+  step's own time limit plus 15 minutes, or for an hour in a step without a limit, is ended as failed,
+  says which step it was stuck in, and lets the lane go on. It is not started again by itself. A run that
+  waits for a person, or is paused, is left alone. The health stream records it as `run_stalled`.
+- **The run page shows a message that no run has read yet.** It stands above the message box as "waiting —
+  not read yet", with what becomes of it: a run reads its messages between two steps, and one that ends
+  or is aborted first leaves it to the next run.
+
+### Fixed
+
+- **Deleting, moving or listing a folder could wait without end** when it lies on a network drive that is
+  slow or gone. Each look at such a folder now has a time limit. A size that takes too long is left out, a
+  listing that does not answer is an error the run can act on, and a folder that could not be searched for
+  files no run may remove is not removed.
+
 ## [2.7.0] — 2026-12-28
 
 ### Fixed

@@ -540,6 +540,16 @@ test, by the engine, or stands because of a failure it prevents.
 - **Documentation is swept, not patched.** A change revises every affected surface: `CLAUDE.md`, `docs/`,
   `static/views/help.js`, the README and the module docstrings.
 
+- **A walk over a folder that was granted to a run has a time limit** (`core/bounded.within_seconds`). The
+  folder can lie on a network share that is slow or gone; a listing then never answers, and an engine held
+  inside one step checks no limit and reads no message. A clock read between two entries does not end such
+  a call, so the walk gets a thread of its own and the engine goes on without it.
+
+  - What an unfinished walk means is the caller's to say: a size is left out, a write is reported as
+    possible, and a tree that could not be searched for sealed files is NOT removed.
+  - `tests/policy/test_bounded_walks.py` names every place that walks a tree, and what it walks.
+  - The daemon is the second line: `daemon/watches/stuck.py` ends a run that has stopped writing.
+
 - **The quality gates run on the full repository**, not on the changed files. `tests/policy/test_quality.py`
   runs ruff, mypy and vulture; vulture finds the symbol whose last caller went away, which ruff cannot
   see. `tests/policy/test_file_size.py` holds the 500-line cap. The engine's own commits bypass

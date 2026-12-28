@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from rsched.core.bounded import within_seconds
 from rsched.permissions import rundepth
 from rsched.permissions.grantpolicy import is_recipe_path
 from rsched.permissions.reach import routine_dirs
@@ -19,6 +20,7 @@ from rsched.runs.recipients import note_refusal
 from rsched.sandbox import sealtable
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from rsched.engine.loop.run_context import RunContext
@@ -27,6 +29,9 @@ if TYPE_CHECKING:
 _READ = tuple(s for s in sealtable.SEALS if s.reads)
 _BEFORE_REMOVAL = tuple(s for s in sealtable.SEALS if s.precedes_removal)
 _AFTER_REMOVAL = tuple(s for s in sealtable.SEALS if not s.precedes_removal)
+
+#: Seconds the search of a tree for a sealed file may take before the removal is refused.
+HOLDS_S = 60.0
 
 #: What removing a routine dir itself is told — the one removal refusal that is not a row.
 OWN_DIR_REFUSAL = ("this would remove a routine's own directory, and its config, recipe, "
@@ -69,9 +74,26 @@ def _within(resolved: Path, sealed: Path) -> bool:
 
 
 def _holds(resolved: Path, name: str) -> bool:
-    """Is there a `name` file anywhere in this tree? Removing the tree removes that file too."""
-    return (resolved.is_dir() and not resolved.is_symlink()
-            and any(name in files for _root, _dirs, files in os.walk(resolved)))
+    """Is there a `name` file anywhere in this tree? Removing the tree removes that file too. A tree
+    that cannot be searched in HOLDS_S raises TimeoutError, an OSError the action refuses on: what
+    was not looked at is not known to be free.
+    """
+    if not resolved.is_dir() or resolved.is_symlink():
+        return False
+
+    def search(expired: Callable[[], bool]) -> bool | None:
+        for _root, _dirs, files in os.walk(resolved):
+            if name in files:
+                return True
+            if expired():
+                return None
+        return False
+
+    held = within_seconds(HOLDS_S, search)
+    if held is None:
+        raise TimeoutError(f"{resolved} is too large or too slow to search for files no run may "
+                           "remove, so it is not removed whole — remove what is inside it in parts")
+    return held
 
 
 def _hit(seal: sealtable.Seal, resolved: Path, dirs: list[Path], *,

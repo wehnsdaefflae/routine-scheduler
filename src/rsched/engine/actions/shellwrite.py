@@ -27,15 +27,17 @@ Two bounds this observation has, both deliberate:
 from __future__ import annotations
 
 import os
-import threading
-import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rsched.core.bounded import within_seconds
 from rsched.health import log as health_log
 from rsched.health import stream as health_stream
 
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
+    from collections.abc import Callable
+
     from rsched.engine.loop.run_context import RunContext
     from rsched.sandbox.sandbox import SandboxPolicy
 
@@ -101,36 +103,22 @@ def _roots(policy: SandboxPolicy) -> list[Path]:
 
 
 def _tree(root: Path, skip: Path | None) -> dict[str, tuple[int, int]] | None:
-    """What `root` holds, or None when it does not fit the bounds. The walk has a thread of its own
-    because a clock read between two entries does not end a listing that never answers; an
-    abandoned walk ends at the first answer it gets.
-    """
+    """What `root` holds, or None when it does not fit the bounds."""
     if root in _GIVEN_UP:
         return None
-    entries: dict[str, tuple[int, int]] = {}
-    whole = threading.Event()
-    deadline = time.monotonic() + SCAN_S
-
-    def work() -> None:
-        if _walk(root, entries, skip, deadline):
-            whole.set()
-
-    walker = threading.Thread(target=work, name=f"shellwrite-{root.name}", daemon=True)
-    walker.start()
-    walker.join(SCAN_S)
-    if whole.is_set():
-        return entries
-    _GIVEN_UP.add(root)
-    return None
+    if (entries := within_seconds(SCAN_S, partial(_walk, root, skip))) is None:
+        _GIVEN_UP.add(root)
+    return entries
 
 
-def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None,
-          deadline: float) -> bool:
-    """Fill `entries` from `root`; False if a bound was reached before the walk ended.
+def _walk(root: Path, skip: Path | None,
+          expired: Callable[[], bool]) -> dict[str, tuple[int, int]] | None:
+    """Every path under `root`; None if a bound was reached before the walk ended.
 
     An unreadable directory is skipped rather than raised: the scan is accounting, and a
     permission error inside a granted root must not cost the run its turn.
     """
+    entries: dict[str, tuple[int, int]] = {}
     stack = [root]
     while stack:
         current = stack.pop()
@@ -139,8 +127,8 @@ def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None,
         try:
             with os.scandir(current) as it:
                 for entry in it:
-                    if len(entries) >= ENTRY_CAP or time.monotonic() >= deadline:
-                        return False
+                    if len(entries) >= ENTRY_CAP or expired():
+                        return None
                     try:
                         stat = entry.stat(follow_symlinks=False)
                     except OSError:
@@ -150,7 +138,7 @@ def _walk(root: Path, entries: dict[str, tuple[int, int]], skip: Path | None,
                         stack.append(Path(entry.path))
         except OSError:
             continue
-    return True
+    return entries
 
 
 def changed_paths(before: Snapshot, after: Snapshot) -> list[str]:

@@ -7,6 +7,8 @@ import json
 
 from playwright.sync_api import expect
 
+from rsched.core.paths import atomic_write_json
+from rsched.messages.inbox import drain_messages
 from ui_helpers import (
     RUN_MENU,
     open_menu,
@@ -133,3 +135,27 @@ def test_run_composer_textarea_stacks_on_narrow(ui, ui_page):
     bb, sb = box.bounding_box(), send.bounding_box()
     assert sb["y"] >= bb["y"] + bb["height"] - 1, \
         f"send must wrap BELOW the full-width message field, got field={bb} send={sb}"
+
+
+def test_a_message_stands_as_unread_until_a_run_has_read_it(ui, ui_page):
+    """A run held inside one step reads nothing: the page says that the message waits, and that an
+    abort does not lose it, until a run takes it."""
+    run_dir = ui.seed_run("uir", "20260731-090000", "running")
+    ui_page.goto(f"{ui.url}/#/run/uir:20260731-090000")
+    strip = ui_page.locator("[data-unread]")
+    ui_page.locator('textarea[data-persist="run-msg"]').fill("remove the local mirror")
+    expect(strip).to_be_hidden()
+    ui_page.get_by_role("button", name="send", exact=True).click()
+    expect(strip).to_contain_text("waiting — not read yet")
+    expect(strip).to_contain_text("remove the local mirror")
+    expect(strip).to_contain_text("not lost if the run ends or is aborted first")
+
+    status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
+    atomic_write_json(run_dir / "status.json", {**status, "state": "failed"})
+    expect(strip).to_contain_text("the next run reads it when it starts")
+    expect(strip).to_contain_text("ended without reading it")
+
+    drain_messages(ui.routine_dir("uir"), run_dir / "consumed")
+    ui_page.reload()
+    expect(ui_page.locator('textarea[data-persist="run-msg"]')).to_be_visible()
+    expect(strip).to_be_hidden()

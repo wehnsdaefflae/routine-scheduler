@@ -477,6 +477,13 @@ is reported and dropped, never applied.
 `-1` means unlimited. One primitive (`engine/budgets/ledger.py`) serves a run, a reply and a
 child's slice.
 
+The engine checks a budget between two turns, so a run held INSIDE a step checks none. The daemon
+watches for that from outside (`daemon/watches/stuck.py`): every step writes a line somewhere in the
+run's tree, and a run that wrote nothing for its step's own time limit plus 15 minutes, or for an
+hour in a step without one, is ended as failed with the cause `stalled`. Its lane goes on, its unread
+messages wait for the next run, and nothing starts it again by itself. A run that waits for a person,
+or is paused, is never ended.
+
 **Scripts** (`execution/scripts.py`) are tooling for steps that need no judgment; the recipe stays
 the one interpreter of the task. A script runs in the run's own jail and gets the secrets, the
 network and the utils its header declares, and nothing else. It cannot call a model. One that

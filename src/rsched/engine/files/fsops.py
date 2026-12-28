@@ -9,12 +9,18 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
+from rsched.core.bounded import within_seconds
 from rsched.core.paths import expand
 from rsched.engine.loop.run_context import RunContext, resolve_action_path
 
 from . import grounding, seals
+
+#: Seconds a delete or a move may spend on adding up what it takes.
+SIZE_S = 3.0
 
 
 def _entry(ctx: RunContext, raw: str) -> Path:
@@ -37,13 +43,21 @@ def _is_tree(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def _size(path: Path) -> int:
-    """The bytes an entry holds: a tree's files summed, a link's own size, never its target's."""
+def _size(path: Path) -> int | None:
+    """The bytes an entry holds: a tree's files summed, a link's own size, never its target's. None
+    for a tree that takes longer than SIZE_S to add up: the figure is a courtesy to the reader.
+    """
     if not _is_tree(path):
         return path.lstat().st_size
+    return within_seconds(SIZE_S, partial(_tree_size, path))
+
+
+def _tree_size(path: Path, expired: Callable[[], bool]) -> int:
     total = 0
     for root, _dirs, files in os.walk(path):
         for f in files:
+            if expired():
+                return total
             try:
                 total += (Path(root) / f).stat().st_size
             except OSError:
@@ -80,7 +94,7 @@ def do_delete(action: dict, ctx: RunContext) -> dict:
     except OSError as exc:
         return refused(str(exc))
     return {"kind": "delete", "path": action["path"], "type": what,
-            "bytes_freed": freed, "removed": True}
+            **({} if freed is None else {"bytes_freed": freed}), "removed": True}
 
 
 def do_move(action: dict, ctx: RunContext) -> dict:
@@ -108,7 +122,7 @@ def do_move(action: dict, ctx: RunContext) -> dict:
     except OSError as exc:
         return refused(str(exc))
     return {"kind": "move", "src": action["src"], "dst": action["dst"],
-            "bytes_moved": moved, "moved": True}
+            **({} if moved is None else {"bytes_moved": moved}), "moved": True}
 
 
 def do_mkdir(action: dict, ctx: RunContext) -> dict:

@@ -95,10 +95,16 @@ async def _reap(runner: Runner, run: ActiveRun, cfg: RoutineConfig, stderr: byte
 async def _close_out_dead(runner: Runner, run: ActiveRun, cfg: RoutineConfig, rc: int | None,
                           stderr: bytes) -> None:
     """Write the ending of a run whose engine died without one, and retry it if the kernel killed
-    it. The peak memory is named because it is what tells an out-of-memory kill from another.
+    it. The peak memory is named because it is what tells an out-of-memory kill from another. A run
+    the daemon ended as stuck is not retried: it would meet the same step again.
     """
     hwm = _last_vm_hwm_kb(run.run_dir)
     hwm_note = f"; peak memory VmHWM={hwm} kB" if hwm else ""
+    if run.stalled:
+        await aclose_out(runner.server.routines_home, run.run_dir, run.run_id,
+                         f"This run was stuck: {run.stalled}.", rc=rc, vm_hwm_kb=hwm,
+                         cause="stalled")
+        return
     await aclose_out(runner.server.routines_home, run.run_dir, run.run_id,
                      f"engine exited rc={rc} without a finish "
                      f"({stderr.decode('utf-8', 'replace')[-400:].strip() or 'no stderr'}"

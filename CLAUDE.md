@@ -208,6 +208,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   `--homes` — never give them defaults (the fallback is production); `-P`: nor imports from its cwd
 - **No jail may write what the scheduler executes** (`sandbox/owncode.py`: its Python, packages, source and
   uv cache): a new writable root goes through `owncode.writable`; jailed uv has `~/.cache/rsched-uv`
+- **A walk over a GRANTED folder has a time limit** (`core/bounded.py`, `tests/policy/test_bounded_walks.py`): it
+  may never answer. A run that stops writing inside a step is ended by the daemon (`daemon/watches/stuck.py`)
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` classify every RoutineConfig field; only the first is fingerprinted
@@ -248,12 +250,10 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 
 - One responsibility per file, 500 lines at most in `src/` and `static/` (`tests/policy/test_file_size.py`).
   A package imports only from packages below it (`tests/policy/test_layers.py` `LAYERS`; docs/architecture.md)
-- Prefer a fitting, maintained package over hand-rolled plumbing; `paths.atomic_write` and
-  `schema_guard` stay bespoke on purpose
+- Prefer a fitting, maintained package over hand-rolled plumbing (`atomic_write`, `schema_guard`: bespoke on purpose)
 - Cross-process files: `paths.atomic_write(_json|_yaml)` / `read_json` / `read_yaml` (which does NOT
   swallow errors); append-only streams: `paths.append_jsonl` / `read_jsonl`
-- A new tab from a blob URL opens only through `components/files/blob-tab.js` (`newTabHref`); whoever mints
-  an object URL revokes it
+- A new tab from a blob URL opens only through `components/files/blob-tab.js`; who mints an object URL revokes it
 - `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `lib/util.js`'s `act()`
   (the old hand-rolled sites stay, by ruling). Colour is STATE, tokens only (`styles/tokens.css`, both
   themes; `tests/console/test_stylesheet_tokens.py`, `tests/console/test_static_class_contract.py`).

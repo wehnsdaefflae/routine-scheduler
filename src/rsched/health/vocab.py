@@ -193,6 +193,11 @@ EVENTS: dict[str, Event] = {
         "could write its own finish. Same shape as `orphaned_run`, which is reserved for "
         "deaths nobody asked for.",
         fields=_PROCESS),
+    "run_stalled": Event(
+        "The daemon ended a run that had written nothing for longer than the step it was in may "
+        "take (`daemon/watches/stuck`): the engine was held inside that step, where it checks no "
+        "limit of its own. detail names the step. The run's `orphaned_run` row, with cause "
+        "`stalled`, is its ending and not a second fault."),
     "run_corrected": Event(
         "A run that ended not-ok was resumed and finished `ok` (`health/correction`); "
         "`superseded` names the events of that run it resolves. The original rows stay: a "

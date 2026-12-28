@@ -11,9 +11,10 @@ import { el, toast, toastError } from "/static/lib/util.js";
  * `{ node, setRef, setEnded(ended), offerRecipe(), focusRecipe() }`. `offerRecipe` says the run is a
  * routine's, so that a message continuing it may be allowed to edit that routine's recipe;
  * `focusRecipe` ticks that and brings the box to the reader. `onContinued()` is called when a message
- * was accepted by an ended run, which is live again from then on.
+ * was accepted by an ended run, which is live again from then on; `onSent()` when a live run's was
+ * filed.
  */
-export function createRunComposer(runId, { onContinued }) {
+export function createRunComposer(runId, { onContinued, onSent }) {
   // An explicit draft key: the placeholder, the default one, changes with the run's state.
   const input = el("textarea", { rows: 2, placeholder: "message…", "data-persist": "run-msg" });
   const sendBtn = el("button", { class: "btn primary" }, "send");
@@ -62,6 +63,7 @@ export function createRunComposer(runId, { onContinued }) {
     toast(r.delivery === "mid-run" ? "injected — picked up at the next turn" : "queued for the next run");
     clear();
     ref.clear();
+    onSent();
   }
 
   async function send() {

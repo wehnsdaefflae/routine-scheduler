@@ -184,6 +184,10 @@
 
 /* Run now's optional BRIEF: a person's words, so the run page sets them in the prose face. */
 input.run-brief { width: 260px; max-width: 100%; }
+/* A person's message no run has read yet: it holds attention until it moves into the transcript. */
+.unread-strip { border: 1px solid var(--rule); border-left: 3px solid var(--signal); border-radius: var(--r2); padding: 8px 12px; margin-top: 10px; }
+.unread-strip .unread-row { margin-bottom: 6px; }
+.unread-strip .unread-label { color: var(--signal); }
 .run-brief-line {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 var(--s3);
   padding: var(--s2) var(--s3); border-left: 3px solid var(--signal); background: var(--plate-2);

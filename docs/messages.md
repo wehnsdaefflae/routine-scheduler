@@ -63,6 +63,10 @@ An answer can be **held** for the operator. No run reads a held answer until the
 What a run may not consume is named to it: the file, its channel and its first line, once per file
 (`engine/loop/freightnote.py`). Otherwise the run would take an answered question for an open one and ask again.
 
+A run reads its inbox between two steps, so one held inside a long step reads nothing, and an abort leaves the
+message where it is, for the next run. The run page lists what a person sent and no run has read yet
+(`GET /api/runs/{run_id}/unread`), above its message box.
+
 Consuming a message moves its file into the run's `consumed/` directory, so it is delivered once and stays on record.
 
 ## The write surface

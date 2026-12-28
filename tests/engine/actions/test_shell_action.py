@@ -1,7 +1,6 @@
 """The `shell` action: who is offered it, what a command's ending reads as, the jail it runs in, and
 the mark a command that WROTE leaves on its observation and in the health stream."""
 
-import threading
 import time
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from rsched.engine.observations.render import format_observation
 from rsched.execution import process
 from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
+from slow_folder import unanswering
 
 
 @pytest.fixture
@@ -384,26 +384,15 @@ def test_a_write_no_shape_list_would_have_caught_is_marked(shell_ctx):
 @pytest.fixture
 def slow_root(shell_ctx, tmp_path, monkeypatch):
     """A granted write root whose listing does not answer until the test is over, as on a network
-    mount that is slow or gone; the paths listed are in `slow_root.asked`."""
+    mount that is slow or gone; the value is the list of times it was asked."""
     root = tmp_path / "nas"
     root.mkdir()
     (root / "file.txt").write_text("x")
     shell_ctx.routine.fs_write_roots = [root]
-    answered = threading.Event()
-    real = shellwrite.os.scandir
-
-    def scandir(path):
-        if Path(path) == root:
-            scandir.asked.append(path)
-            answered.wait(20)
-        return real(path)
-
-    scandir.asked = []
-    monkeypatch.setattr(shellwrite.os, "scandir", scandir)
     monkeypatch.setattr(shellwrite, "SCAN_S", 0.3)
     monkeypatch.setattr(shellwrite, "_GIVEN_UP", set())
-    yield scandir
-    answered.set()
+    with unanswering(monkeypatch, root) as asked:
+        yield asked
 
 
 def test_a_folder_that_does_not_answer_holds_no_command(shell_ctx, slow_root):
@@ -413,7 +402,7 @@ def test_a_folder_that_does_not_answer_holds_no_command(shell_ctx, slow_root):
     first = dispatch({"kind": "shell", "command": "cat main.md; true"}, shell_ctx)
     dispatch({"kind": "shell", "command": "cat main.md; true"}, shell_ctx)
     assert time.monotonic() - began < 10
-    assert len(slow_root.asked) == 1
+    assert len(slow_root) == 1
     assert first["ungated_write"] is True          # it cannot be said that nothing was written
     detail = _rows(shell_ctx)[0]["detail"]
     assert "unknown" in detail and "/nas" in detail
@@ -423,7 +412,7 @@ def test_a_slow_folder_does_not_hide_a_write_elsewhere(shell_ctx, slow_root):
     dispatch({"kind": "shell", "command": "echo hi > state/seen.txt"}, shell_ctx)
     detail = _rows(shell_ctx)[0]["detail"]
     assert "state/seen.txt" in detail and "/nas" in detail
-    assert slow_root.asked
+    assert slow_root
 
 
 def test_a_walk_cut_short_names_no_path_as_written(shell_ctx, tmp_path, monkeypatch):

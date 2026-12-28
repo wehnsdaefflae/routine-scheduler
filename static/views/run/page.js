@@ -23,6 +23,7 @@ import { createDeliberationSwitch, createModelSwitch } from "/static/views/run/l
 import { mountOtherRuns } from "/static/views/run/other-runs.js";
 import { createPlanStrip } from "/static/views/run/plan-strip.js";
 import { createRunRail } from "/static/views/run/rail.js";
+import { createUnreadStrip } from "/static/views/run/unread-strip.js";
 
 const REMOUNT_MS = 800;           // how soon an ended run accepted back to life is live
 const SYNC_QUESTIONS_MS = 1500;   // after the transcript's first page has been drawn
@@ -90,7 +91,8 @@ export async function render(view, runId, query = {}) {
 
   const head = createRunHead({ slug, ts });
   const controls = createRunControls(runId, { onReopened: remountSoon });
-  const composer = createRunComposer(runId, { onContinued: remountSoon });
+  const unread = createUnreadStrip(runId);
+  const composer = createRunComposer(runId, { onContinued: remountSoon, onSent: unread.refresh });
   const plan = createPlanStrip(runId);
   const follow = createFollow();
   const briefBox = el("div", {}), questionBox = el("div", {}), waitingBox = el("div", { class: "mt" });
@@ -106,7 +108,7 @@ export async function render(view, runId, query = {}) {
 
   view.classList.add("run-view");   // the stylesheet lays main column and rail out by it
   view.append(el("section", { class: "run-main" }, head.node, briefBox, plan.node, questionBox,
-    children.bar, mainBox, children.box, waitingBox, composer.node));
+    children.bar, mainBox, children.box, waitingBox, unread.node, composer.node));
   head.controls.append(...controls.inHead);
   mountOtherRuns(head.nav, { slug, runId });
   const rail = createRunRail(view, { slug, runId, isLive });
@@ -139,6 +141,7 @@ export async function render(view, runId, query = {}) {
     head.setState(state, s.updated);
     controls.setState(state);
     composer.setEnded(!isLive());
+    unread.setEnded(!isLive());
     deliberation.node.hidden = !isLive();   // an ended run has no turn left to re-level
     if (s.usage) usageSpan.textContent = fmtTokens(s.usage);
     if (s.model) model.setModel(s.model);
@@ -154,6 +157,7 @@ export async function render(view, runId, query = {}) {
       `${err.message} — it may have been pruned by retention.`));
     rail.stop();
     plan.stop();
+    unread.stop();
     head.stop();
     return null;
   }
@@ -194,6 +198,7 @@ export async function render(view, runId, query = {}) {
     onState: (s) => {
       showState(s);
       plan.refresh();   // the run edits its plan as it advances
+      unread.refresh();   // it reads its messages between two steps
       rail.onState(s);
     },
     onStatus: head.setStream,
@@ -209,6 +214,7 @@ export async function render(view, runId, query = {}) {
     head.stop();
     rail.stop();
     plan.stop();
+    unread.stop();
     transcript.destroy();
     stopQuestions();
     stopFollow();

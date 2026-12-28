@@ -43,6 +43,9 @@ class ActiveRun:
     # Aborted while running. The kill may leave no engine finish, and the reap then has to file
     # a deliberate cancel rather than a crash.
     user_cancel: bool = False
+    # Why the daemon ended this run itself (`watches/stuck`), "" while it did not: the run's
+    # ending in words, and what keeps the reap from taking the kill for the kernel's.
+    stalled: str = ""
 
     @property
     def background(self) -> bool:
