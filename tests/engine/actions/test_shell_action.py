@@ -430,12 +430,12 @@ def test_a_walk_cut_short_names_no_path_as_written(shell_ctx, tmp_path, monkeypa
     """Two part-walks stop at different places, and what only one of them reached was not written."""
     root = tmp_path / "large"
     root.mkdir()
-    for n in range(20):
+    for n in range(200):
         (root / f"f{n}").write_text("x")
     shell_ctx.routine.fs_write_roots = [root]
     monkeypatch.setattr(shellwrite, "_GIVEN_UP", set())
-    monkeypatch.setattr(shellwrite, "ENTRY_CAP", 15)
-    dispatch({"kind": "shell", "command": f"rm {root}/f1; true"}, shell_ctx)
+    monkeypatch.setattr(shellwrite, "ENTRY_CAP", 100)
+    dispatch({"kind": "shell", "command": f"rm {root}/f1*"}, shell_ctx)
     assert "unknown" in _rows(shell_ctx)[0]["detail"]
 
 
