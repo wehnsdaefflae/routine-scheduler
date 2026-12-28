@@ -140,6 +140,7 @@ a test pass.
 | tools (`tests/policy/test_quality.py`) | a finding of ruff, mypy or vulture over the full repository, or a stale lock file |
 | prompt budget (`tests/engine/prompt/test_prompt_budget.py`) | growth of the always-on contract; `prompt_budget.json` beside it holds the ceilings |
 | exports (`tests/console/test_static_imports.py`) | a new `static/` export nothing imports; `static_export_ratchet.json` only shrinks |
+| declared vocabularies (`tests/policy/test_declared_vocabularies.py`) | a wrong-turn `reason`, a hook `delivery` or a hook-point name a call site passes that its tuple does not declare. The three writers are best-effort or lenient by design, so the check is on the call sites, read off the source |
 | seams (`tests/policy/test_one_jail_seam.py`, `test_one_git_seam.py`) | a second way to start a routine's code or to call git. **A new module that starts a process needs a row in `STARTS_A_PROCESS`**, saying what it launches |
 
 A ratchet is lowered with its file's `--update` command, which refuses to raise it; a row of

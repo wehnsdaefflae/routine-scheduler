@@ -89,6 +89,10 @@ POINTS: dict[str, Point] = {
 
 #: The points that can change what runs: `pre-action` PREVENTS an action, `pre-finalize` DEFERS a
 #: finish. A third entry is a decision, not a refactor.
+#: Every seam that HOLDS is held to this tuple, and every point name a seam passes to `allows`,
+#: `firing`, `for_moment` or `for_trigger` to its table — at the call sites, since `allows` reads
+#: an unknown point as inert so a stored hook from a newer build cannot be fatal
+#: (`tests/policy/test_declared_vocabularies.py`).
 HOLDING_POINTS = tuple(n for n, p in POINTS.items() if p.carrier == "held_turn")
 
 #: The points at which a hook may PERFORM an action: exactly those that cannot change what runs.

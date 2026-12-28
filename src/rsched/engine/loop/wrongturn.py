@@ -32,6 +32,9 @@ EVENT = "wrong_turn_detected"
 #: `attempts_exhausted` every schema attempt spent with no action accepted; `action_repeat` a
 #: schema-VALID action repeated at the warned streak; `action_cycle` and `varied_failures` the
 #: shapes the identical streak cannot see (`repetition.py`).
+#: Held at the CALL SITES, not here: `record` is best-effort and swallows what it raises, so a
+#: refusal inside it would drop the row instead of refusing the value
+#: (`tests/policy/test_declared_vocabularies.py`).
 REASONS = ("schema_rejected", "repeat_invalid", "attempts_exhausted", "action_repeat",
            "action_cycle", "varied_failures")
 

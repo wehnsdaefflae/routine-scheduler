@@ -45,6 +45,8 @@ ADDRESSEE_KINDS = ("routine", "run", "child", "parent", "operator", "triage", "s
 #: rides a live run's turn boundary. `hold_before_action`: the action is held and the model
 #: decides again. `decisions_page`: it becomes a question for the operator. `fire`: it starts
 #: the addressed routine's run.
+#: Held at the WRITERS, not in `from_record`, which keeps a value a newer build wrote
+#: (`tests/policy/test_declared_vocabularies.py`).
 DELIVERIES = ("next_prompt", "turn_boundary", "hold_before_action", "decisions_page", "fire")
 
 #: WHAT WAS DECIDED ABOUT IT. A message is `open` until something makes it `settled`. A held
