@@ -141,6 +141,24 @@ def test_the_decision_models_a_run_reaches_are_named(make_routine, tmp_path, mod
     assert "Decision models" not in capabilities_digest(ctx, {"read_file", "finish"})
 
 
+def test_the_model_line_names_every_trigger_that_archives_and_the_share_it_quotes(
+        make_routine, tmp_path):
+    """A run plans its durable writes against the trigger it is taught. The token threshold is
+    almost never reached on a large window — the stage boundary is what fires there — so a line
+    naming only the threshold sends a run into a lossy pass it did not expect."""
+    from rsched.engine.prompt.window import _BUDGET_SHARE
+
+    ctx = prompt_ctx(make_routine, tmp_path)
+    ref = SimpleNamespace(endpoint="prox", model="big", context_tokens=1_000_000,
+                          multimodal=False)
+    ctx.registry = SimpleNamespace(for_model=lambda *_a: ("prox", ref))
+    line = _line(capabilities_digest(ctx), "Model: ")
+    assert "60-80%" in line                                   # the size gate
+    assert "STAGE BOUNDARY" in line                           # engine/context/boundary.py
+    assert f"{round(_BUDGET_SHARE * 100)}% of the tokens left" in line   # window.py's own share
+    assert "BEFORE you leave a stage" in line
+
+
 # --- the secrets, the machines, the patterns -----------------------------------------------
 
 def test_the_provisioned_secrets_are_named_and_never_shown(make_routine, tmp_path):

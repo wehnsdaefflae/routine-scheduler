@@ -1649,7 +1649,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
 - d3 · report — every hit scoring 8 or more reached the Discord summary, or none scored that high
 
 # CAPABILITIES (what this run can actually use)
-Model: openrouter/qwen/qwen3-235b-a22b — context window ≈ 200,000 tokens; the engine archives the middle of the conversation to on-disk history at ~60-80% of that, so budget your reads (large files via read_file ranges, not whole).
+Model: openrouter/qwen/qwen3-235b-a22b — context window ≈ 200,000 tokens. The engine archives the middle of the conversation to on-disk history, and THREE things trigger that: the prompt reaching ~60-80% of the window; a STAGE BOUNDARY, where the pass is taken whatever the size when archiving now costs less than carrying the finished stage to the run's end — on a large window that is the usual one, and it can come at a small fraction of the window; and, where this run has a token budget, a prompt over 10% of the tokens left. Archiving is lossy, so write what must survive to a file BEFORE you leave a stage, and budget your reads (large files via read_file ranges, not whole).
 
 Action kinds usable this run: util, websearch, code_search, write_util, read_file, view_image, write_file, delete, move, mkdir, edit_file, memory_read, memory_write, read_rule, script, child, create_routine, manage_lane, goal, list_models, children, kill, wait, ask_user, report, do_nothing, finish. Anything else is rejected by the engine before it becomes a turn.
 

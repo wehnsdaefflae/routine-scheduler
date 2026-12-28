@@ -188,9 +188,15 @@ def _model_line(ctx: RunContext) -> tuple[str, bool]:
     try:
         _endpoint, ref = ctx.registry.for_model("main", ctx.routine.models, ctx.routine.efforts)
         return (f"Model: {ref.endpoint}/{ref.model} — context window ≈ "
-                f"{ref.context_tokens:,} tokens; the engine archives the middle of "
-                "the conversation to on-disk history at ~60-80% of that, so budget your "
-                "reads (large files via read_file ranges, not whole)."), bool(ref.multimodal)
+                f"{ref.context_tokens:,} tokens. The engine archives the middle of the "
+                "conversation to on-disk history, and THREE things trigger that: the prompt "
+                "reaching ~60-80% of the window; a STAGE BOUNDARY, where the pass is taken "
+                "whatever the size when archiving now costs less than carrying the finished "
+                "stage to the run's end — on a large window that is the usual one, and it can "
+                "come at a small fraction of the window; and, where this run has a token "
+                "budget, a prompt over 10% of the tokens left. Archiving is lossy, so write "
+                "what must survive to a file BEFORE you leave a stage, and budget your reads "
+                "(large files via read_file ranges, not whole)."), bool(ref.multimodal)
     except Exception as exc:
         return (f"Model: this run's main model could not be resolved ({exc}) — its context "
                 "window is UNKNOWN here, so read in ranges and keep the conversation lean "
