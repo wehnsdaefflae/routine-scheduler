@@ -44,6 +44,39 @@ def reads(info: registry.RoutineInfo) -> bool:
     return info.fireable or any("unloadable routine.yaml" in p for p in info.problems)
 
 
+def fires_on_its_own(info: registry.RoutineInfo, *, lane: dict | None = None,
+                     one_shot: bool = False) -> bool:
+    """Whether anything STARTS a run of this routine without a person clicking Run now.
+
+    `reads` asks whether a run of this routine would read what is filed — this asks the finer
+    question beneath it: whether one ever begins by itself. A routine that is enabled and
+    unretired passes `reads` and may still start nothing, because `fireable` is `enabled and
+    not retired` and knows no clock. Every fire path is counted: an event trigger, an armed
+    one-shot, the routine's own cron, and the chain of a lane that has one — a lane's cron
+    suppresses its members' own, so a paused lane leaves them with nothing.
+
+    `one_shot` is the caller's, like `answer_pickup.routine_pickup`'s: the request spool lives
+    in `scheduling`, which reads this package and cannot be read back.
+    """
+    if one_shot or info.cfg.triggers:
+        return True
+    if lane is not None and lane.get("cron"):
+        return not lane.get("paused")
+    return bool(info.cfg.cron)
+
+
+def why_manual(lane: dict | None = None) -> str:
+    """Why nothing starts this routine by itself — for a target that passes `reads` but not
+    `fires_on_its_own`. Never asked of a routine that does fire.
+    """
+    if lane is not None and lane.get("cron") and lane.get("paused"):
+        return f"its lane “{lane.get('name') or lane.get('id')}” is paused"
+    if lane is not None:
+        return (f"its lane “{lane.get('name') or lane.get('id')}” has no schedule, and it has "
+                "no trigger of its own")
+    return "it has no schedule, no lane and no trigger"
+
+
 def why_off(info: registry.RoutineInfo) -> tuple[str, str]:
     """`(state, because)` for a routine that reads nothing. The two "off"s call for different
     moves, so they are never merged: `disabled` is the operator's switch and may be a pause,

@@ -106,6 +106,16 @@ def _filed(obs: dict) -> str:
     where = (f"delivered to {obs['target']!r} — it reads this on its next scheduled "
              "run (no run was started)" if obs.get("target")
              else "unaddressed, so it goes to triage")
+    # The target reads its inbox, but nothing STARTS a run of it: "its next scheduled run"
+    # names no time. Said in the turn that filed it, because only the sender can choose
+    # triage instead — and the filing stands either way (F1082).
+    if obs.get("starts_no_run"):
+        ran = (f"it last ran {obs['last_run']} ({obs.get('last_run_state')})"
+               if obs.get("last_run") else f"{obs.get('last_run_state')}")
+        where = (f"delivered to {obs['target']!r} — but NOTHING STARTS A RUN of it: "
+                 f"{obs.get('why')}, so it reads this only on a run the operator starts by "
+                 f"hand, and {ran}. It was filed and nothing was lost. If it should be read "
+                 "sooner, file it again without `target` — triage is read")
     took = (f" It TAKES OVER {', '.join(obs['supersedes'])}: they leave triage now and "
             f"settle when this one does, so do not route them again."
             if obs.get("supersedes") else "")

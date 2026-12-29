@@ -113,8 +113,13 @@ export function reportText(o) {
   const unknown = unknownTargetText(o);
   if (unknown) return unknown;
   if (!o.filed) return "report NOT filed: the reports log could not be written";
+  // `starts_no_run`: the target reads its inbox, but nothing starts a run of it, so naming a
+  // next scheduled run here would be the same false claim the observation stopped making.
+  const read = o.starts_no_run
+    ? `for ${o.target} — but nothing starts a run of it (${o.why}), so it is read only when someone runs it by hand`
+    : `for ${o.target} — read at its next scheduled run`;
   return [`report ${o.id} "${o.title}" filed `
-      + (o.target ? `for ${o.target} — read at its next scheduled run` : "for triage"),
+      + (o.target ? read : "for triage"),
     o.supersedes ? `takes over ${list(o.supersedes)}` : "",
     o.settles ? `settles ${list(o.settles)}` : "",
     o.decision_qid ? `its options wait on you as decision ${o.decision_qid}` : "",

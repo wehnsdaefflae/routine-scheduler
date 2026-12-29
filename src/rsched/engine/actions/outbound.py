@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from rsched.config.server import ServerConfig
 from rsched.engine.asks import protocol
 from rsched.engine.children import runtree
+from rsched.fleet import lanes
 from rsched.messages.reports import claims, delivery, ledger, threads
 from rsched.messages.reports.disposal import Disposal
 from rsched.runs import recipients, registry
@@ -66,6 +67,28 @@ def _target_cannot_read(kind: str, target: str, server: ServerConfig, home: Path
                       "it. Nothing was filed and nothing was lost: re-file it to the routine that "
                       "owns the problem now, or leave `target` out entirely to send it to triage, "
                       "which is read."}
+
+
+def _target_starts_no_run(target: str, server: ServerConfig, home: Path) -> dict | None:
+    """The NOTICE for a target that reads its inbox but starts no run of its own — or None.
+
+    Not a refusal: a manual routine really does read its inbox, on the run the operator starts
+    by hand, so the filing stands. But "it reads this on its next scheduled run" is untrue of
+    it, and the sender is the only one holding the context to choose triage instead. Measured
+    case: R4209 sat undelivered for 11 days in a routine last run 26 days earlier.
+    """
+    info = registry.info(server, home, target)
+    if info is None or not recipients.reads(info):
+        return None     # off or retired: `_target_cannot_read` already refused it
+    lane = lanes.lane_of(home, target)
+    if recipients.fires_on_its_own(
+            info, lane=lane,
+            one_shot=bool(schedule_once.pending_requests(home, target))):
+        return None
+    last = info.last_run
+    return {"starts_no_run": True, "why": recipients.why_manual(lane),
+            "last_run": last.ts if last else "",
+            "last_run_state": last.state if last else "it has never run"}
 
 
 def handle_schedule_run(loop: EngineLoop, action: dict) -> dict:
@@ -206,6 +229,11 @@ def handle_report(loop: EngineLoop, action: dict) -> dict:
     if target:
         out["target"] = target
         out["delivery"] = "the target reads it on its next scheduled run"
+        # It was filed; the sender is told now, while it can still re-file to triage, that
+        # "its next scheduled run" names no time for THIS target (F1082).
+        if filed and (manual := _target_starts_no_run(target, ctx.server, home)) is not None:
+            out.update(manual)
+            out["delivery"] = "the target reads it on the next run a person starts by hand"
     # options make it ALSO a decision for the operator — filed only once the report landed
     if filed and (picks := [str(o) for o in (action.get("options") or []) if str(o).strip()]):
         out["decision_qid"] = protocol.file_report_decision(
