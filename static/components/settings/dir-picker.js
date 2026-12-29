@@ -25,9 +25,15 @@ function listingRows({ parent, entries }, open) {
     parent ? entryRow("⤴", "..", () => open(parent)) : null,
     ...entries.map((e) => {
       if (!e.is_dir) return entryRow("📄", e.name, null);
-      return e.unreadable
-        ? entryRow("🔒", e.name, () => open(e.path),
-                   "not readable by the daemon — open it to see the exact error")
+      if (e.unreadable) {
+        return entryRow("🔒", e.name, () => open(e.path),
+                        "not readable by the daemon — open it to see the exact error");
+      }
+      // It can be browsed, but granting it would be refused for containing a credential
+      // store: say so on the row, so the refusal is not the first anyone hears of it.
+      return e.contains_store
+        ? entryRow("📁", e.name, () => open(e.path),
+                   `browsable, but cannot be granted: it contains the credential store ${e.contains_store}`)
         : entryRow("📁", e.name, () => open(e.path));
     }),
     entries.length ? null : line("muted small",
@@ -67,11 +73,23 @@ export function pickDirectory({ title = "Select a directory", start = "" } = {})
       }
       if (!isNewest()) return;
       shown = listing.path;
-      select.disabled = false;
+      // A folder CONTAINING a credential store is browsable and ungrantable: the grant refuses
+      // it, so selecting it here would only move the refusal one click later. Say which store
+      // is inside and what to pick instead — descending past it is exactly the way out.
+      select.disabled = Boolean(listing.contains_store);
+      select.title = listing.contains_store
+        ? `this folder contains the credential store ${listing.contains_store}, which no routine may be granted`
+        : "";
       // the field takes focus on open: what the reader typed meanwhile wins over the listing's path
       if (pathInput.value === typed) pathInput.value = listing.path;
       listBox.replaceChildren(el("div", {}, listingRows(listing, load)));
-      if (listing.truncated) note.textContent = "…directory truncated (too many entries to list all)";
+      if (listing.contains_store) {
+        note.textContent = `This folder cannot be granted: it contains the credential store `
+          + `${listing.contains_store}, which no routine may reach. Open a subfolder that holds `
+          + `no credentials and select that instead.`;
+      } else if (listing.truncated) {
+        note.textContent = "…directory truncated (too many entries to list all)";
+      }
     }
 
     const go = () => load(pathInput.value.trim());

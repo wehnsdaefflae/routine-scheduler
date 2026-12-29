@@ -117,6 +117,43 @@ def touches_store(p: Path) -> bool:
     return any(p == g or p in g.parents or g in p.parents for g in _guarded_spellings())
 
 
+def store_inside(p: Path) -> Path | None:
+    """The credential store `p` CONTAINS, or None — `p` itself and anything inside a store
+    answer None, because those are the cases the one wording already describes.
+    """
+    return next((g for g in sorted(_guarded_spellings()) if p in g.parents), None)
+
+
+def reason_for(root: str | Path) -> str:
+    """Why THIS root is refused, in the wording its own case calls for.
+
+    A path that IS a store, or lies in one, gets `GUARDED_ROOT_REASON`: it names the stores
+    and what to grant instead. A path that merely CONTAINS one is a different mistake — a home
+    directory is the common case — and that sentence misdescribes it twice over, calling the
+    path a credential store and advising `config.yaml`, which is no advice for a home. So the
+    containing case names the store that is inside and says to grant something narrower
+    (F1102); the picker marks such a folder before the click.
+    """
+    for spelling in _spellings(root):
+        if (store := store_inside(spelling)) is not None and not touches_store_directly(spelling):
+            return (f"contains the credential store {store}, and a grant of it would mount that "
+                    "store with it. Credential stores are never grantable to a routine by "
+                    "design: a run holding one reads every other routine's secrets and the "
+                    "operator's own token (docs/sandboxing.md). Grant a directory that holds no "
+                    "credential store instead — one further in is usually the one you mean")
+    return GUARDED_ROOT_REASON
+
+
+def touches_store_directly(p: Path) -> bool:
+    """Is `p` a credential store, or INSIDE one? The half of `touches_store` that is not the
+    containing case — which `reason_for` must tell apart to word a refusal.
+
+    `g in p.parents` is "p lies under the store"; `p in g.parents` would be the containing
+    case and is the other half, which `store_inside` answers.
+    """
+    return any(p == g or g in p.parents for g in _guarded_spellings())
+
+
 def never_grantable_fs(path: str | Path) -> bool:
     """True when the path reaches a credential store as written OR as resolved: a symlink to a
     store is the store.
@@ -181,7 +218,9 @@ def normalize_roots(key: str, values: object, *, current: list | None = None) ->
             roots.append(root)
     if guarded := [g for g in guarded_roots(roots)
                    if not already_held_or_narrower(g, current)]:
-        raise RootGrantError(f"{key}: {', '.join(guarded)} {GUARDED_ROOT_REASON}")
+        # Worded PER PATH: a root that CONTAINS a store is a different mistake from one that
+        # is a store, and one sentence for both describes neither (F1102).
+        raise RootGrantError("; ".join(f"{key}: {g} {reason_for(g)}" for g in guarded))
     return roots
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from rsched.core import paths
+from rsched.permissions import fsroots
 from rsched.permissions.fsroots import NEVER_GRANTABLE
 
 router = APIRouter(tags=["fs"])
@@ -39,6 +40,24 @@ def _deny_sensitive(target: Path) -> None:
                                      "not browsable")
 
 
+def _contains_a_store(target: Path) -> str:
+    """The credential store `target` CONTAINS, "" when it holds none.
+
+    The picker hides a store and what is under it (`_deny_sensitive`); a directory merely
+    containing one stays browsable, because a home directory is the common case and hiding it
+    would hide everything. But a GRANT refuses it too (`fsroots.touches_store` answers for a
+    path that IS a store, is inside one, OR contains one), so the row says so here rather
+    than letting the refusal arrive after the click (F1102).
+
+    Asked of the GRANT itself (`fsroots.store_inside`), never re-derived here: this module's
+    own denied list is wider — it also hides the config dir and `~/.claude` — and a row marked
+    from it would claim a refusal that is not coming. Two readers of one question drifting
+    apart is exactly what this defect was.
+    """
+    store = fsroots.store_inside(target)
+    return str(store) if store is not None else ""
+
+
 def _stat_entry(p: Path) -> tuple[bool, bool]:
     """(is_dir, unreadable) for one entry. One that cannot be stat'ed (a dead or forbidden mount)
     counts as an unreadable DIRECTORY, so the picker shows it and descending says what is wrong,
@@ -55,6 +74,10 @@ def list_dir(path: str = "") -> dict:
     """The entries of `path` (default: the daemon user's home) as {path, parent, entries,
     truncated}: directories first, then files, each sorted case-insensitively. `parent` is null
     at the filesystem root; an entry that cannot be read is marked `unreadable`.
+
+    A directory a folder grant would refuse for CONTAINING a credential store is browsable and
+    carries `contains_store` — the store's path — so the picker can say so before the click
+    instead of after it, both for the folder shown and for each listed subdirectory (F1102).
     """
     try:
         # RuntimeError: an unknown `~user`, or a symlink loop; ValueError: an embedded NUL
@@ -75,8 +98,11 @@ def list_dir(path: str = "") -> dict:
         raise HTTPException(502, f"cannot list {target}: {exc.strerror or exc}") from exc
     children.sort(key=lambda t: (not t[1], t[0].name.lower()))
     entries = [{"name": c.name, "path": str(c), "is_dir": is_dir,
-                **({"unreadable": True} if unreadable else {})}
+                **({"unreadable": True} if unreadable else {}),
+                **({"contains_store": store} if is_dir and not unreadable
+                   and (store := _contains_a_store(c)) else {})}
                for c, is_dir, unreadable in children[:MAX_ENTRIES]]
     parent = str(target.parent) if target.parent != target else None
     return {"path": str(target), "parent": parent, "entries": entries,
-            "truncated": len(children) > MAX_ENTRIES}
+            "truncated": len(children) > MAX_ENTRIES,
+            **({"contains_store": store} if (store := _contains_a_store(target)) else {})}

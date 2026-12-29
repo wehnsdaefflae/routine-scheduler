@@ -346,7 +346,7 @@ def _normalize_owned_above(cfg: RoutineConfig) -> list[str]:
     # deferred: permissions and scheduling sit above config (they read these very models)
     from rsched.permissions.capabilities import normalize_capabilities
     from rsched.permissions.entities import normalize_grants
-    from rsched.permissions.fsroots import GUARDED_ROOT_REASON, roots_naming_a_store
+    from rsched.permissions.fsroots import reason_for, roots_naming_a_store
     from rsched.scheduling.triggers import validate_triggers
 
     cfg.capabilities, problems = normalize_capabilities(cfg.capabilities)
@@ -356,7 +356,7 @@ def _normalize_owned_above(cfg: RoutineConfig) -> list[str]:
     # holds such a root on purpose, and one vanishing from under its next run fails it with
     # nothing naming the cause. The PATCH edges refuse a NEW one.
     for key in ("fs_read_roots", "fs_write_roots"):
-        problems.extend(f"{key}: {root} {GUARDED_ROOT_REASON}. Every run of this routine "
+        problems.extend(f"{key}: {root} {reason_for(root)}. Every run of this routine "
                         "has it mounted — narrow the grant to what the recipe needs."
                         for root in roots_naming_a_store(getattr(cfg, key)))
     cfg.triggers, trigger_problems = validate_triggers(cfg.triggers)
