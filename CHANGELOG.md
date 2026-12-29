@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.15.0] — 2026-12-29
+
+### Fixed
+
+- **A question a conversation still owes an answer to is in the conversation.** A conversation is
+  one run resumed in place and the thread draws the run it is showing, so a question left open by
+  an earlier run had a record, a Decisions card and a badge — and nothing at all where the person
+  was sitting. One reported case stalled across three resumes and the run then wrote its
+  deliverable on assumed defaults. The thread now asks the questions store for its own open
+  decisions and draws each as the same answerable bubble a question of the shown run gets; a
+  question carried by both is drawn once, and answering it anywhere still settles it everywhere.
+
 ## [2.14.0] — 2026-12-29
 
 ### Fixed

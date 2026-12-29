@@ -121,6 +121,11 @@ as it learns, gives a large step a file of its own under `stages/`, and deletes 
 - **Right: the rail.** Goals, phase, child runs, files the run touched, background tasks, branches, artifacts and
   scripts.
 
+**A question the conversation still owes an answer to stands in the chat**, whichever of its runs asked it.
+A conversation is one run resumed in place and the thread shows the newest one, so a question left open by an
+earlier run used to have a card on the Decisions page and nothing where you are sitting. It is answerable in
+either place, and answering it anywhere settles it everywhere.
+
 **A file the run looked at is shown, not named.** A step that opened a picture carries its thumbnail, wherever in the
 conversation's directory the file lives — `state/`, a project folder, any root the conversation may read. The thread
 asks the run's own file route for it, which opens what the conversation may read; the artifact panel's route is

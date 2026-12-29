@@ -30,6 +30,11 @@ export function createChat(container, opts = {}) {
   container.append(root);
   const blobs = [];        // the object URLs of every thumbnail, the folds' included: destroy() frees them
   let lastUser = "";       // the newest message, which a fork starts from
+  // every qid this chat has already drawn a bubble for: a conversation is resumed in place and the
+  // thread shows the NEWEST run, so a question still open from an EARLIER one has a record and a
+  // Decisions card but no event here — and the person is sitting in front of this thread
+  const shownQuestions = new Set();
+  const fromStore = new Map();   // qid -> the bubble drawn from the store, until its event arrives
   const folds = workFolds(root, { answer: opts.answer, loadSub: opts.loadSub, isLive: opts.isLive,
     onRefer: opts.onRefer, fileUrl: opts.fileUrl, blobs, slug: opts.slug });
 
@@ -48,6 +53,12 @@ export function createChat(container, opts = {}) {
       p.default ? el("div", { class: "faint small" }, `↪ without an answer: ${p.default}`) : null);
     const controls = questionControls(p);
     return controls ? el("div", {}, head, controls) : head;
+  }
+
+  /** One question's row, the same whether its event replayed or the store listed it. */
+  function questionBubble(p) {
+    return el("div", { class: "msg question-msg" }, questionInline(p),
+      referButton(opts.onRefer, "your question", p.question));
   }
 
   function injection(p) {
@@ -81,8 +92,16 @@ export function createChat(container, opts = {}) {
       onFork: opts.onFork && (() => opts.onFork(lastUser)) }), p.status),
     assistant_action(ev, p) { if (p.kind !== "finish") folds.step(ev); },   // the finish EVENT is the reply
     observation,
-    question: (_ev, p) => show(el("div", { class: "msg question-msg" }, questionInline(p),
-      referButton(opts.onRefer, "your question", p.question))),
+    question(_ev, p) {
+      if (p.qid) {
+        shownQuestions.add(p.qid);
+        // the store's read can land before the transcript replays, so this question may already
+        // stand as a store-drawn bubble: its own event places it where it was asked
+        fromStore.get(p.qid)?.remove();
+        fromStore.delete(p.qid);
+      }
+      show(questionBubble(p));
+    },
     refusal(ev, p) {
       // the person's own flag is a fact of the conversation; an automatic refusal is one reply's detail
       if (p.where === "operator") {
@@ -104,6 +123,17 @@ export function createChat(container, opts = {}) {
     },
     /** The reply is over: nothing more joins the open group of work. */
     finishOpenFold() { folds.close(); },
+    /** Draw a bubble for every still-open question of this conversation that no event here asked —
+     *  one left by an earlier run. Same bubble and same answer path as a question of this run; a
+     *  qid already drawn is skipped, so repeated reads add nothing. */
+    showOpenQuestions(items) {
+      for (const q of items || []) {
+        if (!q.qid || q.answered || shownQuestions.has(q.qid) || fromStore.has(q.qid)) continue;
+        const node = questionBubble({ ...q, mode: q.mode || "deferred" });
+        fromStore.set(q.qid, node);
+        show(node);
+      }
+    },
     /** The view's teardown. */
     destroy() { stopQuestions(); revokeBlobs(blobs); },
   };

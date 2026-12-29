@@ -6,6 +6,7 @@
 import { questionPanel } from "/static/components/decisions/question-panel.js";
 import { api } from "/static/data/api.js";
 import { liveTail } from "/static/data/live-tail.js";
+import { loadQuestions, subscribeQuestions } from "/static/data/questions-store.js";
 import { followScroll } from "/static/lib/follow.js";
 import { newestRead } from "/static/lib/latest.js";
 import { navigate } from "/static/lib/router.js";
@@ -120,6 +121,15 @@ export function createThread(main, railHost, { slug, rows, onListChanged }) {
         catalog: detail.catalog || [], catalogMeta: detail.catalog_meta || {} }),
     });
     teardowns.push(() => chat.destroy());
+    // A conversation is resumed in place and the thread shows its NEWEST run, so a question still
+    // open from an earlier one has a card on the Decisions page and nothing where the person is
+    // sitting. The store already lists every open decision with its owner: hand this thread's to
+    // the chat, which draws the same bubble it draws for a question of this run.
+    const openQuestions = (snap) => chat.showOpenQuestions(
+      (snap?.items || []).filter((q) => q.routine === slug));
+    teardowns.push(subscribeQuestions(openQuestions));
+    loadQuestions().then(openQuestions)
+      .catch(() => { /* the chat stands; the next list that is read brings them */ });
     // The first message became instruction.md, so no transcript event carries it.
     if (detail.instruction?.trim()) {
       chat.add({ type: "user_injection", payload: { text: detail.instruction.trim() } });
