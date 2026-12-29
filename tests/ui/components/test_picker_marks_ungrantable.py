@@ -1,9 +1,7 @@
-"""A folder the grant will always refuse is marked in the picker, before the click, not after it.
-
-The picker used to offer a home directory and the grant then refused it for containing a
-credential store — six identical refusals in 32 seconds on 2026-12-26. It stays browsable,
-because descending past the store is the way out; it just cannot be selected.
-"""
+"""A folder the grant will always refuse is marked in the picker, before the click, not after it:
+the picker used to offer a home directory and the grant then refused it for containing a
+credential store — six identical refusals in 32 seconds on 2026-12-26 — so it stays browsable,
+because descending past the store is the way out, and it simply cannot be selected."""
 
 from __future__ import annotations
 

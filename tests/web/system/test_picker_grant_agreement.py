@@ -1,11 +1,9 @@
-"""The picker and the grant must not disagree about what a credential store is.
-
-The picker hides a store and what is UNDER it; the grant also refuses a directory that CONTAINS
-one — which is every home directory. So the picker offered a folder the grant would always
-refuse, and the refusal then said the path "is an instance credential store" and advised
-granting `config.yaml`, which is no advice for a home. Measured: six "start conversation" clicks
-in 32 seconds on 2026-12-26, each refused identically.
-"""
+"""The picker and the grant must not disagree about what a credential store is: the picker hides a
+store and what is UNDER it, while the grant also refuses a directory that CONTAINS one — which is
+every home directory — so the picker offered a folder the grant would always refuse, and the
+refusal then said the path "is an instance credential store" and advised granting `config.yaml`,
+which is no advice for a home; measured as six "start conversation" clicks in 32 seconds on
+2026-12-26, each refused identically."""
 
 from __future__ import annotations
 

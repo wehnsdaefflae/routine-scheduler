@@ -1,10 +1,8 @@
-"""A report to a routine that reads its inbox but starts no run of its own is filed WITH a notice.
-
-Not a refusal: a manual routine does read its inbox, on the run a person starts. But "it reads
-this on its next scheduled run" names no time for it, and the sender is the only one holding the
-context to choose triage instead. The measured case is R4209, undelivered for 11 days in a
-routine last run 26 days before.
-"""
+"""A report to a routine that reads its inbox but starts no run of its own is filed WITH a notice —
+not a refusal, because a manual routine does read its inbox on the run a person starts, but "it
+reads this on its next scheduled run" names no time for it and the sender is the only one holding
+the context to choose triage instead; the measured case is R4209, undelivered for 11 days in a
+routine last run 26 days before."""
 
 from __future__ import annotations
 
