@@ -83,11 +83,6 @@ def load_connections() -> dict[str, Connection]:
     return out
 
 
-def get_connection(provider: str, account: str) -> Connection | None:
-    """One record, read fresh."""
-    return load_connections().get(_conn_key(provider, account))
-
-
 def list_connections() -> list[dict]:
     """Every connection's metadata, sorted by key — never a token value."""
     return [c.public() for c in sorted(load_connections().values(), key=lambda c: c.key())]

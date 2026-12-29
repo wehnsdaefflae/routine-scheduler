@@ -16,7 +16,7 @@ from pathlib import Path
 
 from rsched.core.ids import now_iso
 from rsched.hooks import store as hookstore
-from rsched.hooks.model import Hook, addressee, split_addressee
+from rsched.hooks.model import Hook, addressee
 
 #: What can happen to an armed one-shot, in the words the other surfaces use: the daemon's
 #: ledger counts `fires`, a missed one is the `oneshot_skipped` health event, `cancelled` is
@@ -45,19 +45,6 @@ def hook_of_request(record: dict, slug: str) -> Hook:
                 delivery="fire", disposition="open",
                 origin={"routine": requested_by, "run_id": ""},
                 ts=str(record.get("created") or "") or now_iso())
-
-
-def request_of_hook(hook: Hook) -> tuple[str, dict]:
-    """The exact inverse of `hook_of_request`: the slug it fires and the request record as the
-    spool stores it. That the round trip is total is what shows the stream row loses nothing.
-    """
-    _kind, slug = split_addressee(hook.addressee)
-    payload = hook.payload or {}
-    return slug, {"id": hook.id,
-                  "fire_at": str((hook.trigger or {}).get("at") or ""),
-                  "reason": str(payload.get("reason") or ""),
-                  "requested_by": str(payload.get("requested_by") or ""),
-                  "created": hook.ts}
 
 
 def record_armed(routines_home: Path, record: dict, slug: str) -> str:

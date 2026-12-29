@@ -9,6 +9,7 @@ import time
 import httpx
 import pytest
 
+from connection_builders import one_connection
 from helpers import tmp_server
 from rsched.connections import exchange, store
 from rsched.connections.store import Connection
@@ -58,7 +59,7 @@ def test_refreshes_near_expiry_and_rotates(mgr, monkeypatch):
 
     monkeypatch.setattr(exchange.httpx, "post", fake_post)
     mgr._refresh_due(time.time())
-    conn = store.get_connection("google", "me")
+    conn = one_connection("google", "me")
     assert conn is not None
     assert conn.access_token == "NEW"
     assert conn.refresh_token == "RT2"                 # rotation persisted
@@ -92,7 +93,7 @@ def test_rejection_marks_reauth_and_the_record_is_the_notification(mgr, monkeypa
     monkeypatch.setattr(exchange.httpx, "post",
                         lambda *a, **k: _Resp(400, {"error": "invalid_grant"}))
     mgr._refresh_due(time.time())
-    conn = store.get_connection("google", "me")
+    conn = one_connection("google", "me")
     assert conn is not None and conn.needs_reauth is True
 
 
@@ -105,12 +106,12 @@ def test_a_provider_hiccup_is_retried_not_a_refusal(mgr, monkeypatch, status):
                                     refresh_token="RT", expires_at=time.time() + 60))
     monkeypatch.setattr(exchange.httpx, "post", lambda *a, **k: _Resp(status, {}))
     mgr._refresh_due(time.time())
-    conn = store.get_connection("google", "me")
+    conn = one_connection("google", "me")
     assert conn is not None and conn.needs_reauth is False
     monkeypatch.setattr(exchange.httpx, "post",                 # the provider is back
                         lambda *a, **k: _Resp(200, {"access_token": "NEW", "expires_in": 3600}))
     mgr._refresh_due(time.time())
-    conn = store.get_connection("google", "me")
+    conn = one_connection("google", "me")
     assert conn is not None and conn.access_token == "NEW"
 
 
@@ -131,7 +132,7 @@ def test_a_grant_a_person_renewed_during_the_exchange_is_kept(mgr, monkeypatch, 
 
     monkeypatch.setattr(exchange.httpx, "post", reauthorize_meanwhile)
     mgr._refresh_due(time.time())
-    assert store.get_connection("google", "me") == fresh
+    assert one_connection("google", "me") == fresh
 
 
 @pytest.mark.parametrize("answer", [
@@ -154,7 +155,7 @@ def test_a_failed_refresh_names_the_connection_and_no_credential(mgr, monkeypatc
         mgr._refresh_due(time.time())
     assert "google:me" in caplog.text
     assert not [word for word in ("AT-held", "RT-held", "gsec") if word in caplog.text]
-    kept = store.get_connection("google", "me")
+    kept = one_connection("google", "me")
     assert kept is not None and (kept.access_token, kept.refresh_token) == ("AT-held", "RT-held")
 
 
@@ -181,7 +182,7 @@ def test_one_connection_that_raises_never_starves_the_rest_and_is_filed_once(mgr
     mgr._refresh_due(time.time())
     mgr._refresh_due(time.time())                      # the broken one is still due, still raises
 
-    zzz = store.get_connection("google", "zzz")
+    zzz = one_connection("google", "zzz")
     assert zzz is not None and zzz.access_token == "NEW", "the rest of the pass must get its turn"
     stream = _health(mgr)
     assert stream.count('"scheduler_tick_error"') == 1, "once until it next succeeds, not per pass"
@@ -210,7 +211,7 @@ def test_a_successful_refresh_clears_the_filing(mgr, monkeypatch):
     assert _health(mgr).count('"scheduler_tick_error"') == 1
     boom["on"] = False
     mgr._refresh_due(now)                              # succeeds — the guard forgets the key
-    assert store.get_connection("google", "me").access_token == "NEW"
+    assert one_connection("google", "me").access_token == "NEW"
     boom["on"] = True
     mgr._refresh_due(now + 7200)                       # due again, raises again
     assert _health(mgr).count('"scheduler_tick_error"') == 2

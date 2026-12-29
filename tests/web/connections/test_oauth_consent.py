@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
+from connection_builders import one_connection
 from rsched.connections import exchange, store
 from rsched.secrets import store as secrets
 from rsched.web.connections import oauth
@@ -127,7 +128,7 @@ def test_the_redirect_of_a_started_flow_stores_the_connection_once(client, token
     page = client.get("/oauth/callback", params={"state": asked["state"], "code": "the-code"},
                       headers={"Authorization": ""})
     assert page.status_code == 200 and "Connected" in page.text
-    held = store.get_connection("notion", "acme")
+    held = one_connection("notion", "acme")
     assert (held.access_token, held.label) == ("AT", "ACME Inc")
     assert (held.expires_at, held.refresh_token) == (0.0, "")
     assert "the-code" in str(token_endpoint) and "code_verifier" in str(token_endpoint)
@@ -136,7 +137,7 @@ def test_the_redirect_of_a_started_flow_stores_the_connection_once(client, token
     assert replay.status_code == 400
 
     assert client.delete("/api/settings/oauth/notion/acme").status_code == 200
-    assert store.get_connection("notion", "acme") is None
+    assert one_connection("notion", "acme") is None
     assert client.delete("/api/settings/oauth/notion/acme").status_code == 404
 
 

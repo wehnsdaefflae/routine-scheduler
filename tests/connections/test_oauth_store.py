@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from connection_builders import one_connection
 from rsched.connections import store
 from rsched.connections.store import Connection
 from run_builders import hammer
@@ -20,7 +21,7 @@ def _tmp_store(tmp_path, monkeypatch):
 def test_set_get_roundtrip():
     store.set_connection(Connection(provider="notion", account="acme", access_token="tok",
                                     label="ACME Inc"))
-    got = store.get_connection("notion", "acme")
+    got = one_connection("notion", "acme")
     assert got is not None
     assert got.access_token == "tok"
     assert got.label == "ACME Inc"
@@ -46,7 +47,7 @@ def test_file_is_0600(tmp_path):
 def test_delete():
     store.set_connection(Connection(provider="notion", account="a", access_token="t"))
     assert store.delete_connection("notion", "a") is True
-    assert store.get_connection("notion", "a") is None
+    assert one_connection("notion", "a") is None
     assert store.delete_connection("notion", "a") is False    # idempotent
 
 
@@ -54,7 +55,7 @@ def test_a_key_the_record_does_not_know_is_dropped_and_the_rest_read(tmp_path):
     (tmp_path / "connections.json").write_text(
         '{"notion:a": {"provider": "notion", "account": "a", "access_token": "t", '
         '"future_field": 1}}', encoding="utf-8")
-    got = store.get_connection("notion", "a")
+    got = one_connection("notion", "a")
     assert got is not None and got.access_token == "t"
 
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.12.0] — 2026-12-29
+
+### Fixed
+
+- **Three helpers in the scheduler had no caller but their own test, and are gone.** Code whose only
+  user is the test covering it names a behaviour nothing a person does ever reaches, and it reads to
+  the next person like a seam something depends on. A sweep over 797 modules found three: a
+  single-record read of the connection store (every real read is the whole map, or the token lookup a
+  routine's bindings go through), a helper computing which decision card superseded another (the
+  console works that out itself, in the two places it shows it), and the inverse of the one-shot hook
+  row (only the test proving the row loses nothing ever inverts one). Each was removed with the
+  property it carried kept intact — the connection read moved to the test support it was really
+  for, the card check now reads the record's own field, and the inversion lives in the proof that
+  wanted it.
+
 ## [2.11.0] — 2026-12-29
 
 ### Fixed

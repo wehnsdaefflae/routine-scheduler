@@ -8,6 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from connection_builders import one_connection
 from rsched.connections import store
 from rsched.connections.store import Connection
 from rsched.secrets import store as secrets
@@ -110,4 +111,4 @@ def test_reconnecting_never_disconnects_first(ui_page, consent):
     assert [call for call in calls if call[1].endswith("/authorize-start")] == [
         ("POST", "/api/settings/oauth/notion/authorize-start", {"account": "acme"})]
     assert not [call for call in calls if call[0] == "DELETE"], calls
-    assert store.get_connection("notion", "acme").access_token == "AT"
+    assert one_connection("notion", "acme").access_token == "AT"

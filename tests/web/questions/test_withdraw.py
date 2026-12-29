@@ -82,7 +82,7 @@ def test_a_supersession_names_the_card_that_is_live_now(client):
 
     rec = _archived(tmp, "q-old")
     assert rec["withdrawn"] is True and rec["superseded_by"]["by"] == "q-new"
-    assert withdraw.carrier_of(rec) == "q-new"
+    assert rec["superseded_by"]["by"] == "q-new"
     # the carrier is untouched and still open — it is the live card
     assert (tmp / "routines" / "apir" / "questions" / "pending" / "q-new.json").exists()
 

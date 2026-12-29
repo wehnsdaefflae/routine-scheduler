@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from rsched.hooks import store as hookstore
-from rsched.hooks.model import TRIGGERS
+from rsched.hooks.model import TRIGGERS, split_addressee
 from rsched.scheduling import schedule_once, scheduleproj
 
 
@@ -46,6 +46,21 @@ def test_the_addressee_is_the_routine_that_will_run_not_the_one_that_armed_it():
     assert hook.origin["routine"] == "scheduler-builder:20261109"
 
 
+def _request_of_hook(hook) -> tuple[str, dict]:
+    """The inverse of `hook_of_request`: the slug it fires and the request record as the spool
+    stores it. It lives here because inverting a hook is something only this proof wants —
+    production reads the spool itself, which is the source, and never reconstructs a request
+    from the stream row.
+    """
+    _kind, slug = split_addressee(hook.addressee)
+    payload = hook.payload or {}
+    return slug, {"id": hook.id,
+                  "fire_at": str((hook.trigger or {}).get("at") or ""),
+                  "reason": str(payload.get("reason") or ""),
+                  "requested_by": str(payload.get("requested_by") or ""),
+                  "created": hook.ts}
+
+
 def test_a_request_the_spool_actually_wrote_round_trips(tmp_path):
     """Against the record the spool really writes, with every key it stores: a row that cannot be
     inverted has lost something."""
@@ -54,7 +69,7 @@ def test_a_request_the_spool_actually_wrote_round_trips(tmp_path):
     rec = schedule_once.arm(server.routines_home, "uir", fire_at=fire_at,
                             reason="check the mirror", requested_by="ui")
 
-    slug, back = scheduleproj.request_of_hook(scheduleproj.hook_of_request(rec, "uir"))
+    slug, back = _request_of_hook(scheduleproj.hook_of_request(rec, "uir"))
 
     assert slug == "uir"
     assert back == rec

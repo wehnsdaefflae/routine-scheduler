@@ -33,8 +33,3 @@ def withdrawn(obj: object) -> bool:
     """True when this record / API row was withdrawn by the routine that asked."""
     return isinstance(obj, dict) and bool(obj.get(WITHDRAWN))
 
-
-def carrier_of(obj: dict) -> str:
-    """The qid that took this matter over, or "" — what makes the history row navigable."""
-    event = obj.get(SUPERSEDED_BY)
-    return str(event.get("by") or "") if isinstance(event, dict) else ""
