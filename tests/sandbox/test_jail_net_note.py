@@ -1,9 +1,6 @@
-"""A DENIED NETWORK is the fifth jail decision invisible from inside the command.
-
-Landlock denies `connect()` with EACCES, so a util or script that never declared `net: outbound`
-sees `[Errno 13] Permission denied` and nothing else. Read from inside, that is indistinguishable
-from a credential problem or a host that refuses — and the repair, one line in the module
-docstring, is nowhere in sight. These tests pin the note that says so.
+"""A denied network is the fifth jail decision invisible from inside the command: Landlock
+refuses `connect()` with the same EACCES a denied file gives, so these pin the note that tells a
+call which declared no `net: outbound` that the jail, not the host, refused it.
 """
 
 from __future__ import annotations
