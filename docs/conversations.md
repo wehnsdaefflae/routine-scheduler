@@ -121,6 +121,12 @@ as it learns, gives a large step a file of its own under `stages/`, and deletes 
 - **Right: the rail.** Goals, phase, child runs, files the run touched, background tasks, branches, artifacts and
   scripts.
 
+**A file the run looked at is shown, not named.** A step that opened a picture carries its thumbnail, wherever in the
+conversation's directory the file lives — `state/`, a project folder, any root the conversation may read. The thread
+asks the run's own file route for it, which opens what the conversation may read; the artifact panel's route is
+narrower on purpose and serves `artifacts/` and `attachments/` alone. When a file cannot be served the row says which
+door refused it and why, because "unavailable" on its own reads as though the model never got the bytes — and it did.
+
 Every reply also carries three controls. They need a finished reply:
 
 | control | what it does |

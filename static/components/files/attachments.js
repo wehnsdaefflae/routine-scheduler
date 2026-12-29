@@ -23,8 +23,11 @@ function thumbnail(route, name, blobs) {
     blobs?.push(file.url);
     img.onclick = () => openInTab(file, name, blobs);
     img.src = file.url;
-  }).catch(() => img.replaceWith(
-    el("span", { class: "faint small" }, `🖼 ${name} (unavailable)`)));
+  }).catch((err) => img.replaceWith(
+    // the reason, not the bare word: "(unavailable)" alone reads as "the model never got this file",
+    // when what happened is that a door refused to SERVE it, and the server says which and why
+    el("span", { class: "faint small", title: `${name}: ${err.message}` },
+      `🖼 ${name} — not shown: ${err.message}`)));
   return img;
 }
 

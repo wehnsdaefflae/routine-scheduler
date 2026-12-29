@@ -113,7 +113,10 @@ export async function apiBlobUrl(path) {
   const resp = await authedFetch(path,
     (token) => ({ headers: { Authorization: `Bearer ${token}` } }));
   if (!resp.ok) {
-    const err = new Error(`${resp.status} ${resp.statusText}`);
+    // the refusal's own words, as authedJson gives them: a thumbnail that says only "404" reads as
+    // "the model never got this file", when the server is saying WHICH door refused it and why
+    const said = await resp.json().then((d) => detailMessage(d.detail)).catch(() => "");
+    const err = new Error(said || `${resp.status} ${resp.statusText}`);
     err.status = resp.status;
     throw err;
   }

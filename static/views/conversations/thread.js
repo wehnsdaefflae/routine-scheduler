@@ -28,6 +28,18 @@ const REATTACH_MS = 700;
 //: the observations that change what the rail's files card shows
 const FILE_KINDS = new Set(["read_file", "view_image", "write_file", "edit_file"]);
 
+/** Where the thread's file links point. A reply shows the files the RUN touched — a screenshot under
+ *  `state/`, a page it fetched — and only the run route serves those: it opens what the routine may
+ *  read (the conversation dir, the run dir, the granted read roots), while
+ *  `/api/conversations/<slug>/file` is the artifact panel's door and serves `artifacts/` and
+ *  `attachments/` alone. Before the first run exists there is no run to ask, and that door is all
+ *  there is. */
+function fileRoute(runId, slug, rel) {
+  const q = `?path=${encodeURIComponent(rel)}`;
+  return runId ? `/api/runs/${encodeURIComponent(runId)}/file${q}`
+    : `/api/conversations/${encodeURIComponent(slug)}/file${q}`;
+}
+
 /** The conversation `slug` in `main`, with its rail in `railHost`. `rows()` is the conversation list
  *  as last read (the branch family is derived from it), `onListChanged()` re-reads it. Returns
  *  `{ mount, dispose }`; after `dispose()` no mount still on its way arms anything. */
@@ -94,7 +106,7 @@ export function createThread(main, railHost, { slug, rows, onListChanged }) {
       answer: (qid, text, decision) => api(`/api/questions/${qid}/answer`,
         { method: "POST", body: decision ? { decision } : { text } }),
       loadSub: (n, offset) => api(`/api/runs/${detail.run_id}/transcript?sub=${n}&offset=${offset}`),
-      fileUrl: (rel) => `/api/conversations/${slug}/file?path=${encodeURIComponent(rel)}`,
+      fileUrl: (rel) => fileRoute(detail.run_id, slug, rel),
       onArtifact: () => rail.artifacts.poke(),
       openArtifact: (path) => rail.artifacts.openPath(path),
       onRefer: composer.setRef,

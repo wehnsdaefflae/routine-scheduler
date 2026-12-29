@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.14.0] — 2026-12-29
+
+### Fixed
+
+- **A picture a reply looked at is shown in the conversation, not named in it.** The thread asked
+  the artifact panel's file route for every file, and that route serves `artifacts/` and
+  `attachments/` alone — so a screenshot under `state/`, which the engine had just shown to the
+  model, rendered as the word `(unavailable)`. The thread now asks the run's own file route, which
+  opens what the conversation may read: its directory, the run's, and the granted read roots. The
+  artifact panel's route is unchanged and stays narrow.
+- **A file that cannot be served says which door refused it and why.** `(unavailable)` on its own
+  reads as "the model never got this file", when the bytes were read and a route declined to serve
+  them. The refusal's own sentence now reaches the row, and wraps rather than clipping: on a phone
+  there is no hover to recover an ellipsis from.
+
 ## [2.13.0] — 2026-12-29
 
 ### Fixed
