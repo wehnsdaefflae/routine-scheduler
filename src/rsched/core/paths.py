@@ -80,10 +80,16 @@ def atomic_write_json(path: str | Path, obj: object) -> Path:
 
 
 def read_json(path: str | Path, default: object = None) -> object:
-    """The parsed JSON file, or `default` when it is missing, unreadable or malformed."""
+    """The parsed JSON file, or `default` when it is missing, unreadable or malformed.
+
+    `UnicodeDecodeError` counts as malformed: a file whose bytes are not UTF-8 holds no JSON
+    this system wrote, and a caller that has to catch it separately ends up re-implementing
+    this function to do so. Every inline `json.loads(p.read_text())` is this, and several of
+    them already caught it — so it belongs here, once.
+    """
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return default
 
 

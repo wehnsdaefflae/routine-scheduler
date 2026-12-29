@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.13.0] — 2026-12-29
+
+### Fixed
+
+- **A guard that excused itself with something untrue is gone.** Resolving which model an unset role
+  falls back to read its six instance fields defensively, explaining in a comment that callers hand
+  in stand-ins carrying only what they need. No caller does: every one passes the real instance
+  configuration, on which all six fields are declared, and the only stand-in was the test asserting
+  the tolerance. The tolerance's real effect was to turn a renamed field into the blank that means
+  "no default set" — the one answer a model resolution must never invent. The fields are now read
+  directly, a missing one is an error, and a test pins that.
+- **Reading a JSON file that is not valid UTF-8 is handled in one place.** The shared reader treated
+  a missing, unreadable or malformed file alike but let a bad-encoding error escape, so callers
+  wanting that case re-implemented the reader to catch it. It now counts as malformed — a file whose
+  bytes are not UTF-8 holds no JSON this system wrote — and five hand-rolled copies fold into the
+  shared reader. The copies that deliberately tell a missing file from an unparseable one, or hand
+  the error on, keep doing so.
+
 ## [2.12.0] — 2026-12-29
 
 ### Fixed

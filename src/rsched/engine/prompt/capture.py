@@ -14,6 +14,8 @@ import json
 import logging
 from pathlib import Path
 
+from rsched.core.paths import read_json
+
 log = logging.getLogger(__name__)
 
 #: Where the capture lands, beside `transcript.jsonl` in the run dir.
@@ -55,10 +57,7 @@ def read(run_dir: Path) -> dict[str, dict]:
 
     The reader's job on `{}` is to say so, never to imply the sections were empty.
     """
-    try:
-        raw = json.loads(path(run_dir).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    raw = read_json(path(run_dir))
     rows = raw.get("sections") if isinstance(raw, dict) else None
     if not isinstance(rows, list):
         return {}

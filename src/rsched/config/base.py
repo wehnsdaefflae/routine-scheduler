@@ -7,7 +7,7 @@ a default or a role name cannot drift between them.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Protocol
 
 DEFAULT_BUDGETS = {
     # bounds ONE resume window; a resume re-bases it
@@ -103,7 +103,22 @@ def supervisor_role(models: dict[str, str] | None) -> str:
     return "supervisor" if (models or {}).get("supervisor") else "main"
 
 
-def role_default_model(server: object, role: str) -> tuple[str, str]:
+class RoleDefaults(Protocol):
+    """The instance fields a role's fallback is read from — what `ServerConfig` carries and
+    nothing else. A Protocol rather than the class itself because `server.py` imports THIS
+    module, so the dependency cannot point the other way; it still makes a renamed or missing
+    field a type error at every call site instead of a silent blank.
+    """
+
+    system_model: str
+    system_effort: str
+    system_tool_call_model: str
+    system_tool_call_effort: str
+    system_uncensored_model: str
+    system_uncensored_effort: str
+
+
+def role_default_model(server: RoleDefaults, role: str) -> tuple[str, str]:
     """(catalog name, effort) an UNSET chat role falls back to — the instance's own default.
 
     `tool_call` prefers `system_tool_call_model` and falls through to `system_model`: the role
@@ -111,18 +126,20 @@ def role_default_model(server: object, role: str) -> tuple[str, str]:
     cheap turn a no-op. `uncensored` takes `system_uncensored_model` and nothing else:
     referring a refusal to the censored default is pointless, so unset means referral off.
     Every reader of a routine's pair applies this one precedence.
+
+    The six fields are DECLARED on `ServerConfig`, each defaulting to "", and every caller
+    passes a real one — so they are read as attributes, not through `getattr` defaults. A
+    `getattr` here would hide a renamed field behind the blank that means "unset", which is
+    the one answer a model resolution must never invent.
     """
-    # getattr: callers hand in stand-ins carrying only the fields their own question needs
-    if role == "tool_call" and (name := getattr(server, "system_tool_call_model", "") or ""):
-        return name, getattr(server, "system_tool_call_effort", "") or ""
+    if role == "tool_call" and (name := server.system_tool_call_model or ""):
+        return name, server.system_tool_call_effort or ""
     if role == "uncensored":
-        return (getattr(server, "system_uncensored_model", "") or "",
-                getattr(server, "system_uncensored_effort", "") or "")
-    return (getattr(server, "system_model", "") or "",
-            getattr(server, "system_effort", "") or "")
+        return (server.system_uncensored_model or "", server.system_uncensored_effort or "")
+    return (server.system_model or "", server.system_effort or "")
 
 
-def uncensored_model(server: object, models: dict[str, str] | None) -> str:
+def uncensored_model(server: RoleDefaults, models: dict[str, str] | None) -> str:
     """The catalog name a routine's uncensored role resolves to, or "" for referral off: the
     routine's own name, else the instance's `system_uncensored_model`; `UNCENSORED_OFF` wins
     over both.

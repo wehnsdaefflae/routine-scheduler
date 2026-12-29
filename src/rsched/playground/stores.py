@@ -9,11 +9,11 @@ WHEN an item applies, never its payload.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from rsched.core.paths import read_json
 from rsched.library import docs
 
 
@@ -119,10 +119,7 @@ def reminders(libraries_home: Path, routines_home: Path) -> list[Condition]:
     gdir = Path(libraries_home) / "reminders"
     if gdir.is_dir():
         for path in sorted(gdir.glob("*.json")):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
+            payload = read_json(path)
             if isinstance(payload, dict) and (c := _one(payload, "")) is not None:
                 out.append(c)
 
@@ -130,11 +127,9 @@ def reminders(libraries_home: Path, routines_home: Path) -> list[Condition]:
     if rroot.is_dir():
         for path in sorted(rroot.glob("*/state/reminders.json")):
             owner = path.parent.parent.name
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            rows = payload if isinstance(payload, list) else payload.get("reminders") or []
+            payload = read_json(path)
+            rows = (payload if isinstance(payload, list)
+                    else payload.get("reminders") or [] if isinstance(payload, dict) else [])
             out.extend(c for row in (rows if isinstance(rows, list) else [])
                        if isinstance(row, dict) and (c := _one(row, owner)) is not None)
     return out

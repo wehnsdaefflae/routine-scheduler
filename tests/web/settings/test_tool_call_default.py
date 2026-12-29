@@ -3,6 +3,7 @@ readout that names the model a routine resolves to."""
 
 from __future__ import annotations
 
+import pytest
 import yaml
 
 from helpers import server_config, tmp_server
@@ -71,13 +72,16 @@ def test_role_default_model_states_the_precedence_as_a_pure_function():
     assert role_default_model(set_up, "main") == ("Big", "high")
 
 
-def test_role_default_model_survives_a_minimal_server_stand_in():
-    """`rsched validate`'s readers are handed stand-ins carrying only the fields they need."""
+def test_a_missing_field_raises_rather_than_reading_as_unset():
+    """It takes a real ServerConfig — every caller passes one, `rsched validate` included — so
+    a renamed or dropped field is an error, not the blank that means "no default set". A
+    tolerance here would resolve a role to nothing and look exactly like a deliberate unset."""
     from types import SimpleNamespace
 
     from rsched.config.base import role_default_model
 
-    assert role_default_model(SimpleNamespace(), "tool_call") == ("", "")
+    with pytest.raises(AttributeError):
+        role_default_model(SimpleNamespace(), "tool_call")  # type: ignore[arg-type]
 
 
 def test_a_set_default_gives_an_unset_tool_call_role_a_cheaper_model():

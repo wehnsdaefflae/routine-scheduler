@@ -10,11 +10,11 @@ trap a run.
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from rsched.core.paths import read_json
 from rsched.engine.loop.run_context import RunContext, work_dir
 
 #: The rung's key — the one the deferral records and `frictions` counts it under.
@@ -64,10 +64,7 @@ def open_sessions(ctx: RunContext) -> list[str]:
     except (OSError, TypeError):
         return []
     for handle in handles:
-        try:
-            sess = json.loads(handle.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError):
-            continue
+        sess = read_json(handle)
         if not isinstance(sess, dict) or not sess.get("owned_tab"):
             continue        # adopted, or written without the field: not this run's to close
         try:

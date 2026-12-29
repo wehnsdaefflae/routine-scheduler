@@ -48,6 +48,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from rsched.core.paths import read_json
 
 ROOT = Path(__file__).resolve().parent.parent
 RECORD = ROOT / "@@RECORD@@"
@@ -60,10 +61,7 @@ def read(path: Path) -> dict:
     """The routine's own record — {} when it is absent or unreadable, never an exception: a
     missing record is a routine that has not produced yet, not a failed measurement.
     """
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    doc = read_json(path)
     return doc if isinstance(doc, dict) else {}
 
 
