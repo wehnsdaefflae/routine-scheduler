@@ -65,6 +65,8 @@ def test_the_picker_still_fills_the_field_when_it_navigates_itself(ui, ui_page):
 def test_no_folder_can_be_selected_before_one_is_shown(ui, ui_page):
     """With nothing listed there is no folder to answer, and an empty answer would be stored as a
     root without a path."""
+    grantable = ui.tmp / "grantable"
+    grantable.mkdir()
     open_conversation_setup(ui, ui_page)
     ui_page.route(LISTING, lambda r: r.fulfill(status=500, json={"detail": "no listing"}))
     ui_page.get_by_role("button", name="+ add directory…").first.click()
@@ -73,5 +75,9 @@ def test_no_folder_can_be_selected_before_one_is_shown(ui, ui_page):
     expect(dialog).to_contain_text("no listing")
     expect(select).to_be_disabled()
     ui_page.unroute(LISTING)
+    # A folder holding no credential store: the daemon's own home, which the picker opens at,
+    # contains the instance config dir and is ungrantable on purpose — a listing landing is
+    # what re-enables the button, not any listing at all.
+    dialog.locator("input.code").fill(str(grantable))
     dialog.get_by_role("button", name="go", exact=True).click()
     expect(select).to_be_enabled()
