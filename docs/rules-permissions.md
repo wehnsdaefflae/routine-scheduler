@@ -440,6 +440,13 @@ settings patterns. A file that already lists such a root keeps it and is reporte
 because dropping it would fail the next run with nothing naming the cause. Narrowing that root is
 accepted.
 
+The refusal is worded per path, because the two cases call for different moves. A path that IS a store,
+or lies inside one, is told which stores are never grantable and to grant the specific file it needs. A
+path that merely CONTAINS one — every home directory — is told which store is inside it and to grant a
+directory holding none; a subdirectory is usually the one meant. The console's directory picker asks the
+same guard: a folder containing a store is browsable, since descending past it is the way out, but it
+cannot be selected and the row says why.
+
 ## The setup surface
 
 The setup surface answers what a routine still needs. `setup/surface.py` joins the routine's config

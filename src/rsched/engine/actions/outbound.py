@@ -77,9 +77,11 @@ def _target_starts_no_run(target: str, server: ServerConfig, home: Path) -> dict
     it, and the sender is the only one holding the context to choose triage instead. Measured
     case: R4209 sat undelivered for 11 days in a routine last run 26 days earlier.
     """
+    # Asked only of a target that passed `_target_cannot_read`, so it reads what is filed: a
+    # routine that reads NOTHING was refused before the filing, and never reaches here.
     info = registry.info(server, home, target)
-    if info is None or not recipients.reads(info):
-        return None     # off or retired: `_target_cannot_read` already refused it
+    if info is None:
+        return None
     lane = lanes.lane_of(home, target)
     if recipients.fires_on_its_own(
             info, lane=lane,

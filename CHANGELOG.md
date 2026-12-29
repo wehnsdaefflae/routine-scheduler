@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.11.0] — 2026-12-29
+
+### Fixed
+
+- **A report to a routine that nothing ever starts no longer looks delivered.** The scheduler already
+  refuses a report to a routine that is switched off or finished for good. A routine that is ON but has
+  no schedule, no lane and no trigger passed that check — it starts no run by itself, so the report was
+  accepted with the usual "it reads this on its next scheduled run", which names no time for it. One
+  report sat unread for eleven days that way, in a routine last run twenty-six days before. The filing
+  still happens, because such a routine does read its inbox the next time you run it; the sender is now
+  told, in the same breath, that nothing starts it, which of its schedule, lane or trigger is missing,
+  when it last ran, and that filing without a target reaches triage, which is read. A routine with a
+  schedule, a scheduled lane, a webhook or a one-shot already armed reads as before.
+- **The folder picker no longer offers a folder the grant will always refuse.** A folder that CONTAINS
+  one of the instance's credential stores — every home directory does — could be browsed and picked,
+  and granting it was then refused. Six attempts in half a minute were recorded on one day. The picker
+  now marks such a folder, says which store is inside it, and does not let it be selected; it stays
+  browsable, because opening a subfolder that holds no credentials is the way out. And the refusal,
+  when it does come, is written for the case at hand: a folder that merely contains a store is no
+  longer told it IS a credential store and advised to grant `config.yaml`, which is no advice for a
+  home directory.
+
 ## [2.10.0] — 2026-12-29
 
 ### Added

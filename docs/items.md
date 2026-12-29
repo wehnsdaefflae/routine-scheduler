@@ -185,6 +185,12 @@ settles nothing.
 **Delivery starts no run.** The target reads the report at the start of its next scheduled run. The only
 trigger that wakes a routine is a `webhook` ([triggers](triggers.md)).
 
+**A target that starts no run of its own is filed with a notice.** A routine that is enabled and
+unretired reads its inbox, so the filing stands — but one with no cron, no lane, no trigger and no armed
+one-shot begins no run by itself, and "its next scheduled run" names no time for it. The sender is told
+so in the turn that filed it, with when the target last ran, while it can still file to triage instead.
+A routine that would read nothing at all is refused, as before.
+
 **The detail is capped in the delivered message only.** The message carries at most
 `delivery.DETAIL_MAX` (4000) characters of `detail`; the ledger keeps the whole text. The cut message
 names its own `R<n>` as the row that holds the rest, and the filing run is told how many characters did

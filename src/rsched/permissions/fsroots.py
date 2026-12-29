@@ -118,8 +118,11 @@ def touches_store(p: Path) -> bool:
 
 
 def store_inside(p: Path) -> Path | None:
-    """The credential store `p` CONTAINS, or None — `p` itself and anything inside a store
-    answer None, because those are the cases the one wording already describes.
+    """The credential store `p` CONTAINS, or None.
+
+    The three cases `touches_store` folds together are mutually exclusive, and this names the
+    third: a path that IS a store, or lies inside one, has no store among its own descendants,
+    so it answers None here and keeps the wording those two cases already have.
     """
     return next((g for g in sorted(_guarded_spellings()) if p in g.parents), None)
 
@@ -135,23 +138,13 @@ def reason_for(root: str | Path) -> str:
     (F1102); the picker marks such a folder before the click.
     """
     for spelling in _spellings(root):
-        if (store := store_inside(spelling)) is not None and not touches_store_directly(spelling):
+        if (store := store_inside(spelling)) is not None:
             return (f"contains the credential store {store}, and a grant of it would mount that "
                     "store with it. Credential stores are never grantable to a routine by "
                     "design: a run holding one reads every other routine's secrets and the "
                     "operator's own token (docs/sandboxing.md). Grant a directory that holds no "
                     "credential store instead — one further in is usually the one you mean")
     return GUARDED_ROOT_REASON
-
-
-def touches_store_directly(p: Path) -> bool:
-    """Is `p` a credential store, or INSIDE one? The half of `touches_store` that is not the
-    containing case — which `reason_for` must tell apart to word a refusal.
-
-    `g in p.parents` is "p lies under the store"; `p in g.parents` would be the containing
-    case and is the other half, which `store_inside` answers.
-    """
-    return any(p == g or g in p.parents for g in _guarded_spellings())
 
 
 def never_grantable_fs(path: str | Path) -> bool:
