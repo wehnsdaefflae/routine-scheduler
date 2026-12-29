@@ -69,7 +69,7 @@ def do_script(action: dict, ctx: RunContext) -> dict:
                 "secrets and network into the shared jail, so an undeclared or unknown "
                 "sibling would run without them. Fix the header — e.g.\n"
                 "    calls: gmail, ftp\n— then rerun."}
-    declared, _net, optional = scripts.needs(home, name, ctx.server.libraries_home)
+    declared, net, optional = scripts.needs(home, name, ctx.server.libraries_home)
     # Only a GRANTED name of the store is injected; `withheld` reports what was lost.
     withheld = exposure.withheld_for_call(ctx, declared, optional)
     env_secrets = {k: v for k, v in childenv.daemon_only(declared).items()
@@ -88,7 +88,8 @@ def do_script(action: dict, ctx: RunContext) -> dict:
     obs = {"kind": "script", "name": name, "args": args, "exit": code, **killed,
            **command_output(ctx, f"script-{name}", out, err, code),
            **withheld.note(ctx),
-           **jail_notes(policy, out, err, code, engine_api=scriptenv.uses_api(home, name))}
+           **jail_notes(policy, out, err, code, net=net,
+                        engine_api=scriptenv.uses_api(home, name))}
     if ended := ended_by_a_person(ctx, code):
         obs[ended] = True
     elif code != 0 and "jail_refused" not in obs and (usage := scripts.usage(home, name)):

@@ -116,6 +116,11 @@ Landlock gives no reason for a refusal; the command sees a bare permission error
 observation adds `run_depth` when earlier runs were withheld, `dead_fs_roots`, and, on a
 failed call, `blocked_paths`: paths the call named that exist on the host and that no mounted root
 covers, and `carved_roots`: write roots mounted entry by entry (below), when the call printed a permission error.
+A failed call that declared no outbound network and whose own diagnostics name a connection is
+told `net_denied`: the refusal was the jail, and the repair is a `net: outbound` line in the
+callable's module docstring, not a credential or a host. The flag comes from the caller that
+composed the jail, so a call which HAD the network is never sent after that repair, and `shell`
+— which always has it — is asked nothing.
 A command that missed a login in the virtual machine is told so (`machine_logins`). File actions also name the absolute path whenever a relative one resolved outside the working
 directory (`engine/actions/pathecho.py`), because a util would resolve the same string elsewhere.
 

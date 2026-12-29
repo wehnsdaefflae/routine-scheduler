@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.9.0] — 2026-12-29
+
+### Added
+
+- **A call whose network the jail refused is told so.** A util or script reaches the network only when
+  its module docstring carries a `net: outbound` line. Without it the kernel refused every connection
+  with a bare `Permission denied` — which from inside the command reads like a wrong credential, a
+  firewall, or a host that is down, and the one-line repair was nowhere in sight. A routine spent a run
+  concluding that scripts have no network at all and reported it as a missing capability. A failed call
+  that declared no egress, and whose own diagnostics name a connection rather than a file, now carries
+  `net_denied` on its observation: the refusal was the jail, and the line that lifts it. A call that HAD
+  the network is never sent after that repair — the flag is the one the jail was composed with, read
+  through `utils_run.net_for` — and `shell`, which always has the network, is asked nothing.
+
 ## [2.8.0] — 2026-12-28
 
 ### Added

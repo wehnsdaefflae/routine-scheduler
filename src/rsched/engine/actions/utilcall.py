@@ -64,7 +64,7 @@ def do_util(action: dict, ctx: RunContext) -> dict:
         cancelled=cancelled_for_turn(ctx))
     killed = note_if_killed(ctx, "util", name, code)
     ended = ended_by_a_person(ctx, code)
-    notes = jail_notes(policy, out, err, code)
+    notes = jail_notes(policy, out, err, code, net=utils_run.net_for(home, name))
     refused = "jail_refused" in notes
     # Per-util reliability telemetry; a call a person ended or the jail refused says nothing
     # about the util.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from helpers import util_library, util_src
 from rsched.execution import utils_run
 from rsched.sandbox import jailnotes
 from rsched.sandbox.sandbox import SandboxPolicy
@@ -24,8 +25,8 @@ def policy(tmp_path):
 
 @pytest.mark.parametrize("said", [
     "urllib.error.URLError: <urlopen error [Errno 13] Permission denied>",
-    "requests.exceptions.ConnectionError: HTTPSConnectionPool(host='api.example.com', port=443): "
-    "Max retries exceeded (Caused by NewConnectionError('Permission denied'))",
+    ("requests.exceptions.ConnectionError: HTTPSConnectionPool(host='api.example.com', "
+     "port=443): Max retries exceeded (Caused by NewConnectionError('Permission denied'))"),
     "OSError: [Errno 13] Permission denied: connect to 10.0.0.2:443",
     "socket.gaierror: [Errno 13] Permission denied",
 ])
@@ -59,7 +60,7 @@ def test_a_successful_call_is_asked_nothing(policy):
     assert "net_denied" not in jailnotes.jail_notes(policy, said, "", 0, net=False)
 
 
-def test_a_denied_FILE_is_not_reported_as_a_denied_network(policy):
+def test_a_denied_file_is_not_reported_as_a_denied_network(policy):
     """Both denials are EACCES. Blaming the network for a path would send the reader to the
     wrong line of the wrong header."""
     said = "PermissionError: [Errno 13] Permission denied: '/etc/shadow'"
@@ -71,14 +72,12 @@ def test_the_util_call_site_reads_the_same_flag_the_jail_was_composed_from(tmp_p
     """One derivation, one answer. A note computed from a second reading of the header could
     tell the author his network was denied on a call that in fact had it.
     """
-    home = tmp_path / "utils"
-    (home / "fetcher").mkdir(parents=True)
-    (home / "fetcher" / "main.py").write_text(
-        '"""fetcher — one line.\n\nusage: fetcher\nnet: outbound\nfs: none\n"""\n',
-        encoding="utf-8")
-    (home / "quiet").mkdir(parents=True)
-    (home / "quiet" / "main.py").write_text(
-        '"""quiet — one line.\n\nusage: quiet\nnet: none\nfs: none\n"""\n', encoding="utf-8")
+    home = tmp_path / "library"
+    util_library(home, "fetcher", util_src("fetcher", net="outbound"))
+    (home / "utils" / "quiet").mkdir(parents=True)
+    (home / "utils" / "quiet" / "main.py").write_text(
+        util_src("quiet", net="none"), encoding="utf-8")
 
     assert utils_run.net_for(home, "fetcher") is True
     assert utils_run.net_for(home, "quiet") is False
+    assert utils_run.net_for(home, "fetcher", offline=True) is False

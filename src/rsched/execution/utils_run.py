@@ -48,6 +48,17 @@ def prewarm_script_deps(script: str, policy: sandbox.SandboxPolicy, home: Path, 
                            aborted=aborted)
 
 
+def net_for(home: Path, name: str, *, offline: bool = False) -> bool:
+    """Does util `name` of the library at `home` get outbound network? Its own `net:` line and
+    those of the whole `calls:` tree, less an `offline` narrowing for one call.
+
+    One derivation, read twice: `run_util` composes the jail with it, and the call site tells
+    the observation's `net_denied` note with it. A second reading of the header could say the
+    network was denied on a call that in fact had it.
+    """
+    return calltree.util_needs(home, name).net and not offline
+
+
 def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFAULT_TIMEOUT_S,  # noqa: PLR0913 — keyword-only, each one axis of the ONE controlled runner (jail, env, clock, the two stops, the offline narrowing); a bundle would only relocate the list
              policy: sandbox.SandboxPolicy,
              extra_secrets: dict[str, str] | None = None,
@@ -57,6 +68,9 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
              cancelled: Callable[[], bool] | None = None,
              offline: bool = False, stand_in: bool = False) -> tuple[int, str, str]:
     """Run util `name` of the library at `home` with `args`; returns `(exit, out, err)`.
+
+    See `net_for` for the egress flag: the jail and the observation's `net_denied` note read it
+    from there, so the note can never contradict the jail it describes.
 
     `policy` is the caller's jail, which the util's declarations narrow and never widen. `cwd`
     is a routine's own dir for a call made inside a run, so relative paths resolve as its file
@@ -75,7 +89,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFA
     childenv.add_library_handle(env, home)
     env[childenv.DEADLINE_VAR] = str(timeout)
     needs = calltree.util_needs(home, name)
-    net = needs.net and not offline
+    net = net_for(home, name, offline=offline)
     script = str(util_dir(home, name) / "main.py")
     screen = SCREEN_UTIL in needs.tree and not stand_in
     # A networked util installs inside its own `uv run`; one without the network cannot.

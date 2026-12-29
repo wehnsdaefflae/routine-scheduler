@@ -1,11 +1,15 @@
 """What the JAIL decided about a call's paths, as the fields its observation carries.
 
-Four jail decisions are invisible from inside the command: an unstat-able granted root is
+Five jail decisions are invisible from inside the command: an unstat-able granted root is
 dropped, run dirs beyond the run-history depth are never mounted, a write root that holds run
-directories is mounted entry by entry, and a path outside every mounted root fails with a bare
-`Permission denied`. Landlock gives no diagnostics, so a jail denial reads exactly like a
-file-permission error; the same `SandboxPolicy` the jail was composed from is asked here, and
-its answer rides the call's observation.
+directories is mounted entry by entry, a path outside every mounted root fails with a bare
+`Permission denied`, and a call that declared no outbound network is refused every connection
+with that same `Permission denied`. Landlock gives no diagnostics, so a jail denial reads
+exactly like a file-permission error — or, for the network, like a host that will not answer;
+the same `SandboxPolicy` the jail was composed from is asked here, and its answer rides the
+call's observation. The network is the one decision the policy does not carry, because it is
+the CALLABLE's own declaration: the caller passes the flag it composed the jail with, and a
+caller that cannot say passes nothing and is told nothing.
 """
 
 from __future__ import annotations
@@ -56,6 +60,21 @@ EFFECTS_UNKNOWN_NOTE = (
     "unknown: it may have finished, finished partly, or not started. Do not simply run it "
     "again — find out what it changed first, and only then decide.")
 
+NET_DENIED_NOTE = (
+    "this call declared NO outbound network, so the kernel refused its connection — the "
+    "`Permission denied` you see is the jail, not a credential, a firewall or a host that is "
+    "down. A util or script reaches the network only when its module DOCSTRING carries a "
+    "`net: outbound` line (and the library only through `calls:`); add that line and rerun. A "
+    "call that must stay offline should not be reaching out at all.")
+
+#: What a failing call prints when the kernel refused its CONNECTION rather than a path. The
+#: name of a networking caller, or a connect/resolve the error names in words: a denied path
+#: carries neither, which is the whole distinction between the two EACCES.
+_NET_CALL = re.compile(
+    r"urlopen|URLError|HTTPSConnectionPool|HTTPConnectionPool|ConnectionError|NewConnectionError|"
+    r"gaierror|ClientConnectorError|\bconnect(?:ion|ing)?\b|getaddrinfo|"
+    r"\bsocket\b|\bTCP\b|\bDNS\b", re.IGNORECASE)
+
 #: What a tool prints when it has no login.
 _NO_LOGIN = re.compile(r"not logged in|log ?in required|please (log|sign) ?in|unauthenticated|"
                        r"authentication (failed|required)|gh auth login|\b401\b", re.IGNORECASE)
@@ -74,6 +93,19 @@ def carved_roots(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
         return rootseal.carved_roots(policy)
     except (OSError, RuntimeError):
         return []
+
+
+def net_denied(output: str, *, net: bool | None) -> bool:
+    """Did the jail refuse this FAILED call's network? `net` is the flag the jail was composed
+    with — None from a caller that cannot say, which is never diagnosed.
+
+    Two conditions, because a denied path and a denied connect are the same EACCES: the call
+    declared no egress, and its own diagnostics name a connection rather than a file.
+    """
+    if net is not False:
+        return False
+    said = str(output or "")
+    return bool(_DENIED.search(said) and _NET_CALL.search(said))
 
 
 def blocked_paths(policy: sandbox.SandboxPolicy, output: str, *,
@@ -106,22 +138,27 @@ def blocked_paths(policy: sandbox.SandboxPolicy, output: str, *,
 
 
 def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
-               code: int = 0, *, engine_api: bool = False) -> dict:
+               code: int = 0, *, engine_api: bool = False, net: bool | None = None) -> dict:
     """The observation fields for one jailed call — `{}` when the jail withheld nothing.
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
     roots; `blocked_paths` the paths a FAILED call named that the jail does not contain;
+    `net_denied` that a FAILED call's connection was refused because it declared no egress;
     `jail_refused`, alone, why the jail did not run the command at all;
     `carved_roots` the write roots whose own level takes no new entry, on a permission error;
     `machine_logins` that a command which missed a login ran in the virtual machine.
 
     The call's streams and exit code go in, so that whether it FAILED — the condition for
-    asking about blocked paths at all — is decided here once and not at each call site.
+    asking about blocked paths at all — is decided here once and not at each call site. `net`
+    is the egress flag the caller composed the jail with; a caller that cannot say (`shell`,
+    which always has the network) passes nothing and gets no network note.
     """
     notes = rundepth.note(policy.run_depth, policy.read_roots)
     if dead := grantroots.unreadable_roots(policy):
         notes["dead_fs_roots"] = {"paths": list(dead), "note": DEAD_ROOTS_NOTE}
     if code and (blocked := blocked_paths(policy, f"{out}\n{err}", engine_api=engine_api)):
         notes["blocked_paths"] = {"paths": blocked, "note": BLOCKED_NOTE}
+    if code and net_denied(f"{out}\n{err}", net=net):
+        notes["net_denied"] = {"note": NET_DENIED_NOTE}
     if refused := landlock.refusal(code, err):
         return {"jail_refused": refused}
     if code and (carved := carved_roots(policy, f"{out}\n{err}")):
