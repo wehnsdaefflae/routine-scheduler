@@ -39,6 +39,8 @@ class Serving:
     takeover_tried: bool = False
     #: Empty replies in a row.
     empties: int = 0
+    #: When this turn first found its provider down with no other model left (`outage.py`).
+    outage_since: float | None = None
     #: Shrink-and-retry recoveries per `(endpoint, model)` (`overflow.py`).
     oversize_attempts: dict[tuple[str, str], int] = field(default_factory=dict)
 

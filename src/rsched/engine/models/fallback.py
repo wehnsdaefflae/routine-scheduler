@@ -13,7 +13,7 @@ from rsched.endpoints.base import EndpointError
 from rsched.engine.context.compaction import estimate_input_tokens
 from rsched.health.log import log_health_event
 
-from . import substitution
+from . import outage, substitution
 from .serving import Member, Serving, adopt
 
 
@@ -21,20 +21,23 @@ def fall_back(loop, serving: Serving, exc: EndpointError) -> bool:
     """Serve the turn from the next usable chain member; False when the chain is exhausted.
 
     With nothing left forward, that may be a member further UP whose cooldown lapsed and whose
-    failure was not durable (`failover.next_after`): the one alternative to ending the run.
+    failure was not durable (`failover.next_after`). With no member at all, a provider outage is
+    waited out on the model already serving (`outage.wait_out`) before the run may end.
     """
     ctx, failed = loop.ctx, serving.ref
     # Marked here because the endpoint wrapper only cools transport failures it may retry; a
     # deterministic error or a run of empty replies is visible at this seam alone.
     failover.mark_failed(failed.endpoint, failed.model, cooldown_s=failover.cooldown_for(exc),
                          durable=failover.durable_for(exc))
-    if not ctx.first_failover_cause:
-        # Kept for the verdict: when the whole chain dies, the last error is the least useful.
-        ctx.first_failover_cause = f"{failed.endpoint}/{failed.model}: {str(exc)[:200]}"
     # What the request itself needs of whichever model takes it over.
     member = failover.next_after(serving.chain, failed,
                                  has_media=any(m.get("media") for m in loop.messages),
                                  prompt_tokens=estimate_input_tokens(loop.messages))
+    if member is None and outage.wait_out(loop, serving, exc):
+        return True
+    if not ctx.first_failover_cause:
+        # Kept for the verdict: when the whole chain dies, the last error is the least useful.
+        ctx.first_failover_cause = f"{failed.endpoint}/{failed.model}: {str(exc)[:200]}"
     if member is None:
         _log_chain_exhausted(loop, serving.chain, failed, exc)
         return False

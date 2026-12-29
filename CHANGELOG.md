@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.16.0] — 2026-12-29
+
+### Fixed
+
+- **A provider outage of a few seconds no longer ends a run that has no other model to turn to.** A
+  gateway that cannot reach its provider answers with a 5xx of its own, so the engine's patience for
+  an unreachable host never applied: three tries, spent within ten seconds, and the run failed with
+  its whole context. A conversation 1176 turns in died this way twice in one day, both times on a
+  name lookup in the model proxy that worked again seconds later. When no model in the chain is
+  usable, the one serving is now asked again every ten seconds for up to five minutes, on record as
+  one `error` event, and an abort ends the wait at once. A model with a usable fallback still moves
+  on immediately, and a spent quota, an unpaid account or a rejected key still fails without waiting.
+
 ## [2.15.0] — 2026-12-29
 
 ### Fixed

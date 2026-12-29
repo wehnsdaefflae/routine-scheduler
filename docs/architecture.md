@@ -379,7 +379,8 @@ the model is used.
 **Failover** (`endpoints/failover.py`). A hard failure puts that endpoint and model on a
 five-minute cooldown, and the turn moves down the `fallbacks` chain. The chain is followed
 transitively, breadth first. The switch is logged as an `error` event, and each turn's usage names
-the model that served it. A chain whose members share a host or a credential is not a fallback;
+the model that served it. With no usable member left, a provider's 5xx is waited out for up to five
+minutes before the run fails (`engine/models/outage.py`). A chain whose members share a host or a credential is not a fallback;
 `rsched validate` says so.
 
 **The engine's own calls** (a decomposition, a title, a refusal check) go through one route,

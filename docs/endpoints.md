@@ -206,6 +206,12 @@ chain, with that model's endpoint, temperature and output cap, and the role's on
 - **The one exception is the last resort.** When nothing usable is left ahead, the chain looks back once
   for a model whose cooldown has lapsed. It never goes back to one whose failure outlasts a cooldown: a
   spent quota, an account that cannot pay, a rejected key. The switch is marked `last_resort: true`.
+- **An outage with nobody left to take the turn is waited out** (`engine/models/outage.py`). A gateway
+  answers a 5xx of its own when it cannot reach the provider, so a lost route or a failed name lookup looks
+  like a provider fault and would outlast the three attempts. When no member is usable, the serving model is
+  asked again every ten seconds for up to five minutes, and only then does the run fail. A spent quota, an
+  account that cannot pay and a rejected key are not waited for. The wait is one transcript `error` event
+  with an `outage` payload, and an abort ends it.
 - **The chain prefers a model that can take the request.** Images and prompt size travel with it, so a
   text-only or too-small model is passed over while a better one remains. This is a preference: when none
   fits, the next is taken, images become text through the `vision` util, and the prompt is compacted.
