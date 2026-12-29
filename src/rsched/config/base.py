@@ -7,7 +7,7 @@ a default or a role name cannot drift between them.
 
 from __future__ import annotations
 
-from typing import Literal, Protocol
+from typing import Literal
 
 DEFAULT_BUDGETS = {
     # bounds ONE resume window; a resume re-bases it
@@ -103,22 +103,17 @@ def supervisor_role(models: dict[str, str] | None) -> str:
     return "supervisor" if (models or {}).get("supervisor") else "main"
 
 
-class RoleDefaults(Protocol):
-    """The instance fields a role's fallback is read from — what `ServerConfig` carries and
-    nothing else. A Protocol rather than the class itself because `server.py` imports THIS
-    module, so the dependency cannot point the other way; it still makes a renamed or missing
-    field a type error at every call site instead of a silent blank.
+def _instance_field(server: object, name: str) -> str:
+    """One `ServerConfig` field, with NO fallback value — a missing one raises.
+
+    Every one of these is declared on the class with a "" default, so a blank means the
+    operator set nothing. Reading them through a default would make a renamed or dropped field
+    indistinguishable from that, and a role would silently resolve to no model at all.
     """
-
-    system_model: str
-    system_effort: str
-    system_tool_call_model: str
-    system_tool_call_effort: str
-    system_uncensored_model: str
-    system_uncensored_effort: str
+    return getattr(server, name) or ""
 
 
-def role_default_model(server: RoleDefaults, role: str) -> tuple[str, str]:
+def role_default_model(server: object, role: str) -> tuple[str, str]:
     """(catalog name, effort) an UNSET chat role falls back to — the instance's own default.
 
     `tool_call` prefers `system_tool_call_model` and falls through to `system_model`: the role
@@ -127,19 +122,23 @@ def role_default_model(server: RoleDefaults, role: str) -> tuple[str, str]:
     referring a refusal to the censored default is pointless, so unset means referral off.
     Every reader of a routine's pair applies this one precedence.
 
-    The six fields are DECLARED on `ServerConfig`, each defaulting to "", and every caller
-    passes a real one — so they are read as attributes, not through `getattr` defaults. A
-    `getattr` here would hide a renamed field behind the blank that means "unset", which is
-    the one answer a model resolution must never invent.
+    Read with NO fallback value. The six fields are declared on `ServerConfig`, each defaulting
+    to "", and every caller passes a real one — `rsched validate` included, which opens with
+    `load_server_config` and forwards that object. A `getattr(…, "")` would turn a renamed or
+    dropped field into the blank that means "no default set", so the role would resolve to
+    nothing and read exactly like a deliberate unset: the one answer a model resolution must
+    never invent. The parameter stays `object` because this module is below `server.py`, which
+    imports it, and because `rsched.api` records the signature as part of its contract.
     """
-    if role == "tool_call" and (name := server.system_tool_call_model or ""):
-        return name, server.system_tool_call_effort or ""
+    if role == "tool_call" and (name := _instance_field(server, "system_tool_call_model")):
+        return name, _instance_field(server, "system_tool_call_effort")
     if role == "uncensored":
-        return (server.system_uncensored_model or "", server.system_uncensored_effort or "")
-    return (server.system_model or "", server.system_effort or "")
+        return (_instance_field(server, "system_uncensored_model"),
+                _instance_field(server, "system_uncensored_effort"))
+    return _instance_field(server, "system_model"), _instance_field(server, "system_effort")
 
 
-def uncensored_model(server: RoleDefaults, models: dict[str, str] | None) -> str:
+def uncensored_model(server: object, models: dict[str, str] | None) -> str:
     """The catalog name a routine's uncensored role resolves to, or "" for referral off: the
     routine's own name, else the instance's `system_uncensored_model`; `UNCENSORED_OFF` wins
     over both.
