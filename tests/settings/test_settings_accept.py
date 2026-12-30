@@ -186,3 +186,40 @@ def test_a_change_that_has_landed_is_not_pending(tmp_path):
     assert drafts.prune(tmp_path, "r", {"keep_runs": 10, "rules": ["a"]},
                         assigned="watcher") is None
     assert drafts.read(tmp_path, "r") is None
+
+
+# -- the accept carries the values it was computed against ---------------------------------------
+
+
+def test_an_accept_whose_base_moved_is_refused_whole(client, config):
+    """A page loaded before a later decision must not overwrite it.
+
+    The console sends, beside the changes, what each changed field held when the page was read.
+    A field decided since — by the operator, by another page, by a routine's own patch — is a
+    newer decision than the click, and the whole accept is refused rather than half-applied.
+    """
+    before = client.get(SETTINGS).json()["fields"]["keep_runs"]
+    assert client.post(SETTINGS, json={"changes": {"keep_runs": 12}}).status_code == 200
+    stale = client.post(SETTINGS, json={"changes": {"keep_runs": 30},
+                                        "base": {"keep_runs": before}})
+    assert stale.status_code == 409, stale.text
+    assert "keep_runs" in stale.text
+    assert read_yaml(config)["retention"]["keep_runs"] == 12
+
+
+def test_a_base_that_still_holds_applies(client, config):
+    """The guard refuses a stale accept only — a current one lands as before."""
+    now = client.get(SETTINGS).json()["fields"]["keep_runs"]
+    answer = client.post(SETTINGS, json={"changes": {"keep_runs": 9}, "base": {"keep_runs": now}})
+    assert answer.status_code == 200, answer.text
+    assert read_yaml(config)["retention"]["keep_runs"] == 9
+
+
+def test_a_base_names_only_the_fields_the_page_read(client, config):
+    """A base naming a field this accept does not change still guards it: the page read it, so a
+    decision made on it since is newer than the click."""
+    assert client.post(SETTINGS, json={"changes": {"improve": False}}).status_code == 200
+    stale = client.post(SETTINGS, json={"changes": {"keep_runs": 7},
+                                        "base": {"improve": True}})
+    assert stale.status_code == 409, stale.text
+    assert read_yaml(config)["retention"]["keep_runs"] != 7
