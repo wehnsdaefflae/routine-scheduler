@@ -56,7 +56,7 @@ The routine-safe replacement for `ls`/`find`: prints each entry as an indented n
 | `secrets:` | when it reads one | The environment variables it needs. Only declared secrets are injected, and the code is read for credential-shaped variables it does not declare. |
 | `calls:` | when it execs one | The sibling utils it runs through `gu <name>`, as comma-separated slugs. Secrets, network and filesystem need are resolved over this tree, so an undeclared call runs without its callee's needs. Prose on this line is refused. |
 | `ingests:` | optional | The kinds of outside content its output carries: `web`, `mail`, `chat`, `news`, `docs`, or `none`. |
-| `informational-exits:` | optional | Non-zero exit codes that are an answer and not a failure. |
+| `informational-exits:` | optional | Non-zero exit codes that are an answer and not a failure. Such a code does not count as a repeated failure, names no friction signature, and is not charged against the caller's process-overhead share — it is the one way a tool says "this exit means what I documented it to mean". |
 
 A `secrets:` entry takes two markers. A trailing `?` makes a secret optional: it is withheld
 without a prompt when it has not been granted, because a degraded call beats a stalled run. A `?`

@@ -14,6 +14,7 @@ from rsched import api
 from rsched.measures import overhead
 from rsched.measures.overhead import FRICTION, PROCESS, TASK, classify
 from rsched.measures.overhead_reading import BY_RULE
+from rsched.runs.transcript import INFORMATIONAL
 
 ROOT = "/home/operator/routines/r"
 
@@ -109,6 +110,60 @@ def test_friction_wins_whatever_the_action_was_aimed_at(obs):
 def test_a_shell_that_exits_non_zero_is_grep_saying_no_match():
     """A `shell` exit code is an answer, not a failure of the harness."""
     assert classify(_act("shell", command="grep x /srv/a.txt"), {"exit": 1}, ROOT) == TASK
+
+
+def test_a_declared_informational_exit_is_the_call_doing_what_it_was_asked():
+    """The share reads a call's OUTCOME, not its exit code. A routine whose own tooling answers
+    in exit codes — a gate armed `--detach`, a poll that says "still running" — would otherwise
+    read as harness friction every time it SUCCEEDS."""
+    act = _act("script", name="gate", args=["release", "--detach"])
+    charged = {"kind": "script", "exit": 2}
+    spared = {"kind": "script", "exit": 2, INFORMATIONAL: True}
+    assert classify(act, charged, ROOT) == FRICTION
+    assert classify(act, spared, ROOT) == TASK
+
+
+def test_a_declared_exit_on_a_process_call_is_still_process_not_task():
+    """Sparing it restores the bucket the action was AIMED at — it does not launder a
+    bookkeeping call into the task's column."""
+    act = _act("script", name="ledger", args=["state/backlog.md"])
+    assert classify(act, {"kind": "script", "exit": 2}, ROOT) == FRICTION
+    assert classify(act, {"kind": "script", "exit": 2, INFORMATIONAL: True}, ROOT) == PROCESS
+
+
+def test_the_mark_never_spares_a_failure_beside_the_exit():
+    """It is stamped only when the declared code was the ONE thing wrong (the engine's own rule,
+    engine/observations/outcome.py). A reader here trusts the mark and nothing else."""
+    act = _act("util", name="probe", args=["/srv/data/d.csv"])
+    assert classify(act, {"kind": "util", "error": "boom"}, ROOT) == FRICTION
+    assert classify(act, {"kind": "util", "exit": 0, "rejected": True}, ROOT) == FRICTION
+
+
+def test_an_unmarked_non_zero_exit_keeps_counting():
+    """Fails closed: a row written before the mark existed, or a tool that declares nothing,
+    reads exactly as it did before."""
+    act = _act("script", name="sync", args=["/srv/data/d.csv"])
+    assert classify(act, {"kind": "script", "exit": 2}, ROOT) == FRICTION
+    assert classify(act, {"kind": "script", "exit": 2, INFORMATIONAL: False}, ROOT) == FRICTION
+
+
+def test_a_runs_share_falls_when_its_own_tooling_answers_in_exit_codes():
+    """The measured consequence, end to end: the same three calls, declared and undeclared."""
+    def events(mark: bool) -> list[dict]:
+        obs = {"kind": "script", "exit": 2, **({INFORMATIONAL: True} if mark else {})}
+        out: list[dict] = [{"type": "header", "run_id": "r:20261230-140000"}]
+        for _ in range(3):
+            out += [{"type": "assistant_action",
+                     "payload": _act("script", name="gate", args=["release", "--detach"])},
+                    {"type": "observation", "payload": dict(obs)}]
+        out += [{"type": "assistant_action", "payload": _act("write_file", path="out.html")},
+                {"type": "observation", "payload": {"kind": "write_file", "exit": 0}}]
+        return out
+
+    charged = overhead.from_events(events(False), ROOT)
+    spared = overhead.from_events(events(True), ROOT)
+    assert charged[FRICTION] == 3 and charged["process_share"] == 0.75
+    assert spared[FRICTION] == 0 and spared[TASK] == 4 and spared["process_share"] == 0.0
 
 
 def _events() -> list[dict]:

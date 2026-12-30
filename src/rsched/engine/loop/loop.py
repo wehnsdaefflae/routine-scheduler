@@ -26,7 +26,7 @@ from rsched.engine.files import mediaops
 from rsched.engine.finish import closeout, donothing, finishstands, verdicts
 from rsched.engine.finish.verdicts import SCHEMA_STORM_TURNS
 from rsched.engine.models.completion import MAX_SCHEMA_ATTEMPTS, next_action
-from rsched.engine.observations.outcome import failure_tally_key
+from rsched.engine.observations.outcome import failure_tally_key, stamp_informational
 from rsched.engine.observations.render import live_observation, with_tails
 from rsched.engine.oversight.ladder import at_boundary as _ladder_at_boundary
 from rsched.engine.prompt import tails
@@ -296,6 +296,9 @@ class EngineLoop:
         # Whether the rest of this reply still runs, and the actions that did NOT — stored on
         # this observation so a resumed leg replays the same words.
         obs = {**obs, **chain.stop_fields(self, obs)}
+        # A non-zero exit the callee DECLARED informational is marked as such, here, where the
+        # docstring is still readable: every later reader works from the kept transcript alone.
+        obs = {**obs, **stamp_informational(ctx, action, obs)}
         held = hold.after_dispatch(self, action, obs)   # held? and what entered (provenance)
         if donothing.grounds_a_finish(obs):
             donothing.record_grounding(self, action, obs)   # the count AND its kinds

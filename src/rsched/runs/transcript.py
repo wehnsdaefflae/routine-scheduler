@@ -56,6 +56,21 @@ def is_hold(obs: dict) -> bool:
 #: reader may pair it with one, or count it as something the run chose, did or got wrong.
 PERFORMED = "hook_action"
 
+#: The observation field marking a non-zero exit the CALLEE DECLARED informational
+#: (`informational-exits:`), which was the only thing wrong with it: the call did what it was
+#: asked. Stamped by `engine/observations/outcome.stamp_informational` at the one seam every
+#: executed action passes, because the declaration lives in the callee's docstring and a reader
+#: of the KEPT transcript cannot go back and read it.
+INFORMATIONAL = "informational_exit"
+
+
+def is_informational_exit(obs: dict) -> bool:
+    """Did this observation's non-zero exit mean what the callee documented it to mean, rather
+    than a failure? False for an unstamped observation, which is the safe direction: an exit
+    nobody declared keeps counting.
+    """
+    return bool(obs) and bool(obs.get(INFORMATIONAL))
+
 
 def is_performed(obs: dict) -> bool:
     """Did this observation come from an action performed for a rule, or refused to one?"""

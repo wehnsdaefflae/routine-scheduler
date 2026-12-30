@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.21.0] — 2026-12-30
+
+### Changed
+
+- **The process-overhead share reads what a call DID, not the code it exited with** (R4426). A util
+  or script may declare in its own docstring that a non-zero code is an answer
+  (`informational-exits: 2` — a poll in progress, a gate armed and running); the repeat-failure
+  detector has honoured that since F711, but the two MEASURES did not, so a routine whose own
+  tooling answers in exit codes read as harness friction every time it **succeeded** — and the
+  calls that really died read identically, which is the one distinction the reading exists to
+  make. Declared codes now stop being charged: `measures/overhead.py` leaves the action in the
+  bucket it was aimed at, and `measures/frictions.py` names no signature for it, so a change
+  contract is no longer asked to fix a tool that works. The engine marks such an observation where
+  it records it (`informational_exit`, `engine/observations/outcome.stamp_informational`), because
+  the declaration lives in the callee's docstring and a reader of the KEPT transcript cannot go
+  back and read it; `runs/transcript.is_informational_exit` is the one question both measures ask,
+  and `failure_tally_key` now asks the same predicate rather than repeating it. The mark is set
+  only when the declared code was the one thing wrong with the observation, so an error, a
+  refusal or a failed selftest beside it still counts; an unmarked non-zero exit — a tool that
+  declares nothing, a row written before the mark existed — reads exactly as before. The change
+  can only lower a share, never raise one, so it cannot put a routine over the calibrated bar.
+  Nine measurements of `process_overhead_high` had been adjudicated as correct-at-zero-waste
+  before this. Five guards proven red-first; `docs/run-analytics.md` and `docs/authoring.md`.
+
 ## [2.20.0] — 2026-12-30
 
 ### Added

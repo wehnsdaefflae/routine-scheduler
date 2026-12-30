@@ -4,7 +4,16 @@ of the run's landed actions and their observations, the same for a live run and 
 Every landed action is FRICTION (a turn the harness took: a hold, an error, a failed tool call,
 a rejected reply, a chain element not executed), PROCESS (the run working on itself: notebook,
 rules, goals, jobs, recipe, records), BY_RULE (what the engine or the recipe requires of it) or
-TASK — everything else. An action the engine PERFORMED for a rule is BY_RULE and in no count: no
+TASK — everything else.
+
+FRICTION is judged by a call's OUTCOME, not by its exit code: a non-zero exit the callee
+DECLARED informational (`informational-exits:`, stamped onto the observation by
+`engine/observations/outcome.py`) is a call that did what it was asked, so it is not charged.
+Without that, a routine whose own tooling answers in exit codes — a gate armed with `--detach`,
+a poll that says "still running" — reads as harness friction every time it succeeds, while the
+armings that really died read identically. The share must separate those two.
+
+An action the engine PERFORMED for a rule is BY_RULE and in no count: no
 turn went to it, and the counts are of what the run did. `process_share` is (process + friction)
 / all, read against a fleet bar CALIBRATED on hand-classified runs: never move it, or a rule here,
 without re-running that.
@@ -17,7 +26,7 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from rsched.runs.transcript import is_hold, is_performed
+from rsched.runs.transcript import is_hold, is_informational_exit, is_performed
 
 from .frictions import in_task, recorded_events
 from .overhead_reading import BY_RULE, FRICTION, PROCESS, TASK
@@ -213,8 +222,12 @@ def classify(action: dict, obs: dict | None, routine_dir: str, run_ts: str = "")
                                               or obs.get("error")):
         return FRICTION
     exit_code = obs.get("exit") if obs is not None and not performed else None
-    if kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0:
-        return FRICTION     # a tool call that failed (a shell's non-zero is grep saying "no match")
+    if (kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0
+            and not (obs is not None and is_informational_exit(obs))):
+        # a tool call that FAILED (a shell's non-zero is grep saying "no match"). An exit the
+        # callee DECLARED informational is not one: the call did what it was asked, and charging
+        # it would read a routine's own successful tooling as harness friction.
+        return FRICTION
     # BY RULE, before the process buckets: the engine requires a finish of every run, and a
     # recipe naming its own stage modules requires the read that loads one; a rule had the engine
     # perform the rest.

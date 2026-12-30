@@ -5,6 +5,10 @@ is counted per run, and its readers ask only whether it happened (`changes/momen
 Three things are deliberately no signature, because no change to a routine can address them: a
 `shell` command's non-zero exit (how `grep` says "no match"), an endpoint error or classifier
 refusal (the transport failing), and a goal `b<n>` (one person's request to one run).
+
+A fourth is no signature because nothing went wrong at all: a non-zero exit the callee DECLARED
+informational (`informational-exits:`). The call answered as documented, so naming it would read
+a working tool as a defect of the routine that calls it correctly.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from rsched.runs.transcript import is_performed, stream_events
+from rsched.runs.transcript import is_informational_exit, is_performed, stream_events
 
 #: Every spelling a signature takes — the ONE definition a change contract's target and a recipe
 #: commit's `Addresses:` line are checked against:
@@ -46,7 +50,10 @@ def _observation(payload: dict, rungs: Sequence[str]) -> str | None:
     if kind in NOT_COUNTED:
         return None
     exit_code = payload.get("exit")
-    if kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0:
+    if (kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0
+            and not is_informational_exit(payload)):
+        # an exit the callee DECLARED informational is the documented answer, not a failure to
+        # name: a signature counted per run would otherwise read a working tool as a defect
         return f"{kind}:{payload.get('name') or '?'}"
     if not payload.get("error"):
         return None

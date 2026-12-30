@@ -52,8 +52,9 @@ def file_if_high(routines_home: Path, slug: str, run_id: str,
         log_health_event(Path(routines_home), EVENT, routine=slug, run_id=run_id,
                          detail=overhead_reading.describe(r) + " — revise the recipe so its "
                          "runs stop keeping records the task does not need (the finish, the "
-                         "outcome script and recipe-ordered stage reads are already excluded: "
-                         "what is over the bar is discretionary)",
+                         "outcome script, recipe-ordered stage reads and a tool call whose "
+                         "non-zero exit its own docstring declares informational are already "
+                         "excluded: what is over the bar is discretionary)",
                          median=r["median"], threshold=r["threshold"],
                          runs=[x["run_id"] for x in r["runs"]])
     except Exception:  # telemetry must never break a finished run — but leave a breadcrumb

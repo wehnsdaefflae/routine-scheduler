@@ -13,6 +13,7 @@ from ctx_builders import make_ctx
 from rsched.engine.finish import runrecord
 from rsched.engine.finish.rungs import RUNG_KEYS
 from rsched.measures import frictions, overhead
+from rsched.runs.transcript import INFORMATIONAL
 
 
 def _obs(**payload):
@@ -53,6 +54,18 @@ def test_what_names_no_failure_of_the_harness_is_not_a_signature():
         _obs(kind="edit_file", error="the edit would leave scripts/x.json unparseable"),
     ]
     assert frictions.from_events(events, RUNG_KEYS) == {"refused:edit_file": 1}
+
+
+def test_a_declared_informational_exit_names_no_signature():
+    """A tool whose docstring says exit 2 is an answer answered. Naming it would read a working
+    tool as a defect of the routine that calls it correctly — and a signature is what a change
+    contract promises to address, so a false one asks for a fix nothing is wrong with."""
+    events = [
+        _obs(kind="script", name="gate", exit=2, **{INFORMATIONAL: True}),
+        _obs(kind="util", name="probe", exit=2, **{INFORMATIONAL: True}),
+        _obs(kind="script", name="gate", exit=2),               # the same call, undeclared
+    ]
+    assert frictions.from_events(events, RUNG_KEYS) == {"script:gate": 1}
 
 
 def test_only_the_final_accounting_counts_and_a_goal_never_recurs():

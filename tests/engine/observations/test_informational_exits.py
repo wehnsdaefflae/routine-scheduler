@@ -14,7 +14,8 @@ from helpers import prompt_text, server_for
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.outcome import declared_informational, failure_tally_key
 from rsched.reminders import assist_stats
-from rsched.runs.transcript import read_events
+from rsched.runs import transcript
+from rsched.runs.transcript import is_informational_exit, read_events
 from scripted_endpoint import finish
 
 TS = "20260905-190000"
@@ -127,6 +128,41 @@ def test_an_undeclared_code_from_a_declaring_script_still_trips_it(
     """The script declares 2 and exits 1."""
     _d, ep, _run_dir = _run_polls(make_routine, scripted, monkeypatch, POLLER, exit_code=1)
     assert "[RULE fix-the-cause — the same call has now failed twice this run]" in prompt_text(ep)
+
+
+# --- the stamp the kept transcript carries --------------------------------------------------
+
+def _script_observations(run_dir):
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    return [e["payload"] for e in events
+            if e["type"] == "observation" and e["payload"].get("kind") == "script"]
+
+
+def test_a_declared_exit_is_marked_on_the_observation_the_run_keeps(
+        make_routine, scripted, monkeypatch):
+    """The declaration lives in the callee's docstring, which no reader of a KEPT transcript can
+    go back and read — so the engine records the answer where every later reader finds it."""
+    _d, _ep, run_dir = _run_polls(make_routine, scripted, monkeypatch, POLLER)
+    seen = _script_observations(run_dir)
+    assert [o["exit"] for o in seen] == [2, 2, 2]
+    assert all(is_informational_exit(o) for o in seen)
+
+
+def test_an_undeclared_exit_is_not_marked(make_routine, scripted, monkeypatch):
+    """The control: the mark follows the declaration, not the shape of the call."""
+    body = POLLER.replace("informational-exits: 2\n", "")
+    _d, _ep, run_dir = _run_polls(make_routine, scripted, monkeypatch, body)
+    seen = _script_observations(run_dir)
+    assert [o["exit"] for o in seen] == [2, 2, 2]
+    assert not any(is_informational_exit(o) for o in seen)
+
+
+def test_the_mark_is_absent_from_an_ordinary_observation(make_routine, scripted, monkeypatch):
+    """A field nobody needs is a field nobody writes: exit 0 carries nothing."""
+    _d, _ep, run_dir = _run_polls(make_routine, scripted, monkeypatch, POLLER, exit_code=0)
+    seen = _script_observations(run_dir)
+    assert [o["exit"] for o in seen] == [0, 0, 0]
+    assert all(transcript.INFORMATIONAL not in o for o in seen)
 
 
 # --- the seam itself ------------------------------------------------------------------------

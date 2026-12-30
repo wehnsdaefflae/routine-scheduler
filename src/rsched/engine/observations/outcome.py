@@ -14,6 +14,7 @@ import re
 from rsched.engine.actions import thenscript
 from rsched.engine.actions.canon import brief_value
 from rsched.execution import scripts
+from rsched.runs import transcript
 from rsched.utils import library
 from rsched.utils.header import USAGE_ERROR_EXIT, parse_header
 
@@ -90,6 +91,26 @@ def is_usage_refusal(ctx, obs: dict) -> bool:
     return USAGE_ERROR_EXIT not in declared_informational(_callee_source(ctx, action))
 
 
+def informational_only(ctx, action: dict, obs: dict) -> bool:
+    """Was this observation's non-zero exit DECLARED informational, and the only thing wrong
+    with it? The same question `failure_tally_key` asks, answerable on its own because two
+    readers of a kept transcript need the answer after the run.
+    """
+    code = int(obs.get("exit") or 0)
+    if not code or not is_failure(obs):
+        return False
+    return (code in declared_informational(_callee_source(ctx, action))
+            and not is_failure({**obs, "exit": 0}))
+
+
+def stamp_informational(ctx, action: dict, obs: dict) -> dict:
+    """`{INFORMATIONAL_FIELD: True}` for an observation whose only fault was a declared code —
+    the fields `loop._observe` folds onto the observation it is about to record. Empty for
+    everything else, so no ordinary observation grows a key.
+    """
+    return {transcript.INFORMATIONAL: True} if informational_only(ctx, action, obs) else {}
+
+
 def failure_tally_key(ctx, action: dict, obs: dict) -> str:
     """The key this observation's failure is tallied under, or "" when it is not a failure to
     count. The tally (`loop._observe`) and its reader (`predicates.repeated_failure`)
@@ -97,9 +118,7 @@ def failure_tally_key(ctx, action: dict, obs: dict) -> str:
     """
     if not is_failure(obs):
         return ""
-    code = int(obs.get("exit") or 0)
-    if (code and code in declared_informational(_callee_source(ctx, action))
-            and not is_failure({**obs, "exit": 0})):
+    if informational_only(ctx, action, obs):
         return ""       # the declared code was the ONLY thing wrong with this observation
     return _failure_key(action)
 

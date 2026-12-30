@@ -254,7 +254,8 @@ edit is a property of the routine, and the edit is judged by whether that failur
 **Signatures** name a failure the same way in every run (`measures/frictions.py`): `schema`,
 `script:<name>` and `util:<name>` for a non-zero exit, `edit_miss`, `read_miss`, `memory_cap`,
 `refused:<kind>`, `deferral:<rung>`, `budget:<resource>` and `unmet:d<n>`. A `shell` exit, an endpoint
-error and a model refusal are not signatures, since no change to a routine addresses them. A run
+error and a model refusal are not signatures, since no change to a routine addresses them, and neither
+is an exit the callee's own docstring declares informational, since nothing went wrong at all. A run
 counts once per signature.
 
 - A signature in at least two of the runs before the change is `chronic`. Afterwards it is
@@ -483,6 +484,22 @@ A process artefact is the recipe, `.memory/`, `inbox/`, `runs/`, an engine-owned
 whose name carries one of the words ledger, backlog, journal, worklog, changelog, tracker or log.
 Outside the routine's own directory only the first four words count. A `shell` command's non-zero exit
 is not friction, since a search that finds nothing exits non-zero too.
+
+**Friction is judged by a call's outcome, not by its exit code.** A util or script may declare in its own
+docstring header that a code is an answer (`informational-exits: 2` — a poll in progress, a gate armed
+and running). The engine marks such an observation at the moment it records it, because the declaration
+lives in the callee's docstring and a reader of the kept transcript cannot go back and read it
+(`informational_exit`, written by `engine/observations/outcome.py` and asked with
+`runs/transcript.is_informational_exit`). A marked exit is not charged: the call did what it was asked,
+and the action lands in the bucket it was aimed at. The mark is set only when the declared code was the
+one thing wrong with the observation, so nothing beside it is silenced, and an unmarked non-zero exit —
+a tool that declares nothing, or a row written before the mark existed — keeps counting exactly as
+before. The same rule governs the friction signatures below, for the same reason.
+
+Without this, a routine whose own tooling answers in exit codes reads as harness friction every time it
+succeeds, while the calls that really failed read identically — so the two cannot be told apart, which
+is the one thing the reading exists to do. It can only ever lower a share, so it cannot put a routine
+over the bar, which is what the calibration below is protecting.
 
 `process_share` is process and friction together, divided by all four buckets. `by_rule` stays in the
 denominator and out of the numerator, because the numerator is what a recipe revision could remove.
