@@ -25,17 +25,21 @@ afterwards, or restore it from git.
 ## Reuse: start a conversation from a playbook
 
 1. Open **Conversations → + new** and unfold **Start from a playbook**. The folded line names every
-   playbook, with the picked one first. An empty library shows no picker.
-2. Find the one you want. The search box matches every word against the title, the slug, the *when*,
+   playbook, with the picked one first and the marked ones starred. An empty library shows no picker.
+2. **Mark the ones you use.** The ☆ beside a row marks it, and marked playbooks come first — in the
+   open list, in the folded line and in the Library tab. The mark is stored in the playbook's own
+   `MAIN.md`, so it holds across a restart and in another browser, and a revision from a conversation
+   keeps it. Clicking the star never picks the playbook, and nothing about an unmarked one changes.
+3. Find the one you want. The search box matches every word against the title, the slug, the *when*,
    the axis and the tags, and Enter picks the first row left. A tag that two or more playbooks share
    is also a chip. A row shows the title, a **needs …** badge when its setup proposes a permission,
    the tags and the *when*; the picked row also shows what varies, and **start fresh instead** undoes
    the pick.
-3. If the playbook declares a [setup](#the-setup-a-playbook-proposes), read it, untick what you do not
+4. If the playbook declares a [setup](#the-setup-a-playbook-proposes), read it, untick what you do not
    want, and **confirm this setup** or **skip this setup**. Starting while it is unanswered is held,
    so a proposal is never dropped without a word.
-4. Type a first message to narrow the brief, or leave it empty.
-5. Start. The brief becomes the conversation's instruction, with your message as this conversation's
+5. Type a first message to narrow the brief, or leave it empty.
+6. Start. The brief becomes the conversation's instruction, with your message as this conversation's
    specific request. What you confirmed goes through the same fields and checks as any other
    conversation's settings, so it grants no more than setting them by hand would.
 
@@ -106,6 +110,8 @@ updated: 2026-07-14
 ```
 
 - `when` is the catalog line the picker and the Library list show.
+- `bookmarked: true` is your own mark on it, written by the ☆ in the picker. It is the one key a
+  write of the whole document does not clear, so revising a playbook from a conversation keeps it.
 - **Instructions** are steps for a future agent, not an account of what happened.
 - **Detail files** hold long material that `MAIN.md` points to with a line such as "read `<name>.md`
   when you need X". They are copied into the conversation, where the agent reads them on demand.

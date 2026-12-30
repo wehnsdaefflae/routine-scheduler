@@ -3,21 +3,34 @@
 // playbook with the picked one first. Open, it is a finder (playbook-filter.js) over one-line rows, and
 // the picked row expands with the undo under it. An empty library mounts nothing at all.
 
+import { api } from "/static/data/api.js";
 import { plural } from "/static/lib/format.js";
-import { el, storage } from "/static/lib/util.js";
+import { el, storage, toastError } from "/static/lib/util.js";
 import { playbookFilter } from "/static/views/conversations/playbook-filter.js";
 
 //: whether the list was left open, per browser
 const OPEN_KEY = "conv-pb-open";
 
+/** The mark's own control, beside the card and never inside it: a click on the row STARTS from that
+ *  playbook, so the two acts must not share a hit area. `onMark(next)` posts and repaints. */
+function markButton(p, onMark) {
+  const btn = el("button", { type: "button", class: "btn small ghost pb-mark",
+    "data-pb-mark": p.slug, "aria-pressed": p.bookmarked ? "true" : "false",
+    title: p.bookmarked ? `unmark “${p.slug}” — it will no longer come first`
+      : `mark “${p.slug}” — marked playbooks come first, in every browser`,
+    onclick: (e) => { e.stopPropagation(); onMark(!p.bookmarked); } },
+    p.bookmarked ? "★" : "☆");
+  return btn;
+}
+
 /** One playbook's row: a real <button>, so the keyboard reaches it and `aria-pressed` says it is on. Its
  *  slot also holds the undo while it is picked. */
-function playbookSlot(p, onClick) {
+function playbookSlot(p, onClick, onMark) {
   const tags = (p.tags || []).filter(Boolean);
   const needs = (p.setup?.permissions || []).filter(Boolean);
   // the first permission by name, the rest counted: the full list is the setup panel's
   const needed = needs.length ? `needs ${needs[0]}${needs.length > 1 ? ` +${needs.length - 1}` : ""}` : "";
-  return el("div", { class: "pb-slot" }, el("button", { type: "button", class: "pb-card",
+  const card = el("button", { type: "button", class: "pb-card",
     "data-pb": p.slug, "aria-pressed": "false", title: `start from the “${p.slug}” playbook`,
     onclick: onClick },
     el("span", { class: "pb-card-head" },
@@ -28,7 +41,10 @@ function playbookSlot(p, onClick) {
       tags.length ? el("span", { class: "pb-card-tags" },
         ...tags.map((t) => el("span", { class: "pb-tag" }, t))) : null),
     p.when ? el("span", { class: "pb-card-when" }, p.when) : null,
-    p.axis ? el("span", { class: "pb-card-axis" }, `varies: ${p.axis}`) : null));
+    p.axis ? el("span", { class: "pb-card-axis" }, `varies: ${p.axis}`) : null);
+  // the mark BESIDE the row, in a line of their own, so the undo still sits under both
+  return el("div", { class: "pb-slot" },
+    el("div", { class: "pb-line" }, markButton(p, onMark), card));
 }
 
 /** The picker, as `{ node, value, render(playbooks) }`; `onSelect()` follows every change of `value`, the
@@ -53,10 +69,11 @@ export function playbookPicker(onSelect) {
   const paint = () => {
     const pick = slots.get(selected);
     chosen.replaceChildren(
-      pick ? pick.firstChild.querySelector(".pb-card-title").textContent : "");
+      pick ? pick.querySelector(".pb-card-title").textContent : "");
     titles.classList.toggle("pb-dim", Boolean(selected));
     for (const [slug, slot] of slots) {
-      const card = slot.firstChild;
+      // by class, never by position: the row also carries the mark's own control
+      const card = slot.querySelector(".pb-card");
       const on = slug === selected;
       card.classList.toggle("pb-on", on);
       card.setAttribute("aria-pressed", on ? "true" : "false");
@@ -88,19 +105,35 @@ export function playbookPicker(onSelect) {
 
   fresh.onclick = () => select("");
 
+  /** Mark or unmark one playbook: post it, then redraw in the catalog's own order — marked
+   *  first — keeping whatever was picked. A failure says so and changes nothing, because the
+   *  mark is on the server and a star that lied would be worse than no star. */
+  const mark = async (p, next) => {
+    try {
+      await api(`/api/playbooks/${encodeURIComponent(p.slug)}/bookmark`,
+                { method: "PUT", body: { bookmarked: next } });
+    } catch (err) { toastError(err); return; }
+    const keep = selected;
+    const marked = catalog.map((row) => (row.slug === p.slug
+      ? { ...row, bookmarked: next } : row));
+    // the server's own ordering rule (library/playbooks.list_playbooks), so a repaint and a
+    // reload show the same list
+    marked.sort((a, b) => (Number(Boolean(b.bookmarked)) - Number(Boolean(a.bookmarked)))
+      || a.slug.localeCompare(b.slug));
+    render(marked);
+    if (keep) select(keep);
+  };
+
   // Enter in the search box: the first row still shown, as if clicked
   const pickFirst = () => {
     const first = catalog.find((p) => !slots.get(p.slug).hidden);
     if (first && first.slug !== selected) select(first.slug);
   };
 
-  return {
-    node: host,
-    get value() { return selected; },
-
-    /** Show the library as the server ordered it. The count is stamped on the host even when nothing is
-     *  mounted, so an empty library can be told from one not read yet. */
-    render(playbooks) {
+  /** Show the library as the server ordered it. The count is stamped on the host even when nothing is
+   *  mounted, so an empty library can be told from one not read yet. A marked row redraws through
+   *  this too, which is why it is a function here and not only a method below. */
+  function render(playbooks) {
       slots.clear();
       selected = "";
       catalog = playbooks;
@@ -108,13 +141,17 @@ export function playbookPicker(onSelect) {
       if (!playbooks.length) { host.replaceChildren(); return; }
       const list = el("div", { class: "pb-pick-list", role: "list" });
       for (const p of playbooks) {
-        const slot = playbookSlot(p, () => select(p.slug === selected ? "" : p.slug));
+        const slot = playbookSlot(p, () => select(p.slug === selected ? "" : p.slug),
+                                  (next) => mark(p, next));
         slots.set(p.slug, slot);
         list.append(slot);
       }
       filter = playbookFilter(playbooks, narrow, pickFirst);
       narrow();
-      titles.replaceChildren(playbooks.map((p) => p.title || p.slug).join(" · "));
+      // the closed fold still names the whole library, with the MARKED ones starred and first —
+      // the catalog's own order, so the summary and the open list agree
+      titles.replaceChildren(playbooks
+        .map((p) => `${p.bookmarked ? "★ " : ""}${p.title || p.slug}`).join(" · "));
       const open = storage.get(OPEN_KEY) === "1";
       let clicked = false;
       const summary = el("summary", {},
@@ -134,6 +171,11 @@ export function playbookPicker(onSelect) {
         clicked = false;
       };
       host.replaceChildren(fold);
-    },
+  }
+
+  return {
+    node: host,
+    get value() { return selected; },
+    render,
   };
 }

@@ -30,6 +30,10 @@ class PlaybookBody(BaseModel):
     content: str
 
 
+class BookmarkBody(BaseModel):
+    bookmarked: bool
+
+
 def _home(request: Request) -> Path:
     return library_home(request, called="library")
 
@@ -95,6 +99,23 @@ def put_playbook(request: Request, slug: str, body: PlaybookBody) -> dict:
     libgit.commit(home, f"edit playbook {slug} via web", paths=[f"playbooks/{slug}"],
                   routines_home=server_of(request).routines_home)
     return {"ok": True, "head": head_commit(home)}
+
+
+@router.put("/playbooks/{slug}/bookmark")
+def put_playbook_bookmark(request: Request, slug: str, body: BookmarkBody) -> dict:
+    """Mark or unmark one playbook. The mark lives in its own MAIN.md, so it survives a restart
+    and a different browser, and the catalog puts the marked ones first.
+
+    Its own route rather than the MAIN edit above: marking is one click on a row, and routing it
+    through a whole-document PUT would make a reader's click a chance to lose an edit.
+    """
+    home = _home(request)
+    if not playbooks.set_bookmark(home, _slug(slug), marked=body.bookmarked):
+        raise HTTPException(404, f"no playbook {slug!r}")
+    verb = "bookmark" if body.bookmarked else "unbookmark"
+    libgit.commit(home, f"{verb} playbook {slug} via web", paths=[f"playbooks/{slug}"],
+                  routines_home=server_of(request).routines_home)
+    return {"ok": True, "slug": slug, "bookmarked": body.bookmarked, "head": head_commit(home)}
 
 
 @router.delete("/playbooks/{slug}")

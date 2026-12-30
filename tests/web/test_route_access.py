@@ -94,6 +94,7 @@ ROUTES: dict[str, dict[str, str]] = {
             POST /api/library/rules/{slug}/bind/preview
             POST /api/library/rules/{slug}/bind
             PUT /api/playbooks/{slug}
+            PUT /api/playbooks/{slug}/bookmark
             DELETE /api/playbooks/{slug}
             PUT /api/workflows/{slug}
             DELETE /api/workflows/{slug}""",

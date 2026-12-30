@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.20.0] — 2026-12-30
+
+### Added
+
+- **A playbook can be marked, and the marked ones come first** (F1115). Mark asked for it in his
+  own words — *"I wanna be able to bookmark particular conversation templates / presets"* — and the
+  new-conversation picker had no mark, no ordering and no per-playbook state of any kind, so the
+  one he reaches for weekly was found by reading all fourteen every time. The ☆ beside a row marks
+  it; `PUT /api/playbooks/{slug}/bookmark` writes `bookmarked: true` into that playbook's own
+  `MAIN.md` and commits it, so the mark survives a restart and a different browser rather than
+  living in one browser's storage. The catalog itself orders marked first, then by slug, so the
+  picker, the Library tab and an agent reading `/api/playbooks` all agree without sorting again,
+  and the closed fold's line stars them. **The mark is the store's, so the store keeps it:** a
+  distillation and a hand edit both compose `MAIN.md` whole and know nothing of a mark, so
+  `write_playbook` carries an existing one across any such write — otherwise *update playbook*
+  from a conversation would silently unmark it. A write that states the key itself still wins.
+  Marking never picks the playbook, and an unmarked one carries no key at all, so nothing changes
+  for a library nobody marks. Seven guards proven red-first, five of them in the browser.
+
 ## [2.19.0] — 2026-12-30
 
 ### Added

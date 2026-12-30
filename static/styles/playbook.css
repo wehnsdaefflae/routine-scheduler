@@ -133,6 +133,20 @@
 
 .pb-slot[hidden] { display: none; }
 
+/* the mark and the row it marks, side by side; the row takes whatever is left */
+.pb-line { display: flex; align-items: flex-start; width: 100%; }
+
+/* A star, not a button-looking thing: it sits inside a row and must not compete with it. The
+   marked one keeps the signal colour so the eye finds it in a long library. */
+.pb-mark {
+  flex: none; padding: var(--s2) 0 var(--s2) var(--s3); border: 0; background: transparent;
+  color: var(--ink-3); font-size: var(--t-m); line-height: 1.2; cursor: pointer;
+}
+
+.pb-mark:hover { color: var(--ink); }
+
+.pb-mark[aria-pressed="true"] { color: var(--signal); }
+
 .pb-slot:last-child { border-bottom: 0; }
 
 /* A row is a <button>, for the keyboard's sake, so the button look it inherits is undone here:
