@@ -76,7 +76,10 @@ uv run pytest -q -n0 -s <path>                                # serial, for debu
 - **Memory admission** (`tests/support/memgate.py`). A session waits until its charge fits: the host's
   available memory and this container's cgroup for a fast or serial selection, the `uitest` cgroup
   alone for a browser selection. A watchdog then ends the session with SIGINT when the cgroup's hold
-  passes the charge by `SLACK_MB`, so the kernel never picks a live run as its victim. After
+  passes the charge by `SLACK_MB` — but only once that hold is the session's own process tree, or
+  the cgroup has come within `RESERVE_MB` of its enforced `memory.max`. The charge is the session's
+  measured hold and the reading is the whole cgroup's, so a resident co-tenant otherwise ends a
+  suite that never approached its own charge, with gigabytes free. After
   `RSCHED_TEST_MEM_WAIT_S` (1200) it starts anyway, under that watchdog. `RSCHED_TEST_MEM_WAIT=0` switches
   off the wait and the watchdog. The charges are measured; the module says how to measure them again.
 - **Slow items are named.** Every run lists its slowest tests (`--durations`, pinned by

@@ -12,10 +12,11 @@ import pytest
 import memgate
 
 
-def _sampled(*holds: float, cap: int = 1000, session: float | None = None):
+def _sampled(*holds: float, cap: int = 1000, session: float | None = None,
+             ceiling: int | None = None):
     """A watchdog that has sampled each of `holds`: (it, the signals it sent, what it said)."""
     readings, sent, said = iter(holds), [], []
-    dog = memgate.Watchdog(cap=cap, pid=4242, read=lambda _pid: next(readings),
+    dog = memgate.Watchdog(cap=cap, pid=4242, ceiling=ceiling, read=lambda _pid: next(readings),
                            read_session=lambda _pid: session,
                            kill=lambda pid, sig: sent.append((pid, sig)), warn=said.append)
     for _ in holds:
@@ -52,6 +53,56 @@ def test_the_message_says_whose_memory_it_was(held, session, says, never_says):
     _dog, _sent, message = _sampled(held, cap=3328, session=session)
     assert [s for s in says if s not in message] == [], message
     assert [s for s in never_says if s in message] == [], message
+
+
+@pytest.mark.parametrize(("held", "cap", "session", "ceiling", "ended"), [
+    pytest.param(3334.0, 3328, 1204.0, 5120, False, id="a-co-tenant-while-the-cgroup-has-room"),
+    pytest.param(3329.0, 3328, 1158.0, 5120, False, id="one-mb-over-the-charge"),
+    pytest.param(4300.0, 3328, 1200.0, 5120, True, id="a-co-tenant-near-the-real-limit"),
+    pytest.param(4000.0, 3328, 3900.0, 5120, True, id="the-suite-past-its-own-charge"),
+    pytest.param(4000.0, 3328, None, 5120, True, id="a-share-that-cannot-be-read"),
+    pytest.param(1500.0, 1000, 500.0, None, True, id="no-ceiling-to-read"),
+])
+def test_a_session_inside_its_charge_ends_only_when_the_cgroup_nears_its_limit(
+        held, cap, session, ceiling, ended):
+    """The charge is the SESSION's measured hold and the reading is the whole cgroup's, so a
+    resident co-tenant puts a healthy suite over a cap it never exceeded — on this box the daemon
+    alone holds ~1.5 GB of a 5 GB cgroup, and gates died 1 MB over the charge with 1.8 GB free.
+    Ending the session is what protects a live routine run from the kernel, so it still happens
+    when the suite's own tree is past the charge, when that tree cannot be read, and whenever the
+    cgroup comes within `RESERVE_MB` of its real limit; it no longer happens for a cgroup with
+    room to spare."""
+    _dog, sent, _said = _sampled(held, cap=cap, session=session, ceiling=ceiling)
+    assert bool(sent) is ended
+
+
+def test_the_message_names_the_cap_beside_the_cgroups_real_limit():
+    """A reader seeing 3328 against 5120 can tell at once that a kill was a policy threshold and
+    not memory pressure, which three lost release gates could not be told apart without it."""
+    _dog, _sent, message = _sampled(4300.0, cap=3328, session=1200.0, ceiling=5120)
+    assert "3328 MB cap" in message and "5120 MB" in message, message
+
+
+def test_the_watchdog_is_armed_with_the_cgroups_own_limit(monkeypatch):
+    """The limit is read where the hold is read, so a session cannot be judged against a ceiling
+    from another box or from no measurement at all."""
+    armed: list[int | None] = []
+    monkeypatch.setattr(memgate.Watchdog, "start",
+                        lambda self: armed.append(self.ceiling) or self)
+    monkeypatch.setattr(memgate, "wait_for_memory", lambda *_a, **_k: memgate.need_mb("serial"))
+    monkeypatch.setattr(memgate, "cgroup_limit_mb", lambda *_a: 5120)
+    serial = types.SimpleNamespace(option=types.SimpleNamespace(dist="no", numprocesses=0))
+    memgate.wait_for_config(serial, "not ui")
+    assert armed == [5120]
+
+
+def test_the_limit_is_read_from_the_cgroup_and_absent_without_one(tmp_path):
+    """`max` is a cgroup with no ceiling, which is no reading rather than an enormous one."""
+    (tmp_path / "memory.max").write_text("5368709120\n")
+    assert memgate.cgroup_limit_mb(tmp_path) == 5120
+    (tmp_path / "memory.max").write_text("max\n")
+    assert memgate.cgroup_limit_mb(tmp_path) is None
+    assert memgate.cgroup_limit_mb(tmp_path / "missing") is None
 
 
 def test_the_hold_is_anon_and_swap_never_the_page_cache(tmp_path):

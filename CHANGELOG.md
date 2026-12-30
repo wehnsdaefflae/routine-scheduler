@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.17.0] — 2026-12-30
+
+### Fixed
+
+- **A release gate is no longer ended by memory the test session never used.** The memory
+  watchdog charges a session for its own measured hold and then reads the WHOLE cgroup, so any
+  resident co-tenant counts against the suite. On this box the daemon holds about 1.5 GB of a
+  5,120 MB cgroup and each live routine run another 200-290 MB, which carried healthy gates past
+  a 3,328 MB cap while 1.8 GB stayed free. Six of eight release armings on 2026-12-28/29 died
+  this way, two of them 1 MB and 6 MB over, every log's tail showing the suite passing — 6,887
+  and 6,916 tests — before the interrupt. The verdict reported `pytest exited 2 with no recorded
+  failure` and named unrelated tests as unfinished, which reads to a builder as broken code: it
+  took one run three armings to learn otherwise, and four gates were lost to it in two days.
+  A session over its cap is now ended only when its own process tree is what filled the cgroup,
+  when that share cannot be read, or when the cgroup has come within `RESERVE_MB` (1,024 MB) of
+  the `memory.max` the kernel actually enforces — which is where an OOM victim is really chosen.
+  The warning names the cgroup's limit beside the cap, so a reader can tell a policy threshold
+  from memory pressure without opening the cgroup counters. (F1097)
+
 ## [2.16.0] — 2026-12-29
 
 ### Fixed

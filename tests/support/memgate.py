@@ -1,5 +1,7 @@
 """A test session's MEMORY ADMISSION: it waits for room, runs no more workers than fit, and is
-ended over its cap — so the kernel never chooses a live routine run as an OOM victim instead.
+ended over its cap when its own tree is what filled the cgroup or the cgroup is near the limit
+the kernel enforces — so the kernel never chooses a live routine run as an OOM victim instead,
+and a suite inside its charge is not ended over a threshold with gigabytes still free.
 """
 
 from __future__ import annotations
@@ -43,6 +45,14 @@ READERS_FOR = {"browser": ("this container's cgroup",)}
 #: MB a session may hold above its charge before the watchdog ends it: the charge already carries
 #: the rounding, this is the allowance for the tree genuinely growing since it was measured.
 SLACK_MB = 512
+
+#: MB that must stay free below the cgroup's own `memory.max` for a session inside its charge to
+#: keep running. The cap is charged to the SESSION and the watchdog reads the WHOLE cgroup, so a
+#: resident co-tenant — the daemon holds about 1.5 GB of this box's 5 GB — carries a healthy suite
+#: over a cap its own tree never approached. Ending it there protects nothing: the kernel chooses
+#: an OOM victim near the limit, not near the charge. This is the distance from the limit at which
+#: that protection becomes real again, and it is only ever read as `limit - RESERVE_MB`.
+RESERVE_MB = 1024
 
 #: How often the watchdog samples — fast enough to see a worker's spike, too cheap to show up.
 INTERVAL_S = 0.25
@@ -120,6 +130,16 @@ def cgroup_headroom_mb(cgroup: Path = CGROUP) -> int | None:
     return (int(limit) - held) // (1024 * 1024)
 
 
+def cgroup_limit_mb(cgroup: Path = CGROUP) -> int | None:
+    """This cgroup's `memory.max` in MB — what the kernel actually enforces, against which a
+    session's charge is a policy threshold far below. None where there is no ceiling to read."""
+    try:
+        limit = (cgroup / "memory.max").read_text(encoding="ascii").strip()
+    except OSError:
+        return None
+    return int(limit) // (1024 * 1024) if limit.isdigit() else None
+
+
 def cgroup_hold_mb(_pid: int = 0, cgroup: Path = CGROUP) -> float:
     """What this cgroup holds right now in MB — the watchdog's reading; 0.0 where there is no
     cgroup, which is below every cap, so an unreadable box never ends a session."""
@@ -185,7 +205,8 @@ def wait_for_config(config, markexpr: str) -> None:
     workers = getattr(config.option, "numprocesses", 0) or 0
     admitted = wait_for_memory(selection, workers)
     if admitted is not None:
-        Watchdog(cap=max(admitted, need_mb(selection, workers)) + SLACK_MB).start()
+        Watchdog(cap=max(admitted, need_mb(selection, workers)) + SLACK_MB,
+                 ceiling=cgroup_limit_mb()).start()
 
 
 def wait_for_memory(selection: str, workers: int = 0, *, read=available_mb,
@@ -222,11 +243,14 @@ def wait_for_memory(selection: str, workers: int = 0, *, read=available_mb,
 
 
 class Watchdog:
-    """A daemon thread that samples the cgroup's hold and ENDS THE SESSION over its cap."""
+    """A daemon thread that samples the cgroup's hold and ENDS THE SESSION over its cap — once the
+    hold is the session's own or the cgroup is within `RESERVE_MB` of its enforced limit."""
 
-    def __init__(self, *, cap: int, pid: int | None = None, read=cgroup_hold_mb,
-                 kill=os.kill, sleep=time.sleep, warn=None, read_session=None) -> None:
+    def __init__(self, *, cap: int, pid: int | None = None, ceiling: int | None = None,
+                 read=cgroup_hold_mb, kill=os.kill, sleep=time.sleep, warn=None,
+                 read_session=None) -> None:
         self.cap = int(cap)
+        self.ceiling = int(ceiling) if ceiling else None
         self.pid = int(pid if pid is not None else os.getpid())
         self._read, self._kill, self._sleep = read, kill, sleep
         self._read_session = read_session or session_hold_mb
@@ -234,16 +258,34 @@ class Watchdog:
         self.killed_at_mb: float | None = None
 
     def sample(self) -> float:
-        """Take ONE reading and SIGINT the session the first time it is over the cap — SIGINT so
-        pytest stops its workers and still reports; once, so an overrun is not a signal storm."""
+        """Take ONE reading and SIGINT the session the first time it is over the cap AND that
+        reading is the session's own doing or the cgroup is near its real limit — SIGINT so pytest
+        stops its workers and still reports; once, so an overrun is not a signal storm."""
         held = float(self._read(self.pid))
-        if held > self.cap and self.killed_at_mb is None:
+        if held > self.cap and self.killed_at_mb is None and self._is_pressure(held):
             self.killed_at_mb = held
             self._warn(f"memgate: this CGROUP holds {held:.0f} MB, over this session's "
-                       f"{self.cap} MB cap — ENDING IT so the kernel does not choose an OOM "
-                       f"victim instead (tests/support/memgate.py).{self._blame(held)}\n")
+                       f"{self.cap} MB cap{self._of_limit()} — ENDING IT so the kernel does not "
+                       f"choose an OOM victim instead "
+                       f"(tests/support/memgate.py).{self._blame(held)}\n")
             self._kill(self.pid, signal.SIGINT)
         return held
+
+    def _of_limit(self) -> str:
+        """The cgroup's real limit beside the charge, so a reader can tell a policy threshold from
+        memory pressure without going to the cgroup counters."""
+        return f" (of this cgroup's {self.ceiling} MB limit)" if self.ceiling else ""
+
+    def _is_pressure(self, held: float) -> bool:
+        """Is ending the session the thing that protects a live routine run? It is when the
+        session's own tree is past the charge, when that share cannot be read, or when the cgroup
+        has come within `RESERVE_MB` of the limit the kernel enforces. A session inside its charge
+        while the cgroup has room is over a threshold, not out of memory, and killing it costs a
+        release gate without saving anyone a byte."""
+        if self.ceiling is None:
+            return True
+        mine = self._read_session(self.pid)
+        return mine is None or mine > self.cap or held > self.ceiling - RESERVE_MB
 
     def _blame(self, held: float) -> str:
         """Say WHOSE memory this was: the cap is charged to the session, but the reading is the
