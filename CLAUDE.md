@@ -74,8 +74,7 @@ is `docs/contracts.md`** (the reason and the invariant to keep); the test suites
 - `uv sync` — the venv, on Python 3.12 (`.python-version` pins the engine image's interpreter;
   the suite refuses another minor version)
 - `uv run pytest -q` — the FAST suite (parallel via xdist; `-n0` for serial/`-s`). It first waits for memory
-  headroom, sizes `-n auto` to it and ends itself over its cap when its own tree filled the cgroup
-  or the cgroup nears its enforced limit (`tests/support/memgate.py`;
+  headroom, sizes `-n auto` to it and ends itself over its cap once its own tree filled the cgroup or the cgroup nears its enforced limit (`tests/support/memgate.py`;
   `RSCHED_TEST_MEM_WAIT=0` skips). Single test: `uv run pytest tests/engine/loop/test_finish_turn.py -q` or
   `-k <name>`. Live endpoint tests need `RSCHED_LIVE_TESTS=1`
 - `-m ui` is the opt-in BROWSER suite, `-m ""` is everything (**what ships a release**). Browser
