@@ -6,7 +6,8 @@
 // The typed field stays this module's own element, lent to the surface: the renderer replaces
 // what it drew on every repaint, and hosts hold that element for focus order, draft key and caret.
 
-import { api } from "/static/data/api.js";
+import { filePicker } from "/static/components/files/file-picker.js";
+import { api, apiUpload } from "/static/data/api.js";
 import { answerSurface, EVENTS } from "/static/components/decisions/answer-surface.js";
 import { surfaceHost } from "/static/components/decisions/surface-host.js";
 import { dropSlot, hostSlot } from "/static/a2ui/widgets-answer.js";
@@ -39,8 +40,21 @@ function accessDecisions(request) {
 }
 
 /** The answer route's own POST, as the `submitText` of every host that adds nothing to it. */
-const postAnswer = (qid) => (text, intermediate, decision) => api(`/api/questions/${qid}/answer`,
-  { method: "POST", body: decision ? { decision } : { text, intermediate } });
+const postAnswer = (qid) => (text, intermediate, decision, attachments = []) =>
+  api(`/api/questions/${qid}/answer`, { method: "POST",
+    body: decision ? { decision }
+      : { text, intermediate, ...(attachments.length ? { attachments } : {}) } });
+
+/** Store the files this answer carries and return their rels — the two-step the answer route takes
+ *  (`web/questions/attaching.py`): the bytes go up first, the answer then names them. A failure
+ *  throws, so the answer is never filed promising files that are not there. */
+async function uploadAnswerFiles(qid, files) {
+  if (!files.length) return [];
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  const out = await apiUpload(`/api/questions/${qid}/attachments`, form);
+  return out.attachments || [];
+}
 
 /** Build the form for `q`. Returns `{ node, input, submit, setSettled }`: `input` for a host that
  *  manages focus, `submit(intermediate)` for one with its own send button, `setSettled(note)` to
@@ -52,9 +66,13 @@ export function answerForm(q, {
   defaultLine = true,          // "↪ without an answer: …" under the options (if q.default)
   askBack = false,             // the intermediate-reply button (submit(true))
   quick = false,               // buttons only, for a question whose full form is pinned elsewhere
+  attach = false,              // offer the file picker: the answer may carry a photograph of the
+  //                              thing being asked about, delivered like a message's attachments
   onArrow = null,              // (±1) => — ArrowUp/Down focus moves (Decisions page)
-  submitText = postAnswer(q.qid),  // async (text, intermediate, decision): `decision` is an access
-  //                              request's button, and `text` is null then
+  submitText = postAnswer(q.qid),  // async (text, intermediate, decision, attachments):
+  //                              `decision` is an access request's button, and `text` is null
+  //                              then; `attachments` are the rels of the files already uploaded
+  //                              for this answer (always [] where the host offers no picker)
   toastText = null,            // (intermediate) => string | null — success toast
   onSuccess = null,            // (text, intermediate) => — host's post-send behavior
   extraControls = null,        // node(s) beside the send button (lifecycle etc.)
@@ -66,8 +84,13 @@ export function answerForm(q, {
   // the class, because an inline one would beat the phone layout's full-width rule.
   const input = el("textarea", { rows: "1", placeholder,
     "data-persist": `answer-${q.qid}`, class: "answer-input" });
-  const extras = extraControls ? el("div", { class: "row", style: "gap:8px" },
-                                    ...[extraControls].flat().filter(Boolean)) : null;
+  // The composer's own picker, so attaching to an answer is the gesture attaching to a message is
+  // — a dialog, removable chips, and paste-to-attach into the answer box.
+  const files = attach ? filePicker() : null;
+  if (files) files.wirePaste(input);
+  const hostControls = [files?.picker, extraControls].flat().filter(Boolean);
+  const extras = hostControls.length ? el("div", { class: "row", style: "gap:8px" },
+                                          ...hostControls) : null;
   const fieldSlot = hostSlot(input);
   const extrasSlot = extras ? hostSlot(extras) : null;
   const node = el("div", { "data-answer-form": String(q.qid ?? "") });
@@ -100,7 +123,16 @@ export function answerForm(q, {
     decisions.find(([key]) => key === decision)?.[1] || decision, false);
   const submit = async (intermediate = false) => {
     const text = input.value.trim();
-    if (text) await send(() => submitText(text, intermediate), text, intermediate);
+    const picked = files?.files() || [];
+    // A PHOTOGRAPH IS AN ANSWER: a question about a thing is answered by showing the thing, so
+    // files with no words still send. The bytes go up first; a failed upload leaves the form as
+    // it was, with the files still attached, instead of filing an answer that promises them.
+    if (!text && !picked.length) return;
+    await send(async () => {
+      const rels = await uploadAnswerFiles(q.qid, picked);
+      await submitText(text, intermediate, null, rels);
+      files?.clearFiles();
+    }, text || `${picked.length} file${picked.length === 1 ? "" : "s"}`, intermediate);
   };
 
   const surface = surfaceHost(node, {

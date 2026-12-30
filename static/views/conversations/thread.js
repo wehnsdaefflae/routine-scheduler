@@ -104,8 +104,9 @@ export function createThread(main, railHost, { slug, rows, onListChanged }) {
 
     const chat = createChat(chatBox, {
       slug, isLive,
-      answer: (qid, text, decision) => api(`/api/questions/${qid}/answer`,
-        { method: "POST", body: decision ? { decision } : { text } }),
+      answer: (qid, text, decision, attachments = []) => api(`/api/questions/${qid}/answer`,
+        { method: "POST", body: decision ? { decision }
+          : { text, ...(attachments.length ? { attachments } : {}) } }),
       loadSub: (n, offset) => api(`/api/runs/${detail.run_id}/transcript?sub=${n}&offset=${offset}`),
       fileUrl: (rel) => fileRoute(detail.run_id, slug, rel),
       onArtifact: () => rail.artifacts.poke(),

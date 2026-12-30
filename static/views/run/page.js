@@ -168,8 +168,9 @@ export async function render(view, runId, query = {}) {
   // what the run has for the operator leads its narrative; nothing for them draws nothing
   mainBox.replaceChildren(...[attentionBlock(detail.attention)].filter(Boolean));
   const transcript = createTranscript(mainBox, { ...transcriptOptions,
-    answer: (qid, text, decision) =>
-      api(`/api/questions/${qid}/answer`, { method: "POST", body: decision ? { decision } : { text } }),
+    answer: (qid, text, decision, attachments = []) =>
+      api(`/api/questions/${qid}/answer`, { method: "POST",
+        body: decision ? { decision } : { text, ...(attachments.length ? { attachments } : {}) } }),
     loadSub: (n, offset) => api(`${runUrl}/transcript?sub=${n}&offset=${offset}`),
     // the TURN travels, so a cancel never lands on the call after the one the reader was looking at
     cancelAction: (turn) => api(`${runUrl}/cancel-action`, { method: "POST", body: { turn } }) });

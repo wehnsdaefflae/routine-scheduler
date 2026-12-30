@@ -24,7 +24,7 @@ from rsched.readmodels.decisions.ledger import audit_decisions
 from rsched.runs import registry
 from rsched.web.fleet.api_audit import write_feedback
 
-from . import config_writes, withdrawal
+from . import attaching, config_writes, withdrawal
 from .records import announce, answered_dir, standing_record
 
 router = APIRouter()
@@ -43,6 +43,9 @@ class Answer(BaseModel):
     # Set by the `approve & apply` control, which has applied the patch before it posts this:
     # answering never applies one, so only the control can say it happened.
     config_patch_applied: bool = False
+    # The files this answer carries, as `attaching` stored and returned them: the answer to a
+    # question about a THING is often a photograph of it. Delivered like a message's attachments.
+    attachments: list[str] = Field(default_factory=list, max_length=16)
 
     def accepts(self, match: dict) -> bool:
         """Does this answer ACCEPT the proposal — an option picked, or its patch applied? An
@@ -64,7 +67,9 @@ class Revision(BaseModel):
 @router.post("/questions/{qid}/answer")
 async def answer(request: Request, qid: str, body: Answer) -> dict:
     """File one answer, then resume a finished conversation or fire the "answer & run now"."""
-    if not body.text.strip() and not body.decision:
+    # A photograph IS an answer: a question about a thing is answered by showing the thing, so a
+    # body carrying files but no words is not empty.
+    if not body.text.strip() and not body.decision and not body.attachments:
         raise HTTPException(400, "empty answer")
     if qid.startswith("audit:"):
         return await run_in_threadpool(_answer_audit_decision, request, qid, body)
@@ -154,6 +159,9 @@ def _file_answer(request: Request, qid: str, body: Answer) -> tuple[dict, Path, 
     payload: dict = {"qid": qid, "text": body.text, "source": "web",
                      "intermediate": body.intermediate and match["mode"] == "blocking",
                      "ts": now_iso()}
+    if body.attachments:
+        # proven present under the asker's own `attachments/` before the answer promises them
+        payload["attachments"] = attaching.accepted(routine_dir, body.attachments)
     if body.decision:
         payload.update(config_writes.decide_access(request, match, routine_dir, body.decision))
     payload.update(config_writes.save_root_check(request, match, routine_dir, body.text))

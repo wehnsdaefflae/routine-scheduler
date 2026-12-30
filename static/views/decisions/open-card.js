@@ -86,11 +86,13 @@ export function openCard(q, page) {
     control: "input",
     placeholder: "your answer…  (↵ to send)",
     numbered: true,
+    attach: true,                // the answer may be a photograph of the thing being asked about
     defaultLine: false,          // the card states it above the form
     onArrow: (step) => page.order.move(form.input, step),
-    submitText: async (text, _intermediate, decision) => {
+    submitText: async (text, _intermediate, decision, attachments = []) => {
       const brief = wantRun ? runNow.brief.value.trim() : "";
       const result = await post("answer", { ...(decision ? { decision } : { text }),
+                                            ...(attachments.length ? { attachments } : {}),
                                             ...(wantRun ? { run_now: true } : {}),
                                             ...(brief ? { brief } : {}) });
       startedRun = result.run_id || null;

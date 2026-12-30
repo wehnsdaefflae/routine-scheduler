@@ -1,10 +1,21 @@
 // The pieces an open decision's card and a settled one's receipt share, so both say the same thing
 // about the same record.
 
+import { revokeBlobs } from "/static/components/files/attachments.js";
+import { mountInlineImages } from "/static/components/files/inline-images.js";
+import { questionFileUrl } from "/static/components/decisions/question-files.js";
 import { linkifyRefs, linkifyReportRefs } from "/static/components/ui/ref-links.js";
 import { md } from "/static/lib/md.js";
 import { chip, el } from "/static/lib/util.js";
 import { linkifyDecisionRefs, supersedeNotes } from "/static/views/decisions/refs.js";
+
+//: The object URLs of every picture mounted into a card's text. A page of decisions repaints on
+//: each read of the store, discarding its cards: `revokeCardBlobs` goes with that discard and with
+//: the view's teardown, so the set never grows with the polling.
+const cardBlobs = [];
+
+/** Free the images of the cards drawn so far — before a repaint replaces them, and at teardown. */
+export function revokeCardBlobs() { revokeBlobs(cardBlobs); }
 
 //: The types that are not a plain question: [label, chip state]. A root command is red, because a
 //: run holds a command bound for a root login.
@@ -43,7 +54,12 @@ export function sourceLink(q) {
  *  self-audit's own, because elsewhere a bare "D1" is a word. `items` are the page's rows, which a
  *  link names; a card that replaces another, or may be replaced, says so above its text. */
 export function questionText(q, items = []) {
-  const node = linkifyDecisionRefs(el("div", { class: "q-text" }, md(q.question)), items);
+  // A card may ASK ABOUT a picture — "which of these crops?" — and the decision is unanswerable
+  // from filenames. The images the run named are mounted here, through the door that serves this
+  // asker's files; the card's own `blobs` array frees them (views/decisions/page.js).
+  const node = mountInlineImages(
+    linkifyDecisionRefs(el("div", { class: "q-text" }, md(q.question)), items),
+    questionFileUrl(q), cardBlobs);
   node.prepend(...supersedeNotes(q, items));
   return q.meta ? linkifyRefs(node) : linkifyReportRefs(node);
 }

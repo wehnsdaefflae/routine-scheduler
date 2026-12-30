@@ -5,6 +5,7 @@
 import { inlineQuestions } from "/static/components/decisions/inline-questions.js";
 import { isDeliverable } from "/static/components/files/artifacts.js";
 import { revokeBlobs } from "/static/components/files/attachments.js";
+import { mountInlineImages } from "/static/components/files/inline-images.js";
 import { isLiveArtifact, liveArtifactCard } from "/static/components/files/live-frame.js";
 import { operatorFlagText, referButton } from "/static/components/transcript/message-parts.js";
 import { md } from "/static/components/ui/prose.js";
@@ -48,9 +49,12 @@ export function createChat(container, opts = {}) {
     { slug: opts.slug, placeholder: "answer… (Ctrl+Enter sends)" });
 
   function questionInline(p) {
-    const head = el("div", { class: "msg-body" },
+    // a question about a picture SHOWS it: the run named the file in its own words, and the person
+    // is being asked to decide about the thing, not about its filename
+    const head = mountInlineImages(el("div", { class: "msg-body" },
       el("div", { class: "evlabel" }, "❓"), md(p.question || ""),
-      p.default ? el("div", { class: "faint small" }, `↪ without an answer: ${p.default}`) : null);
+      p.default ? el("div", { class: "faint small" }, `↪ without an answer: ${p.default}`) : null),
+      opts.fileUrl, blobs);
     const controls = questionControls(p);
     return controls ? el("div", {}, head, controls) : head;
   }
@@ -88,7 +92,7 @@ export function createChat(container, opts = {}) {
   const handlers = {
     header() {},
     user_injection: (_ev, p) => show(injection(p)),
-    finish: (ev, p) => show(replyBubble(ev, { ...opts,
+    finish: (ev, p) => show(replyBubble(ev, { ...opts, blobs,
       onFork: opts.onFork && (() => opts.onFork(lastUser)) }), p.status),
     assistant_action(ev, p) { if (p.kind !== "finish") folds.step(ev); },   // the finish EVENT is the reply
     observation,

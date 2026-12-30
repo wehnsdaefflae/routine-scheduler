@@ -231,6 +231,46 @@ def test_a_long_body_is_clamped_with_a_button_that_opens_it(ui, ui_page):
     assert out["short"] is None and out["lines"] is True
 
 
+def test_an_image_token_renders_a_picture_and_a_run_file_waits_for_its_host(ui, ui_page):
+    """A remote picture carries its own address. A file of the RUN's gets NO `src` — the route
+    serving it is authed and an `<img src>` sends no Authorization header — so the path rides
+    `data-src` for the host that mounts it, and prose nobody mounts shows alt text instead of
+    broken pictures. Anything that is neither stays the literal text it was written as."""
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/md.js').then((m) => {
+        const one = (t) => { const n = m.md(t); const img = n.querySelector('img');
+            return img ? [img.getAttribute('src'), img.getAttribute('data-src'),
+                          img.getAttribute('alt')] : n.textContent; };
+        return ['![a shot](https://x.y/s.png)', '![a crop](artifacts/crop.png)',
+                '![](attachments/20261230-1-c.png)', '![x](javascript:alert(1))',
+                '![x](/etc/passwd)', '![x](../../etc/passwd)',
+                '![x](data:image/png;base64,AAA)'].map(one);
+    })""")
+    assert out[0] == ["https://x.y/s.png", None, "a shot"]
+    assert out[1] == [None, "artifacts/crop.png", "a crop"]
+    # no alt text given: the path itself labels the picture, never an empty alt
+    assert out[2] == [None, "attachments/20261230-1-c.png", "attachments/20261230-1-c.png"]
+    # a scheme we will not point an image at, an absolute path and a traversal stay WORDS
+    assert out[3:] == ["![x](javascript:alert(1))", "![x](/etc/passwd)",
+                       "![x](../../etc/passwd)", "![x](data:image/png;base64,AAA)"]
+
+
+def test_an_image_source_is_escaped_and_no_later_transform_reaches_into_it(ui, ui_page):
+    """md.js is the console's one innerHTML pathway: the text is escaped FIRST and only its own
+    transforms may introduce markup. An image's address must therefore never be linkified by the
+    bare-URL rule (which would nest an <a> in the attribute) nor carry a quote out of it."""
+    out = _evaluate(ui, ui_page, """() => import('/static/lib/md.js').then((m) => {
+        const n = m.md('![a](https://x.y/s.png) and ![b](https://x.y/"onerror="alert(1).png)');
+        return { imgs: [...n.querySelectorAll('img')].map((i) => i.getAttribute('src')),
+                 anchors: n.querySelectorAll('a').length,
+                 onerror: [...n.querySelectorAll('*')].some((e) => e.hasAttribute('onerror')),
+                 html: n.innerHTML };
+    })""")
+    assert out["anchors"] == 0, "the bare-URL rule reached inside an image's src"
+    assert out["onerror"] is False
+    assert "&quot;" in out["html"]          # the quote was escaped, not closed
+    assert out["imgs"][0] == "https://x.y/s.png"
+
+
 def test_a_bare_link_keeps_the_paren_it_opened(ui, ui_page):
     """A paren the URL opened belongs to it with the punctuation before it; the sentence's own
     closing punctuation stays outside."""

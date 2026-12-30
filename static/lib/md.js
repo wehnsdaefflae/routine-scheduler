@@ -2,9 +2,16 @@
 // pathway of the console (util.js el() is textContent-only): the text is HTML-escaped FIRST, so
 // only the transforms below can introduce markup, and link schemes are whitelisted.
 //
-// Understood: **bold**, *italic*, `code`, ``` fences, [text](http…), bare URLs, # ## ### headings,
-// - * 1. lists, GFM pipe tables, > quotes and paragraphs. Anything else — a malformed table
-// included — stays literal text. mdInline() keeps the inline subset, with no block elements.
+// Understood: **bold**, *italic*, `code`, ``` fences, [text](http…), ![alt](image), bare URLs,
+// # ## ### headings, - * 1. lists, GFM pipe tables, > quotes and paragraphs. Anything else — a
+// malformed table included — stays literal text. mdInline() keeps the inline subset, with no block
+// elements.
+//
+// An image is the one transform whose source may be a FILE of the run's rather than a URL. Such a
+// token is rendered WITHOUT a `src` (the path rides `data-src`), because the route that serves it
+// is authed and an `<img src>` carries no Authorization header: a host mounts it through the
+// console's authed fetch (components/files/inline-images.js). So prose rendered by a surface that
+// does not mount them is never a page of broken pictures — it shows their alt text.
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ESC[c]);
@@ -25,22 +32,55 @@ function splitTrail(url) {
 const anchor = (href, text) =>
   `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
+//: A path INSIDE the run's own directory — the form `![shot](artifacts/x.png)` takes. Narrow on
+//: purpose: no scheme, no leading slash, no `..`, and only the characters a stored file has.
+const OWN_FILE = /^[\w][\w.\/-]*$/;
+
+/** The `<img>` for one image token, on ALREADY-ESCAPED `src`/`alt`, or "" for a source this
+ *  renderer will not point an image at — which leaves the token as the literal text it was.
+ *
+ *  A remote picture carries its own address: the console's CSP allows an image from anywhere, and
+ *  no referrer rides along. A file of the RUN's is served by an AUTHED route, and an `<img src>`
+ *  carries no Authorization header — so it is left with no `src` at all, naming the file in
+ *  `data-src` for the host that mounts it (components/files/inline-images.js). An unmounted one
+ *  therefore fetches nothing and shows its alt text, instead of a broken picture.
+ */
+function imageTag(src, alt) {
+  const label = alt || src;
+  if (/^https?:\/\//.test(src)) {
+    return `<img class="md-img" src="${src}" alt="${label}" title="${src}" `
+      + 'loading="lazy" referrerpolicy="no-referrer">';
+  }
+  if (OWN_FILE.test(src) && !src.includes("..")) {
+    return `<img class="md-img" data-src="${src}" alt="${label}" title="${src}">`;
+  }
+  return "";
+}
+
 /** The inline transforms, on an ALREADY-ESCAPED line. Code spans and then written links are held
  *  out as placeholders, so no later transform reaches into them. */
 function inline(s) {
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => `\x00${codes.push(c) - 1}\x00`);
+  // Every finished tag is held out as a placeholder, so no later transform reaches into an
+  // attribute: the bare-URL rule would otherwise linkify the address inside an <img src>.
+  const tags = [];
+  const hold = (html) => `\x01${tags.push(html) - 1}\x01`;
+  // an IMAGE first: `![alt](https://…)` would otherwise match the written-link rule as `!<a …>`
+  s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (whole, alt, src) => {
+    const tag = imageTag(src, alt);
+    return tag ? hold(tag) : whole;     // a source we will not point an image at stays literal
+  });
   s = s
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*\s][^*\n]*?)\*/g, "<em>$1</em>")
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/g, anchor("$2", "$1"));
-  const anchors = [];
-  s = s.replace(/<a\b[^>]*>.*?<\/a>/g, (a) => `\x01${anchors.push(a) - 1}\x01`);
+  s = s.replace(/<a\b[^>]*>.*?<\/a>/g, (a) => hold(a));
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (_, pre, bare) => {
     const [url, trail] = splitTrail(bare);
     return `${pre}${anchor(url, url)}${trail}`;
   });
-  s = s.replace(/\x01(\d+)\x01/g, (_, i) => anchors[+i]);
+  s = s.replace(/\x01(\d+)\x01/g, (_, i) => tags[+i]);
   return s.replace(/\x00(\d+)\x00/g, (_, i) => `<code>${codes[+i]}</code>`);
 }
 

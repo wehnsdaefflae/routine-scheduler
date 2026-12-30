@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import a2ui, answering, delivery, listing, patch_verdicts, withdrawal
+from . import a2ui, answering, attaching, delivery, listing, patch_verdicts, withdrawal
 
 router = APIRouter(tags=["questions"])
-for _mod in (listing, answering, delivery, patch_verdicts, withdrawal, a2ui):
+for _mod in (listing, answering, attaching, delivery, patch_verdicts, withdrawal, a2ui):
     router.include_router(_mod.router)

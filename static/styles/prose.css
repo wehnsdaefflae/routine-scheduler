@@ -21,6 +21,11 @@
   border: 1px solid var(--rule); border-radius: var(--r1); padding: 0 4px;
 }
 .md a, .mdi a { color: var(--signal); }
+/* A picture written into prose (md.js `![alt](…)`). It is bounded like an attachment thumbnail, so a
+   wide screenshot cannot push a card's column; one whose bytes arrived is clickable. */
+.md-img { display: block; max-width: 100%; max-height: 320px; width: auto; margin: 6px 0;
+  border: 1px solid var(--rule); border-radius: var(--r2); background: var(--deck); }
+.md-img-open { cursor: zoom-in; }
 .md blockquote {
   margin: 4px 0 8px; padding: 2px 10px; border-left: 3px solid var(--rule);
   color: var(--ink-2);

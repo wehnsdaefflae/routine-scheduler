@@ -144,6 +144,8 @@ def collect_deferred_answers(routine_dir: Path, consumed_dir: Path,
     PAIR per answer: `{"qid", "question", "answer"}` plus the verdicts it carries — the patch
     receipt, a decline, the decision's proof with the chosen option moved on — and, for an
     access request, `request`, `decision` and `account`; `revised` marks an amended answer.
+    `attachments` are the files the answer came with (`web/questions/attaching.py`), which the
+    delivering door turns into media the model can SEE, as it does a message's.
 
     With `own_run_ts` (a RESUMED leg) only answers to that run's own questions are taken;
     another run's answer waits for the next fresh run. A held answer, and an answer to no
@@ -178,6 +180,9 @@ def collect_deferred_answers(routine_dir: Path, consumed_dir: Path,
             # the run's status.json.
             continue
         pair = {"qid": qid, "question": q.get("question", "?"), "answer": str(obj["text"])}
+        if obj.get("attachments"):
+            # the files the operator answered WITH: delivered like a message's, as sight
+            pair["attachments"] = [str(r) for r in obj["attachments"]]
         patchreceipt.carry(pair, obj)
         decline.carry(pair, obj)
         proofs.carry(pair, {**q, "proof": proofs.answered(q.get("proof") or {},

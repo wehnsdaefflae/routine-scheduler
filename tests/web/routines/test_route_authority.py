@@ -119,6 +119,7 @@ ROUTES: dict[str, dict[str, str]] = {
         WRITE: """
             POST /api/questions/{qid}/snooze
             POST /api/questions/{qid}/answer
+            POST /api/questions/{qid}/attachments
             POST /api/questions/{qid}/decline
             POST /api/questions/{qid}/revise
             POST /api/questions/{qid}/defer

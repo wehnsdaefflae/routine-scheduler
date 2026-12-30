@@ -11,7 +11,8 @@ import { el } from "/static/lib/util.js";
 const FRESH_MS = 3000;
 
 /** The open questions of one transcript, asked by the routine or conversation `slug`.
- *  `answer(qid, text, decision)` posts an answer; without it every question is read-only.
+ *  `answer(qid, text, decision, attachments)` posts an answer — `attachments` are the rels of the
+ *  files it carries, already uploaded; without it every question is read-only.
  *  `placeholder` words the free-text field, `deferredNote` what a settled deferred answer adds to
  *  "answered". `stop()` ends it with the transcript it belongs to. */
 export function inlineQuestions(answer, { slug, placeholder, deferredNote = "" }) {
@@ -34,7 +35,8 @@ export function inlineQuestions(answer, { slug, placeholder, deferredNote = "" }
     const form = answerForm(p, {
       ...formOpts,
       defaultLine: false,   // the question's head states the default already
-      submitText: (text, _intermediate, decision) => answer(p.qid, text, decision),
+      submitText: (text, _intermediate, decision, attachments = []) =>
+        answer(p.qid, text, decision, attachments),
       onSuccess: (text) => closeQuestion(p.qid, `✅ answered: ${text}${settledNote}`),
     });
     open.set(p.qid, { form, created: Date.now(), slot });
@@ -69,7 +71,9 @@ export function inlineQuestions(answer, { slug, placeholder, deferredNote = "" }
       return choices ? openForm(p, "", { quick: true }) : null;
     }
     const slot = el("div", {});
-    const form = openForm(p, deferredNote, { placeholder }, slot);
+    // a question in the thread is answered where it was asked, with a picture if that is the
+    // answer: the same picker the composer beneath it offers
+    const form = openForm(p, deferredNote, { placeholder, attach: true }, slot);
     unsubscribe ??= subscribeQuestions(showProposals);
     loadQuestions().catch(() => { /* the form stands; the next list that is read brings it */ });
     return el("div", {}, slot, form);

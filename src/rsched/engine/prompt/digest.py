@@ -210,6 +210,15 @@ def _open_questions(open_qs: list[dict]) -> str:
     return f"Open deferred questions (still unanswered):\n{lines}"
 
 
+def _answer_files(pair: dict) -> str:
+    """The files an answer came with, as continuation lines under it, or "". The PATHS are what a
+    run acts on — `read_file` and `view_image` resolve them — and the engine hands an image of
+    them to the model besides (`engine/loop/boot.attach_answer_media`).
+    """
+    rels = [str(r) for r in pair.get("attachments") or []]
+    return "".join(f"\n  attached: {rel}" for rel in rels)
+
+
 def _answers(deferred_qa: list[dict]) -> str:
     """Each answer carries its verdicts — patch applied or not, a decline, a proof — in the one
     order it shares with the mid-run door (`messages/questions.py`).
@@ -217,7 +226,7 @@ def _answers(deferred_qa: list[dict]) -> str:
     if not deferred_qa:
         return ""
     lines = "\n".join(f"- Q: {p['question']}\n  A: {p['answer']}"
-                      + questions.verdict_lines(p) for p in deferred_qa)
+                      + questions.verdict_lines(p) + _answer_files(p) for p in deferred_qa)
     return f"ANSWERS received to earlier questions (consume now):\n{lines}"
 
 

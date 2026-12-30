@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.19.0] — 2026-12-30
+
+### Added
+
+- **A picture a run writes into its prose is SHOWN where the words are** (F1106 part 3). The
+  markdown renderer understands `![alt](…)`: a web address renders the picture at that address,
+  and a file of the run's own — `![the wide crop](artifacts/wide.png)` — renders through the same
+  authed route the attachment thumbnails use, so a run's file never leaves this console. It
+  reaches a reply, a message, a question in the thread, the pinned question panel and a decision
+  card, which means a visual question is now asked with the thing in it instead of a list of
+  filenames. The source is escaped first and gets no `src` attribute at all until a host mounts
+  it, so prose rendered anywhere else shows alt text rather than broken or unauthed pictures; a
+  file a door refuses says which door and why. Five guards proven red-first.
+- **An answer to a decision can carry files** (F1106 part 4), delivered exactly as a message's
+  attachments are: the same picker, the same caps, in the conversation thread and on the
+  Decisions page. A question about a thing is answered by showing the thing, so a photograph with
+  no words is now a complete answer rather than an empty one. `POST
+  /api/questions/{qid}/attachments` stores the uploads under the asker's own `attachments/` —
+  where its run's `read_file` and `view_image` already resolve them — and the answer names those
+  rels, which are refused unless the file is really there. Both delivery doors carry them: the
+  digest's ANSWERS block names each file, and the engine hands the images to the model as sight,
+  mid-run and at boot alike. Seven guards proven red-first.
+
 ## [2.18.0] — 2026-12-30
 
 ### Fixed

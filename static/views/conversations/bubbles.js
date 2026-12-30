@@ -2,6 +2,7 @@
 // Which event becomes which bubble is chat.js's.
 
 import { attachmentRow } from "/static/components/files/attachments.js";
+import { mountInlineImages } from "/static/components/files/inline-images.js";
 import { mountLiveBlocks } from "/static/components/files/live-frame.js";
 import { referButton, refQuote, splitRef } from "/static/components/transcript/message-parts.js";
 import { copyGlyph } from "/static/components/ui/copy-button.js";
@@ -47,7 +48,8 @@ export function userBubble(text, { onRefer, attachments, fileUrl, blobs } = {}) 
   const body = block ? rest.replace(ATTACH_BLOCK, "").trimEnd() : rest;
   return el("div", { class: "msg user" },
     refQuote(ref),
-    withFenceButtons(el("div", { class: "msg-body" }, md(body))),
+    withFenceButtons(mountInlineImages(el("div", { class: "msg-body" }, md(body)),
+                                       fileUrl, blobs)),
     attachmentRow(attachments, fileUrl, blobs) || (block ? nameChips(block[1]) : null),
     referButton(onRefer, "my earlier message", typedBody(text)),
     copyGlyph(() => body));
@@ -86,8 +88,10 @@ function splitTopic(summary) {
 }
 
 /** The assistant's reply — a `finish` event. `onFork()` starts a new conversation from an announced
- *  topic; `onRefer`, `onBranch`, `onRewind` and `onFlag` are the reply's own controls. */
-export function replyBubble(ev, { onFork, onRefer, onBranch, onRewind, onFlag }) {
+ *  topic; `onRefer`, `onBranch`, `onRewind` and `onFlag` are the reply's own controls. `fileUrl`
+ *  and `blobs` show the pictures the reply's own markdown names, instead of their filenames. */
+export function replyBubble(ev, { onFork, onRefer, onBranch, onRewind, onFlag,
+                                  fileUrl, blobs }) {
   const p = ev.payload || {};
   const { topic, text } = splitTopic(p.summary || "");
   return el("div", { class: "msg assistant" },
@@ -95,8 +99,11 @@ export function replyBubble(ev, { onFork, onRefer, onBranch, onRewind, onFlag })
     topic ? el("div", { class: "topic-shift" },
       el("span", {}, "⤴ this looks like a new topic"),
       onFork ? el("button", { class: "btn small", onclick: () => onFork() }, `fork: ${topic}`) : null) : null,
-    // live fences become frames BEFORE the copy buttons go on: what is left a <pre> is code
-    withFenceButtons(mountLiveBlocks(el("div", { class: "msg-body" }, md(text || "(no reply text)")))),
+    // live fences become frames BEFORE the copy buttons go on: what is left a <pre> is code, and
+    // the pictures the reply NAMED are mounted with them: a visual answer is shown, not listed
+    withFenceButtons(mountInlineImages(
+      mountLiveBlocks(el("div", { class: "msg-body" }, md(text || "(no reply text)"))),
+      fileUrl, blobs)),
     el("div", { class: "msg-meta" },
       p.status && p.status !== "ok" ? el("span", { class: `chip ${p.status}` }, p.status) : null,
       el("span", {}, `${ev.turns ?? "?"} turns`),

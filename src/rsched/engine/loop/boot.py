@@ -57,9 +57,9 @@ def boot(loop) -> None:
     # reads `events` (a no-op on a fresh boot).
     unknownoutcome.record(ctx, events)
     if ctx.depth == 0:
-        msgs, digest = _drain_and_digest(loop, events, resuming=resuming)
+        msgs, digest, answer_files = _drain_and_digest(loop, events, resuming=resuming)
     else:
-        msgs, digest = [], _CHILD_DIGEST
+        msgs, digest, answer_files = [], _CHILD_DIGEST, []
     # queued slash commands EXECUTE at boot; only prose becomes MESSAGES sections, and an
     # addressed report gets its own section rather than reading as the user speaking
     prose = [] if resuming else [m for m in msgs if not m.get("command")]
@@ -74,6 +74,8 @@ def boot(loop) -> None:
         _resume(loop, system, events, msgs)
     else:
         _kickoff(loop, system, msgs, prose)
+    # the pictures an answer came with, for either leg: its words are already in the digest
+    attach_answer_media(loop, answer_files)
     if ctx.depth == 0:
         # Absorb messages that landed WHILE boot ran (rapid slash commands) so this leg handles
         # them all; a prose straggler upgrades the leg to a reply (loop.run's command-only gate).
@@ -98,9 +100,11 @@ def _reseed_counters(ctx) -> None:
             setattr(ctx, attr, val)
 
 
-def _drain_and_digest(loop, events: list[dict], *, resuming: bool) -> tuple[list[dict], str]:
+def _drain_and_digest(loop, events: list[dict], *,
+                      resuming: bool) -> tuple[list[dict], str, list[str]]:
     """Consume what is queued for this leg and compose the state digest that names it:
-    `(the drained inbox messages, the digest)`. Root runs only.
+    `(the drained inbox messages, the digest, the files the answers came with)`. Root runs only.
+    The files are the caller's to SHOW (`attach_answer_media`); the digest already names them.
 
     A RESUMED leg takes only the user's messages, a detached task's result and answers to its
     OWN questions. The narrow revise leg takes no answers at all: it may act on nothing but its
@@ -110,6 +114,10 @@ def _drain_and_digest(loop, events: list[dict], *, resuming: bool) -> tuple[list
     deferred_qa = (questions.collect_deferred_answers(
         ctx.routine.dir, loop.consumed_dir, own_run_ts=ctx.run_ts if resuming else None)
         if reviseleg.consumes_answers(loop) else [])
+    # The files THIS leg consumed an answer with, taken before the resume path below folds in the
+    # answers an earlier leg already consumed: those were shown to that leg, and showing them
+    # again every resume would re-attach the same bytes.
+    answer_files = [str(r) for qa in deferred_qa for r in qa.get("attachments") or []]
     # Access decisions made between runs seed THIS run's grant overlay before the prompt is
     # composed (the live twin is feeds.drain_injections).
     grantoverlay.apply_deferred_decisions(loop, deferred_qa)
@@ -149,7 +157,33 @@ def _drain_and_digest(loop, events: list[dict], *, resuming: bool) -> tuple[list
                           recipe_unlocked=bool(getattr(ctx.grants, "recipe_unlocked", False)),
                           # …and whether at all — the predicate the card seam reads too
                           recipe_ask=recipeproposal.asks_for_revisions(ctx))
-    return msgs, digest + gate_digest.block(ctx)   # the NEXT fire's checks (`next_gate`)
+    # the NEXT fire's checks (`next_gate`)
+    return msgs, digest + gate_digest.block(ctx), answer_files
+
+
+def attach_answer_media(loop, rels: list[str]) -> None:
+    """Hand the model the FILES an answer came with — a photograph of the thing the question was
+    about (`web/questions/attaching.py`).
+
+    The words and the paths already travel: the digest's ANSWERS block quotes each answer and
+    its attachment block names its files, exactly as `attach_first_message_media`'s do. What
+    this adds is SIGHT, through the same helper, which skips whatever this model cannot be
+    shown. One message for the leg, after the kickoff or the replay, so it reads as commentary
+    on answers the model can already see quoted. The mid-run twin is
+    `feeds.drain_injections`, where the injection itself carries the media.
+    """
+    ctx = loop.ctx
+    if ctx.depth > 0 or not rels:
+        return
+    media = mediaops.media_from_paths(ctx, rels)
+    if not media:
+        return
+    loop.messages.append({
+        "role": "user",
+        "content": "THE FILES THAT CAME WITH THE ANSWERS ABOVE (the user attached them to a "
+                   "decision; they are shown to you here and listed in the digest):\n"
+                   + "\n".join(f"- {rel}" for rel in rels),
+        "media": media})
 
 
 def _kickoff(loop, system: dict, msgs: list[dict], prose: list[dict]) -> None:

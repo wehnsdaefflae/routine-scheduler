@@ -29,7 +29,7 @@ from rsched.engine.observations.truncation import truncate
 from rsched.engine.reminders import mirror as run_mirror
 from rsched.messages import channels, inbox, questions
 from rsched.messages.reports import ledger
-from rsched.runs import handback
+from rsched.runs import conversations, handback
 
 from . import freightnote
 from .control import RunAborted
@@ -166,8 +166,13 @@ def drain_injections(loop) -> None:
     # The verdicts riding an answer, in one order shared with the boot digest.
     for qa in pairs:
         extra = questions.verdict_lines(qa)
+        rels = [str(r) for r in qa.get("attachments") or []]
+        # the files the operator answered WITH travel as a message's do: named in the words by
+        # the one attachment block, and handed to the model as SIGHT by the injection itself
         inject_user_message(loop, {"text": f"ANSWER to your deferred question "
-                                           f"“{qa['question']}”:\n{qa['answer']}{extra}"})
+                                           f"“{qa['question']}”:\n{qa['answer']}{extra}"
+                                           f"{conversations.attachment_note(rels)}",
+                                   **({"attachments": rels} if rels else {})})
     drained = inbox.drain_messages(ctx.routine.dir, loop.consumed_dir,
                                    vias=channels.LIVE_MESSAGE_VIAS)
     for m in drained:

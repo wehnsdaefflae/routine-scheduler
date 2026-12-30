@@ -12,6 +12,7 @@ import { loadQuestions, subscribeQuestions, wantSettled } from "/static/data/que
 import { replaceHash } from "/static/lib/router.js";
 import { el, emptyState, groupHead, skeleton } from "/static/lib/util.js";
 import { answerOrder } from "/static/views/decisions/answer-order.js";
+import { revokeCardBlobs } from "/static/views/decisions/card-parts.js";
 import { openCard } from "/static/views/decisions/open-card.js";
 import { pendingBands } from "/static/views/decisions/pending.js";
 import { landOnDecision } from "/static/views/decisions/refs.js";
@@ -80,6 +81,7 @@ export async function render(view, query = {}) {
   function renderList() {
     toolbar.sync();
     order.clear();
+    revokeCardBlobs();   // the cards about to be replaced hold the pictures mounted into them
     const all = visible(state);
     const past = all.filter(inHistory);
     const rows = state.answered ? past
@@ -121,5 +123,5 @@ export async function render(view, query = {}) {
     // focusout fires before the focus settles on the next node
     setTimeout(() => { if (deferred && !typingHere()) paint(deferred); }, 0);
   });
-  return () => { unsubscribe(); pending.destroy(); wantSettled(0); };
+  return () => { unsubscribe(); pending.destroy(); wantSettled(0); revokeCardBlobs(); };
 }

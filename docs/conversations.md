@@ -132,6 +132,13 @@ asks the run's own file route for it, which opens what the conversation may read
 narrower on purpose and serves `artifacts/` and `attachments/` alone. When a file cannot be served the row says which
 door refused it and why, because "unavailable" on its own reads as though the model never got the bytes — and it did.
 
+**A picture a reply WRITES is shown where the words are.** Markdown's image form works in a reply, in a message of
+yours and in the text of a question or a decision card: `![the wide crop](artifacts/wide.png)` renders the picture
+rather than the filename, and a web address renders the picture at that address. A file of the run's is fetched
+through the same authed route the thumbnails use — so it never leaves this console — and one that cannot be served
+says which door refused it, like any other file. A visual question is therefore asked with the thing in it, not with a
+list of names.
+
 Every reply also carries three controls. They need a finished reply:
 
 | control | what it does |
@@ -154,6 +161,12 @@ Attach files to any message, or paste an image into the box.
 - **Other files** need a util that can read them.
 
 A message takes at most 16 files of 25 MiB each.
+
+**An answer to a decision takes files too** — the same picker, the same caps, in the thread and on the Decisions
+page alike. A question about a thing is answered by showing the thing, so a photograph with
+no words is a complete answer. The files land in the asker's own `attachments/`, where its run's `read_file` and
+`view_image` resolve them; the run is told their paths in its digest and is shown the images themselves, exactly as it
+is for a message's attachments.
 
 ## Slash commands — run actions yourself
 
