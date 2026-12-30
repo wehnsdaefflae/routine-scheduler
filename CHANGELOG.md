@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.18.0] — 2026-12-30
+
+### Fixed
+
+- **The once-per-run resolution of whether the wire enforces the action schema is now pinned.**
+  `wire_enforces()` decides whether a run's prompt carries the compact field index or the whole
+  schema dump, and caches the answer on the run context because both the composer and the loop's
+  construction ask it, on every turn that composes a prompt. Nothing counted the resolutions, so
+  dropping the cache read would have walked the fallback chain once per turn with no test saying
+  so — and because the cached value is a boolean, a check written as truthy rather than
+  `is not None` would have silently re-resolved every unenforced run while every test still
+  passed. Four pins now cover it: five asks resolve the chain once for an enforcing and a
+  non-enforcing registry alike, two run contexts answer for themselves, and the cached answer is
+  what decides the schema section the prompt actually carries. Proven against the regression:
+  with the cache read removed the four fail with "resolved 5 times, not once" and the module's
+  other 22 tests still pass. (F1066)
+
 ## [2.17.0] — 2026-12-30
 
 ### Fixed

@@ -42,9 +42,10 @@ class _Registry:
 
 @pytest.fixture
 def composed(make_routine, tmp_path):
-    """`composed(registry)`: the run context of a routine granted every kind."""
-    def _composed(registry):
-        ctx = prompt_ctx(make_routine, tmp_path)
+    """`composed(registry)`: the run context of a routine granted every kind; a test building two
+    of them passes a `slug` of its own, since each scaffolds a routine directory."""
+    def _composed(registry, slug="composed"):
+        ctx = prompt_ctx(make_routine, tmp_path, slug=slug)
         ctx.registry = registry
         ctx.grants = GrantPolicy(actions=frozenset(KINDS), reminders="local")
         return ctx
@@ -89,6 +90,60 @@ def test_a_chain_that_cannot_be_read_gets_the_full_contract(composed):
     """A wrong guess the other way would leave a run with neither a grammar nor a contract."""
     assert schemaindex.wire_enforces(composed(None)) is False
     assert schemaindex.wire_enforces(object()) is False
+
+
+class _CountingRegistry(_Registry):
+    """A registry that counts how often a chain was resolved from it."""
+
+    def __init__(self, mode: str | None):
+        super().__init__(mode)
+        self.resolutions = 0
+
+    def for_model_chain(self, kind, models, efforts):
+        self.resolutions += 1
+        return super().for_model_chain(kind, models, efforts)
+
+
+@pytest.mark.parametrize("mode", ["json_schema", "none"], ids=["enforced", "unenforced"])
+def test_the_chain_is_resolved_once_a_run_however_often_it_is_asked(composed, mode):
+    """Both the composer and the loop's construction ask this, and a run asks it on every turn it
+    composes a prompt, so an unresolved answer would walk the whole fallback chain each time. The
+    False answer is cached as firmly as the True one: a registry that reads False and is asked
+    again is the case a falsy cache check would miss."""
+    registry = _CountingRegistry(mode)
+    ctx = composed(registry)
+    answers = [schemaindex.wire_enforces(ctx) for _ in range(5)]
+    assert answers == [mode == "json_schema"] * 5
+    assert registry.resolutions == 1, f"resolved {registry.resolutions} times, not once"
+    assert ctx.wire_enforces_schema is answers[0]
+
+
+def test_a_run_carries_its_own_answer_and_never_another_run_s(composed):
+    """The cache lives on the run context, so two runs in one process answer for themselves and
+    neither is charged for the other's resolution however often each is asked."""
+    enforced, unenforced = _CountingRegistry("json_schema"), _CountingRegistry("none")
+    one, another = composed(enforced, "one-run"), composed(unenforced, "another-run")
+    assert [schemaindex.wire_enforces(one) for _ in range(3)] == [True] * 3
+    assert [schemaindex.wire_enforces(another) for _ in range(3)] == [False] * 3
+    assert (enforced.resolutions, unenforced.resolutions) == (1, 1)
+
+
+def test_the_cached_answer_decides_the_contract_the_prompt_carries(composed):
+    """Nothing re-derives it: the section the prompt carries IS the one resolution, so a chain
+    read once cannot be contradicted later in the same run. The two forms differ by the whole
+    schema dump, which is what resolving twice would risk disagreeing about."""
+    registry = _CountingRegistry("json_schema")
+    indexed = composed(registry, "indexed")
+    assert schemaindex.wire_enforces(indexed) is True
+    section_of_the_index = _schema_section(indexed)
+
+    dumped = composed(_CountingRegistry("json_schema"), "dumped")
+    dumped.wire_enforces_schema = False
+    section_of_the_dump = _schema_section(dumped)
+
+    assert registry.resolutions == 1, "the composer resolved the chain a second time"
+    assert section_of_the_index != section_of_the_dump
+    assert len(section_of_the_dump) > len(section_of_the_index)
 
 
 # --- the turn that arrives with no grammar -------------------------------------------
