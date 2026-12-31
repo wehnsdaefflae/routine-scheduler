@@ -297,14 +297,15 @@ async def test_the_web_door_marks_the_run_before_signalling(tmp_path):
     class _Runner:
         server = SimpleNamespace()   # no homes set → active_runs.home_of reads "routines"
 
-        async def abort(self, run_id: str, home: str) -> bool:
+        async def abort(self, run_id: str, home: str, *, await_grace: bool = True) -> bool:
             order.append(f"abort:{run_id}@{home}")
+            order.append("released" if not await_grace else "held")
             order.append("marked" if (run_dir / abortmark.MARK_FILE).exists() else "unmarked")
             return True
 
     assert await abort_with_fallback(
         _Runner(), f"webbed:{TS}", run_dir, "aborted from the run page") is True
-    assert order == [f"abort:webbed:{TS}@routines", "marked"]
+    assert order == [f"abort:webbed:{TS}@routines", "released", "marked"]
     mark = read_json(run_dir / abortmark.MARK_FILE)
     assert (mark["actor"], mark["reason"], mark["pid"]) == (
         "user", "aborted from the run page", 4242)
@@ -323,7 +324,7 @@ async def test_a_terminal_run_is_neither_marked_nor_signalled(tmp_path):
                                                 "outcome": "ok", "pid": 4242})
 
     class _Runner:
-        async def abort(self, run_id: str, home: str) -> bool:
+        async def abort(self, run_id: str, home: str, *, await_grace: bool = True) -> bool:
             raise AssertionError("a terminal run must never be signalled")
 
     assert await abort_with_fallback(_Runner(), f"donezo:{TS}", run_dir) is False

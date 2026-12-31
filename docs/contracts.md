@@ -774,7 +774,10 @@ test, by the engine, or stands because of a failure it prevents.
     the leader exits long before it.
   - `terminate` arms its SIGKILL in a session of its own, so it does not depend on the caller surviving
     the grace. The daemon's shorter abort grace (`KILL_GRACE_S`, `daemon/engine_process.py`) is
-    deliberate; lengthening it would make every stop wait out the disk.
+    deliberate. A stop clicked in the console does not wait it out: `abort_process(…,
+    await_grace=False)` answers once the SIGTERM is sent and leaves the grace and its SIGKILL to a
+    task of their own, because a run is interrupted at its next turn boundary and one inside a long
+    action spends the whole grace. The stuck watch and the command line still await it.
   - `libgit.commit` returns a `Commit` that says what happened, and requires `routines_home` so every
     caller decides where a failure lands. Call it directly: a per-module pass-through hides which
     primitive was reached, and `tests/policy/test_one_git_seam.py` forbids one.

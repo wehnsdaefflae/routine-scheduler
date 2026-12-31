@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.23.0] — 2026-12-31
+
+### Fixed
+
+- **A stop clicked in the console is answered at once instead of after the kill grace** (F1117). The
+  abort route awaited the whole ten-second grace — SIGTERM, then poll for the process, then SIGKILL
+  — before replying, so every stop held the browser's request open for it. A run is only interrupted
+  at its next turn boundary, so a run inside a long action always spends the grace in full: all three
+  aborts in the last two days of console traces took 10.02–10.03 s, and the only error event among
+  2,940 was a `✕ stop` that ended in "NetworkError when attempting to fetch resource." for an abort
+  that had in fact succeeded. The answer never depended on the wait: the abort mark is written before
+  the signal, and the route reports only whether there was a live process, which the SIGTERM settles.
+  `abort_process(…, await_grace=False)` now returns there and leaves the grace and its SIGKILL to a
+  task the module holds, so nothing can collect it mid-grace. The stuck watch and the command line
+  keep the old behaviour and still wait.
+
 ## [2.22.0] — 2026-12-31
 
 ### Fixed

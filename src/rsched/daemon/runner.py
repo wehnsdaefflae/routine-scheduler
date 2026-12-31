@@ -368,9 +368,11 @@ class Runner:
             center.ingest(rec)
         return _on
 
-    async def abort(self, run_id: str, home: str = "") -> bool:
+    async def abort(self, run_id: str, home: str = "", *, await_grace: bool = True) -> bool:
         """Abort the live run `run_id` names; False when there is none. `home` is the home the
         caller found it in: without it, an id two homes answer to aborts nothing.
+
+        `await_grace=False` answers once the signal is sent, for a caller a person is waiting on.
         """
         run = active_runs.find(self.active, run_id, home)
         if not run:
@@ -386,6 +388,6 @@ class Runner:
             return True
         # Before the signal: an engine that dies without a finish is closed out as a cancel.
         run.user_cancel = True
-        return await engine_process.abort_process(run.proc.pid)
+        return await engine_process.abort_process(run.proc.pid, await_grace=await_grace)
 
 

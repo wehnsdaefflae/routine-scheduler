@@ -33,6 +33,8 @@ STDERR_TAIL_BYTES = 256 * 1024
 KILL_GRACE_S = 10
 #: How often an abort looks whether the engine is gone.
 KILL_POLL_S = 0.5
+#: The grace loops running with nobody awaiting them, held so the loop cannot collect one.
+_grace_tasks: set[asyncio.Task] = set()
 
 _NOTABLE_RE = re.compile(r"\b(?:WARNING|ERROR|CRITICAL)\b|Traceback \(most recent call last\)")
 
@@ -119,7 +121,8 @@ def pid_alive(pid: int | None) -> bool:
     return tgid is None or int(tgid[1]) == pid
 
 
-async def abort_process(pid: int | None, started: float | None = None) -> bool:
+async def abort_process(pid: int | None, started: float | None = None, *,
+                        await_grace: bool = True) -> bool:
     """SIGTERM the engine's process group, then SIGKILL it once the grace period is over; False
     when `pid` is not a run's engine to signal.
 
@@ -130,6 +133,11 @@ async def abort_process(pid: int | None, started: float | None = None) -> bool:
 
     The group is the engine alone: every command it starts leads a group of its own, which the
     engine ends when the SIGTERM raises its abort flag. Closing the run out is the caller's job.
+
+    The answer is settled by the SIGTERM: everything after it ends the same process whether or
+    not anyone waits. `await_grace=False` returns at that point and leaves the grace and its
+    SIGKILL to run on their own, for a caller a person is waiting on — a run is interrupted at
+    its next turn boundary, so one inside a long action spends the whole grace.
     """
     if not pid or not pid_alive(pid):
         return False
@@ -142,13 +150,23 @@ async def abort_process(pid: int | None, started: float | None = None) -> bool:
         os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         return False
+    if await_grace:
+        await _kill_after_grace(pid)
+        return True
+    task = asyncio.create_task(_kill_after_grace(pid))
+    _grace_tasks.add(task)                      # a task nobody holds may be collected mid-grace
+    task.add_done_callback(_grace_tasks.discard)
+    return True
+
+
+async def _kill_after_grace(pid: int) -> None:
+    """Wait out the grace the SIGTERM opened, then SIGKILL the group if it is still there."""
     for _ in range(int(KILL_GRACE_S / KILL_POLL_S)):
         await asyncio.sleep(KILL_POLL_S)
         if not pid_alive(pid):
-            return True
+            return
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(os.getpgid(pid), signal.SIGKILL)
-    return True
 
 
 async def kill_and_reap(proc: asyncio.subprocess.Process) -> None:
