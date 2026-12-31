@@ -87,15 +87,15 @@ def test_an_abort_stops_the_run_it_names_and_not_the_routines_live_one(steered, 
     mk_run(routine_dir, "20260707-120000", "finished")
     aborted: list[tuple[str, str]] = []
 
-    async def record(run_id, home):
-        aborted.append((run_id, home))
+    async def record(run_id, home, *, await_grace=True):
+        aborted.append((run_id, home, await_grace))
         return True
 
     monkeypatch.setattr(client.app.state.runner, "abort", record)
     assert client.post("/api/runs/steered:20260707-120000/abort").status_code == 409
     assert aborted == []
     assert client.post(f"{RUN}/abort").json() == {"ok": True}
-    assert aborted == [(f"steered:{TS}", "routines")]
+    assert aborted == [(f"steered:{TS}", "routines", False)]
 
 
 @pytest.mark.parametrize("owned", [True, False], ids=["the runner's own", "a run it only finds"])
@@ -106,7 +106,7 @@ def test_an_abort_is_on_record_before_the_signal(steered, monkeypatch, owned):
     run_dir = mk_run(routine_dir, TS, "running", pid=4242)
     at_signal: list[tuple[int, dict]] = []
 
-    async def signal(pid, *_started):
+    async def signal(pid, *_started, **_kw):
         at_signal.append((pid, read_json(run_dir / "abort.json")))
         return True
 
@@ -160,7 +160,7 @@ def test_a_stop_click_is_answered_without_waiting_out_the_kill_grace(steered, mo
     """A run is only interrupted at its next turn boundary, so the grace runs out in full on any
     run inside a long action — and the browser was made to hold its request open for all of it."""
     client, routine_dir, _ = steered
-    run_dir = mk_run(routine_dir, TS, "running", pid=4242)
+    mk_run(routine_dir, TS, "running", pid=4242)
     monkeypatch.setattr("rsched.daemon.engine_process.KILL_GRACE_S", 30)
     monkeypatch.setattr("rsched.daemon.engine_process.KILL_POLL_S", 0.01)
     monkeypatch.setattr("rsched.daemon.engine_process.pid_alive", lambda _pid: True)
