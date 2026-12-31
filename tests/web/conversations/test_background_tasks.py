@@ -78,14 +78,15 @@ def test_cancel_background(client, monkeypatch):
     _bg_task(server, f"bg-{slug}-cccc", slug)
     aborted = []
 
-    async def fake_abort(run_id, home):
-        aborted.append((run_id, home))
+    async def fake_abort(run_id, home, *, await_grace=True):
+        aborted.append((run_id, home, await_grace))
         return True
 
     c.app.state.runner.abort = fake_abort
     r = c.post(f"/api/conversations/{slug}/background/bg-{slug}-cccc/cancel")
     assert r.status_code == 200 and r.json()["cancelled"] is True
-    assert aborted == [(f"bg-{slug}-cccc:20260712-130000", "background")]
+    # a click waits for the signal, never for the kill grace that follows it
+    assert aborted == [(f"bg-{slug}-cccc:20260712-130000", "background", False)]
     # a task the conversation does not own → 404
     _bg_task(server, "bg-foreign-dddd", "other-conv")
     assert c.post(f"/api/conversations/{slug}/background/bg-foreign-dddd/cancel").status_code == 404
