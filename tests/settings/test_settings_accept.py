@@ -192,12 +192,8 @@ def test_a_change_that_has_landed_is_not_pending(tmp_path):
 
 
 def test_an_accept_whose_base_moved_is_refused_whole(client, config):
-    """A page loaded before a later decision must not overwrite it.
-
-    The console sends, beside the changes, what each changed field held when the page was read.
-    A field decided since — by the operator, by another page, by a routine's own patch — is a
-    newer decision than the click, and the whole accept is refused rather than half-applied.
-    """
+    """A field decided since the page was read — by the operator, by another page, by a routine's
+    own patch — is newer than the click, so the whole accept is refused rather than half-applied."""
     before = client.get(SETTINGS).json()["fields"]["keep_runs"]
     assert client.post(SETTINGS, json={"changes": {"keep_runs": 12}}).status_code == 200
     stale = client.post(SETTINGS, json={"changes": {"keep_runs": 30},
@@ -222,7 +218,8 @@ def test_a_base_names_only_the_fields_the_page_read(client, config):
     stale = client.post(SETTINGS, json={"changes": {"keep_runs": 7},
                                         "base": {"improve": True}})
     assert stale.status_code == 409, stale.text
-    assert read_yaml(config)["retention"]["keep_runs"] != 7
+    assert "Include in improvement" in stale.text
+    assert client.get(SETTINGS).json()["fields"]["keep_runs"] != 7
 
 
 def test_the_page_says_whether_this_process_understands_the_base(client, config):

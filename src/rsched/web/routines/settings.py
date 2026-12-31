@@ -111,8 +111,9 @@ def stale_base(saved: dict, base: dict | None) -> list[str]:
     click never overwrites a newer decision, and never half-applies. This is that rule at the
     immediate accept, which until now had nothing to compare against.
     """
-    return sorted(k for k in (base or {})
-                  if k in fields.BY_KEY and not fields.equal(k, base[k], saved.get(k)))
+    read_with = base or {}
+    return sorted(k for k, was in read_with.items()
+                  if k in fields.BY_KEY and not fields.equal(k, was, saved.get(k)))
 
 
 def _patch_of(changes: dict, pattern: str | None, *, in_lane: bool) -> dict:
