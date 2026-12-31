@@ -139,3 +139,10 @@ def test_a_missing_psutil_is_an_import_error_not_a_weaker_answer():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           timeout=60, check=False)
     assert done.returncode == 1 and "psutil" in done.stderr
+
+
+async def test_the_grace_still_kills_when_the_caller_was_let_go(stranger):
+    """A stop click is answered at once, so the grace and the SIGKILL that ends it run with
+    nobody waiting on them — the process still dies."""
+    assert await engine_process.abort_process(stranger.pid, None, await_grace=False) is True
+    assert await stranger.wait() < 0

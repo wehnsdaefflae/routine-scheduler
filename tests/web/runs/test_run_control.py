@@ -6,6 +6,7 @@ sent.
 from __future__ import annotations
 
 import subprocess
+import time
 
 import pytest
 
@@ -153,3 +154,19 @@ def test_run_now_hands_its_brief_to_the_runner(api_client, make_routine):
     assert c.post("/api/routines/briefed/run").status_code == 200
     assert fired == [("briefed", "manual", "only the Q3 figures"), ("briefed", "manual", "")]
     assert c.post("/api/routines/briefed/run", json={"brief": "x" * 301}).status_code == 422
+
+
+def test_a_stop_click_is_answered_without_waiting_out_the_kill_grace(steered, monkeypatch):
+    """A run is only interrupted at its next turn boundary, so the grace runs out in full on any
+    run inside a long action — and the browser was made to hold its request open for all of it."""
+    client, routine_dir, _ = steered
+    run_dir = mk_run(routine_dir, TS, "running", pid=4242)
+    monkeypatch.setattr("rsched.daemon.engine_process.KILL_GRACE_S", 30)
+    monkeypatch.setattr("rsched.daemon.engine_process.KILL_POLL_S", 0.01)
+    monkeypatch.setattr("rsched.daemon.engine_process.pid_alive", lambda _pid: True)
+    monkeypatch.setattr("rsched.daemon.engine_process.os.getpgid", lambda _pid: 99)
+    monkeypatch.setattr("rsched.daemon.engine_process.os.killpg", lambda *_call: None)
+    monkeypatch.setattr("rsched.core.pidident.is_same_process", lambda *_call: True)
+    began = time.monotonic()
+    assert client.post(f"{RUN}/abort").status_code == 200
+    assert time.monotonic() - began < 1.0
