@@ -202,11 +202,17 @@ export function createSettingsForm(slug, payload) {
       patternChoice = null;
       emit();
     },
-    /** Send the changes kept. Rejects, with the draft untouched, when the server refuses. */
+    /** Send the changes kept, and what each held when this page was read: an accept the saved
+     *  settings have moved under is refused whole rather than overwriting a newer decision.
+     *  Rejects, with the draft untouched, when the server refuses. */
     async accept() {
       const changes = Object.fromEntries(form.changes().map((k) => [k, draft[k]]));
+      // Only when the serving process understands it: static/ comes from disk, the process is
+      // whatever booted, and an old model forbids the field outright (F696).
+      const base = data.accept_guards_base
+        ? { base: Object.fromEntries(form.changes().map((k) => [k, savedCopy(k)])) } : {};
       const next = await post("settings",
-        { changes, ...(form.patternSwitch() ? { pattern: patternChoice } : {}) });
+        { changes, ...base, ...(form.patternSwitch() ? { pattern: patternChoice } : {}) });
       reset(next);
       return next;
     },

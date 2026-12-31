@@ -78,6 +78,11 @@ def payload(server: ServerConfig, slug: str) -> dict:
         "save_as_enabled": not identical,
         "save_as_fields": keys,
         "lane_managed": lane,
+        # this process understands `base` on the accept. static/ is served from disk and Python
+        # is whatever the daemon booted with, so between a landing and the restart the console is
+        # newer than the process: without this the new page would post a field the old model
+        # forbids and every accept would 422 (F696).
+        "accept_guards_base": True,
     }
 
 
@@ -94,6 +99,20 @@ class ApplyBody(BaseModel):
     changes: dict = {}
     # the pattern to follow once these land: a slug, "" for none, absent to leave it as is
     pattern: str | None = None
+    # what the fields held when the page the click came from was read; absent asserts nothing
+    base: dict | None = None
+
+
+def stale_base(saved: dict, base: dict | None) -> list[str]:
+    """The fields of `base` the saved settings no longer hold — decided since the page was read.
+
+    The accept applies absolute values, so a field moved under an open page would be overwritten
+    by what that page still shows. `pending_accepts` states the rule for the held accept: an older
+    click never overwrites a newer decision, and never half-applies. This is that rule at the
+    immediate accept, which until now had nothing to compare against.
+    """
+    return sorted(k for k in (base or {})
+                  if k in fields.BY_KEY and not fields.equal(k, base[k], saved.get(k)))
 
 
 def _patch_of(changes: dict, pattern: str | None, *, in_lane: bool) -> dict:
@@ -133,6 +152,11 @@ def accept(app: FastAPI, slug: str, body: ApplyBody) -> dict:
     saved = fields.snapshot(info.cfg)
     if unknown := [k for k in body.changes if k not in fields.BY_KEY]:
         raise HTTPException(422, f"not a setting: {', '.join(unknown)}")
+    if moved := stale_base(saved, body.base):
+        labels = ", ".join(fields.BY_KEY[k].label for k in moved)
+        raise HTTPException(409, f"{labels} changed since this page was read, so this accept "
+                                 "would overwrite a newer decision. Nothing was written — "
+                                 "reload the page and decide again.")
     wanted = {k: v for k, v in body.changes.items() if not fields.equal(k, saved.get(k), v)}
     pattern = body.pattern if body.pattern != info.cfg.pattern else None
     if wanted or pattern is not None:

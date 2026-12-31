@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.22.0] — 2026-12-31
+
+### Fixed
+
+- **A settings accept no longer overwrites a decision made after its page was read** (F1116). The
+  accept applies ABSOLUTE values, and until now had nothing to compare them against: a settings
+  page opened before a change — made by hand on the same page, from another surface, or by a
+  grant — still showed the old values, and pressing accept wrote them back over the newer ones,
+  silently and with no field of the body mentioning them. Measured on `ds4-switch-doctor`, whose
+  operator edit of 2026-12-29 21:02 (a permission and a read root) was undone twice by accepts at
+  21:04 and 22:07, each recorded in `.control/config-changes.jsonl` as an ordinary settings
+  accept. The HELD accept — one pressed while a run was active — has carried a `base` and expired
+  on a moved field since it was built, with the rule written in its own docstring: an older click
+  never overwrites a newer decision. The immediate accept now carries the same `base` and refuses
+  the whole accept with a 409 naming the field, so the rule holds at both doors. An accept that
+  sends no `base` asserts nothing and applies exactly as before, so every API caller keeps
+  working; the settings page sends one only when the payload's `accept_guards_base` says the
+  serving process knows the field, because `static/` is read from disk while Python is whatever
+  the daemon booted with (F696), and a console newer than its process must not post a field that
+  process forbids.
+
 ## [2.21.0] — 2026-12-30
 
 ### Changed

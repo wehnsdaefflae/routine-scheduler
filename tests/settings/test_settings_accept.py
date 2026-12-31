@@ -203,7 +203,7 @@ def test_an_accept_whose_base_moved_is_refused_whole(client, config):
     stale = client.post(SETTINGS, json={"changes": {"keep_runs": 30},
                                         "base": {"keep_runs": before}})
     assert stale.status_code == 409, stale.text
-    assert "keep_runs" in stale.text
+    assert "Retention" in stale.text and "newer decision" in stale.text
     assert read_yaml(config)["retention"]["keep_runs"] == 12
 
 
@@ -223,3 +223,16 @@ def test_a_base_names_only_the_fields_the_page_read(client, config):
                                         "base": {"improve": True}})
     assert stale.status_code == 409, stale.text
     assert read_yaml(config)["retention"]["keep_runs"] != 7
+
+
+def test_the_page_says_whether_this_process_understands_the_base(client, config):
+    """`static/` is served from disk and the process is whatever the daemon booted with, so a
+    console newer than the process must be able to tell (F696). Without the flag the new page
+    would post a field the old model forbids, and every accept would 422."""
+    assert client.get(SETTINGS).json()["accept_guards_base"] is True
+
+
+def test_an_accept_without_a_base_applies_as_before(client, config):
+    """The guard asserts nothing when the caller sends no base — every API caller keeps working."""
+    assert client.post(SETTINGS, json={"changes": {"keep_runs": 14}}).status_code == 200
+    assert read_yaml(config)["retention"]["keep_runs"] == 14

@@ -111,18 +111,24 @@ write there, and could otherwise author its own grant and wait for a click.
 
 The page shows each pending value in place against the saved one. The person keeps or drops each,
 edits any other value, and presses one **accept changes** (`POST /api/routines/{slug}/settings` with
-`{changes, pattern?}`):
+`{changes, base?, pattern?}`):
 
 - The accept lands whole or not at all: the config fields, the triggers and the finish line are each
   checked before the first is written, and each goes through the writer that already owns it.
 - A value the routine already holds is dropped, so an accept never commits a change that is none.
+- An accept carries `base`, the values its page was read with. A field decided since — by hand on
+  the routine's own page, by another surface, by a grant — makes the whole accept a 409 naming that
+  field, because its absolute values would overwrite a newer decision. An accept without `base`
+  asserts nothing and applies as before; the page sends one only when `accept_guards_base` says the
+  serving process knows the field, since `static/` is read from disk while the process is whatever
+  booted.
 - The draft is cleared. `DELETE /api/routines/{slug}/settings/draft` discards it without applying.
 
 **While a run is active** the accept is refused and held, because a live run keeps the configuration
 it booted with. The settings page shows it waiting, with its changes and when the run is expected to
-end, and it is applied through the same function when the run ends. A held accept **expires** instead
-if one of its fields was changed while it waited: an older click does not overwrite a newer decision.
-The page then names the field that moved.
+end, and it is applied through the same function when the run ends. A held accept **expires** if one
+of its fields was changed while it waited. It is the same rule at both doors: an older click does not
+overwrite a newer decision. The page then names the field that moved.
 
 ### A proposal the accept would refuse is never stored
 
