@@ -1,16 +1,23 @@
-"""Does a routine DRAFT name a path the engine owns?
+"""Does a routine DRAFT promise the new routine something it will not have?
 
-Otherwise a new routine meets the write refusal on its FIRST run, while seeding state, with its
-own Done-when lines pointing at a file that cannot exist. Run on the draft, where the recipe can
-still be reworded for free. It WARNS and never refuses: the draft exists to be shown and
-corrected, and the write-time refusal is unchanged — this is an earlier reading, not a second
-gate. The paths come from the seal table's own constants, never restated.
+Two kinds of promise, both read on the DRAFT, where the recipe can still be reworded for free,
+and both WARNING and never refusing: the draft exists to be shown and corrected, and the
+run-time refusal is unchanged — this is an earlier reading, not a second gate.
+
+* A PATH the engine owns. Otherwise the new routine meets the write refusal on its FIRST run,
+  while seeding state, with its own Done-when lines pointing at a file that cannot exist. The
+  paths come from the seal table's own constants, never restated.
+* A MEMORY NOTE the creating run holds. Creating a routine copies no note, so a recipe that
+  opens by telling the routine to read one — and asserts what is in it — is false on that first
+  run, and the facts are re-earned at the cost of a whole run.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
+from rsched.engine.memory import index as memory_index
 from rsched.fleet.jobs import STORE_DIR
 from rsched.sandbox import sealednames, sealtable
 
@@ -28,6 +35,14 @@ _RESERVED: dict[str, str] = {
                      "`ask_user` + `config_patch`, it never writes this file"),
 }
 
+#: The directory a run's notes live in, under wherever its relative paths resolve.
+MEM_DIRNAME = ".memory"
+
+
+def _text(*parts: object) -> str:
+    """The draft's prose as one text — every field carrying any, lists flattened by `str`."""
+    return "\n".join(str(p) for p in parts if p)
+
 
 def _mentions(text: str, path: str) -> int:
     """How many times `text` names `path`, counting a mention however it is written.
@@ -39,13 +54,28 @@ def _mentions(text: str, path: str) -> int:
     return len(re.findall(rf"(?<![\w/.-]){pattern}", text))
 
 
+def _cited(text: str, topic: str) -> int:
+    """How many times `text` cites the memory note `topic`, by the two shapes a recipe uses.
+
+    A SLUG-SHAPED topic (it has a hyphen) is matched bare: no ordinary sentence contains
+    `ds4-steamlink-batocera-switching`. A one-word topic — `people`, `sources`, `browser` — is
+    matched only where it is MARKED as a name (backticked, quoted, or written with its `.md`),
+    because matching those bare would warn about every draft using the English word, and a lint
+    that cries wolf is skipped whole.
+    """
+    esc = re.escape(topic)
+    if "-" in topic:
+        return len(re.findall(rf"(?<![\w/.-]){esc}(?![\w-])", text))
+    return len(re.findall(rf"[`\"']{esc}(?:\.md)?[`\"']|(?<![\w-]){esc}\.md\b", text))
+
+
 def findings(*parts: object) -> list[dict]:
     """The reserved paths this draft names, with the count and what owns each.
 
     `parts` carry the draft's prose (instruction, `done_when`, `never`, …), scanned as one text.
     Returns `[]` for a clean draft.
     """
-    text = "\n".join(str(p) for p in parts if p)
+    text = _text(*parts)
     if not text:
         return []
     out: list[dict] = []
@@ -55,15 +85,35 @@ def findings(*parts: object) -> list[dict]:
     return out
 
 
-def preview_keys(draft: dict) -> dict:
+def memory_findings(mem_dir: Path | None, *parts: object) -> list[dict]:
+    """The notes of `mem_dir` — the CREATING run's own notebook — that this draft's prose names.
+
+    `[]` when the creator keeps no notes, which is the common case: there is nothing to promise
+    the new routine then.
+    """
+    text = _text(*parts)
+    if not text or mem_dir is None or not mem_dir.is_dir():
+        return []
+    return [{"note": topic, "mentions": count}
+            for topic in memory_index.topics(mem_dir)
+            if (count := _cited(text, topic))]
+
+
+def preview_keys(draft: dict, mem_dir: Path | None = None) -> dict:
     """The keys this lint contributes to the draft/preview observation — `{}` when it is clean.
 
-    Spliced into the preview: `reserved_paths` as data, `reserved_warning` as the sentence a
-    model reads.
+    Spliced into the preview: `reserved_paths` / `memory_notes` as data, `reserved_warning` /
+    `memory_warning` as the sentences a model reads. `mem_dir` is the creating run's own
+    notebook; omitted, the memory half is simply not read.
     """
-    found = findings(draft.get("instruction"), draft.get("done_when"), draft.get("never"),
-                     draft.get("setup"), draft.get("finish_line"))
-    return {"reserved_paths": found, "reserved_warning": warning(found)} if found else {}
+    parts = (draft.get("instruction"), draft.get("done_when"), draft.get("never"),
+             draft.get("setup"), draft.get("finish_line"))
+    keys: dict = {}
+    if found := findings(*parts):
+        keys |= {"reserved_paths": found, "reserved_warning": warning(found)}
+    if notes := memory_findings(mem_dir, *parts):
+        keys |= {"memory_notes": notes, "memory_warning": memory_warning(notes)}
+    return keys
 
 
 def warning(found: list[dict]) -> str:
@@ -81,3 +131,21 @@ def warning(found: list[dict]) -> str:
             "Nothing is blocked here: reword the recipe before you confirm, or confirm as it "
             "stands and the routine will meet the refusal. Each path's owner: "
             + " · ".join(f"{f['path']} — {f['owned_by']}" for f in found))
+
+
+def memory_warning(found: list[dict]) -> str:
+    """The sentence for the notes a draft names — whose they are, and where the facts must go.
+
+    Like `warning`, it blocks nothing: a draft may legitimately tell the new routine to EARN
+    the note. What it must not do is assert the note is already there.
+    """
+    if not found:
+        return ""
+    named = ", ".join(f"{f['note']} ({f['mentions']}x)" for f in found)
+    return (f"MEMORY NOTES NAMED IN THIS DRAFT: {named}. Those notes are YOURS, and creating a "
+            "routine copies none of them: the new routine's notebook is EMPTY on its FIRST "
+            "run, so every claim this recipe makes about what one of them already holds is "
+            "false there, and the facts are re-earned at the cost of that run. Nothing is "
+            "blocked here: put what the routine actually needs INTO the instruction, or have "
+            "the instruction say the note must be established during the first run and written "
+            "before it ends — so the recipe is true on the day it first fires.")

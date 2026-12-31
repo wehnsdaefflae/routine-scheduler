@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.24.0] — 2026-12-31
+
+### Fixed
+
+- **A routine draft that cites the CREATOR's memory notes says so, and the draft lint's warnings
+  now reach the model that writes the recipe** (F1118). Creating a routine copies no memory note,
+  and the prompt a conversation writes is free to name one as a prerequisite: `ds4-switch-doctor`'s
+  recipe opens by telling it to read two notes and asserts everything in them is already paid for.
+  On its first run `.memory/` was empty, both statements were false, and a session's worth of
+  hardware findings had to be re-earned — one run, paid per routine created this way. `draftlint`
+  now reads the drafting run's own memory index beside the reserved paths and warns on a note the
+  draft names, saying memory does not carry over and that the facts belong in the instruction or
+  must be earned on the first run. It stays warn-and-show: a routine may legitimately be told to
+  earn the note. A slug-shaped topic is matched bare; a one-word topic (`sources`, `people`) only
+  where it is marked as a name, so the lint does not fire on ordinary English and teach its reader
+  to skip it.
+- **The draft lint's warnings were computed and never shown** (F1118, the same release). `_choice_lists`
+  rendered the workflow catalog, the settings patterns and the design checks, and the model never
+  sees the observation dict — so `reserved_warning`, shipped in 0.531.x, reached nobody: a draft
+  could be warned about with no one warned. Both lint sentences now render with the lists.
+
 ## [2.23.0] — 2026-12-31
 
 ### Fixed

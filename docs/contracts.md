@@ -334,6 +334,12 @@ carries out with one click through the same code. A child run is refused.
   `done_when`, `finish_line`, `never`, and `produces`, the outcome contract, which is required
   (`authoring/outcome_contract.py`). The routine is saved with its pattern's values, and everything
   specific to it lands as pending changes. The engine never writes `routine.yaml`.
+- **Creation transfers no notebook, and the draft lint says so** (`create_routine/draftlint.py`).
+  A new routine's `.memory/` is empty on its first run, so a recipe that tells it to read a note the
+  CREATOR holds is false on the day it first fires. The lint reads the drafting run's own memory index
+  and the engine's reserved paths, and warns on both in the rendered observation — never a refusal,
+  because a draft exists to be corrected for free and a routine may legitimately be told to EARN the
+  note. A warning that rides only the observation payload warns nobody: the model never sees the dict.
 - **`manage_lane list` answers directly** and every other verb queues. A lane is about time only, so no
   verb reaches a routine's settings or the stores it shares.
 - **`revises: true` proposes a revision of another routine's recipe** (D198), as prose with one line per

@@ -16,12 +16,12 @@ from rsched.authoring.scaffold import scaffold
 from rsched.config import ServerConfig
 from rsched.config.outcome import OutcomeConfig
 from rsched.core.paths import read_yaml
-from rsched.engine.loop.run_context import RunContext
+from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.messages.pending import queued_routine_obs
 from rsched.runs.runkind import is_root_conversation
 from rsched.settings import drafts as settings_drafts
 
-from . import confirm, draft, preview, revise
+from . import confirm, draft, draftlint, preview, revise
 from .draft import Design
 
 #: Below this many tokens left in the reply's budget, drafting the picked pattern (about two
@@ -90,12 +90,14 @@ def _round_trip(ctx: RunContext, design: Design, presented: object,
     said by the user since, or when the approval it presents is not the user's own.
     """
     patterns = preview.settings_patterns(ctx.server, design.workflow)
+    mem_dir = work_dir(ctx) / draftlint.MEM_DIRNAME
     stored = draft.load(ctx)
     if stored is None or not draft.holds(stored, design):
         return preview.observation(draft.store(ctx, design), catalog, patterns,
-                                   updated=stored is not None)
+                                   updated=stored is not None, mem_dir=mem_dir)
     if draft.unanswered(ctx, stored):
-        return preview.observation(stored, catalog, patterns, updated=False, same_reply=True)
+        return preview.observation(stored, catalog, patterns, updated=False, same_reply=True,
+                                   mem_dir=mem_dir)
     if held := confirm.problem(ctx, stored, presented):
         return preview.withheld(stored, held)
     return None

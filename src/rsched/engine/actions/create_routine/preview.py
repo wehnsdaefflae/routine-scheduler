@@ -8,6 +8,8 @@ points to the user as decisions; `observations.routines` renders the lists into 
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from rsched.authoring import outcome_contract
 from rsched.config import ServerConfig
 from rsched.library.workflows import list_workflows
@@ -134,10 +136,14 @@ def _next_step(token: str) -> str:
 
 
 def observation(draft: dict, catalog: list[dict], patterns: list[dict], *,
-                updated: bool, same_reply: bool = False) -> dict:
+                updated: bool, same_reply: bool = False,
+                mem_dir: Path | None = None) -> dict:
     """The preview: what WILL be created, the choice lists, the design checks and the next
     step. `same_reply` marks a confirming call made by the reply that drafted it, held because
     the user has not answered since.
+
+    `mem_dir` is the CREATING run's own notebook, so the lint can say which of the notes this
+    draft cites the new routine will not inherit.
     """
     instruction = draft["instruction"]
     token = confirm.token_for(draft)
@@ -147,7 +153,7 @@ def observation(draft: dict, catalog: list[dict], patterns: list[dict], *,
            "instruction_chars": len(instruction),
            "instruction_preview": instruction[:600],
            "workflow_catalog": catalog,
-           "settings_patterns": patterns, **draftlint.preview_keys(draft),
+           "settings_patterns": patterns, **draftlint.preview_keys(draft, mem_dir),
            "design_checks": list(_DESIGN_CHECKS),
            "next": _next_step(token)}
     if same_reply:

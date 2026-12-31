@@ -73,12 +73,19 @@ def create_routine(obs: dict) -> str:
             f"the defaults, such as filesystem roots or a bound machine.)")
 
 
+#: The draft-lint sentences, in the order they are read. Each is a whole sentence already, so
+#: the renderer only has to carry it — and it MUST, for the same reason the lists are carried:
+#: the model never sees the dict, so a warning that rides only the payload warns nobody.
+_LINT_KEYS = ("reserved_warning", "memory_warning")
+
+
 def _choice_lists(obs: dict) -> str:
     """The lists a create_routine draft (or a refusal naming an unknown workflow) asks the model
-    to put to the user — `workflow_catalog`, `settings_patterns`, `design_checks`. The handler's
-    `next` points at them, so they must be IN the text — the model never sees the dict.
+    to put to the user — `workflow_catalog`, `settings_patterns`, `design_checks` — and the
+    draft lint's warnings. The handler's `next` points at them, so they must be IN the text —
+    the model never sees the dict.
     """
-    out = []
+    out = [obs[key] for key in _LINT_KEYS if obs.get(key)]
     if catalog := obs.get("workflow_catalog"):
         out.append("workflow_catalog:")
         out += [f"- {w['slug']}: {w['description']}"
