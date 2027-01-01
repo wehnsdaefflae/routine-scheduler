@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.29.0] — 2027-01-01
+
+### Changed
+
+- **A run's scratch folder gets no size cap: decided.** 2.28.0 left the cap open in
+  `docs/limits.md`. The operator's decision is that it is needed only where the folder is not
+  removed after its run, and it is: at once for a routine run that is over, and a day after a
+  resumable run or a conversation last took up work. One run writing without end while it runs
+  is what no removal covers; it now has the routines' disk before it where it had the memory
+  `/tmp` is kept in, and a cap for that alone costs a walk per command or a quota per run. The
+  entry's disposition says so, with the condition under which it is taken up again. The other
+  half of that entry, a daemon-side command that still writes the host's `/tmp`, stays undecided.
+
 ## [2.28.0] — 2027-01-01
 
 ### Changed

@@ -96,8 +96,8 @@ run can be removed when that run is over, which a shared one cannot.
   daemon removes what nobody came back for (`daemon/watches/scratch.py`): a folder a day after its run
   last took up work. A live run's folder is never touched.
 - **What it is not.** It is no store: nothing in it is kept, a backup leaves it out, and it has no size
-  cap ([limits](limits.md)). With the jail off the folder is still where `TMPDIR` points, and nothing is
-  closed.
+  cap, by decision: a cap is for what piles up, and the folder goes with its run ([limits](limits.md)).
+  With the jail off the folder is still where `TMPDIR` points, and nothing is closed.
 
 ## What a command can see
 

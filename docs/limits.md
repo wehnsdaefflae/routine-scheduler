@@ -56,7 +56,7 @@ its disposition says what closed it.
 - **Declared:** 2.28.0 (2027-01-01)
 - **Clause:** "the scratch folder has no size cap, so a run can fill the disk"
 - **Would matter when:** a run downloads or unpacks more than the routines' disk has free, which stops every routine on that disk from writing its record; or a daemon-side command writes something large on a host whose `/tmp` is kept in memory.
-- **Disposition:** undecided. A cap needs the folder measured while a command runs, which is a walk per command or a filesystem quota per run; the daemon-side half is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
+- **Disposition:** the cap is not being built, by the operator's decision. A cap is for what piles up, and nothing does: the folder of a routine run that is over is removed at once, and that of a run which can be resumed, or of a conversation, a day after it last took up work. What is left is one run that writes without end while it runs. It has the routines' disk before it where it had the memory `/tmp` is kept in, and a cap for it alone costs a walk per command or a filesystem quota per run. To be taken up again if the folder stops being removed with its run. The daemon-side half is undecided: it is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
 
 ## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
 
