@@ -111,6 +111,31 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
     return messages, last_turn, records
 
 
+def unaccepted_replies(events: list[dict]) -> list[dict]:
+    """The replies the leg before this one sent on its LAST turn and had refused, oldest first
+    — `[{raw, message}]` — when it ended because none was accepted; `[]` otherwise.
+
+    They are the schema `error` events standing directly before the transcript's last finish:
+    a turn that recovers is followed by its `assistant_action`, so only a turn that spent every
+    attempt leaves them there. `replay_messages` keeps errors out of the prompt, so without
+    this a resumed leg is told it was interrupted and shown nothing of what stopped it.
+    """
+    fin = next((i for i in range(len(events) - 1, -1, -1)
+                if events[i].get("type") == "finish"), None)
+    if fin is None or (events[fin].get("payload") or {}).get("authored"):
+        return []
+    out: list[dict] = []
+    for ev in reversed(events[:fin]):
+        p = ev.get("payload") or {}
+        if ev.get("type") == "user_injection" and p.get("source") == "engine":
+            continue            # a note the engine posted between two attempts
+        if ev.get("type") != "error":
+            break
+        if p.get("where") == "schema" and p.get("raw"):
+            out.append({"raw": str(p["raw"]), "message": str(p.get("message") or "")})
+    return out[::-1]
+
+
 def consumed_answers(events: list[dict]) -> list[dict]:
     """The DEFERRED answers an earlier leg of this run already consumed — `[{qid, question,
     answer}]`, in the order they arrived — for a resumed leg's digest.

@@ -357,6 +357,24 @@ their own, with where their work lies on disk.
 ENGINE NOTE: this run was interrupted (budget/error) and is now RESUMED. The conversation above is the run so far — continue from the last observation; do NOT restart from step 1. Re-orient briefly, then proceed.
 ```
 
+**Its last turn accepted no reply.** Rejected replies and their corrections are never replayed, so the
+same note goes on to quote them, one pair per attempt, oldest first. Without them the leg would be told
+it was interrupted and shown nothing of what stopped it, and would send the same reply again:
+
+```text
+ That leg ENDED because no reply of its last turn was accepted: each of the <n> below was refused before it became a turn, so none of them is in the conversation above. Oldest first, what you sent and why it was refused:
+1. SENT: <the reply, 400 characters of it on one line>
+   REFUSED: <the problem lines, 700 characters of them>
+Sent again as it was, each earns the same refusal. Where a refusal names another way, that is the way on.
+```
+
+When that turn was the run's first, nothing is above and nothing was discarded, and the pairs follow
+this opening in place of the first one:
+
+```text
+ENGINE NOTE: this run is RESUMED, but no turn of it is above: the leg before this one never had a reply accepted, so there is no last observation to continue from. Start from step 1 of the workflow.
+```
+
 **Nothing of it is above**, because the only reply was discarded:
 
 ```text
@@ -810,7 +828,9 @@ Reply again with ONLY one JSON object matching the action schema — no prose ou
 The correction can also carry a diagnosis: values shifted one field along, a field or a util named as
 a kind, or a kind that has become a util capability. A turn has three attempts, and the last drops the
 provider's grammar. When a retry succeeds, the failed attempts and their corrections leave the message
-list; the transcript keeps them as `error` events.
+list; the transcript keeps them as `error` events, each with its turn and its problem lines. A rejection
+the run earns a second time is answered as a repeat, and a resumed leg reads those events back, so the
+repeat is recognised across a restart as well (`engine/actions/rejectionmemo.py`).
 
 **A refusal by capability outlives that cleanup** (`engine/actions/rejectionmemo.py`). A schema error
 can succeed on the next try, while a switched-off capability is refused all run long. The first such
@@ -1101,7 +1121,7 @@ doesn't teach the correct call wastes every future caller's turn. The engine run
 - list_models: the model catalog + this run's resolved role bindings (main / tool_call / uncensored / supervisor), read-only — consult it BEFORE naming a model anywhere (a child's `model`, a model-call capability's role or model) so the name you pass is one the catalog actually carries.
 - children: a status table of your child runs, whatever mode each was started in (state, turns, elapsed).
 - kill: terminate child run "n". wait: block until a child exits or a backgrounded call lands — AT ONCE when one is unreported, or nothing is running. Children never outlive you — your finish kills them.
-- ask_user: mode "deferred" (default) files the question and CONTINUES — plan around the missing answer. Mode "blocking" pauses the run until answered; after 30 minutes without an answer the run CONTINUES on your stated `default` (set it on every blocking ask) and the question stays open for a future run. Ask sparingly; batch what can wait until run end, IN ONE ACTION (five asks as five actions cost five turns and five cards). Mark `blocks_work: true` when you cannot do the work you were fired to do without its answer; it records that class and suspends nothing. A card is decided at a glance or not at all: keep the whole surface near 110 words, put what does not change WHICH choice is right below it, and give no choice a caveat or figure its siblings lack. RECOMMEND one, after them, with its single reason and the runner-up's cost (one lacking it is REFUSED), and name what no answer selects, never the recommended one.
+- ask_user: mode "deferred" (default) files the question and CONTINUES — plan around the missing answer. Mode "blocking" pauses the run until answered; after 30 minutes without an answer the run CONTINUES on your stated `default` (set it on every blocking ask) and the question stays open for a future run. Ask sparingly; batch what can wait until run end, IN ONE ACTION (five asks as five actions cost five turns and five cards). Mark `blocks_work: true` when you cannot do the work you were fired to do without its answer; it records that class and suspends nothing. A card is decided at a glance or not at all: keep the whole surface near 110 words, put what does not change WHICH choice is right below it, and give no choice a caveat or figure its siblings lack. RECOMMEND one in `question`, with its single reason and the runner-up's cost (else REFUSED), and name what no answer selects, never the recommended one.
 - report: raise something that needs doing and is NOT your task — a defect, friction, a
 missing or broken tool, a recipe or config that is wrong. Available to EVERY routine, always.
 A report with an owner is delivered into that routine's inbox, which it reads on its NEXT SCHEDULED RUN — nothing is started and nobody is interrupted. Naming no owner is always allowed; guessing wrong sends the work to someone who will bounce it.

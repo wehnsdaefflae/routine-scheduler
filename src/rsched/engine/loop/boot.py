@@ -248,7 +248,8 @@ def _resume(loop, system: dict, events: list[dict], msgs: list[dict]) -> None:
         # the model itself concluded this run: a follow-up, not crash recovery
         framing = _FOLLOW_UP.format(status=fin_payload.get("status", "?"))
     else:
-        framing = rewind.resume_framing(replayed)   # depends on whether anything is above
+        # depends on whether anything is above, and on whether its last turn landed at all
+        framing = rewind.resume_framing(replayed, history.unaccepted_replies(events))
     enginenote.append(loop, framing, replay=False)
     if loop.util_reminder:   # one-shot, on the resume note (the kickoff's counterpart)
         loop.messages[-1] = {"role": "user",

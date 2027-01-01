@@ -80,6 +80,11 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # resume (both flavors) + fabrication guard
         "do NOT restart from step 1",
         "NOT a new run: do not restart the workflow",
+        # …a leg whose predecessor's last turn accepted nothing is shown what it sent and why
+        # (runs/rewind.py), also when that turn was the run's first
+        "ENDED because no reply of its last turn was accepted",
+        "Sent again as it was, each earns the same refusal.",
+        "never had a reply accepted, so there is no last observation to continue from",
         # …and the third: an approved recipe-revision card's NARROW leg (engine/finish/reviseleg.py)
         "is resumed for a RECIPE REVISION only",
         "OBSERVATION (finish REJECTED)",

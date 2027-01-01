@@ -67,15 +67,6 @@ its disposition says what closed it.
 - **Would matter when:** an operator frames the console from another host and sees it blank, or a change relaxes the header and no test notices.
 - **Disposition:** undecided. Testing it needs a second origin in the browser harness.
 
-## The memo of refused replies is per-process
-
-- **Not covered:** a run's memory of what it was already refused (`rsched/engine/actions/rejectionmemo.py`) is held in memory, so a resumed leg starts without it.
-- **Evidence:** the module keeps it on the loop object and writes it nowhere.
-- **Declared:** 0.455.0 (2026-10-25)
-- **Clause:** "the memo is per-process, so a resumed leg starts empty"
-- **Would matter when:** a resumed leg repeats a reply the earlier leg was refused, and pays for the full correction again.
-- **Disposition:** undecided. The cost is one correction per repeated mistake and leg.
-
 ## Most namespace doubles in the tests are unchecked
 
 - **Not covered:** a `SimpleNamespace` test double is checked against the real class only when its name marks it as one of five classes, or when its keywords fit exactly one dataclass under `engine/` or `endpoints/`. Any other drifts unseen.
@@ -223,3 +214,12 @@ The entries below are closed. They stay because their CHANGELOG clause names no 
 - **Clause:** "a run cannot read the server config (Errno 13), so an in-run count of affected routines is vacuous"
 - **Would matter when:** never again in this form.
 - **Disposition:** closed in 0.534.4.
+
+## Closed: the memo of refused replies was per-process
+
+- **Not covered:** a run's memory of what it was already refused (`rsched/engine/actions/rejectionmemo.py`) was held in memory, so a resumed leg started without it.
+- **Evidence:** `rejectionmemo.rebuild` reads the schema `error` events of the leg's guard scope, and `tests/engine/actions/test_schema_memo.py` resumes a run and gets the repeat answer.
+- **Declared:** 0.455.0 (2026-10-25)
+- **Clause:** "the memo is per-process, so a resumed leg starts empty"
+- **Would matter when:** never again in this form.
+- **Disposition:** closed in 2.26.0.

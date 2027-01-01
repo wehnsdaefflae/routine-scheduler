@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.26.0] — 2027-01-01
+
+### Fixed
+
+- **A leg resumed after a turn that accepted no reply is shown what it sent and why it was
+  refused.** Rejected replies and their corrections never enter the replayed prompt, so such a leg
+  read "interrupted (budget/error) … proceed" and nothing else. Conversation `c-20270101-092039`
+  ended three legs in a row on one `ask_user`: the operator wrote "retry" and then "what is your
+  problem?", and each leg sent the same card again, unable to know it had been refused. The resume
+  note now quotes each reply of that last turn with its refusal (`runs/rewind.py`,
+  `history.unaccepted_replies`). A run whose FIRST turn was the refused one gets its own opening:
+  the existing one for an empty window said its leg had been discarded, which was not true of it.
+- **A rejection earned before a restart is answered as a repeat after it.** The memo of schema
+  rejections lived on the loop object, so every resumed leg paid for the full correction again and
+  repeated the first mistake of the leg before (`docs/limits.md` carried it as undecided). A
+  schema `error` event now records the turn and the memo's own key as its `message`, 1000
+  characters where it kept 500, and `guardscope` rebuilds the memo from them with the other
+  once-only ledgers.
+- **The refusal of a card with no recommendation says where the line is read.** The check reads
+  `question` alone, while the refusal said "write it after the options": the run above put its
+  recommendation in `recommend`/`why` fields and then in an option's label, and got the identical
+  refusal both times — 8 of its 11 rejections. The refusal now names `question`, says that an
+  option's label or a field of its own does not count, and the per-turn bullet says "RECOMMEND one
+  in `question`" (11 characters shorter, so the contract's budget fell with it).
+
 ## [2.25.0] — 2027-01-01
 
 ### Fixed

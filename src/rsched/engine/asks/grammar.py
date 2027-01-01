@@ -98,15 +98,19 @@ def _choice_problems(question: str, options: list | None, where: str) -> list[st
 
 
 def _unrecommended(question: str, options: object, where: str) -> list[str]:
-    """The refusal of a card that offers a choice and recommends none, naming the missing line."""
+    """The refusal of a card that offers a choice and recommends none, naming the missing line
+    and the one field it is read in: a recommendation written anywhere else is not seen.
+    """
     picks = options if isinstance(options, list) else []
     asked = question.lower()
     if len(picks) < ASK_RECOMMEND_FROM or any(stem in asked for stem in _RECOMMEND):
         return []
     return [(f"{where}: a card with {len(picks)} options must RECOMMEND one — the line is "
-             "missing. Write it after the options, naming the one you recommend, its single "
-             "reason and the runner-up's cost. Without it the reader is handed a menu and no "
-             "judgement, which is the one thing only you can give them")]
+             "missing from `question`, the one field it is read in: an option's label or a "
+             "field of its own does not count. End the question with it, in the word itself "
+             "(\"I recommend …\", in the card's language), naming the one you recommend, its "
+             "single reason and the runner-up's cost. Without it the reader is handed a menu "
+             "and no judgement, which is the one thing only you can give them")]
 
 
 # -- the proof: per option, what would show its answer was carried out ----------------------

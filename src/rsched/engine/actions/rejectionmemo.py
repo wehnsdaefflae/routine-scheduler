@@ -5,7 +5,9 @@ mistake recurs across turns against a prompt that no longer mentions it. Two mem
 remedies: a schema REJECTION may succeed when rebuilt, so `recall` names the turn that first
 earned it; a CAPABILITY refusal rests on config or ownership, which no run changes about itself,
 so `answer_refusal` leaves one durable engine note and answers each repeat with the refusal.
-Per run and in memory — a resumed leg starts empty. Neither ends a run, and neither raises.
+Per run and in memory; a resumed leg reads its rejections back from the transcript (`rebuild`),
+and the refusal half's durable note replays with the conversation. Neither ends a run, and
+neither raises.
 """
 
 from __future__ import annotations
@@ -21,6 +23,10 @@ from .diagnosis import field_help
 
 #: The phrase every permanence claim carries — the one string tests and readers match on.
 PERMANENCE_MARK = "permanent for this run"
+
+#: How much of a rejection's message is its identity. The transcript's `error` event keeps exactly
+#: this much, so a resumed leg files the very key the live one did.
+KEY_CHARS = 1000
 
 #: At most this many durable notes per run. One per distinct refused action is the point, but a
 #: run that keeps inventing refused actions must not crowd its own prompt out with notices; past
@@ -57,6 +63,31 @@ def _memo(loop: Any) -> _Memo:
     return memo
 
 
+def rejection_key(problems: Sequence[str]) -> str:
+    """A schema rejection's identity: its problem lines as one string, which is also the
+    `message` its `error` event records.
+    """
+    return "; ".join(str(p).strip() for p in problems)[:KEY_CHARS]
+
+
+def rebuild(loop: Any, events: list[dict]) -> None:
+    """Seed the rejections from the schema `error` events of a resumed leg's guard scope, so a
+    reply the earlier leg was refused is answered as a repeat and not corrected from scratch.
+
+    Each event carries the message and the turn `recall` filed; the FIRST turn a message was
+    earned at stands, as it does live. An event naming no turn seeds nothing.
+    """
+    seen = _memo(loop).rejections
+    for ev in events:
+        payload = ev.get("payload")
+        if ev.get("type") != "error" or not isinstance(payload, dict):
+            continue
+        message, turn = payload.get("message"), payload.get("turn")
+        if (payload.get("where") == "schema" and isinstance(message, str) and message
+                and isinstance(turn, int)):
+            seen.setdefault(message, turn)
+
+
 def recall(loop: Any, problems: Sequence[str], *, turn: int) -> str:
     """Record this schema rejection and return what to tell the model if the run already earned
     it — "" the first time a message is seen.
@@ -67,13 +98,13 @@ def recall(loop: Any, problems: Sequence[str], *, turn: int) -> str:
     ONCE per rejection.
     """
     try:
-        key = "; ".join(str(p).strip() for p in problems)[:1000]
-        if not key:
+        message = rejection_key(problems)
+        if not message:
             return ""
         seen = _memo(loop).rejections
-        first = seen.get(key)
+        first = seen.get(message)
         if first is None:
-            seen[key] = turn
+            seen[message] = turn
             return ""
         # Cite only what the correction actually carries: `field_help` is empty for a field
         # with no description (`kind`).

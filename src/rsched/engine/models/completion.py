@@ -77,10 +77,12 @@ def _record_rejection(loop, rejection: _Rejection) -> str:
     the sentence naming the turn that first earned it, "" the first time.
     """
     ctx, provider = loop.ctx, rejection.completion.provider
-    message = "; ".join(rejection.problems)
+    # the memo's own key and turn, which a resumed leg rebuilds the memo from
+    message = rejectionmemo.rejection_key(rejection.problems)
     recalled = rejectionmemo.recall(loop, rejection.problems, turn=ctx.turn + 1)
     ctx.transcript.event("error", {"where": "schema", "attempt": rejection.attempt,
-                                   "message": message[:500], "raw": rejection.raw[:1500],
+                                   "turn": ctx.turn + 1,
+                                   "message": message, "raw": rejection.raw[:1500],
                                    **({"recalled": True} if recalled else {}),
                                    **({"provider": provider} if provider else {})})
     ctx.note_schema_retry()

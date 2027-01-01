@@ -10,6 +10,7 @@ told about that history (`resume_framing`) lives here because it depends on the 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from rsched.core.ids import now_iso
@@ -141,15 +142,45 @@ _RESUMED_EMPTY = ("this run is RESUMED, but NOTHING of it is above: the leg that
                   "rewrite.")
 
 
-def resume_framing(replayed: list[dict]) -> str:
+#: …and a leg with no turn above it because its predecessor never landed one: nothing was
+#: discarded, so the kickoff it gets says so and is followed by what was refused.
+_RESUMED_UNLANDED = ("this run is RESUMED, but no turn of it is above: the leg before this one "
+                     "never had a reply accepted, so there is no last observation to continue "
+                     "from. Start from step 1 of the workflow.")
+#: What a leg is told when its predecessor ended on a turn no reply of which was accepted:
+#: those replies and their refusals are in no message above, so they are quoted here.
+_REFUSED_HEAD = (" That leg ENDED because no reply of its last turn was accepted: each of the "
+                 "{n} below was refused before it became a turn, so none of them is in the "
+                 "conversation above. Oldest first, what you sent and why it was refused:")
+_REFUSED_TAIL = ("Sent again as it was, each earns the same refusal. Where a refusal names "
+                 "another way, that is the way on.")
+#: How much of one refused reply, and of its refusal, the note quotes.
+_SENT_CHARS = 400
+_WHY_CHARS = 700
+
+
+def _refused_lines(refused: Sequence[dict]) -> str:
+    rows = [f"{n}. SENT: {' '.join(str(r.get('raw') or '').split())[:_SENT_CHARS]}\n"
+            f"   REFUSED: {str(r.get('message') or '')[:_WHY_CHARS]}"
+            for n, r in enumerate(refused, 1)]
+    return "\n".join([_REFUSED_HEAD.format(n=len(rows)), *rows, _REFUSED_TAIL])
+
+
+def resume_framing(replayed: list[dict], refused: Sequence[dict] = ()) -> str:
     """What a resumed leg is told about the history above it — which depends on there BEING
     one. `boot` sets this afresh on every leg (`replay=False`).
 
     One sentence for a run whose own turns are above it, another for a run whose predecessor
     was cut away entirely. The predicate is an ASSISTANT turn, not the message count: the
-    engine may already have appended notes of its own.
+    engine may already have appended notes of its own. `refused` is what the leg before sent
+    on a last turn that accepted nothing (`history.unaccepted_replies`): it is quoted with each
+    refusal, because nothing else in the prompt holds it — also when that turn was the run's
+    first, which leaves nothing above without anything having been discarded.
     """
-    return _RESUMED if any(m.get("role") == "assistant" for m in replayed) else _RESUMED_EMPTY
+    landed = any(m.get("role") == "assistant" for m in replayed)
+    if not refused:
+        return _RESUMED if landed else _RESUMED_EMPTY
+    return (_RESUMED if landed else _RESUMED_UNLANDED) + _refused_lines(refused)
 
 
 def rewind_transcript(run_dir: Path, keep_through_turn: int | None = None, *,

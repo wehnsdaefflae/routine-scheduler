@@ -10,6 +10,7 @@ layers, and the loop's own two counters of the same scope.
 
 from __future__ import annotations
 
+from rsched.engine.actions import rejectionmemo
 from rsched.engine.assists import assist
 from rsched.engine.finish import opentabs, rungs
 from rsched.engine.models import substitution
@@ -22,7 +23,8 @@ from rsched.runs import runkind
 from . import hold
 
 #: The layers holding a once-only ledger, each with a `rebuild(loop, events)`.
-_LAYERS = (hold, reminder_ledgers, assist, provenance, rungs, window, substitution, opentabs)
+_LAYERS = (hold, reminder_ledgers, assist, provenance, rungs, window, substitution, opentabs,
+           rejectionmemo)
 
 #: The sentence the repeat warning records when it turns the grammar off for good — the
 #: DECISION, which `attempt` alone cannot tell from an ordinary schema error.

@@ -149,7 +149,9 @@ A reply that fails validation is corrected inside the same turn with an error na
 the permission that would allow the call. `engine/actions/fieldshapes.py` first repairs the
 lossless, evidently intended shapes, such as a number sent as a string. A capability refusal is
 permanent for the run until a person grants it, so the first one is also recorded in an engine
-note, and the model does not repeat the attempt (`engine/actions/rejectionmemo.py`).
+note, and the model does not repeat the attempt (`engine/actions/rejectionmemo.py`). A turn that
+spends all three attempts ends the leg; the leg that resumes it is shown those replies with their
+refusals (`runs/rewind.py`) and answers a repeat of one as a repeat.
 
 Dispatch goes through `engine/actions/route.py`, which passes the gates that must be asked at call
 time, and `engine/actions/executor.py`, the table of effects. Some fields ride any action without

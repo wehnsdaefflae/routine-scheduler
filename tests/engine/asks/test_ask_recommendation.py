@@ -26,6 +26,25 @@ def test_a_card_with_options_and_no_recommendation_is_refused():
     assert "its single reason and the runner-up's cost" in problem
 
 
+def test_the_refusal_names_the_one_field_the_line_is_read_in():
+    """The line is read in `question` alone, so a refusal that only says "after the options"
+    sends a run to write it where it is never seen, and the same refusal comes back."""
+    [problem] = _problems(question="Ship it or hold?", options=["ship", "hold"])
+    assert "missing from `question`" in problem
+    assert "an option's label or a field of its own does not count" in problem
+
+
+@pytest.mark.parametrize("fields", [
+    {"options": ["ship — recommended: it is one step", "hold"]},        # in an option's label
+    {"options": ["ship", "hold"], "recommend": "ship", "why": "one step"},   # in its own field
+])
+def test_a_recommendation_written_outside_the_question_is_not_one(fields):
+    """An option carrying the recommendation gives one choice a caveat its siblings lack, and a
+    field of its own reaches no card; both are refused, in the words that say where it goes."""
+    [problem] = _problems(question="Ship it or hold?", **fields)
+    assert "missing from `question`" in problem
+
+
 def test_a_card_that_recommends_one_passes():
     """What the contract asks for is what passes — a run that writes the line is never blocked."""
     assert _problems(question="Ship it or hold? I recommend ship — holding costs a day.",

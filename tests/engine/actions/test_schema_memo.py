@@ -223,3 +223,32 @@ def test_a_repeat_with_nothing_to_quote_does_not_cite_a_field_list_it_lacks(
         "the correction cites a field list it does not carry:\n" + second)
     assert "problem lines above" in second, second
     assert _accepted(events) == ["read_file", "read_file", "finish"]
+
+
+def test_a_resumed_leg_answers_the_earlier_legs_rejection_as_a_repeat(make_routine, scripted):
+    """The memo is rebuilt from the transcript, and the resume note quotes what the last turn
+    was refused. Without either, a leg resumed after a turn that spent every attempt is
+    corrected from scratch for the very reply that ended the leg before it, and ends the same."""
+    d = make_routine(slug="resumr")
+    server = server_for(d)
+    scripted([NO_SAY, NO_SAY, NO_SAY])            # one turn, every attempt spent
+    status, run_dir = run_routine(d, server, run_ts=TS)
+    assert status == "failed"
+
+    ep = scripted([NO_SAY, READ, finish(summary="recovered after the resume")])
+    status, _ = run_routine(d, server, run_ts=TS, resume_from=TS)
+    assert status == "ok"
+    # the leg opens knowing what stopped the one before it…
+    opening = "\n".join(m["content"] for m in ep.calls[0]["messages"]
+                        if isinstance(m["content"], str))
+    assert "no reply of its last turn was accepted" in opening
+    assert "REFUSED: (root): 'say' is a required property" in opening
+    # …and its first repeat is answered as one, naming the turn that first earned it
+    [correction] = _corrections(ep)
+    assert "ALREADY EARNED THIS IDENTICAL REJECTION" in correction, correction
+    assert "at turn 1" in correction
+    events, _ = read_events(Path(run_dir) / "transcript.jsonl")
+    rejected = [e["payload"] for e in events
+                if e["type"] == "error" and e["payload"].get("where") == "schema"]
+    assert [r["turn"] for r in rejected] == [1, 1, 1, 1]
+    assert rejected[-1].get("recalled") is True
