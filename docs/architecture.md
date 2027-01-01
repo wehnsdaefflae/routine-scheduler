@@ -460,6 +460,9 @@ creation, and a run follows its own copy.
 | `.util_outputs/`, `.doc_cache/` | output too large for its observation; converted documents | the engine |
 | `.exchange/` | what the engine and one command hand each other, gone when the command ends | both |
 
+Beside the routines, each home holds `.scratch/<token>/`: one run's temporary files, its commands'
+`TMPDIR`, removed after the run ([sandboxing](sandboxing.md)).
+
 **Config and recipe are different authorities.** `routine.yaml` is the operator's and no run
 writes it. The file is the boundary: a knob a run may tune lives in `tuning.yaml`. An unknown key
 is reported and dropped, never applied.

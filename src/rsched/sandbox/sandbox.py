@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import rsched
+from rsched.core import scratch
 from rsched.core.paths import expand
 from rsched.permissions import reach, rundepth
 from rsched.utils import catalog
@@ -43,7 +44,16 @@ if TYPE_CHECKING:
 #: the secrets store, `~/.credentials` and `~/.ssh` stay invisible.
 SYSTEM_RO = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt",
              "/run", "/sys", "/proc", "/var/log")
-SYSTEM_RW = ("/tmp", "/var/tmp", "/dev")  # noqa: S108 — jail roots, not temp-file handling
+SYSTEM_RW = ("/dev",)
+#: The host's temporary folders: what a command has for its temporary files when no run is
+#: behind it, and in the virtual machine, whose own they are. A run's commands have the run's
+#: scratch folder in their place (`core/scratch.py`), so a file of theirs is never kept in the
+#: host's memory and ends with the run.
+HOST_TMP = ("/tmp", "/var/tmp")  # noqa: S108 — jail roots, not temp-file handling
+#: The box-wide locks of the scheduler's own gate and merge, which live in the host's `/tmp` and
+#: which a routine that works on the scheduler takes from inside its jail: single files, opened
+#: as they are, and made first, since a jail without `/tmp` cannot create one.
+HOST_LOCKS = ("/tmp/rsched-gates.lock", "/tmp/rsched-merge.lock")  # noqa: S108 — named locks, not temp-file handling
 #: HOME-scoped toolchain, read-only: launchers, the git and gh identity a util pushes with, the
 #: host `claude` CLI install, and uv's managed Pythons, the scheduler's own among them.
 HOME_RO = (".local/bin", ".local/share/claude", ".local/share/uv", ".gitconfig", ".config/git",
@@ -166,7 +176,7 @@ def toolchain() -> tuple[list[str], list[str]]:
           *(str(home / rel) for rel in HOME_RO)]
     if uv := shutil.which("uv"):
         ro.append(str(Path(uv).resolve().parent))
-    rw = [*SYSTEM_RW, tempfile.gettempdir()]
+    rw = [*SYSTEM_RW, *temporary()]
     for rel in HOME_RW:
         opened = owncode.writable(home / rel)
         rw += opened
@@ -184,9 +194,25 @@ def machine_toolchain() -> tuple[list[str], list[str]]:
           *(str(home / rel) for rel in HOME_RO if rel not in HOME_LOGINS)]
     if uv := shutil.which("uv"):
         ro.append(str(Path(uv).resolve().parent))
-    rw = [*SYSTEM_RW, tempfile.gettempdir(),
+    # a run's scratch folder is the host's: the machine's own /tmp is what a command has there
+    rw = [*SYSTEM_RW, *HOST_TMP, *([] if scratch.current() else [tempfile.gettempdir()]),
           *(str(home / rel) for rel in HOME_RW if rel not in HOME_LOGINS)]
     return ro, rw
+
+
+def temporary() -> list[str]:
+    """Where a jailed command on the host may keep temporary files: the run's scratch folder and
+    nothing of the host's `/tmp` but the named locks, or, with no run behind the command, the
+    host's temporary folders as they are.
+    """
+    own = scratch.current()
+    if own is None:
+        return [*HOST_TMP, tempfile.gettempdir()]
+    for lock in HOST_LOCKS:
+        with contextlib.suppress(OSError):
+            if not os.path.lexists(lock):
+                Path(lock).touch()
+    return [str(own), *HOST_LOCKS]
 
 
 def engine_package() -> Path:
@@ -316,7 +342,9 @@ def _in_machine(cmd: list[str], policy: SandboxPolicy, place: Place, spec: dict,
     tree = _tree(policy, spec, shared)
     request = {"control": str(client.control_dir()), "user": place.user,
                "lease": None if place.lease is None else place.lease.id(),
-               "spec": spec, "screen": screen, "tree": tree}
+               "spec": spec, "screen": screen, "tree": tree,
+               # the run's scratch folder is a path of the host's, which the machine has not
+               "unset": list(scratch.VARS) if scratch.current() is not None else []}
     encoded = landlock.encode(request)
     if sum(map(len, encoded)) > MAX_SPEC_BYTES:
         raise SandboxRefusal(

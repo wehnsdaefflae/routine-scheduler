@@ -49,6 +49,15 @@ its disposition says what closed it.
 
 ---
 
+## A run's scratch folder has no size cap, and a command with no run behind it still has the host's /tmp
+
+- **Not covered:** two things the scratch folder leaves as they were. Nothing measures what a run keeps in its `.scratch/<token>/`, so a run can fill the disk the routines live on. And a command the daemon runs with no run behind it (a util selftest, a run gate's check, a dependency install) has no scratch folder, so its jail opens the host's `/tmp` and `/var/tmp` as before.
+- **Evidence:** `core/scratch.py` creates and removes the folder and measures nothing; `sandbox.temporary` returns `HOST_TMP` when `scratch.current()` is None.
+- **Declared:** 2.28.0 (2027-01-01)
+- **Clause:** "the scratch folder has no size cap, so a run can fill the disk"
+- **Would matter when:** a run downloads or unpacks more than the routines' disk has free, which stops every routine on that disk from writing its record; or a daemon-side command writes something large on a host whose `/tmp` is kept in memory.
+- **Disposition:** undecided. A cap needs the folder measured while a command runs, which is a walk per command or a filesystem quota per run; the daemon-side half is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
+
 ## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
 
 - **Not covered:** three places a process a run left running is not ended. `rsched run-once` calls `run_routine` without the guard. A routine with `isolation: vm` runs its commands inside its machine, where neither the guard's lineage nor the reap's search looks. A process started with a fresh environment carries no run mark, so the reap misses it in the one case it exists for, a SIGKILL that took the guard with the engine.

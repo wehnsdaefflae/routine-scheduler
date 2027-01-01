@@ -18,6 +18,7 @@ from rsched.daemon.watches.item_records import ItemRecordWatch
 from rsched.daemon.watches.library import LibraryWatch
 from rsched.daemon.watches.migration_deadlines import MarkerWatch
 from rsched.daemon.watches.owed import OwedWatch
+from rsched.daemon.watches.scratch import ScratchWatch
 from rsched.daemon.watches.stuck import StuckWatch
 from rsched.endpoints.catalog import limits
 from rsched.machines import jobqueue
@@ -45,6 +46,7 @@ class Upkeep:
         self.owed = OwedWatch(server, scheduler)
         self.item_records = ItemRecordWatch(server)
         self.stuck = StuckWatch(scheduler.runner)
+        self.scratch = ScratchWatch(scheduler.runner)
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def start(self) -> None:
@@ -59,6 +61,7 @@ class Upkeep:
         self._off_tick("owed-watch", self.owed.tick)
         self._off_tick("item-record-watch", self.item_records.tick)
         self._off_tick("stuck-watch", self.stuck.tick)
+        self._off_tick("scratch-watch", self.scratch.tick)
 
     def _off_tick(self, key: str, work: Callable[[], Coroutine[None, None, None]]) -> None:
         """Start `work` as a task unless the last one for `key` still runs. The task is kept: the

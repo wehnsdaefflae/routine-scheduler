@@ -190,8 +190,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - **Fix the cause, not the symptom** — for LLM-written artefacts, fix the generation prompt
 - **The composed prompt is a caching contract**: appended-to, never mutated, except compaction,
   schema-retry cleanup, the media fallback and an erasing rule unbind
-- **A routine's purpose is its OUTCOME contract** (`outcome:` + `scripts/outcome.py`), measured by
-  the engine after every run — no run judges it
+- **A routine's purpose is its OUTCOME contract** (`outcome:` + `scripts/outcome.py`): the engine measures it, no run judges it
 - **A run's turns belong to its task — measured** (`measures/overhead.py`; `THRESHOLD`, 0.27
   in `overhead_reading.py`, is calibrated: never move it without re-running the calibration)
 - **DONE has three owners, none a budget**: the recipe's `## Done when` (per run), GOALS and
@@ -210,6 +209,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   may never answer. A run that stops writing inside a step is ended by the daemon (`daemon/watches/stuck.py`)
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
+- **A run's commands have no `/tmp`**: `TMPDIR` is the run's own SHORT `<home>/.scratch/<token>/`, removed after it (`core/scratch.py`)
 - **No process a routine's run started outlives its engine**: a GUARD above the engine ends what is left
   (`core/runguard.py`), the reap ends what carries the run's mark (`core/leftovers.py`); a conversation is exempt
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` classify every RoutineConfig field; only the first is fingerprinted

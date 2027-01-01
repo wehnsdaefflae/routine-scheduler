@@ -10,6 +10,7 @@ because no file-action gate saw what it wrote (`shellwrite.py`).
 
 from __future__ import annotations
 
+from rsched.core import scratch
 from rsched.core.paths import expand
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
@@ -40,13 +41,14 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
         cwd = candidate if candidate.is_absolute() else (work_dir(ctx) / candidate)
     policy = sandbox.policy_for_ctx(ctx)   # the jail AND the dead-root note
     # What the writable trees held, less this run's own record — the engine writes that on
-    # every turn and a backgrounded command spans turns (`shellwrite.py`).
-    before = shellwrite.scan(policy, skip=ctx.run_dir)
+    # every turn and a backgrounded command spans turns — and less its scratch (`shellwrite.py`).
+    unseen = tuple(p for p in (ctx.run_dir, scratch.current()) if p is not None)
+    before = shellwrite.scan(policy, skip=unseen)
     result = shellrun.run_shell(
         command, policy=policy, libraries_home=ctx.server.libraries_home, cwd=cwd,
         timeout=int(action.get("timeout_s") or shellrun.SHELL_DEFAULT_TIMEOUT_S),
         aborted=ctx.aborted, cancelled=cancelled_for_turn(ctx))
-    after = shellwrite.scan(policy, skip=ctx.run_dir)
+    after = shellwrite.scan(policy, skip=unseen)
     out, err, code = result["stdout"], result["stderr"], int(result["exit"])
     recorded = commandscreen.screened(command)
     killed = note_if_killed(ctx, "shell", recorded[:60], code)

@@ -84,7 +84,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.delenv("UV_CACHE_DIR", raising=False)
     monkeypatch.delenv("UV_PYTHON_INSTALL_DIR", raising=False)
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
-    monkeypatch.setattr(sandbox, "SYSTEM_RW", ("/dev",))
+    monkeypatch.setattr(sandbox, "HOST_TMP", ())
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(scratch))
     monkeypatch.setattr(owncode, "venv_is_ours", lambda: True)
     _file(home / ".local/share/uv/python/cpython/lib/python3.12/json/__init__.py")

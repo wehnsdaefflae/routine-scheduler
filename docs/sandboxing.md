@@ -67,14 +67,46 @@ source, or the uv cache its next package comes from (`sandbox/owncode.py`).
 granted the scheduler's checkout may change it, which is what such a grant is for, and where the jail does
 not engage a host install's files are only as safe as the user they belong to.
 
+## Where a command keeps temporary files
+
+A run's commands do not have the host's `/tmp` or `/var/tmp`. They have the run's **scratch folder**,
+`.scratch/<token>/` in the home the routine lies in (`core/scratch.py`), for two reasons. A host may keep
+`/tmp` in memory, and where the daemon's container shares it a large file there is charged to the daemon:
+the kernel then ends every run, and goes on ending them for as long as the file stays. And a folder of one
+run can be removed when that run is over, which a shared one cannot.
+
+- **A short path.** The folder's name is a twelve-digit digest of the routine's and the run's names, so
+  the path does not grow with them: a program that puts a socket in its temporary folder has about a
+  hundred characters for the whole path, and a browser refuses to start where it is longer. Every leg of
+  a run finds the same folder, and no two runs share one.
+- **In force for the whole run.** `run_routine` enters the folder before the first command is composed.
+  From then on it is `TMPDIR`, `TEMP` and `TMP` of the engine and of everything it starts, so a tool that
+  asks for a temporary file lands there without the run naming a path.
+- **What the jail opens.** `sandbox.toolchain` opens the folder where it opened `/tmp` and `/var/tmp`, and
+  no other run's. Two files of `/tmp` stay open, `sandbox.HOST_LOCKS`: the gate's and the merge's box-wide
+  locks, which a routine that works on the scheduler takes from inside its jail. A command with no run
+  behind it (a selftest, a gate check) has the host's temporary folders as they are.
+- **In the virtual machine** a command has the machine's own `/tmp`, on the machine's disk. The scratch
+  folder is a path of the host's, so the machine is neither shown it nor sent it as `TMPDIR`.
+- **What the run is told.** The CAPABILITIES section names the folder, and the run's file actions reach
+  it. A command that was refused a path under `/tmp` gets `closed_tmp` on its observation, with the
+  folder, and is not told to ask for a grant.
+- **When it goes.** The engine removes the folder of a routine run that ended `ok` or `partial`. Every
+  other ending can be resumed, and a conversation's finish is one reply of many, so those keep it. The
+  daemon removes what nobody came back for (`daemon/watches/scratch.py`): a folder a day after its run
+  last took up work. A live run's folder is never touched.
+- **What it is not.** It is no store: nothing in it is kept, a backup leaves it out, and it has no size
+  cap ([limits](limits.md)). With the jail off the folder is still where `TMPDIR` points, and nothing is
+  closed.
+
 ## What a command can see
 
 The policy is rebuilt for every call from the run's effective roots, which are the configured
 `fs_read_roots` and `fs_write_roots` plus what was granted for this run. A folder granted while a run
 is live therefore applies from its next call.
 
-- **Read and write**: the granted write roots (as the `fs:` line admits them), `/tmp`,
-  `/var/tmp`, `/dev`, the unsealed parts of the routine's own directory, and tool state under HOME
+- **Read and write**: the granted write roots (as the `fs:` line admits them), the run's scratch
+  folder, `/dev`, the unsealed parts of the routine's own directory, and tool state under HOME
   (`~/.cache` without the scheduler's own uv cache, `~/.local/state`, `~/.claude`, `~/.claude.json`).
 - **Read and execute**: the granted read roots, the util library, the system trees (`/usr`, `/bin`,
   `/sbin`, `/lib*`, `/etc`, `/opt`, `/run`, `/sys`, `/proc`, `/var/log`), the daemon's Python, and under
@@ -116,6 +148,7 @@ Landlock gives no reason for a refusal; the command sees a bare permission error
 observation adds `run_depth` when earlier runs were withheld, `dead_fs_roots`, and, on a
 failed call, `blocked_paths`: paths the call named that exist on the host and that no mounted root
 covers, and `carved_roots`: write roots mounted entry by entry (below), when the call printed a permission error.
+A path under the host's `/tmp` that was refused is answered with `closed_tmp` and the run's scratch folder (above).
 A failed call that declared no outbound network and whose own diagnostics name a connection is
 told `net_denied`: the refusal was the jail, and the repair is a `net: outbound` line in the
 callable's module docstring, not a credential or a host. The flag comes from the caller that
@@ -289,7 +322,7 @@ added, removed or rewritten. The first such command of a run also files one `ung
 naming the routine, the run, the turn and what was written. Nothing was blocked, so it does not count as
 blocked work. Writes a util or a script makes carry no such mark.
 
-Two bounds follow from observing rather than guessing. A write to jail scratch (`/tmp`, `/var/tmp`) is not
+Two bounds follow from observing rather than guessing. A write to the run's scratch folder is not
 marked, because no grant covers it and no audit opens a run over it; and with the jail off a command can
 write outside every known tree, where the walk does not see it — the jail is what closes that. A tree that
 cannot be walked within the scan's entry cap and three seconds — a granted folder on a network mount,

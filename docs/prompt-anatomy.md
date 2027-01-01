@@ -191,7 +191,12 @@ will refuse. In order (`capabilities.capabilities_digest`):
 
 1. the model and its context window in tokens;
 2. the action kinds usable this run;
-3. where its commands run, for a routine that is set to run them in [the virtual machine](machine.md);
+3. where its commands run, for a routine that is set to run them in [the virtual machine](machine.md),
+   and where they keep temporary files: `Temporary files of your commands go in this run's scratch
+   folder, <path> (their $TMPDIR, and your file actions reach it): /tmp and /var/tmp are closed to them.`
+   with what becomes of it; not said to a run whose commands are in the machine. A
+   command that names `/tmp` out of habit costs its turn, so this is said before the first one
+   ([sandboxing](sandboxing.md));
 4. the decision models, where the instance has any and the run holds `util`;
 5. the gated kinds it holds, with what each does, its approval setting, and any one-time grant under
    `Granted for THIS RUN only`, where an allow-once grant is marked `(one action only)`;

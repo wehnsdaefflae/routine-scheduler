@@ -13,11 +13,10 @@ after it, and the row is filed for what the difference names.
 
 Two bounds this observation has, both deliberate:
 
-* It sees those trees, not the host. A command may also write to jail scratch
-  (`/tmp`, `/var/tmp`) or — with the jail off — anywhere else it can reach, and no row is
-  filed. Scratch that no grant covers is nothing for an audit to open a run over; a write
-  outside every granted root with the jail off is a real blind spot, and the jail is what
-  closes it.
+* It sees those trees, not the host. A command may also write to the run's scratch folder
+  or — with the jail off — anywhere else it can reach, and no row is filed. Scratch that no
+  grant covers is nothing for an audit to open a run over; a write outside every granted root
+  with the jail off is a real blind spot, and the jail is what closes it.
 * A root that cannot be walked within the entry cap and `SCAN_S` degrades that command's marker to
   CONSERVATIVE ("may have written") rather than being silently skipped. The bound on TIME is what
   keeps a granted folder on a network mount from holding the run: there one listing can take
@@ -65,11 +64,13 @@ class Snapshot:
         self.trees = trees
 
 
-def scan(policy: SandboxPolicy, skip: Path | None = None) -> Snapshot:
+def scan(policy: SandboxPolicy, skip: tuple[Path, ...] = ()) -> Snapshot:
     """The writable trees as they are now: every path under them with its mtime and size.
 
-    `skip` is the ONE subtree left out — the run's own directory. Two reasons, and both are
-    about saying something true. The engine writes that run's own record (`transcript.jsonl`,
+    `skip` names the subtrees left out: the run's own directory and its scratch folder. The
+    scratch is where its commands are sent with their temporary files, which no grant covers and
+    no audit would open a run over. For the run's own directory there are two reasons, and both
+    are about saying something true. The engine writes that run's own record (`transcript.jsonl`,
     `status.json`) on every turn, and a `shell` call may be BACKGROUNDED, so those writes land
     between this command's two scans and would be read as its own. And a write there is not
     ungated to begin with: the file actions refuse nothing in the run's own directory, so no
@@ -102,7 +103,7 @@ def _roots(policy: SandboxPolicy) -> list[Path]:
     return kept
 
 
-def _tree(root: Path, skip: Path | None) -> dict[str, tuple[int, int]] | None:
+def _tree(root: Path, skip: tuple[Path, ...]) -> dict[str, tuple[int, int]] | None:
     """What `root` holds, or None when it does not fit the bounds."""
     if root in _GIVEN_UP:
         return None
@@ -111,7 +112,7 @@ def _tree(root: Path, skip: Path | None) -> dict[str, tuple[int, int]] | None:
     return entries
 
 
-def _walk(root: Path, skip: Path | None,
+def _walk(root: Path, skip: tuple[Path, ...],
           expired: Callable[[], bool]) -> dict[str, tuple[int, int]] | None:
     """Every path under `root`; None if a bound was reached before the walk ended.
 
@@ -119,16 +120,17 @@ def _walk(root: Path, skip: Path | None,
     permission error inside a granted root must not cost the run its turn.
     """
     entries: dict[str, tuple[int, int]] = {}
-    stack = [root]
+    unseen = {str(path) for path in skip}
+    stack = [] if str(root) in unseen else [root]
     while stack:
         current = stack.pop()
-        if skip is not None and current == skip:
-            continue
         try:
             with os.scandir(current) as it:
                 for entry in it:
                     if len(entries) >= ENTRY_CAP or expired():
                         return None
+                    if entry.path in unseen:
+                        continue     # the folder's own time moves with every file made in it
                     try:
                         stat = entry.stat(follow_symlinks=False)
                     except OSError:

@@ -218,18 +218,27 @@ def _guarded(work: Callable[[], int]) -> int:
         return code
 
 
+def _environment(unset: frozenset[str]) -> dict[str, str]:
+    """This process's environment without the variables the request names: those whose value is
+    a path of the host's that the machine does not have.
+    """
+    return {name: value for name, value in os.environ.items() if name not in unset}
+
+
 def main(argv: list[str]) -> int:
     """`REQUEST… -- CMD ARGS…`, the request's JSON in as many arguments as its length needs. It
-    names the broker's directory as `control`; the rest is the protocol's `call`.
+    names the broker's directory as `control` and the variables the command is not to inherit as
+    `unset`; the rest is the protocol's `call`.
     """
     at = argv.index("--")
     request = json.loads("".join(argv[:at]))
     control = Path(request.pop("control"))
+    unset = frozenset(request.pop("unset", ()))
     stop = _Stop()
 
     def work() -> int:
         connection = Connection(control, {"op": "call", "argv": argv[at + 1:],
-                                          "cwd": str(Path.cwd()), "env": dict(os.environ),
+                                          "cwd": str(Path.cwd()), "env": _environment(unset),
                                           **request})
         stop.sent(connection)
         return _relay(connection)

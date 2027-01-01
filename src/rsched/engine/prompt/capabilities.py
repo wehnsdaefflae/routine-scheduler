@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Sequence
 
+from rsched.core import scratch
 from rsched.core.actionkinds import KINDS
 from rsched.endpoints.decisions import decision_catalog
 from rsched.engine.actions.kindsurface import effective_kinds
@@ -136,6 +137,21 @@ def _where_commands_run(ctx: RunContext, kinds: Collection[str]) -> str:
             "user of this routine's own: your folders are there under the same paths, HOME and "
             "/tmp are other ones, and the network reaches only what the operator's rule allows. "
             "File actions run on the host.")
+
+
+def _scratch_line(ctx: RunContext, kinds: Collection[str]) -> str:
+    """Where this run's commands keep temporary files, for a run that has commands on the host
+    and a scratch folder in force. Said up front: a command that names /tmp out of habit costs
+    its turn.
+    """
+    own = scratch.current()
+    if (own is None or ctx.routine.isolation == "vm"
+            or not {"util", "script", "shell"} & set(kinds)):
+        return ""
+    return (f"Temporary files of your commands go in this run's scratch folder, {own} (their "
+            "$TMPDIR, and your file actions reach it): /tmp and /var/tmp are closed to them. It "
+            "is not kept: it goes when the run is over, or a day after the run last took up "
+            "work, so what must last belongs in your own folders.")
 
 
 def _machine_notes(ctx: RunContext) -> str:
@@ -367,7 +383,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
     parts = [model_line,
              "Action kinds usable this run: " + ", ".join(kinds) + ". Anything else is "
              "rejected by the engine before it becomes a turn.",
-             _where_commands_run(ctx, kinds)]
+             _where_commands_run(ctx, kinds), _scratch_line(ctx, kinds)]
     # A decision model and a bound machine are both reached through a util, so a run that
     # cannot call one is told about neither — the reach test the permissions take.
     if "util" in kinds:

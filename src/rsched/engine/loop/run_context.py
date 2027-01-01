@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rsched.config import RoutineConfig, ServerConfig
+from rsched.core import scratch
 from rsched.core.ids import run_id as make_run_id
 from rsched.core.paths import read_json, resolve_rel
 from rsched.endpoints import EndpointRegistry
@@ -68,10 +69,12 @@ def resolve_action_path(ctx: RunContext, rel: str, *, write: bool = False) -> Pa
     """An action's path, resolved where the run's relative paths resolve (`work_dir`), or for a
     relative one the working directory does not hold, in the first allowed root that does
     (`prefer_existing`) — and held to its roots, the routine's own dir always among them, so a
-    routine file stays reachable. Raises PermissionError outside them (paths.resolve_rel).
+    routine file stays reachable, and the run's scratch folder, so a file action reaches what a
+    command left there. Raises PermissionError outside them (paths.resolve_rel).
     """
     roots = ctx.write_roots() if write else ctx.read_roots()
-    return resolve_rel(work_dir(ctx), rel, [*roots, ctx.routine.dir], prefer_existing=True)
+    own = [ctx.routine.dir, *filter(None, [scratch.current()])]
+    return resolve_rel(work_dir(ctx), rel, [*roots, *own], prefer_existing=True)
 
 
 @dataclass

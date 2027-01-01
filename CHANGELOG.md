@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.28.0] — 2027-01-01
+
+### Changed
+
+- **A run's commands keep their temporary files in the run's own scratch folder, and the host's
+  `/tmp` is closed to them.** Every jailed command had the whole of `/tmp` and `/var/tmp` to write,
+  shared with every other run. On this host `/tmp` is kept in memory and is mounted into the
+  daemon's container, so its files are charged to the daemon's 5 GiB limit. Conversation
+  `c-20270101-092039` downloaded 4.0 GiB there. The kernel ended it and `scheduler-builder`'s run
+  beside it, and because nothing removed the files, every run started afterwards was ended within
+  two seconds, until a person moved them.
+  - `core/scratch.py`: a run has `.scratch/<token>/` in the home its routine lies in, on disk.
+    While the run is going it is `TMPDIR` for the engine and everything it starts, so a tool that
+    asks for a temporary file lands there unasked. The name is a twelve-digit digest, because a
+    socket's path has some hundred characters: under `<routine>/.scratch/<run>/` Chromium ends
+    with `Socket path too long`.
+  - `sandbox.toolchain`: a jail composed in a run opens that folder where it opened `/tmp` and
+    `/var/tmp`. Of `/tmp` it keeps the gate's and the merge's lock files, which `scheduler-builder`
+    and `self-audit` take from inside their jail. A command with no run behind it has the host's
+    folders as before, and one in the virtual machine the machine's own `/tmp`: the client leaves
+    the host's `TMPDIR` out of what it sends.
+  - The run is told the folder in CAPABILITIES, its file actions reach it, and a command refused
+    a path under `/tmp` is answered with it (`closed_tmp`) where it used to be told to ask for a
+    grant.
+  - Removal: the engine removes the folder of a routine run that ended `ok` or `partial`. Any other
+    ending, and every reply of a conversation, keeps it for the leg that resumes. The daemon
+    (`daemon/watches/scratch.py`) removes it a day after the run last took up work.
+  - The shell-write scan leaves the folder out, and a backup does too (`deploy/state-paths.sh`).
+
+  A routine's script that writes a path under `/tmp` out in full is refused there from now on:
+  `doppelcheck-maintainer`'s `render-explainer.py` and `web-assets.py` do.
+  Known limit: the scratch folder has no size cap, so a run can fill the disk the routines live
+  on, and a command the daemon runs with no run behind it still writes the host's `/tmp`.
+
 ## [2.27.0] — 2027-01-01
 
 ### Fixed

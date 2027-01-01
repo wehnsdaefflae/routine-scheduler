@@ -19,6 +19,7 @@ import yaml
 from rsched.authoring.decompose import decompose
 from rsched.authoring.recipe import write_recipe
 from rsched.config import RoutineConfig, ServerConfig, load_routine
+from rsched.core import scratch
 from rsched.core.ids import run_ts as make_run_ts
 from rsched.endpoints import EndpointRegistry
 from rsched.engine.budgets.ledger import Budgets
@@ -27,7 +28,7 @@ from rsched.library.recipe_versions import current_recipe_commit
 from rsched.machines import mounts as share_mounts
 from rsched.machines.privilege import ensure_probed
 from rsched.runs import brief as brief_mod
-from rsched.runs import isolation
+from rsched.runs import isolation, runkind
 from rsched.runs.transcript import Transcript
 
 from . import control, machinelease, runend
@@ -138,12 +139,20 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
     ctx.unavailable_shares = unavailable
     ensure_probed(server, list(cfg.machines or []))   # who each bound machine's login is
     try:
-        with machinelease.held(ctx, lambda: control.abort_requested() or ctx.aborted()):
+        # The scratch folder is in force before the first command is composed and until the last
+        # one has ended: the jail opens it in place of the host's /tmp.
+        with scratch.entered(routine_dir, ts), \
+                machinelease.held(ctx, lambda: control.abort_requested() or ctx.aborted()):
             engine = EngineLoop(ctx, body, instruction,
                                 allowed_tools=allowed_tools, resume=bool(resume_from))
             status = engine.run()
             runend.record(ctx, status, workflow_slug=prov.get("slug") or "", orch_ref=orch_ref,
                           revise_leg=bool(reviseleg.active(engine)))
+        # Only a run that is over for good gives its scratch back here. Any other ending may be
+        # resumed, and a conversation's finish is one reply of many: the daemon removes what
+        # nobody came back for (`daemon/watches/scratch.py`).
+        if status in ("ok", "partial") and not runkind.is_conversation(ctx):
+            scratch.remove(routine_dir, ts)
         return status, run_dir
     finally:
         share_mounts.unmount_routine_shares(mounts)

@@ -78,6 +78,9 @@ STATE_EXCLUDES=(
   SingletonLock
   SingletonSocket
   SingletonCookie
+  routines/.scratch                    # runs' temporary files (docs/sandboxing.md): bulk that is
+  conversations/.scratch               # removed with its run, and nothing a restored instance
+  background/.scratch                  # would read
 )
 
 # Add the instance file's entries to the lists above. A file that is named but unreadable, or a line

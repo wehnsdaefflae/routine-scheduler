@@ -766,6 +766,18 @@ test, by the engine, or stands because of a failure it prevents.
   Read an OOM from the **host** (`journalctl -k`). A restart puts the container in a fresh memory cgroup,
   so `memory.events` inside it says no kill happened.
 
+- **A run's commands have no `/tmp`** (`core/scratch.py`; docs/sandboxing.md, "Where a command keeps
+  temporary files"). Their temporary folder is the run's `.scratch/<token>/` in the routine's home, in
+  force as `TMPDIR` from before the first command, and the jail opens it where it opened `/tmp` and
+  `/var/tmp`. Keep it that way round: a new writable root for "just this tool" in `/tmp` puts a run's
+  files back into memory the daemon is charged for, and a file there outlives the run that made it. Keep
+  the path SHORT: a socket's path has some hundred characters, so the folder is a token in the home and
+  never a folder named after the routine and the run, under which a browser does not start. The folder
+  is removed by the engine when a routine run is over and by the daemon a day after any other run last
+  took up work, so nothing that must last is written there. The two lock files the jail keeps open are
+  the whole exception (`sandbox.HOST_LOCKS`), and a command in the virtual machine has the machine's
+  own `/tmp`: the scratch is a path of the host's, which `wrap` has the machine's client leave out.
+
 - **No process a routine's run started outlives its engine** (`core/runguard.py`, `core/leftovers.py`;
   docs/sandboxing.md, "What a command leaves running"). `engine-run` splits in two. The parent is the GUARD:
   the child subreaper, which adopts every orphan of the run and ends what is left below it when the engine

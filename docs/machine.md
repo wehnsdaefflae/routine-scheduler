@@ -49,7 +49,8 @@ A command there differs from one on the host in this:
 - It sees the run's folders at their real paths, and no folder that is reached through a symbolic link.
 - `HOME` is a disk of the routine's own. No login of the host is in it, unless the util's `fs:` line names the
   folder and the routine was granted it.
-- `/tmp` is not the host's, and `mnt/<machine>/` shares are not visible. File actions reach them.
+- `/tmp` is not the host's, and `mnt/<machine>/` shares are not visible. File actions reach them. A
+  command's temporary files go to the machine's own `/tmp`, never to the run's scratch folder on the host.
 - File locks do not reach across, so a database that a process on the host also writes is not protected.
   A lock held on one side is invisible on the other: both writers believe they hold it, and one of the two
   writes is lost. The files this could reach are therefore settled, each on ONE side:

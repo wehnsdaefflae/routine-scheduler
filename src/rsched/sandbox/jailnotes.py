@@ -1,9 +1,10 @@
 """What the JAIL decided about a call's paths, as the fields its observation carries.
 
-Five jail decisions are invisible from inside the command: an unstat-able granted root is
+Six jail decisions are invisible from inside the command: an unstat-able granted root is
 dropped, run dirs beyond the run-history depth are never mounted, a write root that holds run
 directories is mounted entry by entry, a path outside every mounted root fails with a bare
-`Permission denied`, and a call that declared no outbound network is refused every connection
+`Permission denied`, so does one in the host's `/tmp`, which a run's commands do not have, and
+a call that declared no outbound network is refused every connection
 with that same `Permission denied`. Landlock gives no diagnostics, so a jail denial reads
 exactly like a file-permission error — or, for the network, like a host that will not answer;
 the same `SandboxPolicy` the jail was composed from is asked here, and its answer rides the
@@ -17,6 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from rsched.core import scratch
 from rsched.permissions import rundepth
 
 from . import grantroots, landlock, rootseal, sandbox
@@ -50,6 +52,12 @@ CARVED_NOTE = (
     "renamed or removed directly in them or at the top level of such a directory. Write the "
     "existing file in place, or use the file actions (write_file, edit_file, delete, move).")
 
+SCRATCH_NOTE = (
+    "the host's /tmp and /var/tmp are closed to a run's commands, so the kernel refused this "
+    "path — nothing is wrong with the file or its permissions. Temporary files belong in this "
+    "run's scratch folder, which the command has as $TMPDIR: name it where you named /tmp, and "
+    "in a script of your own read it from the environment instead of writing the path out.")
+
 MACHINE_NOTE = (
     "this command ran in the routine's virtual machine, where no login of the host is present "
     "unless the util's `fs:` line names it and this routine was granted it. If the command needs "
@@ -81,6 +89,21 @@ _NO_LOGIN = re.compile(r"not logged in|log ?in required|please (log|sign) ?in|un
 
 #: What a tool prints when the kernel refused it.
 _DENIED = re.compile(r"permission denied|\bEACCES\b", re.IGNORECASE)
+
+
+def closed_tmp(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
+    """The paths under the host's temporary folders that `output` names beside a permission
+    error, at most `MAX_BLOCKED` — none for a command that has those folders: one in the virtual
+    machine, and one with no run's scratch in force. Unlike `blocked_paths` the path need not
+    exist: what a command was refused there is mostly the file it meant to create.
+    """
+    said = str(output or "")
+    if policy.in_machine() or scratch.current() is None or not _DENIED.search(said):
+        return []
+    closed = [p for p in dict.fromkeys(_PATH.findall(said))
+              if any(p == root or p.startswith(f"{root}/") for root in sandbox.HOST_TMP)
+              and p not in sandbox.HOST_LOCKS]
+    return closed[:MAX_BLOCKED]
 
 
 def carved_roots(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
@@ -142,6 +165,7 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
     """The observation fields for one jailed call — `{}` when the jail withheld nothing.
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
     roots; `blocked_paths` the paths a FAILED call named that the jail does not contain;
+    `closed_tmp` those of them under the host's temporary folders, with the run's scratch folder;
     `net_denied` that a FAILED call's connection was refused because it declared no egress;
     `jail_refused`, alone, why the jail did not run the command at all;
     `carved_roots` the write roots whose own level takes no new entry, on a permission error;
@@ -155,7 +179,13 @@ def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
     notes = rundepth.note(policy.run_depth, policy.read_roots)
     if dead := grantroots.unreadable_roots(policy):
         notes["dead_fs_roots"] = {"paths": list(dead), "note": DEAD_ROOTS_NOTE}
-    if code and (blocked := blocked_paths(policy, f"{out}\n{err}", engine_api=engine_api)):
+    closed = closed_tmp(policy, f"{out}\n{err}") if code else []
+    if closed:
+        notes["closed_tmp"] = {"paths": closed, "scratch": str(scratch.current()),
+                               "note": SCRATCH_NOTE}
+    if code and (blocked := [p for p in blocked_paths(policy, f"{out}\n{err}",
+                                                      engine_api=engine_api)
+                             if p not in closed]):
         notes["blocked_paths"] = {"paths": blocked, "note": BLOCKED_NOTE}
     if code and net_denied(f"{out}\n{err}", net=net):
         notes["net_denied"] = {"note": NET_DENIED_NOTE}
