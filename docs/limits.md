@@ -49,6 +49,15 @@ its disposition says what closed it.
 
 ---
 
+## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
+
+- **Not covered:** three places a process a run left running is not ended. `rsched run-once` calls `run_routine` without the guard. A routine with `isolation: vm` runs its commands inside its machine, where neither the guard's lineage nor the reap's search looks. A process started with a fresh environment carries no run mark, so the reap misses it in the one case it exists for, a SIGKILL that took the guard with the engine.
+- **Evidence:** `cli/run.py` calls `runguard.stand_guard` only in `cmd_engine_run`; `core/leftovers.py` reads `/proc` of the engine's own host; `leftovers.marked` selects on `RSCHED_RUN` alone.
+- **Declared:** 2.27.0 (2027-01-01)
+- **Clause:** "`rsched run-once` puts no guard above itself, a process left inside the machine of an `isolation: vm` routine is not looked for, and a leftover that dropped its environment is missed by the reap when the guard was killed too"
+- **Would matter when:** a person tests a routine with `run-once` and finds its server still up; a machine fills with servers its routine's runs started; or an engine is killed hard while a util that scrubs its child's environment holds a session.
+- **Disposition:** undecided. `run-once` would need the same split in a process a person's terminal owns; a machine needs the sweep run inside it; the third is closed only by a cgroup per run, which the container does not allow.
+
 ## F790's guard is green-only, never seen to fail
 
 - **Not covered:** the assertion that `apply it` is disabled while the edit box of a proposed recipe revision is open has never been observed to fail (`tests/ui/decisions/test_recipe_card.py`).

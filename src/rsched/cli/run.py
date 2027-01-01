@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import signal
 import sys
 
 from rsched.config import EFFORT_LEVELS, MODEL_KINDS, ROUTINE_MODEL_ROLES, load_server_config
-from rsched.core import oomrank
+from rsched.core import leftovers, oomrank, runguard
 from rsched.core.paths import expand
 from rsched.endpoints.instrument import FileSink, set_sink
 from rsched.engine.loop import control, runtime
 from rsched.runs.registry import homes_fingerprint
+from rsched.setup.routine import is_conversation
 
 from . import instance
 from .render import render_event
@@ -114,6 +116,13 @@ def cmd_engine_run(args: argparse.Namespace) -> int:
               f"  spawner: {args.homes}\n  config:  {homes}", file=sys.stderr)
         return 2
     routine_dir = instance.routine_dir(server, args.routine)
+    # A routine's run ends with everything it started. The guard ends what is left below the
+    # engine; the mark is what the daemon searches by after an engine that died with its guard.
+    # A conversation keeps a session from one reply to the next, so it gets neither.
+    if not is_conversation(server, routine_dir):
+        if (code := runguard.stand_guard()) is not None:
+            return code   # this process was the guard; the run happened in its child
+        os.environ[leftovers.RUN_MARK] = leftovers.run_mark(args.routine, args.run_ts)
     # This process cannot reach the daemon's event bus, so every model call is recorded in a
     # sidecar file the daemon tails and republishes.
     if args.run_ts:

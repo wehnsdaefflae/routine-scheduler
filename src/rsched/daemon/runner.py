@@ -277,6 +277,8 @@ class Runner:
         except Exception as exc:
             admission.terminal(run, "failed", "failed", f"Run launch failed: {exc}")
         finally:
+            if run.proc is not None:
+                await runner_reap.finish_despite_cancel(runner_reap.end_leftovers(run, cfg))
             if run.holds_slot:
                 sem.release()
                 run.holds_slot = False

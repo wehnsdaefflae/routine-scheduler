@@ -179,13 +179,11 @@ Long form: `docs/contracts.md` § Core contracts.
 Each is enforced somewhere — a test, the engine, or a past incident. Long form:
 `docs/contracts.md` § Gotchas.
 
-- **No backwards compatibility.** Migrate production data in the same change; keep only the
-  canonical form
+- **No backwards compatibility.** Migrate production data in the same change; keep only the canonical form
 - **Migrations are one-shot**: a `MIGRATION(expires=YYYY-MM-DD)` marker (it declares only when it
   opens its sentence), deleted after convergence; `test_policy` warns 21 days ahead and fails
   after. A back-compat alias table declares an expiry too
-- **Documentation is swept, not patched**: CLAUDE.md, `docs/`, `static/views/help.js`, README and
-  docstrings
+- **Documentation is swept, not patched**: CLAUDE.md, `docs/`, `static/views/help.js`, README and docstrings
 - **Quality gates run on the FULL repo**: ruff, mypy, vulture, the lock file (`tests/policy/test_quality.py`)
 - **A recipe says WHAT, never which tool**; **a contract names only the task**
   (`library/taskcontract.py`: no step, Done-when line or prose about recording the run)
@@ -212,6 +210,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   may never answer. A run that stops writing inside a step is ended by the daemon (`daemon/watches/stuck.py`)
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
+- **No process a routine's run started outlives its engine**: a GUARD above the engine ends what is left
+  (`core/runguard.py`), the reap ends what carries the run's mark (`core/leftovers.py`); a conversation is exempt
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` classify every RoutineConfig field; only the first is fingerprinted
 - **Git is never SIGKILLed, and an engine-side git reads no config or hook of the repository** (a run
   writes both; `git/ownview.py`): every call goes through `libgit.git`; `libgit.commit` returns a `Commit`,

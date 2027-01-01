@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rsched.config import RoutineConfig
+from rsched.core import leftovers
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.messages import channels, inbox
@@ -90,6 +91,19 @@ async def _reap(runner: Runner, run: ActiveRun, cfg: RoutineConfig, stderr: byte
         resume.resume_for_stranded(runner, cfg)
     apply_pending_edits(runner, cfg, run.slug)
     prune_runs(runner, cfg)
+
+
+async def end_leftovers(run: ActiveRun, cfg: RoutineConfig) -> None:
+    """THE NET under the run guard: end every process that still carries this run's mark now
+    that its engine is gone. The guard has normally left none; one that died with its engine
+    (a SIGKILL to their group) left whatever the run had started. The runner calls it before
+    it frees the run's slot: what is still running uses what the slot stands for.
+    """
+    mark = leftovers.run_mark(str(cfg.dir), run.run_ts)
+    left = await asyncio.to_thread(leftovers.end, lambda: leftovers.marked(mark))
+    if left:
+        log.warning("leftover_processes routine=%s run=%s ended=%d: %s",
+                    run.slug, run.run_id, len(left), leftovers.describe(left))
 
 
 async def _close_out_dead(runner: Runner, run: ActiveRun, cfg: RoutineConfig, rc: int | None,

@@ -766,6 +766,21 @@ test, by the engine, or stands because of a failure it prevents.
   Read an OOM from the **host** (`journalctl -k`). A restart puts the container in a fresh memory cgroup,
   so `memory.events` inside it says no kill happened.
 
+- **No process a routine's run started outlives its engine** (`core/runguard.py`, `core/leftovers.py`;
+  docs/sandboxing.md, "What a command leaves running"). `engine-run` splits in two. The parent is the GUARD:
+  the child subreaper, which adopts every orphan of the run and ends what is left below it when the engine
+  exits. The child is the engine. Keep the guard free of work and of run state, because it is what
+  survives an engine that crashed. It reaps each adopted orphan as it exits: a zombie counts as a member
+  of its process group, and `procgroup.terminate` would wait out its whole grace on one. The engine is
+  never the subreaper itself, since it cannot tell an adopted orphan from a command it is waiting for.
+
+  The daemon is the net under the guard. Before it frees the run's slot it ends what still carries the run's mark (`RSCHED_RUN` in
+  the environment of every jailed command), for the one ending the guard cannot cover: a SIGKILL to the
+  group it shares with the engine. Both sides spell the mark from the two values on the engine's command
+  line (`leftovers.run_mark`). A conversation gets neither, because its replies are separate engine
+  processes that share a session. The test suite stubs `stand_guard` for every test (`tests/conftest.py`):
+  a test that calls `engine-run` in-process would otherwise go on twice.
+
 - **Git is never SIGKILLed** (docs/architecture.md, "Git writes"). Git removes its `index.lock` only in its
   SIGTERM handler. A killed git leaves the lock, and then every write in that repository fails while every
   read works.

@@ -136,6 +136,7 @@ a test pass.
 | sandbox (`tests/support/production_guard.py`) | a write inside the live instance's homes, starting this package's CLI (that child would load the production config), and moving a branch of a repository outside the temp folders |
 | render (`tests/support/render_guard.py`) | an observation whose renderer raises. Everything `executor.dispatch` and `route.dispatch_action` return is rendered, because a test of the result dict says nothing about the words a run reads |
 | double conformance (`tests/policy/test_double_conformance.py`) | a test double that has what the real class has not, or lacks what it has (below) |
+| one process (`_one_test_process` in `tests/conftest.py`) | the split `engine-run` makes to put a guard above itself (`core/runguard.py`): stubbed for every test, because a test that calls `engine-run` in-process would go on twice. The guard's own tests run it in a process of their own |
 | import (`tests/policy/test_imports_alone.py`) | a module of `src/rsched` that imports only after another one has |
 | layers (`tests/policy/test_layers.py`) | an import from a package above; `layers_known.json` only shrinks |
 | size (`tests/policy/test_file_size.py`) | a file over 500 lines in `src/` or `static/`; `size_ratchet.json` only shrinks |

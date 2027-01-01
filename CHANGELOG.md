@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.27.0] — 2027-01-01
+
+### Fixed
+
+- **No process a routine's run started outlives its engine.** A util that keeps a server for its
+  later calls (`mcp start`, `browser-session start`) puts it in a session of its own, and so does a
+  `shell` command with `nohup`. `run_jailed` ends a command's process group on a timeout, an abort
+  or a cancel, and looked at nothing once the command had returned; no step at a run's end looked
+  either. Run `do-my-taxes:20270101-090739` ended on its turn budget before its closing stage and
+  left an MCP server running for an hour, re-parented to the container's init.
+
+  `engine-run` now splits in two for a routine's run. The parent is a GUARD (`core/runguard.py`):
+  the child subreaper, so every orphan of the run is re-parented to it whatever session it chose.
+  It waits for the engine, ends what is still below it (SIGTERM, five seconds, SIGKILL) and answers
+  with the engine's own exit code or death by signal. It does no work, so it also cleans up after
+  an engine that crashed or was killed. The engine is not the subreaper itself: it could not tell
+  an adopted orphan from a command it is waiting for, and an unreaped orphan is a zombie that
+  `procgroup.terminate` would wait out its grace on.
+
+  The daemon is the net (`runner_reap.end_leftovers`): every jailed command carries the run's
+  mark in `RSCHED_RUN`, and the runner ends what still carries it before it frees the run's slot. That covers the one ending
+  the guard cannot, a SIGKILL to the group it shares with the engine. Both name what they ended in
+  the daemon log. A resumed run therefore starts with none of its earlier processes, as it already
+  did after a restart.
+
+  A conversation gets neither: its replies are separate engine processes, and a session opened in
+  one reply is used in the next. Known limits: `rsched run-once` puts no guard above itself, a process left inside the machine of an `isolation: vm` routine is not looked for, and a leftover that dropped its environment is missed by the reap when the guard was killed too.
+
 ## [2.26.0] — 2027-01-01
 
 ### Fixed

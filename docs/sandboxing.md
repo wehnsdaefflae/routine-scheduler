@@ -424,6 +424,28 @@ Each of these ends the whole group: SIGTERM first, so that git can remove its lo
 30 seconds. A helper outside the group delivers the kill even if the engine dies first. What the command had
 printed is kept.
 
+### What a command leaves running
+
+A command can leave a process running after it returns: a util that keeps a server for its later calls
+(`mcp start`, `browser-session start`), or a `shell` command with `nohup`. Such a process is in a session
+of its own, so no signal to the command's group reaches it. It lasts as long as the run's engine and no
+longer:
+
+| What ends it | How it finds the process | When |
+|---|---|---|
+| the run guard (`core/runguard.py`) | lineage: the guard is the engine's parent and the child subreaper, so every orphan of the run is re-parented to it | when the engine process exits, however it ended |
+| the daemon (`runner_reap.end_leftovers`) | the run mark: `RSCHED_RUN` in the environment of every jailed command, inherited by what it starts | once the engine process is gone and before the run's slot is freed, for an engine that was killed together with its guard |
+
+Each leftover gets SIGTERM, five seconds, then SIGKILL, and is named in the daemon's log: the guard's line
+arrives with the engine's output (`the run left N process(es) running and they were ended`), the daemon's
+reads `leftover_processes routine=… run=… ended=N`. Either line means a recipe or a util did not stop what
+it started.
+
+A run that is resumed, after a restart or after its engine was killed, starts with none of its earlier
+processes. A **conversation** is exempt: each reply is an engine process of its own, and a session opened
+in one reply is used in the next. `rsched run-once` and the commands of an `isolation: vm` routine are not
+covered ([limits](limits.md)).
+
 **Never run `gu` or a routine in the container as root.** `docker exec` defaults to root, and one such call can
 leave root-owned directories in `~/.cache/rsched-uv` that the daemon's user cannot write, after which every util call fails.
 Use `docker exec -u 1000:1000`. The entrypoint repairs the ownership at start.

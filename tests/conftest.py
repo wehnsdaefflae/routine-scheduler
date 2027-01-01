@@ -86,6 +86,17 @@ def _hermetic_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _one_test_process(monkeypatch):
+    """The test process never splits: `engine-run` puts a guard above itself by forking
+    (`core/runguard.py`), and a test that calls it in-process would go on twice. The tests of
+    the guard run it in a process of their own. The run mark it exports is taken back too.
+    """
+    from rsched.core import leftovers, runguard
+    monkeypatch.setattr(runguard, "stand_guard", lambda: None)
+    monkeypatch.delenv(leftovers.RUN_MARK, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _failover_reset():
     """The failover cooldown registry is process-global by design (one engine subprocess =
     one run tree); in the one long-lived pytest process it must not leak between tests."""

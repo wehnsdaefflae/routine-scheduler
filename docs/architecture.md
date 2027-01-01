@@ -728,7 +728,9 @@ for detached tasks. A run that waits for a person gives its slot back.
 The engine is a fresh interpreter that inherits nothing. `daemon/engine_process.py` names the
 config and the homes it must resolve to, and `engine-run` refuses to start when they disagree. A
 default would let a test's daemon run against the production instance. It works in the routine's
-directory and imports nothing from it (docs/sandboxing.md, "The engine's own imports").
+directory and imports nothing from it (docs/sandboxing.md, "The engine's own imports"). For a
+routine's run it splits in two, a guard and the engine: the guard ends every process the run
+leaves running (docs/sandboxing.md, "What a command leaves running").
 
 **Shared stores** are the other way routines work together: a directory under
 `.control/group-stores/`, shared by whoever lists it among their write roots, with a `notes/`
