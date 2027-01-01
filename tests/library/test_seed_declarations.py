@@ -1,6 +1,7 @@
 """The daemon says when a live library document's `requires:` or `assists:` differs from the seed's:
 the add-only sync keeps the operator's prose and so cannot carry a declaration the engine reads. An
-added or merely reordered entry is no difference, and the finding is filed once a day."""
+added or merely reordered entry is no difference, nor is a reworded assist `line` — prose the seed
+holds generic — and the finding is filed once a day."""
 
 from __future__ import annotations
 
@@ -73,11 +74,36 @@ def test_a_declaration_the_live_copy_lacks_is_reported_as_missing(tmp_path):
 
 
 def test_a_declaration_whose_value_differs_is_reported_as_stale(tmp_path):
-    seed, live = _pair(tmp_path, _RULE, _RULE.replace("line: say it", "line: say something else"))
+    """Keyed on WIRING — the moment an entry fires at, which no prose excuse covers."""
+    seed, live = _pair(tmp_path, _RULE, _RULE.replace("moment: run-end", "moment: boundary"))
     (row,) = sd.divergences(live, seed_root=seed)
     assert (row["key"], row["kind"]) == ("assists", sd.STALE)
-    assert row["seed"][0]["line"] == "say it"
-    assert row["live"][0]["line"] == "say something else"
+    assert row["seed"][0]["moment"] == "run-end"
+    assert row["live"][0]["moment"] == "boundary"
+
+
+def test_a_reworded_line_is_not_a_divergence(tmp_path):
+    """The `line` is the sentence the model reads, and the seed holds it deliberately generic:
+    it carries no instance's routine names, while a live library's says who does the work. So a
+    differing line is the intended state, no sync can converge it, and reporting it files the
+    same row every night until a real rewiring arrives in noise nobody reads."""
+    seed, live = _pair(tmp_path, _RULE, _RULE.replace("line: say it", "line: say something else"))
+    assert sd.divergences(live, seed_root=seed) == []
+
+
+def test_an_entry_that_lost_its_line_is_still_a_divergence(tmp_path):
+    """Presence is wiring: an assist with no line fires and shows the model nothing."""
+    seed, live = _pair(tmp_path, _RULE, _RULE.replace("line: say it", 'line: ""'))
+    (row,) = sd.divergences(live, seed_root=seed)
+    assert (row["key"], row["kind"]) == ("assists", sd.STALE)
+
+
+def test_an_entry_that_gained_a_perform_is_still_a_divergence(tmp_path):
+    """`perform` is an action the engine RUNS, never prose."""
+    gained = _RULE.replace("line: say it", "line: say it\n    perform: {kind: do_nothing}")
+    seed, live = _pair(tmp_path, _RULE, gained)
+    (row,) = sd.divergences(live, seed_root=seed)
+    assert (row["key"], row["kind"]) == ("assists", sd.STALE)
 
 
 def test_a_declaration_only_the_live_copy_carries_is_not_reported(tmp_path):

@@ -433,7 +433,9 @@ EVENTS: dict[str, Event] = {
         "(`library/seed_declarations`, read at boot after the seed syncs). routine and run_id "
         "empty; `docs` how many, `keys` the declaration keys involved, detail naming each as "
         "`stale` (the values differ) or `missing` (the live copy declares none). A "
-        "declaration only the live copy has is no divergence. Latched by its writer to one "
+        "declaration only the live copy has is no divergence, and neither is a reworded "
+        "assist `line`: that sentence is prose the seed holds generic, so it is read as "
+        "present-or-absent and only a lost one is drift. Latched by its writer to one "
         "row a day.",
         fields=("docs", "keys"),
         subject="instance"),

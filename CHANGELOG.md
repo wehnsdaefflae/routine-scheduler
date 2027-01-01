@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.25.0] — 2027-01-01
+
+### Fixed
+
+- **A library rule reworded on this instance no longer reads as a stale declaration every night**
+  (F1119). `seed_declarations` compares the engine-read keys of a live library document against the
+  seed's, and compared an assist's `line` — the sentence shown to the model — by its words. That
+  sentence is the one part of a declaration the two copies are MEANT to differ on: a seed carries
+  nothing bound to one instance, so it says "report it to the routine that reviews outcomes, if
+  there is one", while this library's says "report it to routine-improver". `rules/outcome-first.md`
+  diverged that way on 2026-12-26 and has filed `seed_declarations_stale` on every boot since, with
+  no edit on either side able to clear it: converging the live copy would undo a live revision, and
+  converging the seed would bind a seed to this instance. A daily row nobody can act on is where a
+  real rewiring would arrive unread. An entry's prose fields are now compared as present-or-absent,
+  so a reworded line is no divergence and a LOST one still is; moment, predicate, payload and
+  `perform` — the wiring the engine obeys — are compared by value exactly as before.
+
 ## [2.24.0] — 2026-12-31
 
 ### Fixed

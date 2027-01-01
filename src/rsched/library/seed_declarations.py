@@ -49,13 +49,28 @@ def _declarations(path: Path, keys: tuple[str, ...]) -> dict:
     return {key: meta[key] for key in keys if key in meta}
 
 
+#: Fields inside a declared ENTRY that are prose for the model rather than wiring for the
+#: engine. They are compared as present-or-absent and never by their words: the seed holds them
+#: deliberately generic — carrying no instance's routine names, because nothing bound to one
+#: instance belongs in a seed — while a live library's say who does the work here. So their
+#: texts differ by design, the add-only sync can never converge them, and comparing them files
+#: the same row every night until a real rewiring arrives inside noise nobody reads.
+PROSE_FIELDS = ("line",)
+
+
+def _entry_shape(item: dict) -> dict:
+    """One entry as the comparison reads it: wiring by value, prose by presence."""
+    return {key: (bool(str(value).strip()) if key in PROSE_FIELDS else value)
+            for key, value in item.items() if key != "id"}
+
+
 def _comparable(value: object) -> object:
     """The value as a comparison may use it. Entries that carry an id are read by id and never
     by position, so their order is no difference; any other list is compared as written.
     """
     if isinstance(value, list) and value and all(
             isinstance(item, dict) and item.get("id") for item in value):
-        return {str(item["id"]): {k: v for k, v in item.items() if k != "id"} for item in value}
+        return {str(item["id"]): _entry_shape(item) for item in value}
     return value
 
 

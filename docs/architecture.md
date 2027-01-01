@@ -663,7 +663,9 @@ lacks. It never overwrites a document, because every one is the operator's to ed
 brings back one the git history shows was deleted. Curated reminders are installed only into a store
 that holds none, because each holds actions in every routine it reaches. A seed whose text must
 change on a live instance takes a one-shot migration. A live copy whose machine-read keys differ from
-its seed is reported (`library/seed_declarations.py`).
+its seed is reported (`library/seed_declarations.py`) — by their wiring, not their words: an assist's
+`line` is the model-facing sentence, which the seed keeps free of any instance's names, so it counts
+as drift only when the live copy has lost it.
 
 The Library page edits every kind but settings patterns, which are created and deleted, never
 changed under their followers. It refuses to delete a permission doc or the `converse` workflow,
