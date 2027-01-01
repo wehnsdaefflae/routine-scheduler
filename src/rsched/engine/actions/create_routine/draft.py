@@ -15,6 +15,8 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.run_context import RunContext
 
+from . import carrynotes
+
 DRAFT_RELPATH = Path("state") / "routine-draft.json"
 
 #: The pattern a design is built on when the call names none.
@@ -38,6 +40,7 @@ class Design:
     finish_line: list[str]
     never: list[str]
     produces: list[str]
+    carry_notes: list[str]
 
     @classmethod
     def from_action(cls, action: dict) -> Design:
@@ -56,7 +59,8 @@ class Design:
                    workflow=text("workflow") or DEFAULT_WORKFLOW, pattern=text("pattern"),
                    setup=lines("setup"), done_when=lines("done_when"),
                    finish_line=lines("finish_line"), never=lines("never"),
-                   produces=lines("produces"))
+                   produces=lines("produces"),
+                   carry_notes=carrynotes.requested(action.get("carry_notes")))
 
     def fields(self) -> dict[str, object]:
         """The design as the mapping a draft stores and a proposal queues."""

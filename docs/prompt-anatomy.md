@@ -1516,6 +1516,14 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
    "maxItems": 7,
    "description": "create_routine (required): what the routine exists to PRODUCE, in the user's words — `principal: <who>` once, then per measure `<id> · <count|level> · <higher|lower> — <what it counts>`; its own scripts/outcome.py counts them"
   },
+  "carry_notes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "maxItems": 8,
+   "description": "create_routine: MEMORY NOTES of yours to copy into the new routine, by topic — nothing else you know carries, so a recipe telling it to read one is false on its first run unless it is named here. Name only what its task needs"
+  },
   "confirm": {
    "type": "string",
    "description": "create_routine: the draft's CONFIRM TOKEN, returned by the preview as `confirm_token` — the materializing call presents it, and it counts only once the USER's own answer carries it, so put it in the approving option of the go-ahead ask_user"

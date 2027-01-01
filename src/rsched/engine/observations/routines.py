@@ -66,17 +66,30 @@ def create_routine(obs: dict) -> str:
                 f"{obs.get('instruction_preview', '')[:200]!r}. {obs.get('next')}{held})"
                 f"{_choice_lists(obs)}")
     return (f"OBSERVATION (create_routine: created routine {slug!r} from workflow "
-            f"{obs.get('workflow')!r}. The daemon's registry rescan (every "
+            f"{obs.get('workflow')!r}.{_carried(obs)} The daemon's registry rescan (every "
             f"~{obs.get('rescan_s') or 30}s) picks it up and it appears on the dashboard. "
             f"Tell the user it exists, GIVE THEM THE LINK {obs.get('url')} to its page, "
             f"and say what to set next — its schedule and anything its work needs beyond "
             f"the defaults, such as filesystem roots or a bound machine.)")
 
 
+def _carried(obs: dict) -> str:
+    """Which memory notes the new routine was given, and which were asked for and not found —
+    said in the text, because a note that did not arrive is exactly what the recipe may be
+    asserting is there.
+    """
+    said = []
+    if carried := obs.get("memory_notes_carried"):
+        said.append(" Memory notes copied into its notebook: " + ", ".join(carried) + ".")
+    if warning := obs.get("memory_notes_warning"):
+        said.append(" " + warning)
+    return "".join(said)
+
+
 #: The draft-lint sentences, in the order they are read. Each is a whole sentence already, so
 #: the renderer only has to carry it — and it MUST, for the same reason the lists are carried:
 #: the model never sees the dict, so a warning that rides only the payload warns nobody.
-_LINT_KEYS = ("reserved_warning", "memory_warning")
+_LINT_KEYS = ("reserved_warning", "memory_warning", "memory_carry_warning")
 
 
 def _choice_lists(obs: dict) -> str:

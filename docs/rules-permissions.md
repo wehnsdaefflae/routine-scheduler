@@ -69,7 +69,7 @@ A filesystem name is compared in its canonical spelling, with `~` expanded
 
 A rule lives at `<libraries_home>/rules/<slug>.md`: a heading `# rule: <name> — <summary>`,
 frontmatter with at least three `tags:` and an `effect:`, optionally `expects:` and `assists:`, and
-no `requires:`. The shipped set is 28 rules, one file each in `library-seed/rules/`;
+no `requires:`. The shipped set is 29 rules, one file each in `library-seed/rules/`;
 [curated rules](curated-rules.md) records where each came from.
 
 | rule | what it states |
@@ -78,6 +78,7 @@ no `requires:`. The shipped set is 28 rules, one file each in `library-seed/rule
 | `ask-policy` | do what you can reach, request what you lack, bring the user only their decisions |
 | `fix-the-cause` | a correction or a failure names a cause to remove, in this run |
 | `problem-routing` | a problem goes to its owner as a diagnosis; a hand-off is answered in the run that gets it |
+| `decision-card` | make the decision cheap to make: one self-contained question above comparable options, a labelled recommendation, a stated default |
 | `decision-record` | keep the reasoning the artefacts cannot carry, where the next run reads it first |
 | `web-research` | look up facts and existing solutions before relying on memory or building from scratch |
 | `outcome-first` | a routine is judged by what its principal gets |

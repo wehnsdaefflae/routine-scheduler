@@ -11,7 +11,7 @@ import yaml
 
 from rsched.authoring.recipe import materialize
 from rsched.authoring.scaffold import scaffold
-from rsched.config import ServerConfig, load_routine
+from rsched.config import DEFAULT_RULES, ServerConfig, load_routine
 from rsched.library.pyworkflow import parse_py
 from rsched.settings import patterns
 
@@ -31,6 +31,21 @@ def server(tmp_path) -> ServerConfig:
 def _scaffold(server, slug: str, **fields) -> Path:
     return scaffold(server, **{"slug": slug, "name": slug.title(), "instruction": "x",
                                "workflow_slug": "general-task", **fields})
+
+
+def test_a_new_routine_is_born_holding_decision_card(server):
+    """The operator's answer of 2026-12-30: "Add `decision-card` to DEFAULT_RULES, so new
+    routines inherit it". The 12-26 split moved question-craft out of `ask-policy` into the new
+    rule and the default set quietly lost that half. Three things have to hold together — the
+    constant names it, the seed library ships the document (creation DROPS a default the library
+    lacks) and the settings pattern carries it (a pattern's rules REPLACE the defaults) — so the
+    test is the delivered fact and not any one of them.
+    """
+    cfg, problems = load_routine(_scaffold(server, "card-holder"))
+    assert problems == []
+    assert "decision-card" in cfg.rules
+    assert "decision-card" in DEFAULT_RULES
+    assert (SEED / "rules" / "decision-card.md").is_file()
 
 
 def test_a_scaffolded_routine_loads_clean_and_follows_its_settings_pattern(server):

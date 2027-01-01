@@ -42,6 +42,7 @@ settings:
   - ask-policy
   - audit-coverage
   - change-scope
+  - decision-card
   - decision-record
   - evidence-discipline
   - fix-the-cause

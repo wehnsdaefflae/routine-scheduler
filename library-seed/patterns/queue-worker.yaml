@@ -37,6 +37,7 @@ settings:
   rules:
   - ask-policy
   - change-scope
+  - decision-card
   - decision-record
   - evidence-discipline
   - fix-the-cause

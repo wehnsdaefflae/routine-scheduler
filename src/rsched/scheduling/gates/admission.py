@@ -64,7 +64,9 @@ async def decide(run: GatedRun, cfg: RoutineConfig, server: ServerConfig, reason
     `meta` (what gate.json records). Work from either is a run; a skip needs both to agree.
 
     The checks' fingerprints are recorded whatever the decision: an ADMITTED run's gate.json
-    is the baseline the next fire compares against. Whose checks were asked is the kit's
+    is the baseline the next fire compares against — except where this fire was admitted BEFORE
+    any check was asked (a built-in reason), which records none, and `baseline` then carries
+    the prints of the last fire that did ask. Whose checks were asked is the kit's
     `source`, recorded as is; a gate the last run wrote REPLACES the routine's checks, its
     script among them, so the script is not asked behind it.
     """

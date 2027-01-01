@@ -52,6 +52,17 @@ def topics(mem_dir: Path) -> list[str]:
     return sorted(p.stem for p in mem_dir.glob("*.md") if p.name != FILE)
 
 
+def entry(mem_dir: Path, name: str) -> tuple[str, dict]:
+    """`(about, metadata)` for one note's line — `("", {})` when the notebook has no line for it.
+
+    The one public way to read a single entry back: a note COPIED into another notebook must
+    arrive with the subject and freshness its own line stated, or its new INDEX says nothing
+    about what it holds.
+    """
+    line = _without(mem_dir, name)[1]
+    return (about_of(line), meta_of(line)) if line else ("", {})
+
+
 def upsert(mem_dir: Path, name: str, about: str | None, meta: dict | None = None) -> None:
     """Write `name`'s line, in the same operation as the note itself so the catalogue cannot
     drift. An existing line keeps whatever this call does not state: its `about` when `about`

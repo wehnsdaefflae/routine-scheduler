@@ -69,7 +69,8 @@ def _carry_out(request: Request, rec: dict, choice: owed.Choice | None) -> dict:
     fields = rec.get("fields") or {}
     match rec.get("kind"):
         case "create_routine":
-            return creations.create_routine(server, fields)
+            return creations.create_routine(server, fields,
+                                            proposer=str(rec.get("routine") or ""))
         case "manage_lane":
             return creations.change_lane(server, fields)
         case retirement.KIND:

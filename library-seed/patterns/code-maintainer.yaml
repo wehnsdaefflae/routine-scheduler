@@ -39,6 +39,7 @@ settings:
   - audit-coverage
   - change-scope
   - correspondence
+  - decision-card
   - decision-record
   - evidence-discipline
   - fix-the-cause

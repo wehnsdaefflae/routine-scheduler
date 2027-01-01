@@ -14,7 +14,7 @@ from rsched.engine.actions.create_routine.draft import DRAFT_RELPATH, Design
 from rsched.messages import pending
 
 DESIGN_KEYS = ["slug", "name", "instruction", "workflow", "pattern", "setup", "done_when",
-               "finish_line", "never", "produces"]
+               "finish_line", "never", "produces", "carry_notes"]
 
 STORED = {"slug": "arxiv-reading-list", "name": "Arxiv reading list",
           "instruction": "collect new AI papers and keep a list", "workflow": "general-task",

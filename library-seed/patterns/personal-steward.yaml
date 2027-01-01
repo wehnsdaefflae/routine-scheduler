@@ -37,6 +37,7 @@ settings:
   rules:
   - ask-policy
   - correspondence
+  - decision-card
   - decision-record
   - evidence-discipline
   - feedback-loop

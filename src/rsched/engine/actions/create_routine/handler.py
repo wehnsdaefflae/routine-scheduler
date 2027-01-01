@@ -21,7 +21,7 @@ from rsched.messages.pending import queued_routine_obs
 from rsched.runs.runkind import is_root_conversation
 from rsched.settings import drafts as settings_drafts
 
-from . import confirm, draft, draftlint, preview, revise
+from . import carrynotes, confirm, draft, draftlint, preview, revise
 from .draft import Design
 
 #: Below this many tokens left in the reply's budget, drafting the picked pattern (about two
@@ -158,10 +158,13 @@ def _materialize(ctx: RunContext, design: Design, outcome: OutcomeConfig) -> dic
         return {"kind": "create_routine", "slug": slug,
                 "error": f"materialization failed mid-build ({exc}); nothing usable was "
                          "created — check the routines home and try again"}
+    carried = carrynotes.carry(work_dir(ctx) / carrynotes.MEM_DIRNAME, routine_dir,
+                               design.carry_notes)
     draft.discard(ctx)
     proposed = settings_drafts.read(ctx.server.routines_home, slug)
     return {"kind": "create_routine", "slug": slug, "name": design.name,
             "workflow": workflow, "created": True, "dir": str(routine_dir),
+            **carrynotes.observation_keys(carried),
             "pattern": str(read_yaml(routine_dir / "routine.yaml", {}).get("pattern") or ""),
             "proposed": sorted((proposed or {}).get("changes") or {}),
             "url": _routine_page_url(ctx.server, slug),

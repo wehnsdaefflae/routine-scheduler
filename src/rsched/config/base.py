@@ -44,7 +44,7 @@ DEFAULT_CAPABILITIES = {"actions": ["write_util", "revise_util"], "utils": [],
 #: The general rules every routine holds unless its `rules:` says otherwise — library slugs,
 #: never copies: the prose lives once in the library and a run reads it with `read_rule`.
 DEFAULT_RULES = ["evidence-discipline", "ask-policy", "fix-the-cause", "problem-routing",
-                 "decision-record", "web-research", "outcome-first"]
+                 "decision-record", "web-research", "outcome-first", "decision-card"]
 
 #: The CHAT roles a routine names a catalog model for: the orchestrator loop, its cheap
 #: tool calls, where a refusal is referred, and the escalation ladder's overseer.

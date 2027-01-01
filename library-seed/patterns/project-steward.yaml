@@ -41,6 +41,7 @@ settings:
   - ask-policy
   - change-scope
   - correspondence
+  - decision-card
   - decision-record
   - evidence-discipline
   - feedback-loop

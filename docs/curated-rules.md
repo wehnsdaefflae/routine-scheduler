@@ -21,7 +21,7 @@ The alternative was one curated block appended to every composed prompt. It was 
 
 ## Per-rule provenance
 
-The twenty-eight rules, each with where its content came from. Nine were distilled from external guidance
+The twenty-nine rules, each with where its content came from. Nine were distilled from external guidance
 and carry that evidence; the rest were written from this project's own record: the corrections its
 operator gave and the reports its runs filed. A slug after "absorbs" is an earlier rule whose content
 moved here.
@@ -51,6 +51,7 @@ or a failure observed while the rule was held, without naming whose it was.
 | `write-as-the-principal` (absorbs `ai-writing-tells`) | Eleven tone corrections in three routines that already held the earlier rule, and explicit requests for first person, brevity and a voice learned from edits. A detector's score is no gate: rewriting to chase one left the text reading as machine-written. The rule states the principle; the `outbound-mail` permission says the checking tools are optional. |
 | `correspondence` (absorbs `email-thread-continuation`, `outbound-followthrough`) | A thread was called silent that had been answered on another channel: sent-folder mail missed, a voice message missed, shared threads never read. |
 | `ask-policy` (absorbs `suggestion-discipline`) | Twelve corrections about access and do-it-yourself steps, and requests for options with short reasoning and a recommendation. |
+| `decision-card` | Split out of `ask-policy`, which held both when to ask and how to write the card. Its evidence is the shape of the cards themselves: a median question running past 1,500 characters, four in five carrying no recommendation, and near-total acceptance of what routines proposed — the failure mode of a card that is scanned rather than weighed. A default rule since the split, so a new routine is born holding it. |
 | `problem-routing` | Work that was routed without being closed was routed again at every triage. Its `unclosed-delivered-report` assist reads whether a hand-off was answered (F492). |
 | `decision-record` | Lessons were paid for twice. Its record is the `**Process:**` part of the finish summary, which the engine files in `LEDGER.md`. Two clauses are local: an untested mechanism written in the voice of a measurement was obeyed by later runs, and a note at its size cap refused the correction of a claim just refuted. |
 | `web-research` | Answers from stale training, and existing solutions rebuilt from scratch. |
@@ -71,7 +72,7 @@ or a failure observed while the rule was held, without naming whose it was.
 brief. Hold `correspondence` where a routine writes to people now and then, and the three where
 writing to people is its work.
 
-Seven of the twenty-eight are the default a new routine holds: `DEFAULT_RULES` in
+Eight of the twenty-nine are the default a new routine holds: `DEFAULT_RULES` in
 `src/rsched/config/base.py`.
 
 ## Evaluated and rejected

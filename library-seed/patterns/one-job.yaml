@@ -32,6 +32,7 @@ settings:
     runs: last
   rules:
   - ask-policy
+  - decision-card
   - decision-record
   - evidence-discipline
   - fix-the-cause

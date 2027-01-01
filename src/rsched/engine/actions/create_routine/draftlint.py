@@ -21,6 +21,8 @@ from rsched.engine.memory import index as memory_index
 from rsched.fleet.jobs import STORE_DIR
 from rsched.sandbox import sealednames, sealtable
 
+from . import carrynotes
+
 #: Every path a generic file action may not write, each with what owns it instead. The jobs
 #: file is always among them: a draft cannot know whether the routine will keep jobs. The last
 #: two are reserved outside the seal table's store rows.
@@ -35,8 +37,9 @@ _RESERVED: dict[str, str] = {
                      "`ask_user` + `config_patch`, it never writes this file"),
 }
 
-#: The directory a run's notes live in, under wherever its relative paths resolve.
-MEM_DIRNAME = ".memory"
+#: The directory a run's notes live in, under wherever its relative paths resolve. One name,
+#: owned by the module that COPIES notes, so the lint and the carry cannot read different dirs.
+MEM_DIRNAME = carrynotes.MEM_DIRNAME
 
 
 def _text(*parts: object) -> str:
@@ -85,18 +88,23 @@ def findings(*parts: object) -> list[dict]:
     return out
 
 
-def memory_findings(mem_dir: Path | None, *parts: object) -> list[dict]:
-    """The notes of `mem_dir` — the CREATING run's own notebook — that this draft's prose names.
+def memory_findings(mem_dir: Path | None, *parts: object,
+                    carried: list[str] | None = None) -> list[dict]:
+    """The notes of `mem_dir` — the CREATING run's own notebook — that this draft's prose names
+    and does NOT carry.
 
     `[]` when the creator keeps no notes, which is the common case: there is nothing to promise
-    the new routine then.
+    the new routine then. A note the draft CARRIES is spared: the warning exists for knowledge
+    that will not arrive, and warning about a note correctly brought along teaches its reader to
+    skip the sentence (D356).
     """
     text = _text(*parts)
     if not text or mem_dir is None or not mem_dir.is_dir():
         return []
+    taken = set(carried or ())
     return [{"note": topic, "mentions": count}
             for topic in memory_index.topics(mem_dir)
-            if (count := _cited(text, topic))]
+            if topic not in taken and (count := _cited(text, topic))]
 
 
 def preview_keys(draft: dict, mem_dir: Path | None = None) -> dict:
@@ -108,11 +116,32 @@ def preview_keys(draft: dict, mem_dir: Path | None = None) -> dict:
     """
     parts = (draft.get("instruction"), draft.get("done_when"), draft.get("never"),
              draft.get("setup"), draft.get("finish_line"))
+    carried = carrynotes.requested(draft.get("carry_notes"))
     keys: dict = {}
     if found := findings(*parts):
         keys |= {"reserved_paths": found, "reserved_warning": warning(found)}
-    if notes := memory_findings(mem_dir, *parts):
+    if notes := memory_findings(mem_dir, *parts, carried=carried):
         keys |= {"memory_notes": notes, "memory_warning": memory_warning(notes)}
+    if carried:
+        keys |= carry_keys(mem_dir, carried)
+    return keys
+
+
+def carry_keys(mem_dir: Path | None, carried: list[str]) -> dict:
+    """What the preview says about the notes this draft CARRIES: which ones will be copied, and
+    which the creating run does not hold — read here, while the draft can still be corrected for
+    free, rather than on the new routine's first run.
+    """
+    held = set(memory_index.topics(mem_dir)) if mem_dir is not None and mem_dir.is_dir() else set()
+    absent = [topic for topic in carried if topic not in held]
+    keys: dict = {"memory_notes_carried": carried}
+    if absent:
+        keys["memory_notes_absent"] = absent
+        keys["memory_carry_warning"] = (
+            "NAMED TO CARRY BUT NOT IN YOUR NOTEBOOK: " + ", ".join(absent) + ". Nothing is "
+            "blocked: creation goes ahead and those notes simply do not arrive. Check the "
+            "topic against your own `.memory/` index, or drop the name and put what the "
+            "routine needs into the instruction.")
     return keys
 
 

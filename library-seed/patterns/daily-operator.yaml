@@ -32,6 +32,7 @@ settings:
   rules:
   - ask-policy
   - audit-coverage
+  - decision-card
   - decision-record
   - evidence-discipline
   - feedback-loop

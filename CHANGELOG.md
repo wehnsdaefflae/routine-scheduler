@@ -1,5 +1,46 @@
 # Changelog
 
+## [2.30.0] — 2027-01-01
+
+### Added
+
+- **A conversation can hand the routine it creates the memory notes its brief names** (D356).
+  Creating a routine transferred no knowledge, while the recipe it writes is free to open by
+  telling the new routine to read a note and assert what is in it: `ds4-switch-doctor`'s did
+  exactly that with an empty `.memory/`, so a session's findings were re-earned at the cost of
+  its first run. `create_routine` now takes `carry_notes` — the topics of the CREATING run's own
+  notebook to copy — and `carrynotes.carry` writes each into the new routine's `.memory/` with
+  the INDEX line it had, subject and `stale_after` included. The
+  drafting run names them: a whole notebook would hand a new routine someone else's context. The
+  queued-proposal path carries them too, out of the PROPOSING routine's notebook. A note that
+  cannot be read never costs the routine its creation: it is reported as not carried, in the text
+  the model reads. 2.24.0's warning now fires only on the notes NOT carried.
+
+### Fixed
+
+- **A gate admitted before its checks no longer wipes the next fire's fingerprint baseline**
+  (R4464, the operator's own answer: carry the baseline forward from the last fire that ASKED the
+  checks). A fire admitted by a BUILT-IN reason — a pending inbox, a recipe edit, a run that left
+  work behind — never asks the declarative checks, so it records no fingerprint, and the fire
+  after it reads that empty record as its baseline anyway: the check then answers "no fingerprint
+  for this check yet", an unknown a gate must count as work, so where built-in admissions are
+  frequent the check can never hold a baseline and admits every fire, for ever — 137 of 280 judged
+  fires were such admissions, with 14 unknown answers across three routines. `baseline.last_ok`
+  now carries the FINGERPRINTS of the last fire that did ask, walking back over skipped fires and
+  stopping at the first run that did not finish ok, as the baseline itself does. Only the prints:
+  `started` / `ended` stay the last ok run's, being what "new since" is measured from. Replayed
+  over the measured cases 8 of the 14 would now hold a baseline; the other 6 are fires where no
+  earlier fire ever recorded a print for that check, which no carry can reach.
+- **A new routine is born holding `decision-card`** (the operator's answer of 2026-12-30: "Add
+  `decision-card` to DEFAULT_RULES, so new routines inherit it"). The 12-26 split moved
+  question-craft out of `ask-policy` into the new rule and the default set quietly lost that half
+  — `ds4-switch-doctor`, scaffolded on 12-29, holds `ask-policy` and not `decision-card`. Three
+  things had to change together, since any one alone delivers nothing: the constant names it,
+  `library-seed/rules/` ships the document (creation DROPS a default the library has no file for,
+  and this rule had only ever existed here), and every shipped settings pattern carries it (a
+  pattern's `rules:` REPLACES the defaults). Forward-looking only: every installed routine pins
+  `rules:`, so nothing migrates and no existing run changes behaviour.
+
 ## [2.29.0] — 2027-01-01
 
 ### Changed
