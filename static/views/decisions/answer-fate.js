@@ -45,8 +45,7 @@ function proofChip(q) {
   if (state === "self_attested") {
     // Not proof and not a promise still owed: nothing here can run this check, so the routine's
     // own word is all there will ever be. Said plainly rather than left as a silent gap.
-    return chip("self-attested — no check here can read this, the routine vouched for it",
-                "deferred");
+    return chip("self-attested — the routine vouched for it", "deferred");
   }
   return state === "in_progress" ? chip("proof pending", "waiting") : null;
 }

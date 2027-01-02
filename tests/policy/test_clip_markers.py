@@ -1,16 +1,10 @@
-"""Every CLIP MARKER this engine writes, and the shape `engine/prompt/digesttail.clip` defines
-for one: how much was dropped, and WHERE THE WHOLE LIVES.
-
-The idiom's hardest-won property is the marker's WORDING. F660: a bare slice made "a truncated
-report read exactly like a complete one — 273 rows of the live ledger end at exactly 4000
-characters, mid-word", and the cut tail of R2436 WAS its question, leaving that exchange
-unclosable. So a marker says how much it dropped and names only routes that exist.
-
-This is the inventory nobody had (R4490): every marker in `src/rsched`, with what it carries.
-It holds the class shut rather than merging the implementations — a NEW marker has to be
-registered here, which is where the next reader learns the shape. The three that name no route
-are recorded WITH their reason, because an exception nobody wrote down is indistinguishable from
-an oversight.
+"""Every CLIP MARKER this engine writes, against the shape `engine/prompt/digesttail.clip`
+defines: how much was dropped, and WHERE THE WHOLE LIVES. The idiom's hardest-won property is the
+WORDING — F660 measured a bare slice making "a truncated report read exactly like a complete one",
+and R2436's cut tail WAS its question, leaving that exchange unclosable — so this is the inventory
+nobody had (R4490), holding the class shut rather than merging the copies: a new marker registers
+here, where the shape is stated, and a marker that names no route carries its reason, because an
+undocumented exception reads exactly like an oversight.
 """
 
 from __future__ import annotations
@@ -163,13 +157,10 @@ def test_an_exception_to_the_route_rule_carries_its_reason():
 
 @pytest.mark.parametrize("module", sorted(INVENTORY))
 def test_a_repo_path_a_marker_names_is_one_that_exists(module):
-    """F660's own rule, in its words: a marker names "only routes that exist". A path that moved
-    sends the reader nowhere, which is worse than naming nothing — and a marker's text is the one
-    place a wrong path is invisible, because nothing ever resolves it.
-
-    Checked over the marker's OWN text, since that is what a reader follows. A token that exists
-    per run or per instance rather than in this tree is listed in `NOT_IN_THE_TREE`; a
-    substituted path (`{}`) names nothing to check here.
+    """F660's own rule, in its words: a marker names "only routes that exist" — and a marker's
+    text is the one place a wrong path is invisible, because nothing ever resolves it. Checked
+    over the marker's OWN text, since that is what a reader follows; a token existing per run or
+    per instance is in `NOT_IN_THE_TREE`, and a substituted path (`{}`) names nothing to check.
     """
     for marker in _writers()[module]:
         for raw in marker.replace("`", " ").replace("(", " ").replace(")", " ").split():
