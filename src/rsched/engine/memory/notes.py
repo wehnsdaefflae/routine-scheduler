@@ -73,23 +73,12 @@ def append_line(ctx: Any, text: str, *, source: str) -> None:
 
 def tail(home: Path, lines: int = 10) -> str:
     """The last `lines` notes of a routine or job workspace, newest last, for the state digest.
-    Bounded in characters too, the OLDEST going first and the cut saying where the rest is.
+    Bounded in characters too, by `digesttail.clip_newest`: the OLDEST go first and the marker is
+    that module's, which owns this engine's clip idiom rather than each tail wording its own.
     """
     try:
         text = (home / "state" / NOTES_FILE).read_text(encoding="utf-8")
     except OSError:
         return ""
     recent = [ln for ln in text.splitlines() if ln.startswith("- ")][-lines:]
-    whole = "\n".join(recent)
-    if len(whole) <= digesttail.TAIL_BUDGET:
-        return whole
-    kept: list[str] = []
-    size = 0
-    for line in reversed(recent):
-        if kept and size + len(line) + 1 > digesttail.TAIL_BUDGET:
-            break
-        kept.append(line)
-        size += len(line) + 1
-    return ("\n".join(reversed(kept))
-            + f"\n[... {len(whole) - size:,} more characters of older notes clipped — "
-              f"state/{NOTES_FILE} holds them whole]")
+    return digesttail.clip_newest(recent, read_with=f"state/{NOTES_FILE}", what="older notes")

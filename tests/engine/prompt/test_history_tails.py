@@ -90,6 +90,34 @@ def test_a_small_memory_index_is_shown_whole(tmp_path):
     assert "clipped" not in blocks[0]
 
 
+def test_the_newest_last_clip_says_what_went_and_where_the_whole_is():
+    """`clip_newest` is `clip`'s sibling for a tail whose END orients: it drops from the FRONT,
+    so its marker names what the reader would go back for, in that reader's own terms."""
+    lines = [f"- line {i} " + "z" * 200 for i in range(40)]
+    out = digesttail.clip_newest(lines, read_with="state/notes.md", what="older notes")
+    assert out.splitlines()[-2].startswith("- line 39")       # the newest is kept, and kept last
+    assert "- line 0 " not in out
+    assert "more characters of older notes clipped — state/notes.md holds them whole" in out
+    assert digesttail.clip_newest(["- one", "- two"], read_with="x") == "- one\n- two"
+
+
+def test_both_history_tails_carry_the_owner_modules_marker(tmp_path, monkeypatch):
+    """The idiom's hardest-won property is the WORDING (F660), so one home writes it: neuter the
+    owner and BOTH tails must go quiet, which a hand-rolled copy in either would survive."""
+    d = tmp_path / "r"
+    (d / "state").mkdir(parents=True)
+    (d / "state" / "notes.md").write_text(
+        "\n".join(f"- [stamp {i}] " + "n" * 400 for i in range(40)), encoding="utf-8")
+    (d / ledger.FILE).write_text(
+        "# Ledger\n\n" + "".join(f"### 2026110{i % 10}-120000 · ok · 10 turns\n\n"
+                                 + ("summary " * 60) + "\n\n" for i in range(12)),
+        encoding="utf-8")
+    monkeypatch.setattr(digesttail, "clip_newest",
+                        lambda lines, **kw: "\n".join(lines))
+    assert "clipped" not in notes.tail(d)
+    assert "clipped" not in digesttail.ledger_tail(d)
+
+
 def test_the_newest_lines_are_kept_in_order_and_one_always_is():
     """Newest last, and a single line over the budget is shown whole rather than dropped."""
     lines = ["old " * 5, "mid " * 5, "new " * 5]

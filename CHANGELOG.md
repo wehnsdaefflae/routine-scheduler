@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.38.0] — 2027-01-02
+
+### Changed
+
+- **One module writes this engine's history clips, both directions** (R4490, increment 2 of 4).
+  `digesttail.clip_newest` joins `clip`: the newest lines that fit a budget, with the marker this
+  idiom's home defines. `notes.tail` had re-implemented that loop byte-for-byte — and its marker
+  — while importing only `TAIL_BUDGET` from the module exporting both; `ledger_tail` built its own
+  marker INSIDE the owner. Both now call it, so the wording F660 made the idiom's hardest-won
+  property lives in one string. The inventory registers the fold, and a guard neuters the owner
+  to prove both tails go quiet, which a hand-rolled copy in either would survive.
+
+### Added
+
+- **A response says what the server itself measured** (R4491, increment 2 of 3). `Server-Timing:
+  pre;dur=…, app;dur=…` goes out on every timed response, set at the first byte — the last moment
+  a header can be, and the first at which the application span is known. The browser already
+  knows the request's total and its connection wait (Resource Timing, which a slow row now reads
+  since 2.37.0); with the server's own figure beside it, how much of a wait was the queue is
+  arithmetic rather than this project's standing hypothesis. A response no layer timed carries no
+  header rather than a zero, which would read as a server that answered instantly. The `send`
+  span is necessarily absent: it has not happened when the header goes out.
+
 ## [2.37.0] — 2027-01-02
 
 ### Fixed

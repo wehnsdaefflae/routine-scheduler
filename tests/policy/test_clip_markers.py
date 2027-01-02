@@ -29,12 +29,10 @@ OPENERS = ("[... ", "[TRUNCATED:")
 #: whose block heading names the route one line above the marker.
 INVENTORY: dict[str, dict] = {
     "engine/prompt/digesttail.py": {
-        "what": "the bounded-history clip, and the HOME of this idiom",
-        "route": "its caller's `read_with`, and LEDGER.md for the ledger tail",
-    },
-    "engine/memory/notes.py": {
-        "what": "the notes tail of the state digest",
-        "route": "state/notes.md",
+        "what": "the bounded-history clip BOTH ways — `clip` keeps the head, `clip_newest` the "
+                "tail — and the HOME of this idiom. The notes tail and the ledger tail are this "
+                "marker now, not two copies of it",
+        "route": "its caller's `read_with`",
     },
     "engine/memory/index.py": {
         "what": "the .memory/ catalogue in the state digest",

@@ -7,6 +7,11 @@
 
 Two pure-ASGI layers stamp the scope, because a layer cannot time how long it took to reach
 itself, and only a raw `send` wrapper sees the response events. A stamp never fails a request.
+
+`pre` and `app` also go out on every response as `Server-Timing`, set at the first byte — the
+last moment a header can be. The browser has its own measurement of the same request (Resource
+Timing, which the console reads for a slow row); with the server's figure beside it, how much of
+a wait was the connection queue is arithmetic instead of a hypothesis.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import logging
 import time
 from collections.abc import Mapping
 
+from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = logging.getLogger("rsched.web")
@@ -60,6 +66,19 @@ def phases_of(scope: Mapping) -> dict[str, float] | None:
     return {name: value for name, value in spans.items() if value is not None} or None
 
 
+def server_timing(phases: Mapping[str, float] | None) -> str:
+    """The spans as a `Server-Timing` header value — "" when nothing is known yet.
+
+    The browser's own Resource Timing says how long the whole request took and how much of that
+    was waiting for a connection; this says how much of the rest the SERVER holds, measured by
+    the layers themselves. With both, a slow row is arithmetic rather than a hypothesis: the
+    queue wait, the server's figure, and whatever the two do not account for.
+    """
+    known = [(name, phases[f"{name}_ms"]) for name in ("pre", "app")
+             if phases and f"{name}_ms" in phases]
+    return ", ".join(f"{name};dur={value}" for name, value in known)
+
+
 def dominant(phases: Mapping[str, float] | None, elapsed_ms: float | None = None) -> str:
     """Which span holds most of the wait: `pre`, `app`, `send`, or "" when it is not known.
 
@@ -94,6 +113,10 @@ class PhaseOuter:
             kind = message.get("type")
             if kind == "http.response.start":
                 mark(scope, "first_byte")
+                # The last moment a header can be set, and the first at which `pre` and `app`
+                # are both known: `app_out` has not happened, so `app_ms` runs to here.
+                if value := server_timing(phases_of(scope)):
+                    MutableHeaders(scope=message)["server-timing"] = value
             elif kind == "http.response.body" and not message.get("more_body"):
                 mark(scope, "last_byte")
             await send(message)

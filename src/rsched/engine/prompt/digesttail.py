@@ -56,6 +56,23 @@ def newest_within(lines: list[str], budget: int) -> tuple[list[str], int]:
     return kept[::-1], size
 
 
+def clip_newest(lines: list[str], *, budget: int = TAIL_BUDGET, read_with: str = "",
+                what: str = "older lines") -> str:
+    """The NEWEST of `lines` that fit `budget`, joined, with this idiom's marker when any went.
+
+    `clip`'s newest-last sibling: a tail whose END is the part that orients (the last notes, the
+    last ledger entries) keeps the newest and drops from the front, so the marker says what the
+    reader would have to go back for. `what` names those dropped lines in the reader's terms.
+    """
+    whole = "\n".join(lines)
+    if len(whole) <= budget:
+        return whole
+    kept, size = newest_within(lines, budget)
+    where = f" — {read_with} holds them whole" if read_with else ""
+    return ("\n".join(kept)
+            + f"\n[... {len(whole) - size:,} more characters of {what} clipped{where}]")
+
+
 def ledger_tail(routine_dir: Path, *, skip_run: str = "", max_lines: int = 30) -> str:
     """The LEDGER.md section of a run's state digest, or "" when there is nothing earlier to show.
 
@@ -78,10 +95,5 @@ def ledger_tail(routine_dir: Path, *, skip_run: str = "", max_lines: int = 30) -
     head = (f"LEDGER — the engine's record of earlier runs, newest last ({n}"
             f"{', its tail' if cut else ''}; read_file {ledger.FILE}, older months in "
             f"{ledger.ARCHIVE_DIR}/):")
-    body = "\n".join(lines[-max_lines:])
-    if len(body) > TAIL_BUDGET:
-        kept, size = newest_within(lines[-max_lines:], TAIL_BUDGET)
-        body = ("\n".join(kept)
-                + f"\n[... {len(body) - size:,} more characters of older entries clipped — "
-                  f"read_file {ledger.FILE} for them]")
+    body = clip_newest(lines[-max_lines:], read_with=ledger.FILE, what="older entries")
     return head + "\n" + body

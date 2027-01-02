@@ -123,6 +123,41 @@ def test_read_at_the_first_byte_the_app_span_is_known_and_the_send_span_is_not(c
     assert spans.dominant(read[0], 3000.0) == "app"
 
 
+def _header(sent: list[dict], name: str) -> str:
+    """One header off the `http.response.start` message, or "" when it is not there."""
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    return next((v.decode() for k, v in start["headers"] if k.decode().lower() == name), "")
+
+
+def test_the_response_tells_the_browser_what_the_server_itself_measured(clock):
+    """The browser knows how long the whole request took and how much was connection wait; only
+    the server knows how much of the rest was its own. Both, and the queue wait is arithmetic."""
+    scope = _scope()
+    inner = spans.PhaseInner(_application(clock, before=0.4))
+    sent = _serve(spans.PhaseOuter(SlowLayer(inner, clock, pre=2.0)), scope)
+    assert _header(sent, "server-timing") == "pre;dur=2000.0, app;dur=400.0"
+
+
+def test_the_header_is_set_at_the_first_byte_because_later_is_too_late(clock):
+    """A header cannot be added once `http.response.start` has gone out, which is also the first
+    moment the application span is known: the two constraints meet at exactly one message."""
+    scope = _scope()
+    inner = spans.PhaseInner(_application(clock, before=0.3, between=5.0))
+    sent = _serve(spans.PhaseOuter(inner), scope)
+    # `send` is still in the future at that message, so it is in no header — and the 5 s write
+    # that follows never reaches the browser's server figure, only its own total.
+    assert _header(sent, "server-timing") == "pre;dur=0.0, app;dur=300.0"
+    body = [m for m in sent if m["type"] == "http.response.body"]
+    assert body and all("headers" not in m for m in body)
+
+
+def test_a_response_nobody_timed_carries_no_header_rather_than_a_zero():
+    """A zero would read as a server that answered instantly, which is the opposite of unknown."""
+    assert spans.server_timing(None) == ""
+    assert spans.server_timing({}) == ""
+    assert spans.server_timing({"send_ms": 9.0}) == ""     # after the header is already gone
+
+
 @pytest.mark.parametrize("kind", ["websocket", "lifespan"])
 def test_a_non_http_scope_is_passed_through_untimed(kind):
     """The live streams are websockets: a stamped one would read as a request hours long."""
