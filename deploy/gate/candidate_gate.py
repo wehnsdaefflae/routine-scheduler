@@ -426,9 +426,9 @@ def _under_real_home(candidate):
 
     `Path.expanduser` reads `$HOME`, which a caller may have relocated — `_home_beside` does it
     to this gate's own stages — and a relocated home is by construction longer than the real one.
-    MEASURED 2027-01-02: armed under `HOME=/home/mark/.cache/th`, `~/.cache/…` expanded to a
-    43-character root and the release gate red 62 tests, 59 of them `AF_UNIX path too long`. The
-    account's own home is the one length this gate can count on.
+    MEASURED 2027-01-02: armed under a `$HOME` relocated two levels into the real one, `~/.cache/…`
+    expanded to a 43-character root and the release gate red 62 tests, 59 of them
+    `AF_UNIX path too long`. The account's own home is the one length this gate can count on.
     """
     text = str(candidate)
     if not text.startswith('~'):
