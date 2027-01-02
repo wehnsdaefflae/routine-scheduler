@@ -10,6 +10,7 @@ through a mount (D320)."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -203,11 +204,17 @@ def test_the_remote_mount_check_itself_refuses_a_root_on_the_far_ends_root_files
                              capture_output=True, text=True, timeout=60, check=False)
     assert on_root.returncode == 3, on_root.stdout + on_root.stderr
     assert "MOUNT /\n" in on_root.stdout, on_root.stdout
-    # And a root on a filesystem of its own is accepted, so the guard is not vacuous.
+    # And a root on a filesystem of its own is accepted, so the guard is not vacuous. Which
+    # filesystem pytest's own temp directory sits on is not this test's subject and is not the
+    # same on every box — a `df` that names a mount of its own is what the far end shows there.
     good = tmp_path / "share" / "rsched-backup"
-    ok = subprocess.run(["sh", str(snippet), str(good)],
-                        capture_output=True, text=True, timeout=60, check=False)
+    bin_dir = tmp_path / "bin"
+    write_executable(bin_dir / "df", f'#!/bin/sh\nprintf "H\\n- - - - - {tmp_path}\\n"\n')
+    ok = subprocess.run(["sh", str(snippet), str(good)], capture_output=True, text=True,
+                        timeout=60, check=False,
+                        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"})
     assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert f"MOUNT {tmp_path}\n" in ok.stdout, ok.stdout
     assert (good / "snapshots").is_dir()
 
 

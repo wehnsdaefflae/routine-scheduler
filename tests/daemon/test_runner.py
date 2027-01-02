@@ -66,7 +66,10 @@ async def test_a_run_past_the_slot_cap_has_no_process_until_one_ends(make_routin
     assert live(runner, "two").proc is None
     (one.dir / "release").touch()
     await until(lambda: _started(runner, "two"))
-    assert not runner.is_active("routines", "one")
+    # The slot comes back before the reap that takes the run out of the active map, so the
+    # second run can start while the first is still being closed out: what this test is about
+    # is the slot, and how long the bookkeeping behind it takes is the filesystem's business.
+    await until(lambda: not runner.is_active("routines", "one"))
     (two.dir / "release").touch()
     await settled(runner)
 

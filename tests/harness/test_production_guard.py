@@ -51,6 +51,30 @@ def test_open_for_writing_inside_a_protected_home_is_refused(protected):
     assert not (protected / "reports.jsonl").exists()
 
 
+def test_the_sessions_own_temp_tree_is_writable_even_inside_a_protected_home(tmp_path,
+                                                                             monkeypatch):
+    """A run's commands are given a scratch folder under the routines home and no `/tmp`, so the
+    suite's own temp tree can lie INSIDE a protected home: what the barrier exists to refuse is a
+    test reaching the live instance's data, never a test writing in the directory pytest handed
+    it. Without this the session's own basetemp is refused and every `tmp_path` test dies in its
+    setup. The home and the scratch folder are made before the barrier covers them, as the engine
+    makes them before a run's first command."""
+    home = tmp_path / "pretend-instance"
+    tmpdir = home / ".scratch" / "54c154907120"          # what TMPDIR names inside a run
+    tmpdir.mkdir(parents=True)
+    monkeypatch.setattr(guard, "_EXACT", frozenset({str(home)}))
+    monkeypatch.setattr(guard, "_PREFIXES", (f"{home}{os.sep}",))
+    monkeypatch.setattr(guard, "_TEMP_ROOTS", (*guard._TEMP_ROOTS, str(tmpdir)))
+
+    basetemp = tmpdir / "pytest-of-mark" / "pytest-1"
+    basetemp.mkdir(parents=True)
+    (basetemp / "scratch.txt").write_text("ok", encoding="utf-8")
+
+    assert (basetemp / "scratch.txt").read_text(encoding="utf-8") == "ok"
+    with pytest.raises(guard.ProductionWriteError):
+        (home / "reports.jsonl").write_text("{}\n", encoding="utf-8")
+
+
 def test_reading_is_untouched(protected):
     assert Path(protected / "config.yaml").read_bytes() == b"ok\n"
 

@@ -82,9 +82,25 @@ def _fd_dir(dir_fd: int | None) -> str | None:
     return None if dir_fd is None else str(Path(f"/proc/self/fd/{dir_fd}").readlink())
 
 
+def _under(path: str, roots: tuple[str, ...]) -> int:
+    """How deep the DEEPEST of `roots` containing `path` is, 0 when none does."""
+    return max((len(r) for r in roots if path == r or path.startswith(f"{r}{os.sep}")),
+               default=0)
+
+
+def _protected(path: str) -> bool:
+    """Whether writing `path` reaches the live instance's data. The suite's own temp tree can lie
+    INSIDE a protected home — a run's commands have no `/tmp`, so `TMPDIR` is the run's scratch
+    folder under the routines home — and what pytest hands a test there is the test's own space.
+    Either nesting is possible, so the more specific root decides: a protected home inside the
+    temp tree is still protected, and a temp tree inside a protected home is still temporary.
+    """
+    return _under(path, tuple(_EXACT)) > _under(path, _TEMP_ROOTS)
+
+
 def _check(op: str, target: object, base: str | None = None) -> None:
     path = _absolute(target, base)
-    if path is not None and (path in _EXACT or path.startswith(_PREFIXES)):
+    if path is not None and _protected(path):
         raise ProductionWriteError(
             f"{op}: {path} is inside the LIVE instance's data. A test must never write "
             "there — point the code under test at tmp_path (the `_hermetic_home` fixture "

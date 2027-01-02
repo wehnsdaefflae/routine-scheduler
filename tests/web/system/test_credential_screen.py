@@ -378,9 +378,19 @@ def test_the_byte_budget_leaves_room_under_the_servers_own_request_line_limit(cl
     assert len(r.json()["screened"]) == len(paths)
 
 
-def test_a_count_over_the_path_bound_still_says_so_first(client, inside):
-    """The cheap check of the two, and the caller is told which bound it hit."""
-    r = screen_paths(client, *[inside / f"{i}.txt" for i in range(credentials.MAX_PATHS + 1)])
+def test_a_count_over_the_path_bound_still_says_so_first(client):
+    """The cheap check of the two, and the caller is told which bound it hit — asked of a call
+    over BOTH bounds, so it is the order that is proven. The paths are synthetic and sized here:
+    the call must stay under the 64 KiB an http client refuses a URL at, and how long pytest's
+    own temp directory is would otherwise decide that."""
+    over = credentials.MAX_PATHS + 1
+    room = (credentials.MAX_QUERY_BYTES + 64 * 1024) // 2 // over - len("path=") - 1
+    paths = [f"/{str(i).zfill(room)}.txt" for i in range(over)]
+    sent = sum(len("path=") + len(p) + 1 for p in paths)
+    assert credentials.MAX_QUERY_BYTES < sent < 64 * 1024, f"not over both bounds: {sent}"
+
+    r = screen_paths(client, *paths)
+
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
     assert f"at most {credentials.MAX_PATHS} paths per call" in detail, detail

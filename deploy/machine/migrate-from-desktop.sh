@@ -154,10 +154,11 @@ else
   if [ "$before" = "$after" ]; then
     skip "override already names machine and gives the engine no virtual machine"
   else
-    printf '%s\n' "$before" > "/tmp/rsched-override-before.$STAMP"
-    printf '%s\n' "$after"  > "/tmp/rsched-override-after.$STAMP"
+    printf '%s\n' "$before" > "${TMPDIR:-/tmp}/rsched-override-before.$STAMP"
+    printf '%s\n' "$after"  > "${TMPDIR:-/tmp}/rsched-override-after.$STAMP"
     diff -u --label a/docker-compose.override.yml --label b/docker-compose.override.yml \
-      "/tmp/rsched-override-before.$STAMP" "/tmp/rsched-override-after.$STAMP" || true
+      "${TMPDIR:-/tmp}/rsched-override-before.$STAMP" \
+      "${TMPDIR:-/tmp}/rsched-override-after.$STAMP" || true
     if [ "$APPLY" = 1 ]; then
       cp -p docker-compose.override.yml "docker-compose.override.yml.pre-machine.$STAMP"
       printf '%s\n' "$after" > docker-compose.override.yml

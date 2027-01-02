@@ -114,6 +114,20 @@ def test_the_dry_run_changes_nothing_on_the_host(host: dict) -> None:
     assert not host["calls"].exists() or "stop" not in host["calls"].read_text()
 
 
+def test_the_override_diff_is_written_where_tmpdir_says(host: dict) -> None:
+    """The two files the override diff is made from are temporary files, so they go to TMPDIR: a
+    run's commands are given a scratch folder of their own and /tmp is closed to them, and a
+    script that writes /tmp by name cannot run inside one at all."""
+    scratch = Path(host["env"]["HOME"]) / "scratch"
+    scratch.mkdir()
+
+    proc = _run(host, TMPDIR=str(scratch))
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    made = sorted(p.name.rsplit(".", 1)[0] for p in scratch.iterdir())
+    assert made == ["rsched-override-after", "rsched-override-before"], sorted(scratch.iterdir())
+
+
 def test_apply_moves_the_disks_and_rewrites_both_files(host: dict) -> None:
     proc = _run(host, "--apply")
     assert proc.returncode == 0, proc.stdout + proc.stderr
