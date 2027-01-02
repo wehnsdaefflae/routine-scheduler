@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.31.0] — 2027-01-02
+
+### Added
+
+- **A run's command that fills the disk under its free-space floor is ended.** Nothing stood
+  between a run and a full disk. Conversation `c-20270101-092039` kept 28 GB of downloads and
+  repacked copies in its scratch folder, `/home` went to 42 MB free, and for an hour the daemon
+  could save neither a renewed OAuth token nor the machine queue (1,578 `No space left on device`
+  lines). 2.29.0 had recorded that the folder needs no cap because nothing piles up in it; that
+  does not hold for a conversation, whose folder stays until a day after it last took up work.
+  - `core/diskfloor.py`: `process.run_jailed` watches the filesystem of the run's scratch folder
+    and of the command's start directory, measured when the command begins and every two seconds.
+    The floor is 5 GB free, or 5% of the filesystem where that is less.
+  - A command is ended, with its process group, when a watched filesystem has less free than its
+    floor AND at least 64 MB less than when the command began. The second half keeps the way out
+    open: under the floor a command that deletes, or writes next to nothing, runs to its end.
+  - The call exits 122 (`process.DISK_EXIT`), its own code, since a run told "timed out" tries
+    again. Its stderr says what the disk has free, that a second try ends the same way, and where
+    the run's temporary files are. The observation carries `disk_floor`; a util or script ended
+    this way gets no usage line, no repair hint and no reliability tick.
+  - One `disk_floor` health event per command ended. `health/event.py` now holds the `Event`
+    contract, moved out of `health/vocab.py`, which was at its size limit.
+  - It is a cap on the disk and not on a folder: it costs one `statvfs` per look whatever the run
+    has written, and it covers the routine's own directory as well as its scratch.
+
+  `docs/limits.md`: the no-cap entry now names the floor as what does that work, and the reason
+  2.29.0 gave is corrected there.
+  Known limit: the floor watches the filesystem of the run's scratch folder and the one its command
+  starts in. A granted folder on a third filesystem, what a command writes inside the virtual
+  machine, and the engine's own file actions are not watched. It measures the disk and not the
+  run, so on a disk another program is filling it can end a command that writes little.
+
 ## [2.30.0] — 2027-01-01
 
 ### Added

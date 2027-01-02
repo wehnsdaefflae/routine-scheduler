@@ -209,7 +209,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   may never answer. A run that stops writing inside a step is ended by the daemon (`daemon/watches/stuck.py`)
 - **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
-- **A run's commands have no `/tmp`**: `TMPDIR` is the run's own SHORT `<home>/.scratch/<token>/`, removed after it (`core/scratch.py`)
+- **A run's commands have no `/tmp`**: `TMPDIR` is the run's own SHORT `<home>/.scratch/<token>/`, removed after it (`core/scratch.py`); one that fills a disk under its FLOOR is ended, one that frees space never (`core/diskfloor.py`)
 - **No process a routine's run started outlives its engine**: a GUARD above the engine ends what is left
   (`core/runguard.py`), the reap ends what carries the run's mark (`core/leftovers.py`); a conversation is exempt
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` classify every RoutineConfig field; only the first is fingerprinted

@@ -199,6 +199,9 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # because the run stopped, not because the command failed
         "was ended by the run's abort after",
         "was not started: the run was aborted",
+        # A call the disk floor ended (core/diskfloor.note): the one line that keeps a run from
+        # starting the same download again
+        "Running it again ends the same way: first delete what this run no longer needs",
         # the light channel between routines sharing a store — the digest block the
         # notes arrive in and the write-gate refusal of a note nobody would ever read
         "NOTES FROM ROUTINES YOU SHARE A STORE WITH",

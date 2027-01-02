@@ -24,7 +24,7 @@ from rsched.sandbox.jailnotes import jail_notes
 from rsched.utils import catalog, library
 from rsched.utils.header import USAGE_ERROR_EXIT
 
-from .callend import ended_by_a_person, note_if_killed
+from .callend import ended_by_a_person, ended_by_the_floor, note_if_killed
 from .diagnosis import could_be_util
 from .exec_env import extra_secrets, unbound_connection_request
 from .scriptcall import script_home
@@ -63,11 +63,11 @@ def do_util(action: dict, ctx: RunContext) -> dict:
         withhold_secrets=withheld.names, cwd=work_dir(ctx), aborted=ctx.aborted,
         cancelled=cancelled_for_turn(ctx))
     killed = note_if_killed(ctx, "util", name, code)
-    ended = ended_by_a_person(ctx, code)
+    ended = ended_by_a_person(ctx, code) or ended_by_the_floor(ctx, "util", name, code)
     notes = jail_notes(policy, out, err, code, net=utils_run.net_for(home, name))
     refused = "jail_refused" in notes
-    # Per-util reliability telemetry; a call a person ended or the jail refused says nothing
-    # about the util.
+    # Per-util reliability telemetry; a call a person or the disk floor ended, or the jail
+    # refused, says nothing about the util.
     if ended is None and not refused:
         ctx.count_util(name, "ok" if code == 0
                        else ("usage_error" if code == USAGE_ERROR_EXIT else "error"))

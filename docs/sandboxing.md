@@ -96,8 +96,35 @@ run can be removed when that run is over, which a shared one cannot.
   daemon removes what nobody came back for (`daemon/watches/scratch.py`): a folder a day after its run
   last took up work. A live run's folder is never touched.
 - **What it is not.** It is no store: nothing in it is kept, a backup leaves it out, and it has no size
-  cap, by decision: a cap is for what piles up, and the folder goes with its run ([limits](limits.md)).
-  With the jail off the folder is still where `TMPDIR` points, and nothing is closed.
+  cap of its own. What keeps a run from filling the disk with it is the disk floor, below. With the jail
+  off the folder is still where `TMPDIR` points, and nothing is closed.
+
+## The disk floor
+
+A command may write as much as its run's folders have room for, and a download does not know how much
+that is. Left alone it fills the disk, and a full disk fails every run on it and the daemon's own writes
+too. So `process.run_jailed` watches the disk while a run's command is running (`core/diskfloor.py`).
+
+- **What is watched.** The filesystem the run's scratch folder is on, which is the one its routine lies
+  on, and the filesystem of the directory the command starts in. Each is measured when the command
+  begins and every two seconds after.
+- **The floor** of a filesystem is 5 GB of free space, or 5% of its size where that is less, so a small
+  disk is not closed by a figure meant for a large one.
+- **When a command is ended.** When a watched filesystem has less free than its floor AND at least
+  64 MB less than when the command began. The whole process group ends, as at a deadline.
+- **The way out stays open.** Under the floor a command that frees space, or that writes next to
+  nothing, runs to its end. A run can therefore always delete what it wrote, and is only kept from
+  writing more.
+- **What the run is told.** The call exits 122 (`process.DISK_EXIT`), its own code, because a run told
+  "timed out" tries again. Its stderr says what the disk has free, that a second try ends the same way,
+  and where the run's temporary files are. The observation carries `disk_floor`, and a util or script
+  ended this way gets no usage line and no repair hint: it did nothing wrong.
+- **What the operator is told.** One `disk_floor` health event per command ended, with the routine, the
+  run and what the disk has free.
+- **What it does not do.** It measures the disk, not the run: on a disk another program is filling, a
+  command that writes little can be ended with the one that writes much. A filesystem that cannot be
+  measured gives no verdict. A command with no run behind it is not watched, nor is a granted folder on
+  a third filesystem, nor what a command writes inside the virtual machine ([limits](limits.md)).
 
 ## What a command can see
 

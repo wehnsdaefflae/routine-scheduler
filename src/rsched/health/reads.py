@@ -42,7 +42,7 @@ def blocked_fleet(server: Instance, *, days: int = stream.DEFAULT_WINDOW_DAYS) -
     `standing_rows` (conditions standing) and no single total; both are 0 on a healthy
     instance. `subject` is the event's `routine` field as written: a routine slug, a lane id
     (opaque — resolve it against the lane store), or empty for an instance fact; `subject_kind`
-    says which (`vocab.SUBJECT_KINDS`), so no reader keeps a list of event names.
+    says which (`event.SUBJECT_KINDS`), so no reader keeps a list of event names.
     """
     days = stream.clamp_days(days)
     opened = stream.since(days)

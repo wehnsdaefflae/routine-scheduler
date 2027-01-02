@@ -51,12 +51,21 @@ its disposition says what closed it.
 
 ## A run's scratch folder has no size cap, and a command with no run behind it still has the host's /tmp
 
-- **Not covered:** two things the scratch folder leaves as they were. Nothing measures what a run keeps in its `.scratch/<token>/`, so a run can fill the disk the routines live on. And a command the daemon runs with no run behind it (a util selftest, a run gate's check, a dependency install) has no scratch folder, so its jail opens the host's `/tmp` and `/var/tmp` as before.
-- **Evidence:** `core/scratch.py` creates and removes the folder and measures nothing; `sandbox.temporary` returns `HOST_TMP` when `scratch.current()` is None.
+- **Not covered:** two things the scratch folder leaves as they were. Nothing measures what a run keeps in its `.scratch/<token>/`, so the folder itself has no cap. And a command the daemon runs with no run behind it (a util selftest, a run gate's check, a dependency install) has no scratch folder, so its jail opens the host's `/tmp` and `/var/tmp` as before.
+- **Evidence:** `core/scratch.py` creates and removes the folder and measures nothing; `sandbox.temporary` returns `HOST_TMP` when `scratch.current()` is None; `diskfloor.watch` returns None there too.
 - **Declared:** 2.28.0 (2027-01-01)
 - **Clause:** "the scratch folder has no size cap, so a run can fill the disk"
-- **Would matter when:** a run downloads or unpacks more than the routines' disk has free, which stops every routine on that disk from writing its record; or a daemon-side command writes something large on a host whose `/tmp` is kept in memory.
-- **Disposition:** the cap is not being built, by the operator's decision. A cap is for what piles up, and nothing does: the folder of a routine run that is over is removed at once, and that of a run which can be resumed, or of a conversation, a day after it last took up work. What is left is one run that writes without end while it runs. It has the routines' disk before it where it had the memory `/tmp` is kept in, and a cap for it alone costs a walk per command or a filesystem quota per run. To be taken up again if the folder stops being removed with its run. The daemon-side half is undecided: it is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
+- **Would matter when:** a daemon-side command writes something large on a host whose `/tmp` is kept in memory. The first half no longer lets a run fill the disk: see the disposition.
+- **Disposition:** the cap is not being built, by the operator's decision, and the disk floor does its work instead (`core/diskfloor.py`): a run's command that fills the routines' disk under its floor is ended, whatever folder it writes. The reason first given here, that nothing piles up, did not hold for a conversation, whose folder stays until a day after it last took up work. The daemon-side half is undecided: it is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
+
+## The disk floor watches two filesystems, and only while a run's command runs
+
+- **Not covered:** three ways a run can still fill a disk. A folder it was granted on a filesystem that is neither its routine's nor the one its command starts in is not measured. What a command writes inside the virtual machine lands in the machine's disk, which is not measured from inside it. And the engine's own file actions (`write_file`, a converted document, a spilled output) are not commands, so nothing watches them. Besides, the floor measures the disk and not the run: on a disk another program is filling, it can end a command that writes little.
+- **Evidence:** `diskfloor.watch` builds its `Watch` from `scratch.current()` and the command's `cwd` alone; only `process.run_jailed` calls it.
+- **Declared:** 2.31.0 (2027-01-02)
+- **Clause:** "the floor watches the filesystem of the run's scratch folder and the one its command starts in"
+- **Would matter when:** a routine downloads into a granted folder on another drive from a start directory elsewhere, a machine routine fills the machine's disk, or a run writes a very large file through a file action.
+- **Disposition:** undecided. The first needs the jail's write roots handed to the seam; the second a measurement inside the machine; the third is bounded by what one action can carry.
 
 ## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
 

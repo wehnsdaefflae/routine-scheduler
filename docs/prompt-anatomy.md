@@ -543,6 +543,12 @@ When a run is aborted, the call in flight reports that it `was ended by the run'
 seconds, and one that had not begun that it `was not started: the run was aborted`
 (`execution/process.py`).
 
+A call that filled a disk under its free-space floor is ended too, with exit 122. Its stderr says what
+the disk has free, then
+`Running it again ends the same way: first delete what this run no longer needs`,
+and names the run's scratch folder (`core/diskfloor.py`; [sandboxing](sandboxing.md) § The disk floor).
+It carries no `[usage]` and no repair hint: the command did nothing wrong.
+
 A call whose secret still needs a decision does not run:
 
 ```text

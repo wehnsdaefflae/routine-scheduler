@@ -21,7 +21,7 @@ from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes
 
 from . import shellwrite
-from .callend import note_if_killed
+from .callend import ended_by_the_floor, note_if_killed
 
 
 def do_shell(action: dict, ctx: RunContext) -> dict:
@@ -68,4 +68,6 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
         obs["aborted"] = True
     if result.get("cancelled"):
         obs["cancelled"] = True
+    if ended := ended_by_the_floor(ctx, "shell", recorded[:60], code):
+        obs[ended] = True
     return obs

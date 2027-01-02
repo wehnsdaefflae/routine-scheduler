@@ -1,8 +1,8 @@
 """How a util, script or shell call ENDED when it did not simply exit: stopped by a signal, or
-stopped on purpose by the run's abort or a person's cancel.
+stopped on purpose by the run's abort, a person's cancel or the disk floor.
 
-A deadline, an abort, a cancel and a kernel kill call for different next moves, so the
-observation names which one happened. A negative exit code means a SIGNAL and nothing else: the
+A deadline, an abort, a cancel, a full disk and a kernel kill call for different next moves, so
+the observation names which one happened. A negative exit code means a SIGNAL and nothing else: the
 deadline exits `process.TIMEOUT_EXIT`, a positive code, for all three kinds.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import resource
 import signal
 
+from rsched.core import diskfloor, scratch
 from rsched.engine.loop.run_context import RunContext
 from rsched.execution import process
 from rsched.health import log as health_log
@@ -73,3 +74,23 @@ def ended_by_a_person(ctx: RunContext, code: int) -> str | None:
     if _ended_by_cancel(code):
         return "cancelled"
     return None
+
+
+def ended_by_the_floor(ctx: RunContext, kind: str, name: str, code: int) -> str | None:
+    """The observation field for a call THE DISK FLOOR ended (`core/diskfloor.py`), or None —
+    filing a `disk_floor` health event on the way, since a disk that needs room made is the
+    operator's to know. Not the command's failure either: no reliability tick, no `usage`, no
+    repair route. `DISK_EXIT` is reported by `run_jailed` only for that ending, so the code
+    alone is the evidence.
+    """
+    if code != process.DISK_EXIT:
+        return None
+    made = scratch.current()
+    now = diskfloor.measured(made) if made is not None else None
+    health_log.log_health_event(
+        ctx.server.routines_home, "disk_floor",
+        routine=ctx.routine.slug, run_id=ctx.run_id,
+        detail=f"{kind} {name} was ended at the disk floor (run turn {ctx.turn}): "
+               f"{now.said if now is not None else 'the disk could not be measured afterwards'}",
+        kind=kind, util=name)
+    return "disk_floor"

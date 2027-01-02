@@ -778,6 +778,16 @@ test, by the engine, or stands because of a failure it prevents.
   the whole exception (`sandbox.HOST_LOCKS`), and a command in the virtual machine has the machine's
   own `/tmp`: the scratch is a path of the host's, which `wrap` has the machine's client leave out.
 
+- **A run's command that fills a disk under its floor is ended** (`core/diskfloor.py`; docs/sandboxing.md,
+  "The disk floor"). The seam watches the filesystem of the run's scratch folder and of the command's
+  start directory, and ends the command when one has less free than its floor and less than when the
+  command began. Keep BOTH halves of that condition. Without the second, a run on a full disk could not
+  run the command that deletes what it wrote, and the disk would stay full. Keep the ending's own exit
+  code (`process.DISK_EXIT`) and keep it out of the failure path (`callend.ended_by_the_floor`): a run
+  told "timed out" starts the download again, and a util told it is broken gets rewritten for a fault it
+  does not have. The floor measures the disk and never walks a run's folders, so it costs one `statvfs`
+  per look whatever the run has written.
+
 - **No process a routine's run started outlives its engine** (`core/runguard.py`, `core/leftovers.py`;
   docs/sandboxing.md, "What a command leaves running"). `engine-run` splits in two. The parent is the GUARD:
   the child subreaper, which adopts every orphan of the run and ends what is left below it when the engine

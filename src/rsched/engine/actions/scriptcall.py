@@ -20,7 +20,7 @@ from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes
 from rsched.secrets import store as secret_store
 
-from .callend import ended_by_a_person, note_if_killed
+from .callend import ended_by_a_person, ended_by_the_floor, note_if_killed
 from .exec_env import extra_secrets
 
 
@@ -90,7 +90,8 @@ def do_script(action: dict, ctx: RunContext) -> dict:
            **withheld.note(ctx),
            **jail_notes(policy, out, err, code, net=net,
                         engine_api=scriptenv.uses_api(home, name))}
-    if ended := ended_by_a_person(ctx, code):
+    if ended := (ended_by_a_person(ctx, code)
+                 or ended_by_the_floor(ctx, "script", name, code)):
         obs[ended] = True
     elif code != 0 and "jail_refused" not in obs and (usage := scripts.usage(home, name)):
         obs["usage"] = usage    # its DECLARED call form, as a failed util carries its own
