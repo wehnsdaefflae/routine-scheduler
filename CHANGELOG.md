@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.32.0] — 2027-01-02
+
+### Fixed
+
+- **The test suite runs from inside a run's own jail again** (F1120, R4482). 2.28.0 gave a run's
+  commands a scratch folder and closed `/tmp` to them, and the suite stopped passing from inside
+  any routine's jail: eight tests failed against the untouched served checkout, and with the
+  run's own `TMPDIR` every `tmp_path` test died in fixture setup instead. Three separate causes,
+  each fixed where it lies. The sandbox floor refused the session's own basetemp whenever the
+  temp tree lay inside a protected home, which is exactly where a run's scratch folder is: of two
+  roots containing a path the deeper one now decides, so a protected home inside the temp tree is
+  still protected and a temp tree inside a protected home is the test's own space.
+  `deploy/machine/migrate-from-desktop.sh` wrote its two override-diff files to `/tmp` by name
+  and exited 1 at step [6] with scheduling already paused; both now honour `${TMPDIR:-/tmp}`. And
+  two tests rested on what the old tmpfs `/tmp` happened to give them rather than on their own
+  subject: the off-box mount check assumed pytest's temp directory is a mount of its own, and the
+  credential screen's path-count test let the length of the basetemp decide whether its query
+  passed the client's 64 KiB URL limit — each now states what it needs. The box-wide named locks
+  under `/tmp` (the gate's, the merge's) are unchanged: the jail mounts those on purpose.
+
 ## [2.31.0] — 2027-01-02
 
 ### Added
