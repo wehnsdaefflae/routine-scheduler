@@ -2,6 +2,16 @@
 
 ## [2.38.0] — 2027-01-02
 
+### Fixed
+
+- **The release gate's temp-root bound is the measured one** (F1121, follow-up). 2.37.0 gave the
+  gate a temp root of its own but bounded it at 48 characters, and resolved `~` through `$HOME` —
+  which `_home_beside` itself relocates. The first release gate run under that code chose a
+  43-character root and red 62 tests, 59 `AF_UNIX path too long`. Bisected over the three
+  guest-machine files (103 tests, the suite's deepest socket paths): 21-24 characters pass all
+  103, 25 reds 11. The bound is now 24, the fallback candidate is `~/.cache/rsg`, and `~`
+  resolves from the password database, which no caller's environment can lengthen.
+
 ### Changed
 
 - **One module writes this engine's history clips, both directions** (R4490, increment 2 of 4).

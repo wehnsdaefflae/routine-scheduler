@@ -191,10 +191,23 @@ def test_a_stage_runs_under_the_gates_own_temp_root_and_never_the_callers(gate, 
 
 def test_the_temp_root_is_short_enough_for_a_unix_socket(gate):
     """108 bytes is the whole socket path, and pytest's per-test directory plus the socket name
-    go under the root, so the root's own bound has to leave them room."""
-    assert gate.TEMP_ROOT_MAX < 108
-    assert all(len(str(Path(c).expanduser())) <= gate.TEMP_ROOT_MAX
+    take most of it, so the root's bound is the MEASURED edge and not a margin below 108: 24
+    characters passed all 103 guest-machine tests on 2027-01-02 and 25 failed 11 of them."""
+    # The measured edge, not a margin below 108: a bound of 48 is what 2.37.0 shipped, and the
+    # first release gate run under it chose a 43-character root and red 62 tests.
+    assert gate.TEMP_ROOT_MAX <= 24
+    assert all(len(str(gate._under_real_home(c))) <= gate.TEMP_ROOT_MAX
                for c in gate.TEMP_ROOT_CANDIDATES)
+
+
+def test_a_relocated_home_cannot_lengthen_the_temp_root(gate, monkeypatch):
+    """`~` reads `$HOME`, and a relocated home is by construction longer than the real one —
+    `_home_beside` relocates this gate's own. Measured: armed under `HOME=~/.cache/th` the
+    fallback expanded to 43 characters and the release gate red 62 tests, 59 on AF_UNIX."""
+    real = gate._under_real_home("~/x")
+    monkeypatch.setenv("HOME", str(Path(real.parent) / "deep" / "deeper" / "deepest"))
+    assert gate._under_real_home("~/x") == real
+    assert gate._under_real_home("/var/plain") == Path("/var/plain")   # no `~`: returned as given
 
 
 def test_the_first_writable_short_candidate_is_the_one_chosen(gate, tmp_path):

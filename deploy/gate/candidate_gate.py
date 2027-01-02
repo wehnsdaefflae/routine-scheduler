@@ -404,18 +404,41 @@ def _unrestored(evidence, root, stamp, summary):
 
 #: The longest temp root a stage may run under. A unix socket path is capped at 108 bytes, and
 #: the suite builds its sockets under pytest's per-test directory, so a long root reds tests the
-#: candidate never touched. MEASURED 2027-01-02 over
-#: `tests/deploy/test_machine_guest_supervisor.py tests/deploy/test_machine_sessions.py`: green
-#: under a 25-character root, 11 failed and 44 errored under a 69-character one, 34 of them
-#: `OSError: AF_UNIX path too long`. The bound sits between the two, with room for the longest
-#: per-test directory pytest builds under it.
-TEMP_ROOT_MAX = 48
+#: candidate never touched. MEASURED 2027-01-02 by bisection over the three guest-machine files
+#: (`test_machine_guest_supervisor`, `_screens`, `_agent` — 103 tests, the deepest socket paths
+#: in the suite): every root of 21 to 24 characters passed all 103, a 25-character root failed
+#: 11, and a 43-character one failed 62 across the release gate with 59 `AF_UNIX path too long`.
+#: The bound is the measured edge, NOT a margin below 108: pytest's own
+#: `pytest-of-<user>/pytest-<n>/popen-gw<k>/<test-name>` suffix takes most of the budget.
+TEMP_ROOT_MAX = 24
 #: Where the suite's temp tree goes, in order of preference: the first one short enough and
 #: writable wins. `/tmp` is the normal answer; a caller whose sandbox closed `/tmp` — every
 #: routine run since 2.28.0 — still gets a root of its own under the home cache rather than the
-#: caller's own `TMPDIR`, which may lie deep inside a protected home.
+#: caller's own `TMPDIR`, which may lie deep inside a protected home. The cache name is as short
+#: as it is because the whole expanded path has to fit `TEMP_ROOT_MAX`, and a caller whose own
+#: HOME is itself nested spends that budget before this name is even appended.
 TEMP_ROOT_CANDIDATES = ('/tmp/rsched-gate-tmp',  # noqa: S108 — the gate's own root, not a temp file
-                        '~/.cache/rsched-gate-tmp')
+                        '~/.cache/rsg')
+
+
+def _under_real_home(candidate):
+    """`candidate` with a leading `~` resolved against the ACCOUNT's home, not `$HOME`.
+
+    `Path.expanduser` reads `$HOME`, which a caller may have relocated — `_home_beside` does it
+    to this gate's own stages — and a relocated home is by construction longer than the real one.
+    MEASURED 2027-01-02: armed under `HOME=/home/mark/.cache/th`, `~/.cache/…` expanded to a
+    43-character root and the release gate red 62 tests, 59 of them `AF_UNIX path too long`. The
+    account's own home is the one length this gate can count on.
+    """
+    text = str(candidate)
+    if not text.startswith('~'):
+        return Path(text)
+    try:
+        import pwd
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except Exception:       # no pwd (Windows) or no entry for this uid: `$HOME` is all there is
+        return Path(text).expanduser()
+    return home / text[1:].lstrip('/')
 
 
 def _temp_root(candidates=TEMP_ROOT_CANDIDATES, limit=TEMP_ROOT_MAX):
@@ -428,7 +451,7 @@ def _temp_root(candidates=TEMP_ROOT_CANDIDATES, limit=TEMP_ROOT_MAX):
     write wins, so the same gate works on the box and inside a sandbox that closed `/tmp`.
     """
     for candidate in candidates:
-        path = Path(candidate).expanduser()
+        path = _under_real_home(candidate)
         if len(str(path)) > limit:
             continue
         try:
