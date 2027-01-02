@@ -105,6 +105,24 @@ function endpointOf(path) { return String(path).split("?")[0]; }
 // MARKED, not dropped: it is still evidence about the server, and a reader can filter on the mark.
 // When the tab was last hidden is latched as it returns: by the time a response lands, the tab may
 // look as if it had never been away.
+// Where a slow request's time went, from the browser's own Resource Timing: `queued` is everything
+// before the request was put on the wire — connection wait, and the wait for one of the browser's
+// six connections per origin, which fifteen pollers and a burst of fetches contend for — and
+// `server` is request to first byte. A row reading `queued 9,400ms, server 40ms` needs no handler
+// sample at all. "" when the browser kept no entry: the buffer is finite and a cross-origin entry
+// would be opaque, and a missing split must never cost the row its existing detail.
+function requestSplit(path) {
+  const entries = performance.getEntriesByType?.("resource") || [];
+  for (let i = entries.length - 1; i >= 0; i--) {     // the newest answer for this path
+    const e = entries[i];
+    if (!String(e.name).endsWith(path) || !e.requestStart) continue;
+    const ms = (v) => Math.round(Math.max(0, v));
+    return `, queued ${ms(e.requestStart - e.startTime)}ms, `
+         + `server ${ms(e.responseStart - e.requestStart)}ms`;
+  }
+  return "";
+}
+
 function installRequestTiming() {
   let lastHidden = null;
   document.addEventListener("visibilitychange", () => { lastHidden = performance.now(); });
@@ -114,6 +132,7 @@ function installRequestTiming() {
       || (lastHidden !== null && lastHidden >= performance.now() - ms);
     trace("slow", endpointOf(path),
           `${ms}ms, status ${status}, ${openStreamCount()} streams open`
+          + requestSplit(path)
           + (slept ? ", backgrounded (wall clock, not server time)" : ""));
   });
 }

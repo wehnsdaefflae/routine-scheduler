@@ -65,6 +65,47 @@ def test_a_slow_request_leaves_a_row_that_says_whose_wait_it_was(ui, ui_page, op
     assert ("backgrounded (wall clock, not server time)" in row["detail"]) is marked, row
 
 
+def test_a_slow_row_says_whether_the_wait_was_the_queue_or_the_server(ui, ui_page):
+    """The wall time alone cannot tell a slow HANDLER from a request waiting for one of the
+    browser's six connections, and the console's fifteen pollers make that wait real. Resource
+    Timing splits it: before `requestStart` is queue and connection, `requestStart` to
+    `responseStart` is the server."""
+    ui_page.clock.install()
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar", state="attached")
+    with held_requests(ui_page, "**/api/stats**") as held:
+        ui_page.evaluate("""() => { import('/static/data/api.js').then(
+            (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
+        until(lambda: held, what="the request", page=ui_page)
+        ui_page.clock.run_for(HELD_MS)
+    elapse(ui_page, FLUSH_MS)
+    row = _row(ui, ui_page, "slow", "/api/stats")
+    split = re.search(r"queued (\d+)ms, server (\d+)ms", row["detail"])
+    assert split, row
+    wall = int(re.match(r"(\d+)ms, ", row["detail"])[1])
+    assert int(split[1]) + int(split[2]) <= wall + 1, row    # the split is OF that wait
+    assert "status 200" in row["detail"] and "streams open" in row["detail"], row
+
+
+def test_a_request_the_browser_kept_no_entry_for_still_leaves_its_row(ui, ui_page):
+    """The entry buffer is finite and a cross-origin entry is opaque, so the split is sometimes
+    unavailable — and a measurement that cannot be made must cost the row nothing it already had."""
+    ui_page.add_init_script("performance.getEntriesByType = () => [];")
+    ui_page.clock.install()
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar", state="attached")
+    with held_requests(ui_page, "**/api/stats**") as held:
+        ui_page.evaluate("""() => { import('/static/data/api.js').then(
+            (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
+        until(lambda: held, what="the request", page=ui_page)
+        ui_page.clock.run_for(HELD_MS)
+    elapse(ui_page, FLUSH_MS)
+    detail = _row(ui, ui_page, "slow", "/api/stats")["detail"]
+    assert "queued" not in detail, detail
+    assert int(re.match(r"(\d+)ms, ", detail)[1]) >= HELD_MS, detail
+    assert "status 200" in detail and "streams open" in detail, detail
+
+
 def test_an_error_toast_leaves_a_row_and_an_ordinary_one_none(ui, ui_page):
     """What the reader was told went wrong is evidence once the toast is gone; a receipt is not."""
     ui_page.clock.install()

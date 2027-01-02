@@ -9,39 +9,37 @@
   options were all still `open` — so the nightly sweep, which reads only the archive and looks for
   `in_progress`, had never moved a proof here: 227 entries, all open. One map now serves both, and
   the sweep HEALS a row archived before this from the record's own answer text, so no migration is
-  needed — a row whose answer names no option is left alone, except a SINGLE-option row, where
-  answering at all is the selection (47 rows here are the console's one-click apply, whose canned
-  text names no option); a refusal is never one. Measured over the live archive: answered records
-  in the Unproven band 100 → 25 after one sweep.
+  needed. Measured over the live archive: answered records in the Unproven band 100 → 25 after one
+  sweep.
 - **The release gate brings its own temp root, and a home beside it** (F1121). It named neither, so
   the suite it launches ran under the caller's `TMPDIR` — 41 bytes under the routines home when
-  armed from a routine run — and since its unix sockets go under pytest's per-test directory, tests
+  armed from a routine run — and its unix sockets go under pytest's per-test directory, so tests
   the candidate never touched red on `AF_UNIX path too long`: green under a 25-character root, 11
   failed and 44 errored under a 69-character one. The gate now takes the first writable candidate
-  within 48 characters (`/tmp/rsched-gate-tmp`, else `~/.cache/rsched-gate-tmp`), saying so in the
-  one case it can make none. Where that root has to go under `~`, the stages get a HOME beside it
-  too: three tests read `$HOME` (a bare `ServerConfig` names no path under the home; Landlock
-  refuses a write under a home the run holds no root over) and red on a temp tree inside it, as
-  measured on the untouched served checkout.
-
-### Added
-
+  within 48 characters, and a HOME beside it where that has to be under `~` — three tests read
+  `$HOME` and red on a temp tree inside it, as measured on the untouched served checkout.
 - **`effort_swap`: a run sets how hard it thinks, per turn** (R4492, the operator's approval of
   2026-12-26). `role_swap`'s sibling — that one changes which model answers, this one the effort it
   answers at — riding any action at no turn cost, keeping the whole context, landing on the next
   completion because `for_model` re-resolves `ctx.routine.efforts` every turn. Its description
   carries the measured limit: a low level breaks on the turn that has to WORK SOMETHING OUT. The
-  engine-run import ceiling rises 495 → 496, one module for the new field's own.
+  engine-run import ceiling rises 495 → 496, one module for the new field's.
 - **An unknown predicate is recorded as self-attested** (D357, the operator: "Record an unknown
   predicate as self-attested, so it leaves the Unproven band"). 216 of 227 proofs here name a check
-  nothing can run, so `in_progress` said "the work has not landed yet" about rows for which it
-  would never say otherwise. `proofs.SELF_ATTESTED` ranks under `negative`, so it clears a row
+  nothing can run, so `in_progress` said "the work has not landed yet" about rows it would never
+  say anything else about. `proofs.SELF_ATTESTED` ranks under `negative`, so it clears a row
   without quieting a sibling whose check came back ABSENT, and the card says in words that no check
   here can read it. A predicate that RAISES still leaves the state alone.
 - **The inventory of every clip marker this engine writes** (R4490, first increment: one test, one
   header line, no output changed). Nine modules write eleven markers in two wordings, each now
-  registered with what it clips and the route it names, against the shape the idiom's home defines
-  — and `digesttail.py` says in its own header that it is that home.
+  registered with what it clips and the route it names — and `digesttail.py` says in its own header
+  that it is the idiom's home.
+- **A slow request's row says whether the wait was the queue or the server** (R4491, first
+  increment: one clause in a string the console already builds). 33 of 79 slow rows had nothing
+  else in flight and still took a median 2,700 ms, 24 of them on a handler that measures 1.4 ms
+  warm — and wall time cannot tell a slow handler from a fetch waiting for one of the browser's six
+  connections, which fifteen pollers contend for. Resource Timing splits it: `queued <a>ms, server
+  <b>ms` on the row that already exists; a request with no entry kept still leaves its row.
 
 ## [2.36.0] — 2027-01-02
 
