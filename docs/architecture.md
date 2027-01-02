@@ -619,8 +619,9 @@ schedule and without git. It runs on the same engine, with the `converse` workfl
 - **Slash commands** run an action directly, through the same gates as the model's own, and cost
   no model turn.
 - **Replies have slots of their own** (three), so scheduled runs cannot queue a chat.
-- **A rewind restores files too.** Each reply's close-out copies `artifacts/` aside
-  (`runs/artifact_snapshots.py`), because a conversation has no git history to return to.
+- **A rewind restores files too.** Each reply's close-out snapshots `artifacts/`
+  (`runs/artifact_snapshots.py`), because a conversation has no git history to return to. An
+  unchanged file is stored once across the snapshots that hold it.
 
 A conversation can be branched at a turn, seeded from a playbook, or saved as one. See
 [conversations](conversations.md) and [playbooks](playbooks.md).

@@ -147,9 +147,11 @@ Every reply also carries three controls. They need a finished reply:
 | **⟲ rewind** | archives everything after this reply and reopens the conversation here |
 | **⚑ flag as refusal** | discards this reply and has another model answer |
 
-**A rewind takes the deliverables back too.** Each reply that leaves files in `artifacts/` stores a copy of that folder,
-and the last 12 copies are kept. A rewind restores the newest one up to that turn and keeps what it replaces
-(`runs/artifact_snapshots.py`). Other files stay as they are.
+**A rewind takes the deliverables back too.** Each reply that leaves files in `artifacts/` stores a snapshot of that
+folder, and the last 12 are kept. A file the snapshot before holds unchanged is stored once and named in both, so the
+store costs the files that changed and not a copy of the folder per reply. A rewind restores the newest snapshot up to
+that turn and sets aside what it replaces, for as long as that snapshot is kept (`runs/artifact_snapshots.py`). Other
+files stay as they are.
 
 ## Attachments
 

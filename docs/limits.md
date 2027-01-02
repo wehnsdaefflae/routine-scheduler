@@ -76,6 +76,15 @@ its disposition says what closed it.
 - **Would matter when:** several routines fill one shared store, a routine downloads into a granted folder, or the disk is small enough to fill inside an hour.
 - **Disposition:** undecided. A shared store has no single owner to name; a granted folder would need its size attributed to every routine that holds the grant.
 
+## An artifact snapshot tells an unchanged file by size and modification time
+
+- **Not covered:** a deliverable rewritten in place to the same size with its old modification time put back. It is taken for the file the last snapshot holds, so that snapshot's version is what a rewind restores.
+- **Evidence:** `artifact_snapshots._unchanged` compares `st_size` and `st_mtime_ns` and reads no content.
+- **Declared:** 2.34.0 (2027-01-02)
+- **Clause:** "an unchanged file is told by its size and modification time, never by its content"
+- **Would matter when:** a tool writes a deliverable with a preserved timestamp (an archive unpacked over it, a copy with `-p`) to exactly the old size.
+- **Disposition:** undecided. Reading every file's content at every reply is the cost the change removed.
+
 ## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
 
 - **Not covered:** three places a process a run left running is not ended. `rsched run-once` calls `run_routine` without the guard. A routine with `isolation: vm` runs its commands inside its machine, where neither the guard's lineage nor the reap's search looks. A process started with a fresh environment carries no run mark, so the reap misses it in the one case it exists for, a SIGKILL that took the guard with the engine.

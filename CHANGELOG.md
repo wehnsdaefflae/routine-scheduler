@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.34.0] — 2027-01-02
+
+### Changed
+
+- **A conversation's artifact snapshots keep an unchanged file once.** Every reply that left
+  files in `artifacts/` copied the whole folder, and the last 12 copies were kept. A conversation
+  with 656 MB of deliverables held 7.7 GB of them, and 20 GB of such copies lay in 28
+  conversations when `/home` filled.
+  - `runs/artifact_snapshots.py`: a file the snapshot before holds unchanged, by size and
+    modification time, is not copied again. The new snapshot gets one more name for it (a hard
+    link), so the store costs the files that changed. Each snapshot is still a whole tree that
+    can be read and restored by hand, and pruning one leaves the files the others share.
+  - A file in `artifacts/` itself is never one of those names, and a restore hands back copies
+    of its own: a run edits its deliverables in place, and a snapshot must not change with them.
+  - The copy a rewind sets aside (`pre-restore-…`) shares its unchanged files with the newest
+    snapshot, and is no longer kept for good: it leaves with the snapshot it is named for.
+  - Where the filesystem refuses a second name, the file is copied as before.
+  - Snapshots taken before this release are full copies; they leave as the 12 turn over.
+
+  Known limit: an unchanged file is told by its size and modification time, never by its
+  content. A deliverable rewritten in place to the same size with its old modification time is
+  taken for unchanged (`docs/limits.md`).
+
 ## [2.33.0] — 2027-01-02
 
 ### Added

@@ -1,8 +1,10 @@
 """Rewinding a conversation puts its FILES back too: a bounded store of what `artifacts/` held after
-each reply that wrote some, and the restore a rewind makes from it."""
+each reply that wrote some, which keeps an unchanged file once, and the restore a rewind makes
+from it."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -82,6 +84,119 @@ def test_a_restore_replaces_the_folder_and_keeps_aside_what_was_live(conversatio
     aside = conversation / SNAP_DIR / out["kept"]
     assert (aside / "report.md").read_text(encoding="utf-8") == "being discarded"
     assert (aside / "extra.md").exists()
+
+
+def _video(conversation: Path, data: bytes = b"v" * 4096) -> Path:
+    """A large deliverable that no reply after the first touches."""
+    path = conversation / "artifacts" / "media" / "video.bin"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def _inode(path: Path) -> int:
+    return path.stat().st_ino
+
+
+def test_a_file_no_reply_changed_is_kept_once_and_a_changed_one_again(conversation):
+    """Twelve replies beside one large file are one copy of it, not twelve; the report each of
+    them rewrote is kept per reply, as a rewind needs it."""
+    _video(conversation)
+    first, second, third = (_reply(conversation, n, f"draft {n}") for n in (1, 2, 3))
+    inodes = {_inode(snap / "media" / "video.bin") for snap in (first, second, third)}
+    assert len(inodes) == 1
+    assert len({_inode(snap / "report.md") for snap in (first, second, third)}) == 3
+    assert [(snap / "report.md").read_text(encoding="utf-8") for snap in (first, second, third)] \
+        == ["draft 1", "draft 2", "draft 3"]
+
+
+def test_a_live_file_is_never_a_snapshots_own_file(conversation):
+    """A run edits its deliverables in place: a snapshot sharing the file would change with it,
+    and the undo point would hold what it was meant to undo."""
+    live = _video(conversation)
+    first = _reply(conversation, 1, "draft")
+    second = _reply(conversation, 2, "draft")
+    assert _inode(live) not in {_inode(first / "media" / "video.bin"),
+                                _inode(second / "media" / "video.bin")}
+    with live.open("r+b") as fh:
+        fh.write(b"EDITED")
+    assert (second / "media" / "video.bin").read_bytes() == b"v" * 4096
+
+
+def test_a_file_rewritten_to_the_same_size_is_kept_again(conversation):
+    """Its modification time moved, so it is not taken for the file the last snapshot holds."""
+    live = _video(conversation)
+    first = _reply(conversation, 1, "draft")
+    live.write_bytes(b"w" * 4096)
+    os.utime(live, ns=(live.stat().st_atime_ns, live.stat().st_mtime_ns + 1_000_000_000))
+    second = _reply(conversation, 2, "draft")
+    assert (first / "media" / "video.bin").read_bytes() == b"v" * 4096
+    assert (second / "media" / "video.bin").read_bytes() == b"w" * 4096
+
+
+def test_a_file_of_another_size_is_kept_again_whatever_its_time_says(conversation):
+    """A tool that puts the old modification time back does not make a changed file the old one."""
+    live = _video(conversation)
+    stamp = live.stat()
+    first = _reply(conversation, 1, "draft")
+    live.write_bytes(b"w" * 9000)
+    os.utime(live, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    second = _reply(conversation, 2, "draft")
+    assert (first / "media" / "video.bin").read_bytes() == b"v" * 4096
+    assert (second / "media" / "video.bin").read_bytes() == b"w" * 9000
+
+
+def test_pruning_an_older_snapshot_leaves_the_files_it_shared(conversation):
+    _video(conversation)
+    for n in range(1, KEEP + 2):
+        _reply(conversation, n, f"turn {n}")
+    assert not (conversation / SNAP_DIR / f"{TS}-t1").exists()
+    newest = conversation / SNAP_DIR / f"{TS}-t{KEEP + 1}"
+    assert (newest / "media" / "video.bin").read_bytes() == b"v" * 4096
+
+
+def test_a_restore_hands_back_files_of_its_own_and_sets_aside_without_a_second_copy(conversation):
+    """What comes back is edited in place from then on, so it shares nothing with the store; what
+    is set aside is mostly what the last reply left, and is kept as more names for it."""
+    live = _video(conversation)
+    first = _reply(conversation, 1, "at turn 1")
+    second = _reply(conversation, 2, "at turn 2")
+    (conversation / "artifacts" / "report.md").write_text("being discarded", encoding="utf-8")
+    out = artifact_snapshots.restore(conversation, 1)
+    aside = conversation / SNAP_DIR / out["kept"]
+    assert _inode(aside / "media" / "video.bin") == _inode(second / "media" / "video.bin")
+    assert (aside / "report.md").read_text(encoding="utf-8") == "being discarded"
+    assert _inode(live) != _inode(first / "media" / "video.bin")
+    assert _report(conversation) == "at turn 1"
+    (conversation / "artifacts" / "report.md").write_text("rewritten in place", encoding="utf-8")
+    assert (first / "report.md").read_text(encoding="utf-8") == "at turn 1"
+
+
+def test_what_a_rewind_set_aside_leaves_with_the_snapshot_it_is_named_for(conversation):
+    """A regretted rewind is regretted soon. Kept for good, the copies of every rewind a long
+    conversation made would pile up where nothing counts them."""
+    _reply(conversation, 1, "at turn 1")
+    (conversation / "artifacts" / "report.md").write_text("being discarded", encoding="utf-8")
+    aside = conversation / SNAP_DIR / artifact_snapshots.restore(conversation, 1)["kept"]
+    for n in range(2, KEEP + 1):
+        _reply(conversation, n, f"turn {n}")
+    assert (aside / "report.md").read_text(encoding="utf-8") == "being discarded"
+    _reply(conversation, KEEP + 1, "one more")          # turn 1's snapshot is pruned with this
+    assert not (conversation / SNAP_DIR / f"{TS}-t1").exists()
+    assert not aside.exists()
+
+
+def test_where_a_file_cannot_get_a_second_name_it_is_copied(conversation, monkeypatch):
+    """A filesystem without hard links still gets its undo point, at the old price."""
+    def refuse(*_a, **_kw):
+        raise OSError("operation not permitted")
+
+    _video(conversation)
+    first = _reply(conversation, 1, "draft")
+    monkeypatch.setattr(os, "link", refuse)
+    second = _reply(conversation, 2, "draft")
+    assert (second / "media" / "video.bin").read_bytes() == b"v" * 4096
+    assert _inode(second / "media" / "video.bin") != _inode(first / "media" / "video.bin")
 
 
 @pytest.mark.parametrize("wrote_files", [True, False])
