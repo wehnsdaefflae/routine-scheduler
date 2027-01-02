@@ -65,14 +65,31 @@ def test_a_slow_request_leaves_a_row_that_says_whose_wait_it_was(ui, ui_page, op
     assert ("backgrounded (wall clock, not server time)" in row["detail"]) is marked, row
 
 
+#: A resource entry of the shape the browser keeps, for the one request this test makes. MEASURED
+#: 2027-01-02: a real fetch in a real page leaves a real entry (startTime 545.9, requestStart
+#: 546.6, responseStart 618.2), but a row needs a wait over trace.js's 1000 ms floor, and BOTH ways
+#: of producing one here — Playwright's mocked clock and holding the request on its route — leave
+#: `getEntriesByType("resource")` empty for it. So the numbers are planted and what this proves is
+#: the wiring and the arithmetic, never the browser's own measurement.
+PLANTED_ENTRY = """(() => {
+  const real = performance.getEntriesByType.bind(performance);
+  performance.getEntriesByType = (kind) => kind === "resource"
+    ? [{ name: "https://x/api/stats?window=7d", startTime: 1000,
+         requestStart: 1700, responseStart: 1740, responseEnd: 1750 }]
+    : real(kind);
+})();"""
+
+
 def test_a_slow_row_says_whether_the_wait_was_the_queue_or_the_server(ui, ui_page):
     """The wall time alone cannot tell a slow HANDLER from a request waiting for one of the
     browser's six connections, and the console's fifteen pollers make that wait real. Resource
     Timing splits it: before `requestStart` is queue and connection, `requestStart` to
-    `responseStart` is the server."""
+    `responseStart` is the server. The entry is planted (see `PLANTED_ENTRY`), so this is the
+    wiring and the arithmetic — 700 ms queued, 40 ms server — not the browser's own clock."""
     ui_page.clock.install()
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar", state="attached")
+    ui_page.evaluate(PLANTED_ENTRY)   # after the clock, which installs a `performance` of its own
     with held_requests(ui_page, "**/api/stats**") as held:
         ui_page.evaluate("""() => { import('/static/data/api.js').then(
             (m) => m.api('/api/stats?window=7d').catch(() => {})); }""")
@@ -80,11 +97,10 @@ def test_a_slow_row_says_whether_the_wait_was_the_queue_or_the_server(ui, ui_pag
         ui_page.clock.run_for(HELD_MS)
     elapse(ui_page, FLUSH_MS)
     row = _row(ui, ui_page, "slow", "/api/stats")
-    split = re.search(r"queued (\d+)ms, server (\d+)ms", row["detail"])
-    assert split, row
-    wall = int(re.match(r"(\d+)ms, ", row["detail"])[1])
-    assert int(split[1]) + int(split[2]) <= wall + 1, row    # the split is OF that wait
+    assert "queued 700ms, server 40ms" in row["detail"], row
+    assert int(re.match(r"(\d+)ms, ", row["detail"])[1]) >= HELD_MS, row
     assert "status 200" in row["detail"] and "streams open" in row["detail"], row
+    assert "window=7d" not in json.dumps(row), row      # the split never carries the query
 
 
 def test_a_request_the_browser_kept_no_entry_for_still_leaves_its_row(ui, ui_page):
