@@ -5,7 +5,8 @@
 #
 # The invariant: from `begin_attempt` to `end_attempt` an attempt is in flight, and however the
 # script leaves in between — a signal, a failing command — it leaves exactly one row. Only SIGKILL
-# leaves none; the started and completed stamps in the backup root are the evidence for that one.
+# leaves none; the started stamp with no completion after it, and a heartbeat that stopped
+# (deploy/backup/guard.sh), are the evidence for that one.
 # Bookkeeping never fails a backup: a row that cannot be written is dropped.
 
 ATTEMPTS_FILE="${BACKUP_ATTEMPTS_FILE:-${HOME}/routines/.control/backup-attempts.jsonl}"
@@ -65,19 +66,21 @@ with open(path, "a", encoding="utf-8") as fh:
 PY
 )
 
-# The TERM and INT handler. The unit's time limit ends a night by signalling the process group, so
-# this is where a night cut short gets its row. The script then dies OF the signal: a handler that
-# returned would let it exit 0, and systemd would read a killed night as a good one.
+# The TERM and INT handler. A stop of the unit signals the process group, and the run's own guard
+# signals the run, so this is where a night cut short gets its row. The script then dies OF the
+# signal: a handler that returned would let it exit 0, and systemd would read a killed night as a
+# good one.
 on_terminated() {
-  local signal="$1"
+  local signal="$1" why="stopped from outside"
   if [ -n "${RECORDING}" ]; then
     HELD_SIGNAL="${signal}"
     return 0
   fi
+  if wedged; then why="$(wedged_words)"; fi
   if [ -n "${ATTEMPT_TIER}" ]; then
-    end_attempt killed "" \
-      "SIG${signal} — the attempt was cut short, not finished (the unit's own bound)"
+    end_attempt killed "" "SIG${signal} — the attempt was cut short, not finished (${why})"
   fi
+  stop_guard
   remove_aged_runs_list
   trap - "${signal}"
   kill -"${signal}" "$$"
@@ -86,9 +89,11 @@ on_terminated() {
 # The EXIT handler. It must not change the exit status, and under `set -e` a failing command in an
 # EXIT trap does exactly that — so nothing in here may fail.
 on_exit() {
-  local status=$?
+  local status=$? why="the script exited"
+  if wedged; then why="$(wedged_words); the script exited"; fi
   if [ -n "${ATTEMPT_TIER}" ]; then
-    end_attempt failed "" "the script exited ${status} before the snapshot was complete" || true
+    end_attempt failed "" "${why} ${status} before the snapshot was complete" || true
   fi
+  stop_guard
   remove_aged_runs_list
 }

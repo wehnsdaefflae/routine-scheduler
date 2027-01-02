@@ -347,16 +347,25 @@ that holds it.
 `deploy/rsched-backup.{service,timer}` are systemd **user** units — 03:30 with a 15-minute
 jitter, and `Persistent=true` so a night the host was down runs once it is back.
 
-**A copy is limited by whether it still moves, never by how long it takes.** Each rsync of either
-tier runs with `--timeout=STALL_S` (3600 seconds; `deploy/backup.sh`): a copy across which nothing
-moved for that long, keep-alives included, ends with exit 30, and its attempt is recorded as
-failed with the words `ended as stalled`. A slow far end that is still working runs on, and the
-next run carries on in what a stalled one left. The unit's 23-hour `TimeoutStartSec` is the last
-resort for a step that cannot end itself, set below a day so the next night's local snapshot never
-waits on the lock; `readmodels/backup_state.ATTEMPT_BOUND_HOURS` must equal it (a test holds them
-together). The backup watch does not wait that long for a night that said it failed: an attempt
-whose own row in `backup-attempts.jsonl` ends `failed`, `killed` or `refused` is stale at once.
-A host drop-in that sets `TimeoutStartSec` overrides the unit, so keep none that is shorter.
+**No time limit ends a backup run** (`TimeoutStartSec=infinity`): one would cut a copy that is slow
+and still advancing. The script ends itself instead, in two ways.
+
+- **A copy is limited by whether it still moves.** Each rsync of either tier runs with
+  `--timeout=STALL_S` (3600 seconds; `deploy/backup.sh`): a copy across which nothing moved for that
+  long, keep-alives included, ends with exit 30, and its attempt is recorded as failed with the
+  words `ended as stalled`. A slow far end that is still working runs on.
+- **Everything that is no copy gets `WEDGE_S` together** (7200 seconds; `deploy/backup/guard.sh`).
+  Those steps have no progress to measure and take minutes on a healthy night. Past the budget the
+  run is waiting on a target that stopped answering: its guard ends it, the attempt is recorded as
+  `killed` with that reason, and the lock is free for the next night.
+
+Either way the next run carries on in what was left. While a run lives its guard stamps
+`~/routines/.control/backup-alive`, and the backup watch reads that heartbeat: an attempt with no
+completion after it is stale as soon as its own row ends `failed`, `killed` or `refused`, or once
+its run is gone without a row. How long an attempt has been running is never held against it.
+**A host drop-in that sets `TimeoutStartSec` overrides the unit and brings the cut back**: keep none.
+A run that is still going when the next night fires takes that night's place; the timer starts
+nothing beside it.
 
 Nothing in this repository installs them, deliberately: the backup root is host-specific, so write
 [`deploy/backup.instance`](#where-the-backups-go) first. **Link them, never copy them**: a copied unit misses

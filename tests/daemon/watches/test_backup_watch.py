@@ -44,24 +44,47 @@ def _began(root: Path, when: datetime) -> None:
     (root / backup_state.STARTED_STAMP).write_text(f"{when.isoformat()}\n", encoding="utf-8")
 
 
-@pytest.mark.parametrize(("began_hours_ago", "state"), [
-    (None, "ok"),                                         # a backup.sh that stamps no attempt
-    (30, "ok"),                                           # began before the completion it led to
-    (1, "ok"),                                            # tonight's run is still going
-    (backup_state.ATTEMPT_BOUND_HOURS - 0.5, "ok"),
-    (backup_state.ATTEMPT_BOUND_HOURS + 0.5, "stale"),     # outlived the unit: it was killed
+def _beat(home: Path, when: datetime) -> None:
+    """The heartbeat a running backup stamps under the routines home."""
+    (home / ".control").mkdir(parents=True, exist_ok=True)
+    (home / ".control" / backup_state.ALIVE_FILE).write_text(f"{when.isoformat()}\n",
+                                                             encoding="utf-8")
+
+
+@pytest.mark.parametrize(("began_hours_ago", "beat_minutes_ago", "state"), [
+    (None, None, "ok"),                 # a backup.sh that stamps no attempt
+    (30, None, "ok"),                   # began before the completion it led to
+    (1, 0, "ok"),                       # tonight's run is still going
+    (40, 0, "ok"),                      # and so is one that has run for days: no age ends it
+    (40, 9, "ok"),                      # a few of the guard's looks were late
+    (1, 11, "stale"),                   # its heartbeat stopped: the run is gone without a row
+    (1, None, "stale"),                 # it never stamped one
+    (0.1, None, "ok"),                  # it began a moment ago, before the first stamp
 ])
-def test_an_attempt_that_outlived_the_unit_is_stale_the_morning_after(tmp_path, began_hours_ago,
-                                                                      state):
-    """The completion stamp of the night before is still inside its window. A started stamp newer
-    than it, and older than any run may last, is a failed night, said the same morning."""
-    root = _stamp(tmp_path / "share", NOW - timedelta(hours=29))
+def test_an_open_attempt_is_stale_once_its_run_is_gone_and_never_for_its_age(
+        tmp_path, began_hours_ago, beat_minutes_ago, state):
+    """No time limit ends a run, so how long an attempt has been open says nothing. What says it
+    died without a row is the heartbeat its run stamps while it lives."""
+    root = _stamp(tmp_path / "share", NOW - timedelta(hours=29 if began_hours_ago != 40 else 50))
     if began_hours_ago is not None:
         _began(root, NOW - timedelta(hours=began_hours_ago))
-    verdict, detail = backup_state.staleness(now=NOW, roots=[root])
+    if beat_minutes_ago is not None:
+        _beat(tmp_path, NOW - timedelta(minutes=beat_minutes_ago))
+    verdict, detail = backup_state.staleness(now=NOW, roots=[root], routines_home=tmp_path)
     assert verdict == state, detail
     if state == "stale":
-        assert "did not complete" in detail and "journalctl --user -u rsched-backup" in detail
+        assert "left no row" in detail and "journalctl --user -u rsched-backup" in detail
+
+
+def test_a_heartbeat_that_cannot_be_read_claims_nothing(tmp_path):
+    """A stamp caught between its truncation and its write is no evidence that the run died, and
+    without a routines home there is no heartbeat to ask."""
+    root = _stamp(tmp_path / "share", NOW - timedelta(hours=29))
+    _began(root, NOW - timedelta(hours=1))
+    assert backup_state.staleness(now=NOW, roots=[root]).state == "ok"
+    (tmp_path / ".control").mkdir()
+    (tmp_path / ".control" / backup_state.ALIVE_FILE).write_text("", encoding="utf-8")
+    assert backup_state.staleness(now=NOW, roots=[root], routines_home=tmp_path).state == "ok"
 
 
 def test_a_host_whose_every_attempt_failed_is_stale_not_unknown(tmp_path):
@@ -69,8 +92,8 @@ def test_a_host_whose_every_attempt_failed_is_stale_not_unknown(tmp_path):
     it is evidence and not an unmounted share."""
     root = tmp_path / "share"
     root.mkdir()
-    _began(root, NOW - timedelta(hours=backup_state.ATTEMPT_BOUND_HOURS + 1))
-    verdict, detail = backup_state.staleness(now=NOW, roots=[root])
+    _began(root, NOW - timedelta(hours=7))
+    verdict, detail = backup_state.staleness(now=NOW, roots=[root], routines_home=tmp_path)
     assert verdict == "stale" and "no snapshot has ever completed" in detail
 
 

@@ -1,6 +1,6 @@
-"""A backup night cut short by the unit's own bound leaves a `killed` row for the tier that was
-running, so a reader can tell it from one that never ran. The signal goes to the process GROUP
-because systemd's `KillMode=control-group` sends it there: it kills the rsync, bash's wait returns
+"""A backup night cut short by a signal leaves a `killed` row for the tier that was running, so a
+reader can tell it from one that never ran. The signal goes to the process GROUP because a stop of
+the unit sends it there (`KillMode=control-group`): it kills the rsync, bash's wait returns
 and the trap runs. A signal to bash ALONE leaves the trap pending behind the foreground child and
 records nothing."""
 
@@ -189,14 +189,14 @@ def test_the_offbox_attempt_begins_before_anything_else_happens(transport):
 
 def test_the_clause_a_run_reads_names_a_cut_short_night_for_what_it_is(tmp_path):
     """The point of the record is the sentence a run can read. `killed` has to reach it with its
-    cause, because "failed after 21600s" and "killed at the unit's bound after 21600s" lead to
-    different remedies — one is a broken share, the other a bound that is too short."""
+    cause, because "failed after 21600s" and "killed after 21600s, stopped from outside" lead to
+    different remedies — one is a broken share, the other somebody's stop."""
     path = tmp_path / ".control" / ATTEMPTS_FILE
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"at": "2026-11-24T07:13:20+01:00", "tier": "offbox",
                                 "outcome": "killed", "elapsed_s": 21479,
                                 "note": "SIGTERM — the attempt was cut short, not finished "
-                                        "(the unit's own bound)"}) + "\n", encoding="utf-8")
+                                        "(stopped from outside)"}) + "\n", encoding="utf-8")
     clause = attempt_detail("off-box", tmp_path)
     assert "killed" in clause
     assert "21479s" in clause

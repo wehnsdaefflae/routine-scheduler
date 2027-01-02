@@ -19,7 +19,8 @@
 #
 # This file holds the settings and the local tier. deploy/state-paths.sh is the inventory, shared
 # with bundle.sh; deploy/backup/ holds the rest: settings.sh (where this instance's tiers go),
-# attempts.sh (the log of what each attempt cost), trim.sh (fewer files to copy), snapshots.sh (a
+# attempts.sh (the log of what each attempt cost), guard.sh (what ends a run that is wedged, in
+# place of a time limit), trim.sh (fewer files to copy), snapshots.sh (a
 # root, its promotion and retention), said.sh (what rsync printed on a failed copy) and offbox.sh.
 set -euo pipefail
 
@@ -32,7 +33,7 @@ LOCK_WAIT_S="${LOCK_WAIT_S:-1800}"
 
 # A copy is ended when NOTHING moved between its two ends for this many seconds: rsync's own
 # --timeout, which counts its keep-alives too, so a far end that is slow and working is not
-# stalled. It is the limit a copy meets; the unit's time limit is only the last resort behind it.
+# stalled. It is the only limit a copy has; the run as a whole has none (deploy/backup/guard.sh).
 STALL_S="${STALL_S:-3600}"
 
 # The share stopped hard-linking when its used space grew by more than BOTH bounds: this multiple
@@ -48,6 +49,8 @@ read_backup_settings || exit 78          # EX_CONFIG
 source "${DEPLOY_DIR}/state-paths.sh"
 # shellcheck source=deploy/backup/attempts.sh
 source "${DEPLOY_DIR}/backup/attempts.sh"
+# shellcheck source=deploy/backup/guard.sh
+source "${DEPLOY_DIR}/backup/guard.sh"
 # shellcheck source=deploy/backup/trim.sh
 source "${DEPLOY_DIR}/backup/trim.sh"
 # shellcheck source=deploy/backup/snapshots.sh
@@ -80,8 +83,10 @@ all, and a disk in this box does not survive losing the box.
      it, and MIRROR_SSH_KEY names the identity.
 Two runs never overlap: a second one waits up to LOCK_WAIT_S (1800) seconds for the first and
 then FAILS, never skips silently. BACKUP_LOCK moves the lock.
-A copy that still moves is never cut for taking long. One that moved nothing for STALL_S
-(${STALL_S}) seconds is ended as stalled, a failed attempt; the next run carries on in what it left.
+NO TIME LIMIT ends a run. A copy that still moves is never cut for taking long; one that moved
+nothing for STALL_S (${STALL_S}) seconds is ended as stalled, a failed attempt, and the next run
+carries on in what it left. The steps that are no copy get WEDGE_S (${WEDGE_S}) seconds together,
+after which the run is ended as wedged on a target that stopped answering.
 BOTH tiers are refused unless their target is on a mounted filesystem of its own: an unplugged
 drive must never make the snapshot land on the root disk and report success. A refused local tier
 is a failed backup; a refused off-box one is recorded, and the local snapshot stands.
@@ -161,6 +166,7 @@ fi
 trap on_exit EXIT
 trap 'on_terminated TERM' TERM
 trap 'on_terminated INT' INT
+start_guard
 begin_attempt local
 reach_parent_of "${ROOT}"
 if ! refuse_unless_mounted "${ROOT}" "local tier"; then
@@ -233,9 +239,11 @@ for p in "${STATE_PATHS[@]}"; do
   #   every preserved attribute matches.
   # --omit-link-times: SFTP cannot set a symlink's own times, and that failure is exit 23.
   rc=0
+  copy_begins
   out=$(rsync -a -R -x --no-owner --no-group --omit-link-times --stats "--timeout=${STALL_S}" \
              "${LINK_DEST[@]}" \
              "${RESUME[@]}" "${RSYNC_EXCLUDES[@]}" "${HOME}/./${p}/" "${WORK}/" 2>&1) || rc=$?
+  copy_ends
   # 24 is "some files vanished before they could be transferred", routine on a live instance: the
   # copy still holds everything that existed throughout.
   if [ "${rc}" -eq 0 ] || [ "${rc}" -eq 24 ]; then

@@ -23,13 +23,12 @@ Type=oneshot
 EnvironmentFile=-%h/git-repos/routine-scheduler/deploy/backup.instance
 ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BACKUP_LOCAL}
 
-# The LAST RESORT, not the limit a copy meets. A copy ends itself once nothing has moved for
-# STALL_S (deploy/backup.sh), so a slow night that still advances runs on. This ends what cannot end
-# itself, a step wedged on a share that is no copy, and it does so before the next night is due,
-# whose local snapshot would otherwise wait on the lock. A run cut short keeps no snapshot and the
-# next one carries on in what it left. readmodels/backup_state.ATTEMPT_BOUND_HOURS reads an attempt
-# older than this as failed, so the two must agree (tests/policy/test_backup_units.py).
-TimeoutStartSec=23h
+# NO time limit: one would cut a copy that is slow and still advancing. The script ends itself
+# instead. A copy ends once nothing has moved for STALL_S (deploy/backup.sh), and a run whose steps
+# outside a copy took WEDGE_S in all is ended by its own guard (deploy/backup/guard.sh), so a wedged
+# share still cannot hold every later firing on the lock. A run that ends this way keeps no snapshot
+# and the next one carries on in what it left. A drop-in that sets this value overrides it.
+TimeoutStartSec=infinity
 
 # The daemon is doing real work on this box; a backup never deserves to compete with a run.
 Nice=10

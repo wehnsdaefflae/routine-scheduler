@@ -9,29 +9,23 @@ from tree_index import ROOT
 
 DEPLOY = ROOT / "deploy"
 
-#: The longest attempt the instance has recorded as COMPLETE, in hours, from its own
-#: `.control/backup-attempts.jsonl`. Raise it when a longer healthy night is measured, and the
-#: bound with it.
-LONGEST_HEALTHY_ATTEMPT_HOURS = 4.37
-
-
-def test_the_attempt_bound_is_the_units_time_limit():
-    """Shorter than the unit, the bound calls a running backup failed; longer, it reports a killed
-    night hours late."""
+def test_the_unit_has_no_time_limit_and_the_script_ends_itself():
+    """A limit on the unit cuts a copy that is slow and still advancing. What ends a run is in the
+    script: a copy's stall limit, and the guard over everything that is no copy."""
     backup = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
-    assert f"TimeoutStartSec={backup_state.ATTEMPT_BOUND_HOURS}h" in backup.splitlines()
+    assert [line for line in backup.splitlines() if line.startswith("TimeoutStartSec=")] == [
+        "TimeoutStartSec=infinity"]
+    script = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
+    assert '"--timeout=${STALL_S}"' in script and "\nstart_guard\n" in script
+
+
+def test_the_watch_reads_the_stamps_and_the_heartbeat_the_script_writes():
+    """The watch tells a running attempt from a dead one by the heartbeat alone, so the two must
+    name one file."""
     assert f'> "${{ROOT}}/{backup_state.STARTED_STAMP}"' in \
         (DEPLOY / "backup.sh").read_text(encoding="utf-8")
-
-
-def test_the_attempt_bound_outlives_the_longest_healthy_attempt():
-    """Under it, every healthy night would be filed as a failed one, and an alarm that fires on
-    healthy behaviour teaches its reader to ignore the one that matters."""
-    assert backup_state.ATTEMPT_BOUND_HOURS > LONGEST_HEALTHY_ATTEMPT_HOURS, (
-        f"the bound ({backup_state.ATTEMPT_BOUND_HOURS}h) is not longer than the longest "
-        f"attempt that COMPLETED ({LONGEST_HEALTHY_ATTEMPT_HOURS}h), so a healthy night reads "
-        "as a failed one — raise both the bound and the unit's TimeoutStartSec, and mind that "
-        "the off-box tier starts at 01:01 while another service reads the same share from 07:15")
+    guard = (DEPLOY / "backup" / "guard.sh").read_text(encoding="utf-8")
+    assert f"routines/.control/{backup_state.ALIVE_FILE}}}" in guard
 
 
 def test_the_failure_unit_exists_and_the_backup_unit_starts_it():

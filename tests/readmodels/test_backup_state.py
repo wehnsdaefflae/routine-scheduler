@@ -14,7 +14,7 @@ from backup_builders import backup_source
 from held_clock import NOW, ago
 from rsched.readmodels import backup_state
 from rsched.readmodels.backup_state import (
-    ATTEMPT_BOUND_HOURS,
+    ALIVE_FILE,
     ATTEMPTS_FILE,
     COMPLETED_STAMP,
     STARTED_STAMP,
@@ -99,23 +99,25 @@ def test_an_absent_stamp_is_unknown_and_suggests_the_mount(tmp_path):
     pytest.param(ago(days=1), ago(days=1, minutes=40), "ok", id="last-nights-snapshot"),
     pytest.param(ago(days=3), ago(days=3), "ok", id="one-missed-night-is-no-alarm"),
     pytest.param(ago(days=3, hours=1), ago(days=3, hours=1), "stale", id="none-for-days"),
-    pytest.param(ago(days=2), ago(ATTEMPT_BOUND_HOURS - 1), "ok", id="the-newest-still-runs"),
-    pytest.param(ago(days=2), ago(ATTEMPT_BOUND_HOURS + 1), "stale", id="the-newest-was-cut-short"),
+    pytest.param(ago(days=2), ago(40), "ok", id="the-newest-still-runs"),
+    pytest.param(ago(days=2), ago(1), "stale", id="the-newest-died-without-a-row"),
 ])
 def test_a_snapshot_is_current_until_one_is_missed_for_days_or_an_attempt_dies(
         tmp_path, completed, started, state):
-    """Two ways to be stale: nothing completed inside the window, or an attempt older than the
-    unit's own bound with no completion after it. A backup that is still running is neither."""
-    _stamp(tmp_path, completed)
-    _stamp(tmp_path, started, name=STARTED_STAMP)
-    assert backup_state.staleness(NOW, [tmp_path]).state == state
+    """Two ways to be stale: nothing completed inside the window, or an attempt with no completion
+    after it whose run is gone. A backup that is still running is neither, however long it runs."""
+    _stamp(tmp_path / "root", completed)
+    _stamp(tmp_path / "root", started, name=STARTED_STAMP)
+    if state == "ok":
+        _stamp(tmp_path / ".control", ago(minutes=1), name=ALIVE_FILE)
+    assert backup_state.staleness(NOW, [tmp_path / "root"], routines_home=tmp_path).state == state
 
 
 def test_an_attempt_that_died_names_the_readable_record_before_the_journal(tmp_path):
     """A sandboxed run can open the record and not the unit's journal, so it is told where to look
     first."""
-    _stamp(tmp_path, ago(ATTEMPT_BOUND_HOURS + 1), name=STARTED_STAMP)
-    state, detail = backup_state.staleness(NOW, [tmp_path])
+    _stamp(tmp_path / "root", ago(7), name=STARTED_STAMP)
+    state, detail = backup_state.staleness(NOW, [tmp_path / "root"], routines_home=tmp_path)
     assert state == "stale" and "no snapshot has ever completed" in detail
     assert 0 < detail.index(f".control/{ATTEMPTS_FILE}") < detail.index("journalctl")
 
@@ -135,6 +137,7 @@ def offbox(tmp_path, monkeypatch) -> Path:
 
 @pytest.mark.parametrize(("row", "state"), [
     pytest.param(None, "ok", id="no-row-yet-it-is-still-running"),
+    pytest.param({"at": ago(3), "outcome": "complete"}, "ok", id="only-an-earlier-completion"),
     pytest.param({"at": ago(1), "outcome": "failed"}, "stale", id="it-said-it-failed"),
     pytest.param({"at": ago(1), "outcome": "killed"}, "stale", id="it-was-cut-short"),
     pytest.param({"at": ago(1), "outcome": "refused"}, "stale", id="its-target-was-refused"),
@@ -145,9 +148,10 @@ def offbox(tmp_path, monkeypatch) -> Path:
     pytest.param({"at": "yesterday", "outcome": "failed"}, "ok", id="a-row-without-a-moment"),
 ])
 def test_an_attempt_that_recorded_its_own_end_is_stale_at_once(tmp_path, offbox, row, state):
-    """No copy is cut for taking long, so the unit's bound is far away; a night that failed says
-    so in its own row, and the verdict does not wait out the bound to believe it."""
+    """A night that failed says so in its own row, and the verdict believes it at once. The run
+    behind it is still alive here, in another tier's step or a later attempt."""
     assert offbox.is_dir()
+    _stamp(tmp_path / ".control", ago(minutes=1), name=ALIVE_FILE)
     if row is not None:
         _record(tmp_path, [{"tier": "local", "outcome": "failed", "at": ago(1), "elapsed_s": 1},
                            {"tier": "offbox", "elapsed_s": 3600, **row}])

@@ -38,9 +38,11 @@ offbox_transfer() {
   if [ -n "${link_base}" ]; then options+=("--link-dest=${link_base}"); fi
   if [ -n "${RUNS_EXCLUDE_FILE}" ]; then options+=("--exclude-from=${RUNS_EXCLUDE_FILE}"); fi
   for pattern in "${OFFBOX_EXCLUDES[@]}"; do options+=("--exclude=${pattern}"); done
+  copy_begins
   OFFBOX_OUTPUT=$(rsync -a --delete --delete-excluded --omit-link-times --stats \
                         "--timeout=${STALL_S}" "$@" \
                         "${options[@]}" "${SNAPS}/${day}/" "${destination}/" 2>&1) || rc=$?
+  copy_ends
   if [ "${rc}" -eq 24 ]; then rc=0; fi
   return "${rc}"
 }

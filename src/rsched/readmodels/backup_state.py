@@ -28,11 +28,12 @@ COMPLETED_STAMP = ".rsched-backup-completed"
 #: The stamp it writes as its first act, once it has the lock and the share: the attempt.
 STARTED_STAMP = ".rsched-backup-started"
 
-#: How long one attempt may run before the unit kills it — `TimeoutStartSec` in
-#: deploy/rsched-backup.service, which a test holds this to. An older attempt with no completion
-#: after it did not complete, which needs no word from the killed run. It is the last resort: a
-#: copy ends itself when it stalls, and an attempt that recorded its own end is stale at once.
-ATTEMPT_BOUND_HOURS = 23
+#: The heartbeat `deploy/backup/guard.sh` stamps while a run lives, beside the attempts file. No
+#: time limit ends a run, so an attempt's age says nothing; a heartbeat that stopped does.
+ALIVE_FILE = "backup-alive"
+
+#: How old the heartbeat may be while its run still counts as alive: many of the guard's ticks.
+ALIVE_MAX_AGE = timedelta(minutes=10)
 
 #: The outcomes with which an attempt says itself that it ended without a snapshot.
 _ENDED_WITHOUT = frozenset({"failed", "killed", "refused"})
@@ -51,8 +52,8 @@ _TIER_SETTINGS = {"local": "RSCHED_BACKUP_LOCAL", "off-box": "RSCHED_MIRROR"}
 #: The file `deploy/backup.sh` appends one row per attempt per tier to, under the routines home's
 #: `.control/`, where a sandboxed run can read it: `{at, tier, outcome, elapsed_s}` plus `note` or
 #: `transferred`. `outcome` is `complete`, `failed` (the copy or its promotion), `killed` (cut short
-#: at the unit's bound) or `refused` (the target was no mounted disk, or none was configured). A
-#: SIGKILL leaves no row.
+#: by a signal or by the run's own guard) or `refused` (the target was no mounted disk, or none was
+#: configured). A SIGKILL leaves no row.
 ATTEMPTS_FILE = "backup-attempts.jsonl"
 
 #: How a tier's label is spelled in the attempts file.
@@ -148,9 +149,9 @@ def staleness(now: datetime | None = None, roots: list[Path] | None = None, *,
     from the attempts file of `routines_home`; a caller that names no home does not get that.
     """
     if roots is not None:
-        return _judge(now, roots)
+        return _judge(now, roots, None, routines_home)
     tiers = backup_tiers()
-    judged = [(label, _judge(now, [root], _last_attempt(label, routines_home))
+    judged = [(label, _judge(now, [root], _last_attempt(label, routines_home), routines_home)
                if root else _unconfigured(label))
               for label, root in tiers]
     if len(judged) == 1:
@@ -190,21 +191,41 @@ def _ended(began: datetime, attempt: dict | None) -> str | None:
     return str(attempt["outcome"])
 
 
-def _judge(now: datetime | None, roots: list[Path], attempt: dict | None = None) -> Verdict:
-    """One verdict over `roots` read as a single tier, whose newest recorded attempt is `attempt`.
+def _gone(moment: datetime, began: datetime, home: Path | None) -> str | None:
+    """How the attempt that started at `began` shows that it is no longer running, or None while
+    it may be: no home was named to look in, the attempt only just began, or its heartbeat is
+    fresh or cannot be read.
+    """
+    if home is None or moment - began <= ALIVE_MAX_AGE:
+        return None
+    try:
+        text = (home / ".control" / ALIVE_FILE).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return "left no row and no heartbeat"
+    except OSError:
+        return None
+    alive = instant(text)
+    if alive is None or moment - alive <= ALIVE_MAX_AGE:
+        return None
+    return f"left no row and its heartbeat stopped {alive.isoformat()}"
 
-    An attempt with no completion after it is stale as soon as its own row says how it ended, and
-    without a row once it is older than the unit lets any attempt live.
+
+def _judge(now: datetime | None, roots: list[Path], attempt: dict | None = None,
+           home: Path | None = None) -> Verdict:
+    """One verdict over `roots` read as a single tier, whose newest recorded attempt is `attempt`
+    and whose run stamps its heartbeat under the routines home `home`.
+
+    An attempt with no completion after it is stale as soon as its own row says how it ended, or
+    its run is gone without a row. How long it has been running is never held against it.
     """
     moment = now or datetime.now(UTC)
     done = newest_stamp(COMPLETED_STAMP, roots)
     began = newest_stamp(STARTED_STAMP, roots).when
     if began is not None and (done.when is None or began > done.when):
         ended = _ended(began, attempt)
-        outlived = moment - began > timedelta(hours=ATTEMPT_BOUND_HOURS)
-        if ended is not None or outlived:
-            how = (f"ended without a snapshot ({ended})" if ended is not None
-                   else f"did not complete within {ATTEMPT_BOUND_HOURS}h")
+        how = (f"ended without a snapshot ({ended})" if ended is not None
+               else _gone(moment, began, home))
+        if how is not None:
             last = (f"the last COMPLETE one finished {done.when.isoformat()} ({done.path})"
                     if done.when is not None else "no snapshot has ever completed")
             return Verdict("stale", (

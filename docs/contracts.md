@@ -1265,7 +1265,8 @@ is optional, and neither consumer may treat its absence as a failure.
 - `deploy/bundle.sh` writes a migration tarball. **The tarball is not a backup**: every run rewrites the
   homes, so it is stale within minutes.
 - `deploy/backup.sh` writes dated snapshots. It is the entry point; its parts are in `deploy/backup/`:
-  `settings.sh` (where the tiers go), `attempts.sh` (one row per attempt), `snapshots.sh`, `trim.sh`,
+  `settings.sh` (where the tiers go), `attempts.sh` (one row per attempt), `guard.sh` (what ends a
+  wedged run, and the heartbeat), `snapshots.sh`, `trim.sh`,
   `said.sh` (what rsync printed on a failed copy, kept whole) and `offbox.sh`.
 
 **No tracked file names a backup target.** `deploy/backup.instance` does, for the unit, the script and
@@ -1276,10 +1277,12 @@ A snapshot hard-links files unchanged since the last one, takes its date only on
 is pruned only after a successful run. A single converging mirror would copy damage over the last good
 copy. Never edit inside a snapshot: a linked file is one file that every snapshot shares.
 
-**A copy is limited by whether it still moves, never by how long it takes.** Each rsync runs with
-`--timeout=STALL_S`, so a copy across which nothing moved is ended as stalled and a slow one runs on. The
-unit's `TimeoutStartSec` is the last resort behind it and equals `backup_state.ATTEMPT_BOUND_HOURS`; do not
-shorten it into a limit that a healthy copy can meet. A night that recorded its own failure is stale at once.
+**No time limit ends a backup run; the script ends itself.** Each rsync runs with `--timeout=STALL_S`, so
+a copy across which nothing moved is ended as stalled and a slow one runs on. The steps that are no copy
+have no progress to measure, so together they get `WEDGE_S`, after which the run's own guard
+(`deploy/backup/guard.sh`) ends it as wedged. Do not give the unit a `TimeoutStartSec` again: any value
+is a limit a healthy copy can meet. The backup watch therefore never judges an attempt by its age: it is
+stale when its own row says it failed, or when the heartbeat its guard stamps has stopped.
 
 ### Compose
 

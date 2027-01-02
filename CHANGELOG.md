@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.37.0] — 2027-01-02
+
+### Changed
+
+- **No time limit ends a backup run.** 2.36.0 kept a 23-hour `TimeoutStartSec` as a last resort,
+  and any fixed value is a limit that a slow, advancing copy can meet.
+  - `deploy/rsched-backup.service`: `TimeoutStartSec=infinity`.
+  - `deploy/backup/guard.sh` (new): the run's own guard takes the place of the unit's limit for
+    what cannot end itself. A copy's time is never counted; every other step together gets
+    `WEDGE_S` (7200 seconds). Past that the run is waiting on a target that stopped answering:
+    the guard signals the run and everything under it, the attempt is recorded as `killed` with
+    that reason, and after a grace what is left is killed so the lock is free.
+  - The guard stamps `~/routines/.control/backup-alive` while the run lives.
+    `readmodels/backup_state.py` reads it in place of `ATTEMPT_BOUND_HOURS`, which is gone: an
+    attempt with no completion after it is stale when its row says it ended without a snapshot,
+    or when it left no row and its heartbeat is older than ten minutes. Its age alone says
+    nothing.
+  - A killed attempt's note says `stopped from outside` or names the wedge, no longer the unit's
+    bound.
+  - A host drop-in that sets `TimeoutStartSec` brings the cut back: remove the line there.
+
 ## [2.36.0] — 2027-01-02
 
 ### Changed
