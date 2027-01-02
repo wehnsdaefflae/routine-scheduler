@@ -25,8 +25,11 @@ ENGINE_RUN_CLI_MODULES = {"parser", "run", "instance", "render", "__main__"}
 
 #: A RATCHET on the whole import cost of that path, in `rsched` modules, with a little slack:
 #: the allowlist above says nothing about a heavy import added INSIDE `run.py`. Shrink it when
-#: the number shrinks; a rise needs a reason in the commit that raises it.
-ENGINE_RUN_MODULE_CEILING = 495
+#: the number shrinks; a rise needs a reason in the commit that raises it. RAISED 495 -> 496 for
+#: `engine.models.effortswap`: a side field's module is imported by `engine.actions.sidefields`,
+#: which this path loads to know what a turn's action may carry, so each new side field costs
+#: exactly one module here.
+ENGINE_RUN_MODULE_CEILING = 496
 
 
 def _rsched(probe: str, home: Path) -> subprocess.CompletedProcess[str]:

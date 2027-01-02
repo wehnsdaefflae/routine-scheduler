@@ -229,6 +229,38 @@ def test_a_gate_that_can_make_no_temp_root_says_so_rather_than_failing_silently(
     assert "no temp root of my own" in capsys.readouterr().err
 
 
+def test_a_temp_root_inside_the_home_brings_a_home_of_its_own(gate, monkeypatch, tmp_path):
+    """On a box whose sandbox closed `/tmp`, the gate's own root has to go under `~` — and three
+    tests read `$HOME` to decide (a bare ServerConfig names no path under the home; Landlock
+    refuses a write under a home the run holds no root over). MEASURED 2027-01-02 on the
+    UNTOUCHED served checkout: they red under `TMPDIR=~/.cache/gatetmp` and pass with a HOME
+    beside it, so the relocation is the gate's, not the candidate's."""
+    home = tmp_path / "home"
+    inside = home / ".cache" / "rsched-gate-tmp"
+    inside.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(gate, "_temp_root", lambda: inside)
+    env = gate._env(tmp_path)
+    assert env["TMPDIR"] == str(inside)
+    assert Path(env["HOME"]).is_dir()
+    # The hermetic assertion is a SUBSTRING test over the paths the suite builds under TMPDIR,
+    # so a home beside the temp tree passes where the real one — and any home above it — fails.
+    under_tmpdir = str(inside / "pytest-of-someone" / "pytest-0" / "hermetic-home" / "routines")
+    assert env["HOME"] not in under_tmpdir
+    assert str(home) in under_tmpdir
+
+
+def test_a_temp_root_outside_the_home_leaves_the_home_alone(gate, monkeypatch, tmp_path):
+    """`/tmp` is the normal answer, and there the real home is what every stage should see: a
+    relocation nobody needs would hide the operator's own caches from the suite."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(gate, "_temp_root", lambda: tmp_path / "elsewhere")
+    assert gate._home_beside(tmp_path / "elsewhere") is None
+    assert gate._env(tmp_path)["HOME"] == str(home)
+
+
 def test_the_uitest_container_is_not_handed_a_temp_root_of_this_host():
     """The browser stage runs in its own container, which has its own `/tmp` and cannot see a
     path chosen here — so the carried environment must not take one along."""

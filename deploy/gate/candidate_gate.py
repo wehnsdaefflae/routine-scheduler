@@ -442,6 +442,31 @@ def _temp_root(candidates=TEMP_ROOT_CANDIDATES, limit=TEMP_ROOT_MAX):
     return None
 
 
+def _home_beside(temp):
+    """A HOME of the gate's own beside `temp`, or None when the real one already serves.
+
+    Only when the temp root lies INSIDE the caller's home, which is where `_temp_root` has to
+    put it on a box whose sandbox closed `/tmp`. The suite asserts that a bare `ServerConfig()`
+    names no path under `~` (`test_bare_serverconfig_is_hermetic_under_pytest`) and asks Landlock
+    to refuse a write under a home the run holds no root over (`tests/execution/test_script_api`),
+    and both read `$HOME` — so a temp tree inside the home reds three tests the candidate never
+    touched. MEASURED 2027-01-02 on the untouched served checkout: the three fail under
+    `TMPDIR=~/.cache/gatetmp` and pass under the same TMPDIR with HOME beside it.
+
+    Beside, never inside: the hermetic assertion is a substring test, so a home ABOVE the temp
+    tree fails it just as the real one does.
+    """
+    home = Path('~').expanduser()
+    if home not in temp.parents:
+        return None
+    beside = temp.parent / f'{temp.name}-home'
+    try:
+        beside.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return beside
+
+
 def _env(root):
     """The environment every stage runs in: the tree's own `src/` first on the path, a short temp
     root of the gate's own, and the browser suite's bind address.
@@ -460,6 +485,8 @@ def _env(root):
                PYTHONUNBUFFERED='1')
     if temp := _temp_root():
         env.update(dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(temp)))
+        if home := _home_beside(temp):
+            env['HOME'] = str(home)
     else:
         print(f'gate: no temp root of my own is writable within {TEMP_ROOT_MAX} characters '
               f'({", ".join(TEMP_ROOT_CANDIDATES)}) — the stages run under the caller\'s '
