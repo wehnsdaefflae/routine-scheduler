@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.36.0] — 2027-01-02
+
+### Changed
+
+- **A backup copy is ended when it stalls, never for taking long.** The off-box mirror of
+  2027-01-02 was cut at the unit's 6-hour limit while it was still advancing on a slow NAS, and
+  the next run had to walk the whole tree again.
+  - `deploy/backup.sh`, `deploy/backup/offbox.sh`: every rsync of both tiers runs with
+    `--timeout=STALL_S` (3600 seconds). A copy across which nothing moved for that long ends with
+    rsync's exit 30 and is recorded as a failed attempt whose note says it `moved nothing for
+    3600s and was ended as stalled`. A stalled home ends the local tier's walk: the homes after
+    it are not tried against a disk that stopped answering.
+  - `deploy/rsched-backup.service`: `TimeoutStartSec` is 23 hours, the last resort for a step
+    that cannot end itself, and below a day so the next night's local snapshot is not held up.
+    `readmodels/backup_state.ATTEMPT_BOUND_HOURS` follows it.
+  - `readmodels/backup_state.py`: an attempt with no completion after it is stale as soon as its
+    own row in `backup-attempts.jsonl` says it ended `failed`, `killed` or `refused`. The watch
+    used to wait out the unit's bound, which would now be most of a day.
+  - A host drop-in that sets `TimeoutStartSec` overrides the unit: remove the line there.
+
 ## [2.35.0] — 2027-01-02
 
 ### Fixed

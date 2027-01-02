@@ -1276,6 +1276,11 @@ A snapshot hard-links files unchanged since the last one, takes its date only on
 is pruned only after a successful run. A single converging mirror would copy damage over the last good
 copy. Never edit inside a snapshot: a linked file is one file that every snapshot shares.
 
+**A copy is limited by whether it still moves, never by how long it takes.** Each rsync runs with
+`--timeout=STALL_S`, so a copy across which nothing moved is ended as stalled and a slow one runs on. The
+unit's `TimeoutStartSec` is the last resort behind it and equals `backup_state.ATTEMPT_BOUND_HOURS`; do not
+shorten it into a limit that a healthy copy can meet. A night that recorded its own failure is stale at once.
+
 ### Compose
 
 **Every compose command runs bare, from the checkout's root.** The host's file set and profiles are in

@@ -29,7 +29,8 @@ MIRROR_SSH_OPTS="${MIRROR_SSH_OPTS:--o BatchMode=yes -o ConnectTimeout=20 -o Ser
 
 # offbox_transfer <day> <link base, or empty> <destination> [rsync option…] — bring the
 # destination to the local snapshot minus this tier's excludes. Sets OFFBOX_OUTPUT and returns
-# rsync's exit code, with 24 (files vanished mid-copy) as success.
+# rsync's exit code, with 24 (files vanished mid-copy) as success. The copy has no time limit of
+# its own: it ends when nothing moved for STALL_S, which is exit 30.
 OFFBOX_OUTPUT=""
 offbox_transfer() {
   local day="$1" link_base="$2" destination="$3" rc=0 pattern options=()
@@ -37,7 +38,8 @@ offbox_transfer() {
   if [ -n "${link_base}" ]; then options+=("--link-dest=${link_base}"); fi
   if [ -n "${RUNS_EXCLUDE_FILE}" ]; then options+=("--exclude-from=${RUNS_EXCLUDE_FILE}"); fi
   for pattern in "${OFFBOX_EXCLUDES[@]}"; do options+=("--exclude=${pattern}"); done
-  OFFBOX_OUTPUT=$(rsync -a --delete --delete-excluded --omit-link-times --stats "$@" \
+  OFFBOX_OUTPUT=$(rsync -a --delete --delete-excluded --omit-link-times --stats \
+                        "--timeout=${STALL_S}" "$@" \
                         "${options[@]}" "${SNAPS}/${day}/" "${destination}/" 2>&1) || rc=$?
   if [ "${rc}" -eq 24 ]; then rc=0; fi
   return "${rc}"
@@ -67,7 +69,7 @@ mirror_offbox_share() {
     echo "OFF-BOX MIRROR FAILED (rsync ${rc}) — the LOCAL snapshot ${day} is complete and" >&2
     echo "                     unaffected; only the off-box copy is behind." >&2
     keep_rsync_said offbox "${root}" "${rc}" "${OFFBOX_OUTPUT}"
-    end_attempt failed "" "$(said_note "rsync exit ${rc}")"
+    end_attempt failed "" "$(said_note "$(rsync_exit_words "${rc}")")"
     return 1
   fi
   if ! promote_snapshot "${root}" "${day}"; then
@@ -182,7 +184,7 @@ mirror_offbox_ssh() {
     echo "OFF-BOX MIRROR FAILED (rsync ${rc} over ssh) — the LOCAL snapshot ${day} is" >&2
     echo "                     complete and unaffected; only the off-box copy is behind." >&2
     keep_rsync_said offbox "${MIRROR_SSH}:${root}" "${rc}" "${OFFBOX_OUTPUT}"
-    end_attempt failed "" "$(said_note "rsync exit ${rc} over ssh to ${MIRROR_SSH}")"
+    end_attempt failed "" "$(said_note "$(rsync_exit_words "${rc}") over ssh to ${MIRROR_SSH}")"
     return 1
   fi
   if ! offbox_remote_promote "${root}" "${day}"; then

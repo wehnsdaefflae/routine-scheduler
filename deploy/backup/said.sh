@@ -50,6 +50,18 @@ keep_rsync_said() {
   fi
 }
 
+# rsync's exit for its own --timeout: no data in either direction for STALL_S seconds.
+RSYNC_STALLED=30
+
+# What a stalled copy is called, in a note and in the log.
+stalled_words() { printf 'moved nothing for %ss and was ended as stalled' "${STALL_S}"; }
+
+# rsync_exit_words <exit> — the exit as a note names it, a stall said in words.
+rsync_exit_words() {
+  if [ "$1" -eq "${RSYNC_STALLED}" ]; then printf 'rsync exit %s: the copy %s' "$1" "$(stalled_words)"
+  else printf 'rsync exit %s' "$1"; fi
+}
+
 # The note of a failed attempt, with where its reasons are when they were kept.
 said_note() {
   if [ -n "${SAID_FILE}" ]; then printf '%s; what rsync printed: %s' "$1" "${SAID_FILE}"

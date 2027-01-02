@@ -14,6 +14,7 @@ from backup_builders import backup_source
 from held_clock import NOW, ago
 from rsched.readmodels import backup_state
 from rsched.readmodels.backup_state import (
+    ATTEMPT_BOUND_HOURS,
     ATTEMPTS_FILE,
     COMPLETED_STAMP,
     STARTED_STAMP,
@@ -98,8 +99,8 @@ def test_an_absent_stamp_is_unknown_and_suggests_the_mount(tmp_path):
     pytest.param(ago(days=1), ago(days=1, minutes=40), "ok", id="last-nights-snapshot"),
     pytest.param(ago(days=3), ago(days=3), "ok", id="one-missed-night-is-no-alarm"),
     pytest.param(ago(days=3, hours=1), ago(days=3, hours=1), "stale", id="none-for-days"),
-    pytest.param(ago(days=1), ago(5), "ok", id="tonights-is-still-running"),
-    pytest.param(ago(days=1), ago(7), "stale", id="tonights-was-cut-short"),
+    pytest.param(ago(days=2), ago(ATTEMPT_BOUND_HOURS - 1), "ok", id="the-newest-still-runs"),
+    pytest.param(ago(days=2), ago(ATTEMPT_BOUND_HOURS + 1), "stale", id="the-newest-was-cut-short"),
 ])
 def test_a_snapshot_is_current_until_one_is_missed_for_days_or_an_attempt_dies(
         tmp_path, completed, started, state):
@@ -113,10 +114,49 @@ def test_a_snapshot_is_current_until_one_is_missed_for_days_or_an_attempt_dies(
 def test_an_attempt_that_died_names_the_readable_record_before_the_journal(tmp_path):
     """A sandboxed run can open the record and not the unit's journal, so it is told where to look
     first."""
-    _stamp(tmp_path, ago(7), name=STARTED_STAMP)
+    _stamp(tmp_path, ago(ATTEMPT_BOUND_HOURS + 1), name=STARTED_STAMP)
     state, detail = backup_state.staleness(NOW, [tmp_path])
     assert state == "stale" and "no snapshot has ever completed" in detail
     assert 0 < detail.index(f".control/{ATTEMPTS_FILE}") < detail.index("journalctl")
+
+
+@pytest.fixture
+def offbox(tmp_path, monkeypatch) -> Path:
+    """An instance of two tiers: the local one complete an hour ago, the off-box one complete
+    last night with an attempt begun two hours ago. Returns the off-box root."""
+    local, offbox = tmp_path / "local", tmp_path / "offbox"
+    monkeypatch.setenv("RSCHED_BACKUP_LOCAL", str(local))
+    monkeypatch.setenv("RSCHED_MIRROR", str(offbox))
+    _stamp(local, ago(1))
+    _stamp(offbox, ago(days=1))
+    _stamp(offbox, ago(2), name=STARTED_STAMP)
+    return offbox
+
+
+@pytest.mark.parametrize(("row", "state"), [
+    pytest.param(None, "ok", id="no-row-yet-it-is-still-running"),
+    pytest.param({"at": ago(1), "outcome": "failed"}, "stale", id="it-said-it-failed"),
+    pytest.param({"at": ago(1), "outcome": "killed"}, "stale", id="it-was-cut-short"),
+    pytest.param({"at": ago(1), "outcome": "refused"}, "stale", id="its-target-was-refused"),
+    pytest.param({"at": ago(3), "outcome": "failed"}, "ok", id="the-row-of-an-earlier-attempt"),
+    pytest.param({"at": ago(2, minutes=1), "outcome": "failed"}, "stale",
+                 id="the-far-ends-clock-is-a-minute-ahead"),
+    pytest.param({"at": ago(1), "outcome": "complete"}, "ok", id="a-completion-is-no-failure"),
+    pytest.param({"at": "yesterday", "outcome": "failed"}, "ok", id="a-row-without-a-moment"),
+])
+def test_an_attempt_that_recorded_its_own_end_is_stale_at_once(tmp_path, offbox, row, state):
+    """No copy is cut for taking long, so the unit's bound is far away; a night that failed says
+    so in its own row, and the verdict does not wait out the bound to believe it."""
+    assert offbox.is_dir()
+    if row is not None:
+        _record(tmp_path, [{"tier": "local", "outcome": "failed", "at": ago(1), "elapsed_s": 1},
+                           {"tier": "offbox", "elapsed_s": 3600, **row}])
+    verdict, detail = backup_state.staleness(NOW, routines_home=tmp_path)
+    assert verdict == state, detail
+    if state == "stale":
+        assert detail.startswith("off-box tier:")
+        assert f"ended without a snapshot ({row['outcome']})" in detail
+        assert f"the last recorded attempt was {row['outcome']} after 3600s" in detail
 
 
 def test_the_newest_attempt_of_a_tier_is_the_one_read(tmp_path):

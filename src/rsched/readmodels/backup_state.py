@@ -30,9 +30,16 @@ STARTED_STAMP = ".rsched-backup-started"
 
 #: How long one attempt may run before the unit kills it — `TimeoutStartSec` in
 #: deploy/rsched-backup.service, which a test holds this to. An older attempt with no completion
-#: after it did not complete, which needs no word from the killed run. The bound must exceed a
-#: healthy off-box night, or a running backup reads as a failed one.
-ATTEMPT_BOUND_HOURS = 6
+#: after it did not complete, which needs no word from the killed run. It is the last resort: a
+#: copy ends itself when it stalls, and an attempt that recorded its own end is stale at once.
+ATTEMPT_BOUND_HOURS = 23
+
+#: The outcomes with which an attempt says itself that it ended without a snapshot.
+_ENDED_WITHOUT = frozenset({"failed", "killed", "refused"})
+
+#: How far a tier's started stamp may be ahead of the attempt row that closes it: the stamp is
+#: written by the tier's own host, the row by this one, and their clocks differ.
+_CLOCK_SLACK = timedelta(minutes=2)
 
 #: The instance's own backup settings, untracked and beside `deploy/backup.sh`, which reads them too
 #: and refuses a line that is not plain `NAME=value`. `RSCHED_BACKUP_SETTINGS_FILE` names another.
@@ -143,7 +150,8 @@ def staleness(now: datetime | None = None, roots: list[Path] | None = None, *,
     if roots is not None:
         return _judge(now, roots)
     tiers = backup_tiers()
-    judged = [(label, _judge(now, [root]) if root else _unconfigured(label))
+    judged = [(label, _judge(now, [root], _last_attempt(label, routines_home))
+               if root else _unconfigured(label))
               for label, root in tiers]
     if len(judged) == 1:
         state, detail = judged[0][1]
@@ -165,20 +173,44 @@ def _unconfigured(label: str) -> Verdict:
         f"{_settings_file(os.environ)}, so this tier is not running"))
 
 
-def _judge(now: datetime | None, roots: list[Path]) -> Verdict:
-    """One verdict over `roots` read as a single tier."""
+def _last_attempt(label: str, routines_home: Path | None) -> dict | None:
+    """The newest recorded attempt of the tier labelled `label`; None without a home to read."""
+    return None if routines_home is None else newest_attempt(_ATTEMPT_TIERS[label], routines_home)
+
+
+def _ended(began: datetime, attempt: dict | None) -> str | None:
+    """How the attempt that started at `began` says it ended without a snapshot, or None when the
+    tier's newest row is a completion, is of an earlier attempt, or cannot be read.
+    """
+    if attempt is None or attempt.get("outcome") not in _ENDED_WITHOUT:
+        return None
+    at = instant(attempt.get("at"))
+    if at is None or at < began - _CLOCK_SLACK:
+        return None
+    return str(attempt["outcome"])
+
+
+def _judge(now: datetime | None, roots: list[Path], attempt: dict | None = None) -> Verdict:
+    """One verdict over `roots` read as a single tier, whose newest recorded attempt is `attempt`.
+
+    An attempt with no completion after it is stale as soon as its own row says how it ended, and
+    without a row once it is older than the unit lets any attempt live.
+    """
     moment = now or datetime.now(UTC)
     done = newest_stamp(COMPLETED_STAMP, roots)
     began = newest_stamp(STARTED_STAMP, roots).when
-    if (began is not None and (done.when is None or began > done.when)
-            and moment - began > timedelta(hours=ATTEMPT_BOUND_HOURS)):
-        last = (f"the last COMPLETE one finished {done.when.isoformat()} ({done.path})"
-                if done.when is not None else "no snapshot has ever completed")
-        return Verdict("stale", (
-            f"the state snapshot attempt that started {began.isoformat()} did not "
-            f"complete within {ATTEMPT_BOUND_HOURS}h, and {last}. What it cost is in "
-            f"`.control/{ATTEMPTS_FILE}`; the unit's own log needs a shell: "
-            "`journalctl --user -u rsched-backup`"))
+    if began is not None and (done.when is None or began > done.when):
+        ended = _ended(began, attempt)
+        outlived = moment - began > timedelta(hours=ATTEMPT_BOUND_HOURS)
+        if ended is not None or outlived:
+            how = (f"ended without a snapshot ({ended})" if ended is not None
+                   else f"did not complete within {ATTEMPT_BOUND_HOURS}h")
+            last = (f"the last COMPLETE one finished {done.when.isoformat()} ({done.path})"
+                    if done.when is not None else "no snapshot has ever completed")
+            return Verdict("stale", (
+                f"the state snapshot attempt that started {began.isoformat()} {how}, and "
+                f"{last}. What it cost is in `.control/{ATTEMPTS_FILE}`; the unit's own log "
+                "needs a shell: `journalctl --user -u rsched-backup`"))
     if done.when is None:
         return Verdict("unknown", _why_unknown(roots, done.refused))
     age = moment - done.when

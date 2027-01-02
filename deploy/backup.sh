@@ -30,6 +30,11 @@ LOCK="${BACKUP_LOCK:-/tmp/rsched-backup.lock}"
 # read as a snapshot taken.
 LOCK_WAIT_S="${LOCK_WAIT_S:-1800}"
 
+# A copy is ended when NOTHING moved between its two ends for this many seconds: rsync's own
+# --timeout, which counts its keep-alives too, so a far end that is slow and working is not
+# stalled. It is the limit a copy meets; the unit's time limit is only the last resort behind it.
+STALL_S="${STALL_S:-3600}"
+
 # The share stopped hard-linking when its used space grew by more than BOTH bounds: this multiple
 # of what rsync transferred, and this many KiB. Overridden only by the tests.
 HARDLINK_ALARM_RATIO="${HARDLINK_ALARM_RATIO:-4}"
@@ -75,6 +80,8 @@ all, and a disk in this box does not survive losing the box.
      it, and MIRROR_SSH_KEY names the identity.
 Two runs never overlap: a second one waits up to LOCK_WAIT_S (1800) seconds for the first and
 then FAILS, never skips silently. BACKUP_LOCK moves the lock.
+A copy that still moves is never cut for taking long. One that moved nothing for STALL_S
+(${STALL_S}) seconds is ended as stalled, a failed attempt; the next run carries on in what it left.
 BOTH tiers are refused unless their target is on a mounted filesystem of its own: an unplugged
 drive must never make the snapshot land on the root disk and report success. A refused local tier
 is a failed backup; a refused off-box one is recorded, and the local snapshot stands.
@@ -213,6 +220,7 @@ started=$(date +%s)
 share_used_before="$(share_used_kb)"
 transferred_kb=0                       # summed from each home's rsync --stats
 failed=()
+stalled=""                             # the home whose copy stalled, which ended the walk
 for p in "${STATE_PATHS[@]}"; do
   printf '  %-42s ' "${p}"
   # --relative from the `/./`: rsync sees every file under its HOME-relative name, as tar does in
@@ -225,7 +233,8 @@ for p in "${STATE_PATHS[@]}"; do
   #   every preserved attribute matches.
   # --omit-link-times: SFTP cannot set a symlink's own times, and that failure is exit 23.
   rc=0
-  out=$(rsync -a -R -x --no-owner --no-group --omit-link-times --stats "${LINK_DEST[@]}" \
+  out=$(rsync -a -R -x --no-owner --no-group --omit-link-times --stats "--timeout=${STALL_S}" \
+             "${LINK_DEST[@]}" \
              "${RESUME[@]}" "${RSYNC_EXCLUDES[@]}" "${HOME}/./${p}/" "${WORK}/" 2>&1) || rc=$?
   # 24 is "some files vanished before they could be transferred", routine on a live instance: the
   # copy still holds everything that existed throughout.
@@ -244,6 +253,12 @@ for p in "${STATE_PATHS[@]}"; do
     echo "FAILED"
     failed+=("${p}")
     keep_rsync_said local "${p}" "${rc}" "${out}"
+    # A disk that stopped answering would cost every later home the same wait.
+    if [ "${rc}" -eq "${RSYNC_STALLED}" ]; then
+      stalled="${p}"
+      echo "  ${p}: nothing moved for ${STALL_S}s — the later homes are not tried" >&2
+      break
+    fi
   fi
 done
 
@@ -253,7 +268,12 @@ echo
 if [ ${#failed[@]} -gt 0 ]; then
   echo "INCOMPLETE — these homes did not copy: ${failed[*]}" >&2
   echo "             no snapshot was kept and latest is unchanged   elapsed: ${elapsed}s" >&2
-  end_attempt failed "" "$(said_note "these homes did not copy: ${failed[*]}")"
+  if [ -n "${stalled}" ]; then
+    end_attempt failed "" \
+      "$(said_note "the copy of ${stalled} $(stalled_words); the homes after it were not tried")"
+  else
+    end_attempt failed "" "$(said_note "these homes did not copy: ${failed[*]}")"
+  fi
   exit 1
 fi
 
