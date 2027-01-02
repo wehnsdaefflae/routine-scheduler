@@ -1,5 +1,46 @@
 # Changelog
 
+## [2.37.0] — 2027-01-02
+
+### Fixed
+
+- **An answered decision's proof is recorded as answered** (F1124). The answered map was computed
+  onto the answer a run reads while the ARCHIVE row was written from the pending record, whose
+  options were all still `open` — so the nightly sweep, which reads only the archive and looks for
+  `in_progress`, had never moved a proof here: 227 entries, all open. One map now serves both. The
+  sweep also HEALS a row archived before this, re-deriving the selection from the record's own
+  answer text, so no migration is needed. A row whose answer names no option is left alone, except
+  a SINGLE-option row, where answering at all is the selection (47 rows here are the console's
+  one-click apply, whose canned text matches no option by name); a refusal is never a selection.
+  Measured over the live archive: answered records in the Unproven band 100 → 25 after one sweep.
+- **The release gate brings its own temp root** (F1121). It named none, so the suite it launches
+  inherited the caller's `TMPDIR` — 41 bytes under the routines home when armed from a routine
+  run — and since the suite's unix sockets go under pytest's per-test directory, tests the
+  candidate never touched red on `AF_UNIX path too long`. It now takes the first writable
+  candidate within 48 characters (`/tmp/rsched-gate-tmp`, else `~/.cache/rsched-gate-tmp`), and
+  says so on its own output in the one case it can make none. Measured: green under a
+  25-character root, 11 failed and 44 errored under a 69-character one, 34 of them that error.
+
+### Added
+
+- **`effort_swap`: a run sets how hard it thinks, per turn** (R4492, the operator's approval of
+  2026-12-26). `role_swap`'s sibling — that one changes which model answers, this one the effort
+  it answers at — riding any action at no turn cost, keeping the whole context, landing on the
+  next completion because `for_model` re-resolves `ctx.routine.efforts` every turn. Until now only
+  the operator or the console could change it, and the measured lever is per-turn. The field's
+  description carries the limit the measurement found: a low level breaks on the turn that has to
+  WORK SOMETHING OUT, and the signal is the deductive step, not the turn's length.
+- **An unknown predicate is recorded as self-attested** (D357, the operator: "Record an unknown
+  predicate as self-attested, so it leaves the Unproven band"). 216 of 227 proofs here name a
+  check nothing can run, so `in_progress` said "the work has not landed yet" about rows for which
+  it would never say anything else. `proofs.SELF_ATTESTED` ranks under `negative`, so it clears a
+  row without quieting a sibling whose check came back ABSENT, and the card says in words that no
+  check here can read it. A predicate that RAISES still leaves the state alone.
+- **The inventory of every clip marker this engine writes** (R4490, first increment: one test and
+  one header line, changing no output). Nine modules write eleven markers in two wordings, each
+  now registered with what it clips and the route it names, against the shape the idiom's home
+  defines — and `digesttail.py` says in its own header that it is that home.
+
 ## [2.36.0] — 2027-01-02
 
 ### Changed

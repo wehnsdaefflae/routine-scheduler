@@ -29,7 +29,8 @@ _TITLE = "# ACTION SCHEMA (your every reply matches this)\n"
 
 _INDEX_HEAD = (_TITLE
                + "Your reply is ONE JSON object. `say` and `kind` are required on every action; "
-                 "`note`, `role_swap` and `background` are optional on any action that takes "
+                 "`note`, `role_swap`, `effort_swap` and `background` are optional on any "
+                 "action that takes "
                  "them. Every field's meaning is in the `action` tool's own schema, which this "
                  "request carries and the endpoint enforces — the fields below are which ones "
                  "each kind takes:\n")

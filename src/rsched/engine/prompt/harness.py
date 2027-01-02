@@ -81,7 +81,9 @@ forward; before finishing, fold what still matters into your report or memory. (
 note: the schema's `note` description below.) The same way, any action may carry "role_swap" to \
 change WHICH MODEL answers your turns from the next one on — "cheap" the routine's tool-call \
 model, "strong" its main model back, your context untouched either way. (WHEN to swap: the \
-schema's `role_swap` description below.) Write your own prose in ENGLISH — narration, \
+schema's `role_swap` description below.) "effort_swap" does the same for HOW HARD that model \
+thinks: lower it for turns you have already decided, raise it back before one that has to work \
+something out. Write your own prose in ENGLISH — narration, \
 summary, question, note, report; a DELIVERABLE takes its reader's language.{reminder}"""
 
 

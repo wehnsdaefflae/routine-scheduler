@@ -125,9 +125,9 @@ Long form: `docs/contracts.md` § Core contracts.
   itself**: the first budget violation spends one RESERVED FINISH TURN; only a second force-finishes.
   Budgets are a runaway BACKSTOP, never a pace; what is LEFT rides every observation as a fact
   (`turnwindow.budget_left`), the 85%/95% warnings are events
-- Side fields ride any kind turn-free: `note` (filed to `state/notes.md`), `role_swap` (D185),
-  `remind` / `remind_feedback` (the reminder layer, held BEFORE the action), `then_script` (gated
-  as a `script` call). `goal` keeps what a PERSON asked, quoting their words
+- Side fields ride any kind turn-free: `note` (filed to `state/notes.md`), `role_swap` (D185) and `effort_swap`
+  (R4492) steering the next turn's model and its effort, `remind` / `remind_feedback` (the reminder layer, held
+  BEFORE the action), `then_script` (gated as a `script` call). `goal` keeps what a PERSON asked, quoting their words
 - `script` runs the routine's OWN `scripts/<name>.py`, never a co-interpreter of the task; secrets only as
   its header and declared `calls:` utils declare
 - `rsched.api` is ALL a routine's script may import of the scheduler (`uses: rsched-api`), recorded in

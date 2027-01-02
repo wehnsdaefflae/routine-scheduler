@@ -1,10 +1,16 @@
 """CHECKING a decision's proof: for each answered decision whose chosen option is still owed,
 run that option's predicate and write `positive` or `negative` back to the archived record.
 
-A check that cannot run never reads as one that failed: an unknown predicate, or one that
-raises, leaves the state alone. Only the `proof` map of an archived record is written, and a
-record with no proof is not rewritten at all. A `positive` proof is never re-checked; a
-`negative` one is, every sweep, so a decision carried out late can clear itself.
+A check that cannot run never reads as one that failed. A predicate that RAISES leaves the
+state alone — an exception is no verdict. A predicate this instance does not know is a check
+nobody here will ever run, so the chosen option is recorded `self_attested`: the routine's own
+word that the work landed, which is less than proof and more than a promise still owed (D357).
+Only the `proof` map of an archived record is written, and a record with no proof is not
+rewritten at all. A `positive` proof is never re-checked; a `negative` one is, every sweep, so
+a decision carried out late can clear itself.
+
+The sweep also HEALS a row archived before F1124, whose options all read `open` however the
+decision was answered, by re-deriving the selection from the record's own answer text.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ from typing import Protocol
 
 from rsched.core.paths import atomic_write_json, read_json, read_yaml
 
-from . import proofs, questions
+from . import decline, proofs, questions
 
 log = logging.getLogger("rsched.messages.proofcheck")
 
@@ -93,20 +99,50 @@ def _outstanding(proof: dict) -> tuple[str, dict]:
     return "", {}
 
 
+def _selected(record: dict) -> dict:
+    """This record's proof map with the ANSWER applied — unchanged when it already is.
+
+    Until F1124 the archive row was written from the PENDING record, so every option stayed
+    `open` however the decision was answered: 227 rows on this instance, none of which the
+    sweep could ever see as outstanding. The answer text is on the record, so the selection is
+    re-derived here rather than migrated, and the sweep heals the history by itself. A row
+    whose answer names no option is left alone: prose selects nothing, and a state nobody
+    chose must not be written.
+    """
+    proof = record.get("proof") or {}
+    if any(isinstance(e, dict) and e.get("state") != proofs.OPEN for e in proof.values()):
+        return proof
+    answer = str(record.get("answer") or "").strip()
+    if answer not in proof and len(proof) == 1 and not decline.declined(record):
+        # One option is an ACKNOWLEDGEMENT, not a choice (`readmodels/decisions/ledger.py` says
+        # the same), so answering it at all selects it — which is what the console's one-click
+        # apply does, and its canned answer text matches no option by name. A REFUSAL is never a
+        # selection: the operator said no, and nothing was carried out.
+        answer = next(iter(proof))
+    return proofs.answered(proof, answer)
+
+
 def check_record(record: dict, *, rdir: Path,
                  routines_home: Path | None = None) -> dict | None:
     """That record with its proof moved on, or None when nothing moved: no proof, nothing
-    outstanding, an unknown predicate, one that raised, or a state that already says so.
+    outstanding, a predicate that raised, or a state that already says so.
+
+    An UNKNOWN predicate moves the chosen option to `self_attested` (D357, the operator:
+    "Record an unknown predicate as self-attested, so it leaves the Unproven band"). Nothing
+    here can ever read that check, so leaving the row `in_progress` said "the work has not
+    landed yet" about 216 rows for which it will never say anything else.
     """
     proof = record.get("proof")
     if not isinstance(proof, dict) or not proof:
         return None
+    proof = _selected(record)
     option, entry = _outstanding(proof)
     if not option:
-        return None
+        # The selection was healed but named no option to owe anything: prose selects nothing.
+        return None if proof == record.get("proof") else {**record, "proof": proof}
     predicate = str(entry.get("predicate") or "")
     if not known(predicate):
-        return None
+        return {**record, "proof": proofs.attested(proof, option)}
     try:
         found = run_predicate(predicate, record, rdir=rdir, routines_home=routines_home)
     except Exception:

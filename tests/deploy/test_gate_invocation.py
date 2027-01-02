@@ -4,6 +4,7 @@ takes its children with it, or they keep the lock from every gate after."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import signal
@@ -170,6 +171,74 @@ def test_a_selection_is_keyed_by_what_it_runs_so_its_cost_can_be_read_from_histo
     assert two["selection"] == gate.selection_key(
         ["tests/test_b.py", "tests/test_a.py"])["selection"], "order splits no history"
     assert gate.selection_key(["-m", "ui"])["selection_marks"] == "ui"
+
+
+# ---- the stage's temp root -----------------------------------------------------------------
+
+def test_a_stage_runs_under_the_gates_own_temp_root_and_never_the_callers(gate, monkeypatch,
+                                                                          tmp_path):
+    """A gate armed from inside a routine run inherits that run's scratch TMPDIR — 41 bytes deep
+    inside the live routines home — and the suite builds unix sockets under it, so tests the
+    candidate never touched red on `AF_UNIX path too long`. The gate judges the candidate, so it
+    brings its own temp root (F1121)."""
+    mine = tmp_path / "gate-tmp"
+    monkeypatch.setattr(gate, "_temp_root", lambda: mine)
+    for var in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(var, "/home/mark/routines/.scratch/0e7ddc84134b")
+    env = gate._env(tmp_path)
+    assert [env[var] for var in ("TMPDIR", "TEMP", "TMP")] == [str(mine)] * 3
+
+
+def test_the_temp_root_is_short_enough_for_a_unix_socket(gate):
+    """108 bytes is the whole socket path, and pytest's per-test directory plus the socket name
+    go under the root, so the root's own bound has to leave them room."""
+    assert gate.TEMP_ROOT_MAX < 108
+    assert all(len(str(Path(c).expanduser())) <= gate.TEMP_ROOT_MAX
+               for c in gate.TEMP_ROOT_CANDIDATES)
+
+
+def test_the_first_writable_short_candidate_is_the_one_chosen(gate, tmp_path):
+    """`/tmp` is the normal answer; a sandbox that closed it — every routine run since 2.28.0 —
+    falls through to the next candidate rather than back to the caller's TMPDIR."""
+    closed, open_ = tmp_path / "closed", tmp_path / "open"
+    closed.mkdir(mode=0o500)
+    roomy = len(str(tmp_path)) + 16
+    try:
+        assert gate._temp_root((str(closed), str(open_)), roomy) == open_
+    finally:
+        closed.chmod(0o700)
+
+
+def test_a_candidate_longer_than_the_bound_is_not_chosen(gate, tmp_path):
+    """A writable root is no use if the sockets under it cannot be bound."""
+    short = tmp_path / "s"
+    deep = tmp_path / ("d" * 16)
+    roomy = len(str(short))
+    assert gate._temp_root((str(deep), str(short)), roomy) == short
+    assert gate._temp_root((str(deep),), roomy) is None
+
+
+def test_a_gate_that_can_make_no_temp_root_says_so_rather_than_failing_silently(gate, monkeypatch,
+                                                                               capsys, tmp_path):
+    """Falling back to the caller's TMPDIR is the one state in which a red may be about the
+    caller, so it is never silent."""
+    monkeypatch.setattr(gate, "_temp_root", lambda: None)
+    monkeypatch.setenv("TMPDIR", "/home/mark/routines/.scratch/0e7ddc84134b")
+    env = gate._env(tmp_path)
+    assert env["TMPDIR"] == "/home/mark/routines/.scratch/0e7ddc84134b"
+    assert "no temp root of my own" in capsys.readouterr().err
+
+
+def test_the_uitest_container_is_not_handed_a_temp_root_of_this_host():
+    """The browser stage runs in its own container, which has its own `/tmp` and cannot see a
+    path chosen here — so the carried environment must not take one along."""
+    spec = importlib.util.spec_from_file_location(
+        "uitest_protocol_under_test", CHECKOUT / "deploy" / "uitest" / "protocol.py")
+    protocol = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(protocol)
+    carried = protocol.carried_env({"TMPDIR": "/gate/tmp", "TEMP": "/gate/tmp",
+                                    "TMP": "/gate/tmp", "PYTHONPATH": "/src"})
+    assert carried == {"PYTHONPATH": "/src"}
 
 
 # ---- the browser's container ---------------------------------------------------------------

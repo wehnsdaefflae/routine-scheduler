@@ -185,8 +185,13 @@ def collect_deferred_answers(routine_dir: Path, consumed_dir: Path,
             pair["attachments"] = [str(r) for r in obj["attachments"]]
         patchreceipt.carry(pair, obj)
         decline.carry(pair, obj)
-        proofs.carry(pair, {**q, "proof": proofs.answered(q.get("proof") or {},
-                                                          str(obj["text"]).strip())})
+        # ONE answered map, for the run's pair AND for the archive row. Computed onto the pair
+        # alone, the archive kept `proofs.filed()` — every option `open` — so no answered
+        # record on this instance ever reached `in_progress` and the nightly sweep, which
+        # looks for exactly that, moved nothing (F1124).
+        answered_proof = proofs.answered(q.get("proof") or {}, str(obj["text"]).strip())
+        q = {**q, "proof": answered_proof} if answered_proof else q
+        proofs.carry(pair, q)
         if q.get("request") and obj.get("decision"):
             pair["request"] = [str(r) for r in q["request"]]
             pair["decision"] = str(obj["decision"])

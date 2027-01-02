@@ -56,6 +56,33 @@ def test_a_second_word_on_a_consumed_answer_reaches_the_next_run(d, amend):
     assert row["revised"] is True and row["first_consumed"]
 
 
+def test_the_archived_record_carries_the_answered_proof_and_not_the_filed_one(tmp_path):
+    """F1124: the answered map was computed onto the PAIR a run reads and the archive row was
+    written from the pending record, whose options were all still `open` — so the nightly sweep,
+    which reads only the archive and looks for `in_progress`, moved nothing on this instance: 227
+    proofs, every one open."""
+    proof = {option: {"predicate": "config_patch_live", "reads": "routine.yaml",
+                      "category": "routine_act"} for option in ("a", "b")}
+    questions.file_question(tmp_path, QID, ASK, ["a", "b"], "20260921-113706", proof=proof)
+    _answer(tmp_path, "a")
+    (pair,) = _next_run_reads(tmp_path)
+    (row,) = questions.answered_questions(tmp_path)
+    states = {option: entry["state"] for option, entry in row["proof"].items()}
+    assert states == {"a": "in_progress", "b": "declined"}
+    assert pair["proof"] == row["proof"], "the run and the archive must read one map"
+
+
+def test_an_answer_naming_no_option_archives_no_selection(tmp_path):
+    """Prose selects nothing, in the archive as in the pair."""
+    proof = {option: {"predicate": "config_patch_live", "reads": "routine.yaml",
+                      "category": "routine_act"} for option in ("a", "b")}
+    questions.file_question(tmp_path, QID, ASK, ["a", "b"], "20260921-113706", proof=proof)
+    _answer(tmp_path, "neither, do it the third way")
+    _next_run_reads(tmp_path)
+    (row,) = questions.answered_questions(tmp_path)
+    assert {entry["state"] for entry in row["proof"].values()} == {"open"}
+
+
 def test_a_revision_through_its_own_control_is_marked_as_one(d):
     _answer(d, "a")
     _next_run_reads(d)

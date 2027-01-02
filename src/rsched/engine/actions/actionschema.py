@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from rsched.core.actionkinds import KINDS
 from rsched.engine.memory import memfields
-from rsched.engine.models import roleswap
+from rsched.engine.models import effortswap, roleswap
 
 from .childfields import MODE_FIELD_SHARED
 from .finishfields import ATTENTION_FIELD
@@ -54,6 +54,7 @@ ACTION_SCHEMA: dict = {
         "remind": properties.REMIND_FIELD,
         "remind_feedback": properties.REMIND_FEEDBACK_FIELD,
         "role_swap": roleswap.ROLE_SWAP_FIELD,   # the run swaps its own model
+        "effort_swap": effortswap.EFFORT_SWAP_FIELD,   # …and how hard that model thinks
         "kind": {"type": "string", "enum": list(KINDS)},
         # util / write_util (how a run executes code)
         "name": {

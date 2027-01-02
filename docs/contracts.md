@@ -180,6 +180,7 @@ Every action carries `say` and `kind`. A side field rides any kind at no turn co
 |---|---|---|
 | `note` | one to three self-contained lines, filed to `state/notes.md` with run, turn, phase and action (`engine/memory/notes.py`) | the stamp is an address into the transcript, and curating `.memory/` stays `memory_write`'s job |
 | `role_swap` | `cheap` points `main` at the routine's `tool_call` model, `strong` restores the configured one (`engine/models/roleswap.py`, D185) | a kind would spend a turn of the expensive model asking to become cheap |
+| `effort_swap` | sets the reasoning effort the `main` role is served at, to one of `config.EFFORT_LEVELS` (`engine/models/effortswap.py`, R4492) | the same: a turn spent asking to think less costs what it saves |
 | `remind` | writes, revises, deletes or retires a consequence reminder | it is about an action the run is already taking |
 | `remind_feedback` | labels how a hold turned out | the same |
 | `then_script` | on `write_file` and `edit_file`: runs one of the routine's scripts as soon as the change lands, both results in one observation (`engine/actions/thenscript.py`) | see below |
@@ -189,6 +190,14 @@ Every action carries `say` and `kind`. A side field rides any kind at no turn co
 `system_tool_call_model`, and is served only when the result differs from `main`. Otherwise the run is
 told in an engine note, never served silently by a fallback. `strong` on a routine that configures no
 `main` removes the override, so the run returns to the instance default.
+
+**`effort_swap`** lands on the next completion for the same reason, since `for_model` re-resolves
+`ctx.routine.efforts` every turn — the mutation the console's mid-run switch already makes
+(`engine/loop/switches.apply_model_switch`), made from the run's own side. Every level is servable,
+so unlike a role swap it never has to explain a swap it could not perform. A level already in force
+writes nothing. The cost axis it was authorized on measured −25.9% billed output per VERIFIED unit,
+and the level at which that breaks is the turn needing a DEDUCTIVE STEP, which is the warning the
+field's own description carries.
 
 **Reminders hold an action before it runs, never after**, because a caution that arrives with the
 observation arrives after the consequence. A reminder is a regex over the canonical action string.
@@ -360,10 +369,13 @@ its process waited for one. An access request is blocking by default and a plain
 questions that hold work up.
 
 **An option may carry a proof** (`rsched/messages/proofs.py`): the predicate that must hold for the answer
-to have been carried out. Answering moves the chosen option to `in_progress`; the daily owed-work sweep
+to have been carried out. Answering moves the chosen option to `in_progress` — on the ARCHIVED record as
+well as on the answer a run reads, since the sweep is what reads the archive; the daily owed-work sweep
 (`rsched/messages/proofcheck.py`) then writes `positive` or `negative`. Only `positive`, or the operator's
-confirmed override, settles the item. A predicate the registry does not know leaves the state alone,
-since a check that cannot run must never read as one that failed; the filing observation names it.
+confirmed override, settles the item. A predicate the registry does not know is recorded `self_attested`:
+nothing here will ever read that check, so the routine's own word is all the record can hold, and the row
+leaves the Unproven band instead of waiting for a verdict that cannot arrive. A predicate that RAISES
+leaves the state alone — an exception is no verdict. The filing observation names an unknown predicate.
 
 The verdicts that ride an answer (the patch receipt, the decline, the proof) are composed in one order for
 every delivery path (`verdict_lines`, `rsched/messages/questions.py`).

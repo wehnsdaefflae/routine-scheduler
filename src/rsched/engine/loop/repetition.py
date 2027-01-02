@@ -15,6 +15,7 @@ import json
 from collections import deque
 from dataclasses import dataclass, field
 
+from rsched.engine.actions.sidefields import SIDE_FIELDS
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import is_hold
@@ -44,8 +45,9 @@ _WAITING = frozenset({"wait", "children", "ask_user", "finish", "do_nothing"})
 STUB_KINDS = frozenset({"read_file", "memory_read", "read_rule", "util", "script", "shell",
                         "websearch", "code_search"})
 
-#: Side fields that ride an action without changing what it does.
-_SIDE = frozenset({"say", "note", "remind", "remind_feedback", "role_swap"})
+#: Side fields that ride an action without changing what it does. Derived from the tuple that
+#: OWNS them, so a new one is not a word to be remembered here as well.
+_SIDE = frozenset({"say", *SIDE_FIELDS})
 
 
 @dataclass

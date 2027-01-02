@@ -1,5 +1,6 @@
-"""The SIDE FIELDS — `note`, `remind`, `remind_feedback`, `role_swap` — which ride every action
-kind beside `say`: which they are, their checks, and what an accepted action's fields do.
+"""The SIDE FIELDS — `note`, `remind`, `remind_feedback`, `role_swap`, `effort_swap` — which ride
+every action kind beside `say`: which they are, their checks, and what an accepted action's
+fields do.
 
 A side field is a turn-free effect the engine files, never an argument to the action: valid on
 any kind, required by none. Every reader derives from the tuples here, so a new side field is
@@ -13,7 +14,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from rsched.engine.memory import notes
-from rsched.engine.models import roleswap
+from rsched.engine.models import effortswap, roleswap
 from rsched.engine.reminders import fields as reminderfields
 
 if TYPE_CHECKING:
@@ -24,8 +25,8 @@ REMINDER_FIELDS = ("remind", "remind_feedback")
 #: The side fields the engine FILES — a note, a reminder, a label on one. Each is ABOUT the
 #: action, so two actions differing only in these are one action written twice.
 FILED_FIELDS = ("note", *REMINDER_FIELDS)
-#: …plus `role_swap`, the one that STEERS: which model answers the next turn.
-SIDE_FIELDS = (*FILED_FIELDS, "role_swap")
+#: …plus the two that STEER the next turn: which model answers it, and how hard it thinks.
+SIDE_FIELDS = (*FILED_FIELDS, "role_swap", "effort_swap")
 
 #: A whole ELEMENT named after a filed side field — `<note>…</note>`, attributes allowed. Neither
 #: tag alone qualifies: a run quoting `<note>` in a sentence is describing the channel, and a
@@ -42,7 +43,8 @@ def problems(action: dict, grants: GrantPolicy | None = None) -> list[str]:
     """
     return (reminderfields.field_problems(action, grants)
             + _markup_problems(action)
-            + roleswap.field_problems(action))
+            + roleswap.field_problems(action)
+            + effortswap.field_problems(action))
 
 
 def _markup_problems(action: dict) -> list[str]:
@@ -62,10 +64,12 @@ def _markup_problems(action: dict) -> list[str]:
 
 def land(loop: Any, action: dict) -> None:
     """Apply the side fields of an action that became a turn: `note` is stamped into
-    `state/notes.md`, `role_swap` re-points the `main` role for the NEXT completion.
+    `state/notes.md`, `role_swap` re-points the `main` role for the NEXT completion, and
+    `effort_swap` sets the effort that role is served at.
 
     Best-effort: a side field that cannot be filed never fails the turn, and the transcript
     keeps the raw field.
     """
     notes.capture(loop.ctx, action)
     roleswap.apply(loop, action)
+    effortswap.apply(loop, action)

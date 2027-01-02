@@ -402,18 +402,69 @@ def _unrestored(evidence, root, stamp, summary):
 
 # ---- the environment a stage runs in ------------------------------------------------------
 
+#: The longest temp root a stage may run under. A unix socket path is capped at 108 bytes, and
+#: the suite builds its sockets under pytest's per-test directory, so a long root reds tests the
+#: candidate never touched. MEASURED 2027-01-02 over
+#: `tests/deploy/test_machine_guest_supervisor.py tests/deploy/test_machine_sessions.py`: green
+#: under a 25-character root, 11 failed and 44 errored under a 69-character one, 34 of them
+#: `OSError: AF_UNIX path too long`. The bound sits between the two, with room for the longest
+#: per-test directory pytest builds under it.
+TEMP_ROOT_MAX = 48
+#: Where the suite's temp tree goes, in order of preference: the first one short enough and
+#: writable wins. `/tmp` is the normal answer; a caller whose sandbox closed `/tmp` — every
+#: routine run since 2.28.0 — still gets a root of its own under the home cache rather than the
+#: caller's own `TMPDIR`, which may lie deep inside a protected home.
+TEMP_ROOT_CANDIDATES = ('/tmp/rsched-gate-tmp',  # noqa: S108 — the gate's own root, not a temp file
+                        '~/.cache/rsched-gate-tmp')
+
+
+def _temp_root(candidates=TEMP_ROOT_CANDIDATES, limit=TEMP_ROOT_MAX):
+    """A SHORT temp root of the gate's own for the suite it launches, or None when it could make
+    none. Never the caller's `TMPDIR`: a gate armed from inside a routine run inherited a 41-byte
+    path under the live routines home and judged the candidate on where the caller keeps its
+    temporary files (F1121).
+
+    The first candidate that is within `limit` characters and that this process can actually
+    write wins, so the same gate works on the box and inside a sandbox that closed `/tmp`.
+    """
+    for candidate in candidates:
+        path = Path(candidate).expanduser()
+        if len(str(path)) > limit:
+            continue
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / '.writable'
+            probe.touch()
+            probe.unlink()
+        except OSError:
+            continue
+        return path
+    return None
+
+
 def _env(root):
-    """The environment every stage runs in: the tree's own `src/` first on the path, and the
-    browser suite's bind address.
+    """The environment every stage runs in: the tree's own `src/` first on the path, a short temp
+    root of the gate's own, and the browser suite's bind address.
 
     The browser suite launches its own browser per worker unless `RSCHED_TEST_CDP` (with
     `BROWSER_CDP_TOKEN`) is exported to attach to the sidecar and watch the tests run. The
     token arrives through the environment only — a routine script declares it as a secret —
     so a missing credential presents as one (`_sidecar_preflight` names it), never as a red.
+
+    The temp root is the gate's, never the caller's: see `_temp_root`. A gate that cannot make
+    one says so on its own output and falls back to the caller's, which is the only state in
+    which a red may be about the caller's temp path rather than the candidate.
     """
     env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(root / 'src'),
                str(Path(__file__).resolve().parent))), RSCHED_SKIP_DOCS_BUILD='1',
                PYTHONUNBUFFERED='1')
+    if temp := _temp_root():
+        env.update(dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(temp)))
+    else:
+        print(f'gate: no temp root of my own is writable within {TEMP_ROOT_MAX} characters '
+              f'({", ".join(TEMP_ROOT_CANDIDATES)}) — the stages run under the caller\'s '
+              f'TMPDIR, so a failure naming a temp path may be about this caller and not '
+              f'about the candidate', file=sys.stderr, flush=True)
     if env.get('RSCHED_TEST_CDP'):
         env.setdefault('RSCHED_TEST_BIND', '172.30.7.2')
     else:

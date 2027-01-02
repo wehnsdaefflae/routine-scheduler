@@ -58,8 +58,8 @@ def test_a_proof_reaches_the_record_every_option_open(make_routine):
 
 
 def test_an_unknown_predicate_is_filed_and_named_in_the_observation(make_routine):
-    """Not refused — only that routine can compute it — but the run must hear that the sweep
-    will not check it for it."""
+    """Not refused — only that routine can compute it — but the run must hear that nobody here
+    will ever read it, and that what the sweep records instead is its OWN word (D357)."""
     d = make_routine(slug="proofmine")
     ctx = run_context(d, TS, turn=4)
     mine = {o: {"predicate": "release_names_item", "reads": "CHANGELOG.md",
@@ -72,7 +72,7 @@ def test_an_unknown_predicate_is_filed_and_named_in_the_observation(make_routine
 
     assert pending_records(d)[0]["proof"]["ship"]["state"] == proofs.OPEN
     assert "`release_names_item` is not a predicate this instance checks" in text
-    assert "config_patch_live" in text and "show the work landed yourself" in text
+    assert "config_patch_live" in text and "SELF-ATTESTED" in text
 
 
 def test_a_record_without_a_proof_is_unchanged(make_routine):

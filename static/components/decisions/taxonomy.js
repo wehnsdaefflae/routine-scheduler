@@ -25,8 +25,12 @@ export const isBlocking = (q) => {
 };
 
 //: Weakest to strongest, the order of rsched/messages/proofs.py: a positive proof clears a
-//: decision, and a declined option says nothing about it.
-const PROOF_RANK = ["declined", "open", "in_progress", "negative", "positive"];
+//: decision, and a declined option says nothing about it. `self_attested` — the state an
+//: option gets when nothing here can check its predicate — clears a decision too, but ranks
+//: under `negative` so it never quiets a sibling whose check came back absent.
+const PROOF_RANK = ["declined", "open", "in_progress", "self_attested", "negative", "positive"];
+//: The states that leave a decision waiting, the copy of `proofs.UNPROVEN_STATES`.
+const UNPROVEN_STATES = ["open", "in_progress", "negative"];
 
 /** The strongest proof state among a decision's options, or "" when none is recorded. */
 export const proofState = (q) => {
@@ -36,9 +40,10 @@ export const proofState = (q) => {
 };
 
 /** Answered, and nothing yet shows the work landed. A row without a proof map is not: nobody asked
- *  for a proof of it. */
+ *  for a proof of it, and neither is one whose check nobody here can run — that one says so as
+ *  `self_attested` rather than waiting for a verdict that cannot arrive. */
 export const unproven = (q) => Boolean(q.answered)
-  && ["open", "in_progress", "negative"].includes(proofState(q));
+  && UNPROVEN_STATES.includes(proofState(q));
 
 /** Answered, and no run will ever read the answer: it waits on the operator again, to be delivered
  *  to a run or settled without one. */

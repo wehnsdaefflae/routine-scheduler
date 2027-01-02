@@ -1,4 +1,7 @@
-"""The state digest's HISTORY tails, bounded in characters as well as in lines.
+"""The state digest's HISTORY tails, bounded in characters as well as in lines — and the HOME of
+the bounded-history `clip`: the shape every clip marker in this engine follows (how much was
+dropped, and where the whole lives, naming only routes that exist). `tests/policy/
+test_clip_markers.py` holds the inventory of every module that writes one.
 
 A line cap bounds the count, not the size: a note line is a paragraph and a ledger entry a whole
 run summary. A character bound is honest here because every tail is READABLE ON DEMAND

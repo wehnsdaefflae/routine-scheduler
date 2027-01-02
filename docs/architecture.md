@@ -155,7 +155,7 @@ refusals (`runs/rewind.py`) and answers a repeat of one as a repeat.
 
 Dispatch goes through `engine/actions/route.py`, which passes the gates that must be asked at call
 time, and `engine/actions/executor.py`, the table of effects. Some fields ride any action without
-costing a turn: `note`, `role_swap`, `remind`, `remind_feedback`; and a file edit may carry
+costing a turn: `note`, `role_swap`, `effort_swap`, `remind`, `remind_feedback`; and a file edit may carry
 `then_script`, which runs one of the routine's scripts as soon as the change lands.
 
 What the paths of a file action may reach is one rule for every kind:

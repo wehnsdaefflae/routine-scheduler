@@ -86,6 +86,28 @@ def test_a_page_shows_the_state_that_matters_most():
     assert seen == [proofs.OPEN, proofs.NEGATIVE, proofs.POSITIVE]
 
 
+def test_an_attested_option_clears_the_row_without_claiming_a_check_ran():
+    """D357: nothing here can read that predicate, so the routine's own word is all the record
+    can ever hold — less than proof, and more than a promise still owed."""
+    proof = proofs.attested(proofs.answered(proofs.filed(PROOF), SHIP), SHIP)
+    record = {"answered": True, "proof": proof}
+    assert proofs.state_of(record) == proofs.SELF_ATTESTED
+    assert proofs.unproven(record) is False
+    assert proof[SHIP]["checked_ts"] and proof[LEAVE]["state"] == proofs.DECLINED
+    assert proofs.SELF_ATTESTED not in proofs.UNPROVEN_STATES
+
+
+def test_an_attestation_never_quiets_a_sibling_whose_check_came_back_absent():
+    """The one alarm about a decision already made must outrank a state that read nothing."""
+    proof = proofs.checked(proofs.answered(proofs.filed(PROOF), SHIP), SHIP, found=False)
+    assert proofs.state_of({"proof": proofs.attested(proof, LEAVE)}) == proofs.NEGATIVE
+
+
+def test_an_option_the_decision_never_offered_cannot_be_attested():
+    with pytest.raises(KeyError):
+        proofs.attested(proofs.filed(PROOF), "an option nobody offered")
+
+
 def test_a_decision_with_no_proof_is_settled_by_its_answer(tmp_path):
     """The key is absent, not empty, and nothing is said about it."""
     record = read_json(questions.file_question(tmp_path, "q-1", "Ship it?", ["yes"], "20261108"))

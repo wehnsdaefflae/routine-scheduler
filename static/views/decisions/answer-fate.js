@@ -42,14 +42,26 @@ function proofChip(q) {
   if (state === "negative") {
     return chip("proof absent — the work was authorized and has not shown up", "failed");
   }
+  if (state === "self_attested") {
+    // Not proof and not a promise still owed: nothing here can run this check, so the routine's
+    // own word is all there will ever be. Said plainly rather than left as a silent gap.
+    return chip("self-attested — no check here can read this, the routine vouched for it",
+                "deferred");
+  }
   return state === "in_progress" ? chip("proof pending", "waiting") : null;
 }
 
-/** The sentence naming what is being checked for that proof, or "". */
+/** The sentence naming what is being checked for that proof, or "". A self-attested option names
+ *  the check nobody here can run, because that is the whole reason its row stopped waiting. */
 export function proofLine(q) {
   const entry = Object.values(q.proof || {}).find(
-    (e) => e?.state === "in_progress" || e?.state === "negative");
-  return entry ? `proof: \`${entry.predicate}\` over ${entry.reads} is what shows this landed` : "";
+    (e) => e?.state === "in_progress" || e?.state === "negative" || e?.state === "self_attested");
+  if (!entry) return "";
+  if (entry.state === "self_attested") {
+    return `proof: \`${entry.predicate}\` over ${entry.reads} is not a check this instance can `
+      + "run, so nothing here will ever read it";
+  }
+  return `proof: \`${entry.predicate}\` over ${entry.reads} is what shows this landed`;
 }
 
 /** Who reads the answer and when, or that nobody will. */

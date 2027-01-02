@@ -153,9 +153,9 @@ def proof_note(proof: dict | None) -> str:
     named = [str(e.get("predicate") or "").strip() for e in _proof_entries(proof)]
     if unknown := list(dict.fromkeys(p for p in named if p and not proofcheck.known(p))):
         return (f" PROOF: {', '.join(f'`{p}`' for p in unknown)} is not a predicate this "
-                f"instance checks (it checks {', '.join(sorted(proofcheck.PREDICATES))}), so the "
-                "daily sweep leaves that option's proof alone: once it is chosen, show the work "
-                "landed yourself — the decision stays open until a proof is positive or the "
-                "operator overrides it.")
+                f"instance checks (it checks {', '.join(sorted(proofcheck.PREDICATES))}), so "
+                "nothing here will ever read it: once that option is chosen the daily sweep "
+                "records it SELF-ATTESTED — your own word that the work landed, which is what "
+                "the operator will read. Say so where it can be read.")
     return (" PROOF: filed per option; once answered, the daily sweep checks the chosen "
             "option's predicate and the decision stays open until it holds.")

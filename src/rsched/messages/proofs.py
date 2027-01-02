@@ -22,6 +22,11 @@ DECLINED = "declined"
 POSITIVE = "positive"
 #: The actions were performed and the proof is still absent — an unexpected event.
 NEGATIVE = "negative"
+#: Nobody here can check this option's predicate, so the routine vouches for its own work
+#: (D357, the operator: "Record an unknown predicate as self-attested, so it leaves the
+#: Unproven band"). It is not proof — nothing read the world — but it is not a promise still
+#: owed either, so the row stops waiting beside the ones whose work really is outstanding.
+SELF_ATTESTED = "self_attested"
 
 #: Whose act is being proven: one only the operator can perform, or one of the routine's own.
 #: Closed, so a routine always has to say who must act.
@@ -32,8 +37,14 @@ CATEGORIES = frozenset({"operator_act", "routine_act"})
 REQUIRED = ("predicate", "reads", "category")
 
 #: Which state a surface shows when the options disagree, lowest first. A positive proof clears
-#: the row; a negative one is the loud case; an option nobody chose says nothing.
-_RANK = (DECLINED, OPEN, IN_PROGRESS, NEGATIVE, POSITIVE)
+#: the row; a negative one is the loud case; an option nobody chose says nothing. A
+#: self-attested option ranks UNDER negative: it clears the row on its own, but it must never
+#: quiet a sibling whose check came back absent.
+_RANK = (DECLINED, OPEN, IN_PROGRESS, SELF_ATTESTED, NEGATIVE, POSITIVE)
+#: The states that leave a decision waiting: answered, and nothing yet says the work landed.
+#: `self_attested` and `positive` are absent, which is what takes a row out of the Unproven
+#: band; the console's `taxonomy.js` carries the same list.
+UNPROVEN_STATES = (OPEN, IN_PROGRESS, NEGATIVE)
 
 
 def problems(spec: object, options: list[str]) -> list[str]:
@@ -98,6 +109,22 @@ def checked(proof: dict, option: str, *, found: bool) -> dict:
     return {**proof, option: entry}
 
 
+def attested(proof: dict, option: str) -> dict:
+    """That map once the instance has admitted it cannot check `option`'s predicate: the chosen
+    option is `self_attested`, the routine's own word that the work landed.
+
+    Recorded on the same terms as a check — stamped, and never for an option the decision did
+    not offer — because it is read in the same place as one. It is not a verdict about the
+    world: nothing was read. It says nobody here will ever read anything, which is the fact a
+    row waiting in the Unproven band is otherwise hiding.
+    """
+    if option not in proof:
+        raise KeyError(f"this decision offers no option {option!r} — its options are "
+                       f"{sorted(proof)}")
+    entry = {**proof[option], "state": SELF_ATTESTED, "checked_ts": now_iso()}
+    return {**proof, option: entry}
+
+
 def state_of(record: dict) -> str:
     """The decision's proof state — the highest-ranked state its options have reached, or ""
     when the record carries no proof at all.
@@ -113,9 +140,10 @@ def unproven(record: dict) -> bool:
     """Was this decision ANSWERED while nothing has yet shown the work landed?
 
     True while the chosen option is `in_progress` or came back `negative`, or the answer
-    selected no option; False once any option is `positive`, and for a record with no proof.
+    selected no option; False once any option is `positive` or `self_attested`, and for a
+    record with no proof.
     """
-    return bool(record.get("answered")) and state_of(record) in (OPEN, IN_PROGRESS, NEGATIVE)
+    return bool(record.get("answered")) and state_of(record) in UNPROVEN_STATES
 
 
 def carry(pair: dict, record: dict) -> dict:
