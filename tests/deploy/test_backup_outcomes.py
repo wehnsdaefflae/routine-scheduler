@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from backup_builders import (
+    LOCAL_SSH,
     REAL_RSYNC,
     assert_ok,
     day_range,
@@ -23,15 +24,6 @@ from backup_builders import (
 )
 from deploy_state_builders import instance_home
 from helpers import write_executable
-
-#: Runs the off-box half of an rsync or a shell script here, dropping ssh's flags and the host.
-LOCAL_SSH = """#!/bin/sh
-while [ $# -gt 0 ]; do
-  case "$1" in -o|-i) shift 2 ;; -*) shift ;; *) break ;; esac
-done
-shift
-exec "$@"
-"""
 
 
 @pytest.fixture
@@ -83,7 +75,7 @@ def test_an_offbox_rsync_that_fails_is_recorded_with_its_exit(night, tiers):
     proc, rows = night(rsync=fails_offbox)
     assert_ok(proc)
     assert _outcomes(rows) == [("local", "complete"), ("offbox", "failed")]
-    assert rows[1]["note"] == "rsync exit 30"
+    assert rows[1]["note"].startswith("rsync exit 30")
     assert "rsync error: timeout" in proc.stderr
     assert not (tiers[1] / ".rsched-backup-completed").exists()
 

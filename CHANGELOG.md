@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.35.0] — 2027-01-02
+
+### Fixed
+
+- **A backup copy that fails keeps everything rsync printed.** The off-box mirror of 2027-01-02
+  ended with rsync's exit 23 and named no file: the script showed only lines beginning `rsync`,
+  `IO error` or holding `cannot ` or `Permission denied`, and the reasons that night had another
+  shape. The one line it did show was missing from `journalctl -u rsched-backup`, because a
+  pipeline's last process wrote it.
+  - `deploy/backup/said.sh` (new): a failed copy of either tier appends all of rsync's output to
+    `<local root>/failed-copies/<day>-<tier>.log`, on the backup's own disk, and keeps the newest
+    30 files. The journal shows the first 12 lines that are not rsync's statistics, counts the
+    rest and names the file, printed by the script's own shell.
+  - The attempt's note in `backup-attempts.jsonl` ends with the file's path.
+  - A folder that cannot be written costs the file, never the night: the lines are still shown.
+
 ## [2.34.0] — 2027-01-02
 
 ### Changed

@@ -1265,8 +1265,8 @@ is optional, and neither consumer may treat its absence as a failure.
 - `deploy/bundle.sh` writes a migration tarball. **The tarball is not a backup**: every run rewrites the
   homes, so it is stale within minutes.
 - `deploy/backup.sh` writes dated snapshots. It is the entry point; its parts are in `deploy/backup/`:
-  `settings.sh` (where the tiers go), `attempts.sh` (one row per attempt), `snapshots.sh`, `trim.sh` and
-  `offbox.sh`.
+  `settings.sh` (where the tiers go), `attempts.sh` (one row per attempt), `snapshots.sh`, `trim.sh`,
+  `said.sh` (what rsync printed on a failed copy, kept whole) and `offbox.sh`.
 
 **No tracked file names a backup target.** `deploy/backup.instance` does, for the unit, the script and
 `readmodels/backup_state` alike. A tier without a target fails the night; only an empty `RSCHED_MIRROR=`

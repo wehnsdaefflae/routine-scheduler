@@ -298,7 +298,13 @@ into a home brings the failure back. On a `Permission denied` in the backup's jo
 offenders with `find ~/<home> ! -readable`, then find out which writer made them before you chown
 them.
 
-`journalctl --user -u rsched-backup` shows each home's rsync errors under its `FAILED` line.
+A copy that fails, local or off-box, keeps **everything rsync printed** in
+`<local root>/failed-copies/<day>-<tier>.log`: one entry per failed copy, the newest 30 files. The
+journal shows the first lines of it under the failure and names the file, and the attempt's note in
+`backup-attempts.jsonl` names it too. The reason is in those lines and not in rsync's closing one
+(`some files/attrs were not transferred (see previous errors)`); they are kept whole because they
+have no shape in common. `ERROR: <file> failed verification` and `skipping overly long name` carry
+no `rsync:` prefix.
 Symlinks are copied as links, but **not their times** (`--omit-link-times`), which SFTP cannot set.
 `--one-file-system` keeps out a remote machine's share, mounted inside its routine's directory while
 that routine runs.

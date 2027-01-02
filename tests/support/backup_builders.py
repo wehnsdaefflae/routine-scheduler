@@ -23,6 +23,16 @@ REAL_DATE, REAL_RSYNC = shutil.which("date"), shutil.which("rsync")
 #: The backup script: its entry point, and the parts it sources from `deploy/backup/`.
 BACKUP_PARTS = sorted((DEPLOY / "backup").glob("*.sh"))
 
+#: An `ssh` that runs the off-box half of an rsync or a shell script here, dropping ssh's flags
+#: and the host.
+LOCAL_SSH = """#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -o|-i) shift 2 ;; -*) shift ;; *) break ;; esac
+done
+shift
+exec "$@"
+"""
+
 
 def backup_source() -> str:
     """The whole backup script as text, for the properties only its source can show."""

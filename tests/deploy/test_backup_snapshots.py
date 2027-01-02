@@ -102,7 +102,7 @@ def test_a_failed_run_keeps_no_half_snapshot_moves_no_latest_and_prunes_nothing(
     proc = run_backup(home, root, "2026-10-01", rsync=fails_one_home)
     assert proc.returncode == 1
     assert "INCOMPLETE" in proc.stderr and "conversations" in proc.stderr
-    assert "simulated" in proc.stdout                    # the reason, not the byte counts
+    assert "simulated" in proc.stderr                    # the reason, not the byte counts
     assert snapshots(root) == sorted([*older, "2026-09-30"])
     assert leftovers(root) == [".in-progress"]          # kept for the next run, never dated
     assert _latest(root) == "snapshots/2026-09-30"

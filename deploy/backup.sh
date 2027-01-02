@@ -20,7 +20,7 @@
 # This file holds the settings and the local tier. deploy/state-paths.sh is the inventory, shared
 # with bundle.sh; deploy/backup/ holds the rest: settings.sh (where this instance's tiers go),
 # attempts.sh (the log of what each attempt cost), trim.sh (fewer files to copy), snapshots.sh (a
-# root, its promotion and retention) and offbox.sh.
+# root, its promotion and retention), said.sh (what rsync printed on a failed copy) and offbox.sh.
 set -euo pipefail
 
 # Two runs never overlap. BACKUP_LOCK moves the lock; the test suite always does, since the
@@ -47,6 +47,8 @@ source "${DEPLOY_DIR}/backup/attempts.sh"
 source "${DEPLOY_DIR}/backup/trim.sh"
 # shellcheck source=deploy/backup/snapshots.sh
 source "${DEPLOY_DIR}/backup/snapshots.sh"
+# shellcheck source=deploy/backup/said.sh
+source "${DEPLOY_DIR}/backup/said.sh"
 # shellcheck source=deploy/backup/offbox.sh
 source "${DEPLOY_DIR}/backup/offbox.sh"
 
@@ -165,6 +167,7 @@ chmod 700 "${ROOT}" 2>/dev/null || true
 SNAPS="${ROOT}/snapshots"
 WORK="${SNAPS}/.in-progress"
 TODAY="$(date +%F)"
+SAID_DIR="${ROOT}/failed-copies"
 
 # The attempt's stamp, beside the completion one it is compared with: an attempt older than any run
 # may last with no completion after it failed, and that needs no word from the killed run.
@@ -240,12 +243,7 @@ for p in "${STATE_PATHS[@]}"; do
   else
     echo "FAILED"
     failed+=("${p}")
-    # rsync's errors rather than its closing stats, and printed by THIS shell: journald files a
-    # line under its unit by the writer's cgroup, and a pipeline's last process is gone by then.
-    reasons=$(echo "${out}" | grep -E '^rsync|^IO error|cannot ' | head -8 || true)
-    while IFS= read -r line; do
-      if [ -n "${line}" ]; then printf '      %s\n' "${line}"; fi
-    done <<<"${reasons}"
+    keep_rsync_said local "${p}" "${rc}" "${out}"
   fi
 done
 
@@ -255,7 +253,7 @@ echo
 if [ ${#failed[@]} -gt 0 ]; then
   echo "INCOMPLETE — these homes did not copy: ${failed[*]}" >&2
   echo "             no snapshot was kept and latest is unchanged   elapsed: ${elapsed}s" >&2
-  end_attempt failed "" "these homes did not copy: ${failed[*]}"
+  end_attempt failed "" "$(said_note "these homes did not copy: ${failed[*]}")"
   exit 1
 fi
 

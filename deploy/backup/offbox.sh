@@ -43,11 +43,6 @@ offbox_transfer() {
   return "${rc}"
 }
 
-offbox_errors() {
-  grep -E '^rsync|^IO error|cannot |Permission denied' <<<"${OFFBOX_OUTPUT}" | head -6 \
-    | sed 's/^/      /' >&2
-}
-
 offbox_bytes_sent() { awk -F': *' '/Total transferred file size/ {print $2}' <<<"${OFFBOX_OUTPUT}"; }
 
 # ---- through a mounted share -----------------------------------------------------------------
@@ -71,8 +66,8 @@ mirror_offbox_share() {
   if [ "${rc}" -ne 0 ]; then
     echo "OFF-BOX MIRROR FAILED (rsync ${rc}) — the LOCAL snapshot ${day} is complete and" >&2
     echo "                     unaffected; only the off-box copy is behind." >&2
-    offbox_errors
-    end_attempt failed "" "rsync exit ${rc}"
+    keep_rsync_said offbox "${root}" "${rc}" "${OFFBOX_OUTPUT}"
+    end_attempt failed "" "$(said_note "rsync exit ${rc}")"
     return 1
   fi
   if ! promote_snapshot "${root}" "${day}"; then
@@ -186,8 +181,8 @@ mirror_offbox_ssh() {
   if [ "${rc}" -ne 0 ]; then
     echo "OFF-BOX MIRROR FAILED (rsync ${rc} over ssh) — the LOCAL snapshot ${day} is" >&2
     echo "                     complete and unaffected; only the off-box copy is behind." >&2
-    offbox_errors
-    end_attempt failed "" "rsync exit ${rc} over ssh to ${MIRROR_SSH}"
+    keep_rsync_said offbox "${MIRROR_SSH}:${root}" "${rc}" "${OFFBOX_OUTPUT}"
+    end_attempt failed "" "$(said_note "rsync exit ${rc} over ssh to ${MIRROR_SSH}")"
     return 1
   fi
   if ! offbox_remote_promote "${root}" "${day}"; then
