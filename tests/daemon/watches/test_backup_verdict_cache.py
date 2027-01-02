@@ -31,7 +31,8 @@ def _single_root(monkeypatch, root):
 
 
 def _holds(server, watch):
-    return checker(SimpleNamespace(server=server, scheduler=SimpleNamespace(backup=watch)))
+    upkeep = SimpleNamespace(backup=watch)
+    return checker(SimpleNamespace(server=server, scheduler=SimpleNamespace(upkeep=upkeep)))
 
 
 @pytest.mark.parametrize(("age_days", "holds"), [(0, False), (19, True)])

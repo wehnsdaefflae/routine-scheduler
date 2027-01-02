@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.33.0] — 2027-01-02
+
+### Added
+
+- **A routine or conversation that holds a large share of the disk is named to the operator.**
+  The disk floor of 2.31.0 ends a command at the last moment and says nothing about where the
+  disk went. When `/home` filled, 94 GB lay in conversation folders nobody was looking at: 20 GB
+  of artifact snapshots, 28 GB in one conversation's scratch folder, 13 GB of source trees one
+  routine had left behind version by version.
+  - `readmodels/data_held.py` measures what one routine holds: its own directory and the scratch
+    folders of its runs, in blocks on disk. A file with two names counts once, a link is not
+    followed, the walk stays on the directory's filesystem and ends unknown after a minute.
+  - `daemon/watches/data_held.py` measures every routine and conversation once an hour, off the
+    loop. One that holds more than its bar (10 GB, or 5% of the filesystem where that is less)
+    gets a `data_heavy` health event, once a day while it does, with `bytes`, `bar` and its
+    three largest parts.
+  - It is a standing row of the blocked-work panel and counts in the rail's badge, since no run
+    removes what an earlier one left. The row is over once the hourly reading finds the routine
+    under its bar.
+  - Nothing is removed. A routine that could not be measured is unknown, never heavy.
+
+  Known limit: the warning counts a routine's own directory and the scratch folders of its runs.
+  A shared store, a granted folder elsewhere and the machine's disk are counted for nobody, and a
+  disk that fills inside the hour is named only afterwards (`docs/limits.md`).
+
+### Fixed
+
+- **A stale-backup row can be told to be over.** `readmodels/health/conditions.py` looked for the
+  backup watch on the scheduler, where it never was: the watches are the scheduler's `upkeep`'s.
+  So the check answered "cannot be told" for every request, and a `backup_stale` row stayed on
+  the panel and the badge until it aged out, also after a snapshot had completed. The checker
+  now reads the watches where the daemon keeps them, and a test builds the real `Upkeep` to hold
+  it there.
+
 ## [2.32.0] — 2027-01-02
 
 ### Fixed

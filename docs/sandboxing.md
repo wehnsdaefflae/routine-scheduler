@@ -126,6 +126,24 @@ too. So `process.run_jailed` watches the disk while a run's command is running (
   measured gives no verdict. A command with no run behind it is not watched, nor is a granted folder on
   a third filesystem, nor what a command writes inside the virtual machine ([limits](limits.md)).
 
+## What a routine holds
+
+The floor ends a command at the last moment. Long before that, the daemon says which routine the disk
+went to (`daemon/watches/data_held.py`, `readmodels/data_held.py`).
+
+- **What is measured.** Once an hour, for every routine and conversation: its own directory and the
+  scratch folders of its runs, in blocks on disk. A file with two names counts once, a link is not
+  followed, and the walk stays on the directory's own filesystem.
+- **The bar** is 10 GB, or 5% of the filesystem where that is less.
+- **What the operator is told.** One `data_heavy` health event per routine per day while it holds more
+  than its bar, with what it holds and its three largest parts. It is a standing row of the blocked-work
+  panel and counts in the rail's badge, because no run removes what an earlier one left. The row is
+  over once the hourly reading finds the routine under its bar.
+- **What it does not do.** It removes nothing: what a routine keeps is its own or the person's. A
+  routine that could not be measured within a minute is unknown, never heavy, and the rest of its
+  home is left for the next hour. A shared store and a granted folder outside the routine are not
+  counted ([limits](limits.md)).
+
 ## What a command can see
 
 The policy is rebuilt for every call from the run's effective roots, which are the configured

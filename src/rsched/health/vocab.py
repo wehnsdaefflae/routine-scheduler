@@ -209,6 +209,16 @@ EVENTS: dict[str, Event] = {
                 "complete, or none has for days — so the instance is running unbacked",
         standing=True,
         subject="instance"),
+    "data_heavy": Event(
+        "A routine or conversation holds more disk than its bar: its own directory and the "
+        "scratch folders of its runs (`readmodels/data_held`, filed by "
+        "`daemon/watches/data_held`). One row per routine per day while it holds; `bytes` what "
+        "it holds, `bar` the bar, detail naming its largest parts. One that could not be "
+        "measured claims nothing.",
+        fields=("bytes", "bar"),
+        blocked="a routine or conversation holds a large share of the disk every run writes "
+                "to — more than its bar, and nothing removes what an earlier run left",
+        standing=True),
     "migration_expired": Event(
         "A `MIGRATION(expires=)` declaration is past its date, which reds the release gate "
         "(`daemon/watches/migration_deadlines`). routine and run_id empty; `markers` how many, "

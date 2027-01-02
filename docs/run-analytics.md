@@ -673,7 +673,7 @@ depends on the route.
 
 ## Blocked work (`/api/health/blocked`)
 
-The readings above measure runs that happened. 21 health events record the opposite, work that was due
+The readings above measure runs that happened. 22 health events record the opposite, work that was due
 and did not happen, or a condition that stops it:
 
 | group | events |
@@ -683,6 +683,7 @@ and did not happen, or a condition that stops it:
 | the daemon and the deployment | `scheduler_tick_error`, `postdeploy_failed`, `commit_failed`, `backup_stale`, `migration_expired`, `migration_due_soon` |
 | a turn or a finish that could not be served | `model_chain_exhausted`, `finish_gate_failed` |
 | owed and not delivered | `obligation_overdue`, `answer_undelivered`, `item_dropped_live`, `process_overhead_high` |
+| a disk filling | `data_heavy` |
 
 No run page or Stats slice can carry these for the fleet: most of them leave no run, and an exhausted
 chain is usually one shared provider failing many routines at once.
@@ -694,7 +695,7 @@ event and subject, newest first. A row has `event`, `means` (the label to show),
 | `kind` | magnitude | events |
 |---|---|---|
 | `incident` | `count`: how often it happened | all others |
-| `standing` | `standing_hours`: how long it has stood; there is no `count` | `backup_stale`, `migration_expired`, `migration_due_soon`, `obligation_overdue`, `process_overhead_high`, `answer_undelivered` |
+| `standing` | `standing_hours`: how long it has stood; there is no `count` | `backup_stale`, `migration_expired`, `migration_due_soon`, `obligation_overdue`, `process_overhead_high`, `answer_undelivered`, `data_heavy` |
 
 The two are never added, because a standing condition's watcher files a row a day for one fact.
 `subject_kind` says what the subject names: `routine`, `lane`, `repo`, `item` or `instance`. A lane id can
@@ -703,13 +704,13 @@ healthy reading, and the panel shows it, since an absent panel and a healthy one
 
 **Who can clear it.** `readmodels/health/operator_blocks.py` marks the rows that nothing inside the system
 will clear, with `operator: true` and `waiting_on_you`, the sentence that says what to do:
-`backup_stale`, `fire_paused`, `lane_fire_paused`, `oneshot_skipped`, `lane_chain_member_skipped` and
-`answer_undelivered`. `operator_total` counts these rows, one per thing to fix, and is the badge beside
+`backup_stale`, `fire_paused`, `lane_fire_paused`, `oneshot_skipped`, `lane_chain_member_skipped`,
+`answer_undelivered` and `data_heavy`. `operator_total` counts these rows, one per thing to fix, and is the badge beside
 Stats in the rail. The rest clear themselves; a badge that counted them would never be dark.
 
 **Whether it still holds.** `readmodels/health/conditions.py` asks, for each condition that can be asked
 about now, the reader that already decides it: the pause switch, the backup watch, the answer queue,
-the lanes, the obligations, the overhead reading, the migration markers. A row known to be over is
+the lanes, the obligations, the overhead reading, the migration markers, the data watch. A row known to be over is
 `resolved`: it leaves the table, `standing_rows` and `operator_total`, and one line names it. Only
 `incident_total` still counts it, because the occurrences did happen. A condition that cannot be told
 keeps counting.
@@ -732,6 +733,14 @@ A daily sweep (`daemon/watches/owed.py`) brings back what nothing else would:
 
 `web/pending/owed.py` handles both cards. An obligation is marked done, dropped or kept; a report is
 routed to a routine or closed.
+
+### What a routine holds
+
+An hourly look (`daemon/watches/data_held.py`) measures every routine's and conversation's own directory
+and the scratch folders of its runs. `data_heavy` names one that holds more than its bar (10 GB, or 5% of
+its filesystem where that is less), once a day while it does, with `bytes`, `bar` and its largest parts.
+Nothing is removed, and a routine that could not be measured is unknown, never heavy
+([sandboxing](sandboxing.md)).
 
 ### Wrong turns
 

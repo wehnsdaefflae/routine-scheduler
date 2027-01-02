@@ -27,6 +27,9 @@ OPERATOR_CLEARABLE: dict[str, str] = {
                                  "every fire of that chain skips it — correct the membership",
     "answer_undelivered": "you answered a decision that no run will ever read — deliver it or "
                           "settle it on the Decisions page",
+    "data_heavy": "its folders hold a large share of the disk every run writes to, and no run "
+                  "removes what an earlier one left — delete what is no longer needed there, "
+                  "or tell the routine to",
 }
 
 #: event -> what is true once its condition is over, for a `resolved` row's line on the panel.
@@ -37,6 +40,7 @@ RESOLVED: dict[str, str] = {
     "lane_fire_paused": "scheduling is no longer paused; the skipped fires are gone by design",
     "lane_chain_member_skipped": "no lane names that slug any more, or it is a routine again",
     "answer_undelivered": "the answer has been read by a run, or settled",
+    "data_heavy": "its folders hold less than the bar again",
     "obligation_overdue": "the routine holds no obligation past the overdue line any more — "
                           "met, dropped, or now waiting on someone named",
     "process_overhead_high": "its runs under the current recipe read under the fleet bar",

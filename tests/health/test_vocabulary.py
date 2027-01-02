@@ -40,6 +40,7 @@ LATCHED = {
     "obligation_overdue": "daemon/watches/owed",
     "answer_undelivered": "daemon/watches/owed",
     "process_overhead_high": "measures/overhead_alarm",
+    "data_heavy": "daemon/watches/data_held",
 }
 
 #: The events whose every row is a distinct thing that happened. `scheduler_tick_error` is filed

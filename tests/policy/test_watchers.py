@@ -34,7 +34,7 @@ def test_every_off_tick_watcher_hands_its_work_to_a_thread():
 
 
 @pytest.mark.parametrize("event", ["migration_due_soon", "migration_expired", "backup_stale",
-                                   "postdeploy_failed"])
+                                   "postdeploy_failed", "data_heavy"])
 def test_what_a_watcher_files_is_shown_as_blocked_work(event):
     """The console folds only `BLOCKED_EVENTS`, each under its label, and counts the rows, so a
     cooldown on one would make the fleet look less stuck than it is."""

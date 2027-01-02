@@ -36,6 +36,8 @@ def checker(state: Any) -> Callable[[str, str], bool | None]:
     server = state.server
     home = server.routines_home
     sched, runner = getattr(state, "scheduler", None), getattr(state, "runner", None)
+    # the watches that keep a reading a request may not take itself
+    upkeep = getattr(sched, "upkeep", None)
     today = datetime.now(UTC).date()
 
     @cache
@@ -47,9 +49,14 @@ def checker(state: Any) -> Callable[[str, str], bool | None]:
 
     def backup_stale(_subject: str) -> bool | None:
         # The watch's kept verdict: the stamps sit on a network share no request may wait for.
-        watch = getattr(sched, "backup", None)
+        watch = getattr(upkeep, "backup", None)
         verdict: Verdict | None = watch.current() if watch is not None else None
         return {"stale": True, "ok": False}.get(verdict.state) if verdict else None
+
+    def data_heavy(slug: str) -> bool | None:
+        # The watch's kept reading: measuring a routine's folders is a walk no request may wait for.
+        watch = getattr(upkeep, "data", None)
+        return watch.current(slug) if watch is not None else None
 
     def undelivered(slug: str) -> bool | None:
         if sched is None or runner is None:
@@ -77,6 +84,7 @@ def checker(state: Any) -> Callable[[str, str], bool | None]:
         "lane_fire_paused": paused,
         "backup_stale": backup_stale,
         "answer_undelivered": undelivered,
+        "data_heavy": data_heavy,
         "lane_chain_member_skipped": missing_member,
         "obligation_overdue": lambda slug: bool(overdue().get(slug)),
         "process_overhead_high": over_the_overhead_bar,

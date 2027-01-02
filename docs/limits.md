@@ -56,7 +56,7 @@ its disposition says what closed it.
 - **Declared:** 2.28.0 (2027-01-01)
 - **Clause:** "the scratch folder has no size cap, so a run can fill the disk"
 - **Would matter when:** a daemon-side command writes something large on a host whose `/tmp` is kept in memory. The first half no longer lets a run fill the disk: see the disposition.
-- **Disposition:** the cap is not being built, by the operator's decision, and the disk floor does its work instead (`core/diskfloor.py`): a run's command that fills the routines' disk under its floor is ended, whatever folder it writes. The reason first given here, that nothing piles up, did not hold for a conversation, whose folder stays until a day after it last took up work. The daemon-side half is undecided: it is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
+- **Disposition:** the cap is not being built, by the operator's decision, and the disk floor does its work instead (`core/diskfloor.py`): a run's command that fills the routines' disk under its floor is ended, whatever folder it writes. The reason first given here, that nothing piles up, did not hold for a conversation, whose folder stays until a day after it last took up work. What a routine has piled up is named to the operator before the floor is reached (`daemon/watches/data_held.py`). The daemon-side half is undecided: it is closed by giving the daemon a `TMPDIR` on disk, which is a deploy setting nobody has chosen.
 
 ## The disk floor watches two filesystems, and only while a run's command runs
 
@@ -66,6 +66,15 @@ its disposition says what closed it.
 - **Clause:** "the floor watches the filesystem of the run's scratch folder and the one its command starts in"
 - **Would matter when:** a routine downloads into a granted folder on another drive from a start directory elsewhere, a machine routine fills the machine's disk, or a run writes a very large file through a file action.
 - **Disposition:** undecided. The first needs the jail's write roots handed to the seam; the second a measurement inside the machine; the third is bounded by what one action can carry.
+
+## The data warning counts a routine's own directory and scratch folders, once an hour
+
+- **Not covered:** what a routine holds elsewhere. A shared store under `.control/group-stores/`, a folder it was granted outside its directory and the virtual machine's disk are counted for nobody. A disk that fills between two hourly looks is named only afterwards; the disk floor is what stops it. And the warning removes nothing: a conversation nobody returns to keeps what it holds until a person deletes it.
+- **Evidence:** `data_held._measure` walks the routine's directory and `scratch.folder` of each of its runs and nothing else; `DataWatch.CHECK_EVERY_S` is an hour; no caller of `data_held` deletes.
+- **Declared:** 2.33.0 (2027-01-02)
+- **Clause:** "the warning counts a routine's own directory and the scratch folders of its runs"
+- **Would matter when:** several routines fill one shared store, a routine downloads into a granted folder, or the disk is small enough to fill inside an hour.
+- **Disposition:** undecided. A shared store has no single owner to name; a granted folder would need its size attributed to every routine that holds the grant.
 
 ## A leftover process is not ended under run-once, inside a machine, or with guard and mark both lost
 

@@ -462,7 +462,8 @@ creation, and a run follows its own copy.
 
 Beside the routines, each home holds `.scratch/<token>/`: one run's temporary files, its commands'
 `TMPDIR`, removed after the run ([sandboxing](sandboxing.md)). A command that fills the home's disk
-under its free-space floor is ended (`core/diskfloor.py`).
+under its free-space floor is ended (`core/diskfloor.py`), and a routine that holds more than its bar
+is named to the operator (`daemon/watches/data_held.py`).
 
 **Config and recipe are different authorities.** `routine.yaml` is the operator's and no run
 writes it. The file is the boundary: a knob a run may tune lives in `tuning.yaml`. An unknown key
@@ -768,7 +769,7 @@ or tool output ([search](search.md)). `readmodels/attention.py` picks what a per
 finished run, and `readmodels/decisions/` holds what waits on one.
 
 The health stream (`.control/health-events.jsonl`) has one writer and one parser. Its blocked-work
-fold (`GET /api/health/blocked`) shows the 21 events that mean WORK THAT WAS DUE DID NOT HAPPEN:
+fold (`GET /api/health/blocked`) shows the 22 events that mean WORK THAT WAS DUE DID NOT HAPPEN:
 
 | area | events |
 |---|---|
@@ -776,8 +777,9 @@ fold (`GET /api/health/blocked`) shows the 21 events that mean WORK THAT WAS DUE
 | runs | `finish_gate_failed`, `commit_failed`, `model_chain_exhausted`, `process_overhead_high` |
 | people and items | `answer_undelivered`, `item_dropped_live`, `obligation_overdue` |
 | the instance | `backup_stale`, `migration_due_soon`, `migration_expired`, `postdeploy_failed` |
+| the disk | `data_heavy` |
 
-They are collected there because none of them shows on a run page. Six of them only a person can
+They are collected there because none of them shows on a run page. Seven of them only a person can
 clear, and those count in the rail's badge (`readmodels/health/operator_blocks.py`).
 
 ### API access

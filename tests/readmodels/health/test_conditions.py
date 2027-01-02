@@ -2,6 +2,7 @@
 decides it, and what cannot be told is never taken for over."""
 
 import json
+from time import monotonic
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from health_rows import write_health
 from held_clock import ago, hold_clock
 from helpers import tmp_server
+from rsched.daemon.upkeep import Upkeep
 from rsched.fleet import lanes
 from rsched.health import stream
 from rsched.health.reads import blocked_fleet
@@ -22,6 +24,12 @@ from rsched.readmodels.health.operator_blocks import annotate
 def server(tmp_path, monkeypatch):
     hold_clock(monkeypatch, conditions, stream)
     return tmp_server(tmp_path)
+
+
+def _app(server, **watches: object) -> SimpleNamespace:
+    """The web app's state, with `watches` where the daemon's upkeep keeps them."""
+    return SimpleNamespace(server=server,
+                           scheduler=SimpleNamespace(upkeep=SimpleNamespace(**watches)))
 
 
 def _judged(server, *rows: tuple[str, str]) -> dict:
@@ -61,9 +69,28 @@ def test_overhead_is_over_once_the_recipe_it_judged_is_gone(server):
 def test_a_backup_is_current_only_when_the_watch_reads_it_so(server, state, holds):
     """The watch's kept verdict, and an unknown one is no answer; neither is a missing watch."""
     watch = SimpleNamespace(current=lambda: Verdict(state, "x"))
-    app = SimpleNamespace(server=server, scheduler=SimpleNamespace(backup=watch))
-    assert checker(app)("backup_stale", "") is holds
+    assert checker(_app(server, backup=watch))("backup_stale", "") is holds
     assert checker(SimpleNamespace(server=server))("backup_stale", "") is None
+
+
+@pytest.mark.parametrize("holds", [True, False, None])
+def test_a_routine_is_heavy_only_while_the_watch_reads_it_so(server, holds):
+    """The watch's kept reading of that routine; one it could not measure is no answer, and
+    neither is a missing watch."""
+    watch = SimpleNamespace(current=lambda slug: holds if slug == "hoarder" else False)
+    assert checker(_app(server, data=watch))("data_heavy", "hoarder") is holds
+    assert checker(SimpleNamespace(server=server))("data_heavy", "hoarder") is None
+
+
+def test_the_watches_are_read_where_the_daemon_keeps_them(server):
+    """Off the scheduler's own upkeep: a checker that looked elsewhere would find no watch, and
+    every such row would stand for ever."""
+    upkeep = Upkeep(server, SimpleNamespace(runner=SimpleNamespace(active={})))
+    upkeep.backup._kept = (Verdict("ok", "x"), monotonic())
+    upkeep.data._kept = ({"hoarder": True}, monotonic())
+    holds = checker(SimpleNamespace(server=server, scheduler=SimpleNamespace(upkeep=upkeep)))
+    assert holds("backup_stale", "") is False
+    assert holds("data_heavy", "hoarder") is True
 
 
 def test_a_lane_that_names_no_missing_member_any_more_is_corrected(server):

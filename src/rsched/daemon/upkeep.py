@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from rsched.config import ServerConfig
 from rsched.daemon.watches.backup import BackupWatch
+from rsched.daemon.watches.data_held import DataWatch
 from rsched.daemon.watches.item_records import ItemRecordWatch
 from rsched.daemon.watches.library import LibraryWatch
 from rsched.daemon.watches.migration_deadlines import MarkerWatch
@@ -47,6 +48,7 @@ class Upkeep:
         self.item_records = ItemRecordWatch(server)
         self.stuck = StuckWatch(scheduler.runner)
         self.scratch = ScratchWatch(scheduler.runner)
+        self.data = DataWatch(server)
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def start(self) -> None:
@@ -62,6 +64,7 @@ class Upkeep:
         self._off_tick("item-record-watch", self.item_records.tick)
         self._off_tick("stuck-watch", self.stuck.tick)
         self._off_tick("scratch-watch", self.scratch.tick)
+        self._off_tick("data-watch", self.data.tick)
 
     def _off_tick(self, key: str, work: Callable[[], Coroutine[None, None, None]]) -> None:
         """Start `work` as a task unless the last one for `key` still runs. The task is kept: the
